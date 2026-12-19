@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en" data-lab-lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} · Yuxin Hou Lab</title>
+  <meta name="description" content="{{ description }}">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="stylesheet" href="/assets/lab/lab-common.css">
+  {% if protoCss %}<link rel="stylesheet" href="{{ protoCss }}">{% endif %}
+</head>
+<body class="lab-body {{ bodyClass }}">
+  <a class="lab-skip" href="#lab-main" data-i18n-en="Skip to main experience" data-i18n-zh="跳转到主体内容">Skip to main experience</a>
+
+  <header class="lab-topbar" aria-label="Prototype switcher">
+    <div class="lab-topbar-inner">
+      <div class="lab-brand-group">
+        <a class="lab-home-chip" href="/lab/"{% if activeProto == 0 %} aria-current="page"{% endif %}>
+          <span class="lab-dot" aria-hidden="true"></span>
+          <span data-i18n-en="2027 Lab" data-i18n-zh="2027 实验场">2027 Lab</span>
+        </a>
+        <nav class="lab-proto-nav" aria-label="Homepage prototypes">
+          <a href="/lab/1/"{% if activeProto == 1 %} aria-current="page"{% endif %}><span class="lab-num">01</span> <span data-i18n-en="3D World" data-i18n-zh="3D 群岛">3D World</span></a>
+          <a href="/lab/2/"{% if activeProto == 2 %} aria-current="page"{% endif %}><span class="lab-num">02</span> <span data-i18n-en="Game" data-i18n-zh="认知游戏">Game</span></a>
+          <a href="/lab/3/"{% if activeProto == 3 %} aria-current="page"{% endif %}><span class="lab-num">03</span> <span data-i18n-en="Workbench" data-i18n-zh="实验台">Workbench</span></a>
+          <a href="/lab/4/"{% if activeProto == 4 %} aria-current="page"{% endif %}><span class="lab-num">04</span> <span data-i18n-en="Star-Map" data-i18n-zh="知识星图">Star-Map</span></a>
+        </nav>
+      </div>
+      <div class="lab-topbar-actions">
+        <button type="button" class="lab-lang-btn" id="lab-lang-toggle" aria-label="Switch language between English and Chinese">
+          <span class="lang-pill-en">EN</span>
+          <span aria-hidden="true">/</span>
+          <span class="lang-pill-zh">中文</span>
+        </button>
+        <a class="lab-live-link" href="/" data-i18n-en="Live site ↗" data-i18n-zh="原站首页 ↗">Live site ↗</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="lab-main" tabindex="-1">
+    {{ content | safe }}
+
+    {% if activeProto >= 1 and activeProto <= 4 %}
+      {% set proto = labCatalog.prototypes[activeProto - 1] %}
+      <section class="lab-brief-shell" aria-labelledby="proto-brief-heading">
+        <details class="lab-brief-card">
+          <summary id="proto-brief-heading">
+            <span class="lab-brief-badge" data-i18n-en="Prototype brief &amp; trade-offs" data-i18n-zh="原型设计说明与落地评估">Prototype brief &amp; trade-offs</span>
+            <span class="lab-brief-sub" data-i18n-en="Concept · Why it fits · Effort · Upkeep · Risks · Text fallback" data-i18n-zh="核心概念 · 契合度 · 开发投入 · 维护成本 · 风险 · 文本降级">Concept · Why it fits · Effort · Upkeep · Risks · Text fallback</span>
+          </summary>
+          <div class="lab-brief-grid">
+            <article>
+              <h2 data-i18n-en="One-paragraph concept" data-i18n-zh="一段话概念">One-paragraph concept</h2>
+              <p data-i18n-en="{{ proto.concept.en }}" data-i18n-zh="{{ proto.concept.zh }}">{{ proto.concept.en }}</p>
+            </article>
+            <article>
+              <h2 data-i18n-en="Why it fits “AI builder &amp; learner”" data-i18n-zh="为何契合「AI 构建者与学习者」">Why it fits “AI builder &amp; learner”</h2>
+              <p data-i18n-en="{{ proto.whyFits.en }}" data-i18n-zh="{{ proto.whyFits.zh }}">{{ proto.whyFits.en }}</p>
+            </article>
+            <article>
+              <h2 data-i18n-en="Effort &amp; ongoing upkeep" data-i18n-zh="落地投入与长期维护">Effort &amp; ongoing upkeep</h2>
+              <p><strong data-i18n-en="Effort: " data-i18n-zh="投入：">Effort: </strong><span data-i18n-en="{{ proto.makeItReal.effort.en }}" data-i18n-zh="{{ proto.makeItReal.effort.zh }}">{{ proto.makeItReal.effort.en }}</span></p>
+              <p><strong data-i18n-en="Upkeep: " data-i18n-zh="维护：">Upkeep: </strong><span data-i18n-en="{{ proto.makeItReal.upkeep.en }}" data-i18n-zh="{{ proto.makeItReal.upkeep.zh }}">{{ proto.makeItReal.upkeep.en }}</span></p>
+            </article>
+            <article>
+              <h2 data-i18n-en="Performance, accessibility &amp; text fallback" data-i18n-zh="性能、无障碍风险与文本降级">Performance, accessibility &amp; text fallback</h2>
+              <p><strong data-i18n-en="Risks: " data-i18n-zh="风险：">Risks: </strong><span data-i18n-en="{{ proto.makeItReal.risks.en }}" data-i18n-zh="{{ proto.makeItReal.risks.zh }}">{{ proto.makeItReal.risks.en }}</span></p>
+              <p><strong data-i18n-en="Text fallback: " data-i18n-zh="文本降级：">Text fallback: </strong><span data-i18n-en="{{ proto.makeItReal.fallback.en }}" data-i18n-zh="{{ proto.makeItReal.fallback.zh }}">{{ proto.makeItReal.fallback.en }}</span></p>
+            </article>
+          </div>
+        </details>
+      </section>
+    {% endif %}
+  </main>
+
+  <footer class="lab-footer">
+    <div class="lab-footer-inner">
+      <span data-i18n-en="Throwaway Phase-1 prototype · Shared data model · Live site untouched" data-i18n-zh="第一阶段探索原型 · 共享同一数据源 · 原站首页未改动">Throwaway Phase-1 prototype · Shared data model · Live site untouched</span>
+      <div class="lab-footer-links">
+        <a href="/lab/" data-i18n-en="Compare all 4" data-i18n-zh="对比全部 4 个原型">Compare all 4</a>
+        <a href="/" data-i18n-en="Current homepage" data-i18n-zh="当前线上首页">Current homepage</a>
+        <a href="/lab/catalog.json">catalog.json</a>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="/assets/lab/lab-common.js"></script>
+  {% if protoJs %}<script type="module" src="{{ protoJs }}"></script>{% endif %}
+</body>
+</html>

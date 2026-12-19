@@ -1,0 +1,708 @@
+import { getLabLang, loadLabCatalog, escapeHtml } from './lab-common.js';
+
+const DOMAIN_COLORS = {
+  tools: { top: '#e7c49a', side: '#b85b3b', roof: '#c85a3a', dot: '#c85a3a' },
+  research: { top: '#b8d7dc', side: '#2b6775', roof: '#215866', dot: '#215866' },
+  writing: { top: '#e8d89c', side: '#a67b26', roof: '#9a6b18', dot: '#9a6b18' },
+  garden: { top: '#b8d6b2', side: '#467452', roof: '#3b6b49', dot: '#3b6b49' },
+};
+
+const ISLANDS = [
+  { id: 'tools', x: -165, z: -105, rx: 118, rz: 88, h: 24, name: { en: 'Atelier Island', zh: '工坊岛' }, color: '#e8d4b2', cliff: '#b77f54' },
+  { id: 'research', x: 165, z: -95, rx: 116, rz: 88, h: 28, name: { en: 'Observatory Island', zh: '观象台岛' }, color: '#cddfe3', cliff: '#567f8a' },
+  { id: 'writing', x: 145, z: 128, rx: 106, rz: 78, h: 21, name: { en: 'Reading Reef', zh: '阅读礁' }, color: '#ebdcb3', cliff: '#a7864a' },
+  { id: 'garden', x: -150, z: 122, rx: 102, rz: 76, h: 19, name: { en: 'Garden Cove', zh: '花园湾' }, color: '#c7dec2', cliff: '#628868' },
+];
+
+const SHORT_LABELS = {
+  'mind-imprint': { en: 'Mind Imprint', zh: '思维印记' },
+  'lingloom': { en: 'Lingloom', zh: 'Lingloom' },
+  'dailynuts': { en: 'DailyNuts', zh: 'DailyNuts' },
+  'booky-epub': { en: 'Booky Lab', zh: 'Booky Lab' },
+  'knoweia': { en: 'Knoweia', zh: 'Knoweia' },
+  'opinion-structures': { en: 'Opinion Structures', zh: '跨社会意见' },
+  'llm-as-reviewer': { en: 'LLM-as-Reviewer', zh: 'LLM-as-Reviewer' },
+  'trust-imputation': { en: 'Trust Imputation', zh: '国际信任插补' },
+  'nlp-review': { en: 'NLP Review', zh: 'NLP 综述' },
+  'review-hub': { en: 'review-hub', zh: 'review-hub' },
+  'software-labor': { en: 'Software Labor', zh: '软件劳动市场' },
+  'protect-brain': { en: 'Protect Brain', zh: '把什么留给自己' },
+  'mass-notes': { en: 'MASS Notes', zh: 'MASS 笔记' },
+  'garden-wasteland': { en: 'Wasteland Garden', zh: '荒原花园' },
+  'time-essay': { en: 'Learn About Time', zh: '时间随笔' },
+  'edadreams': { en: 'EdaDreams', zh: 'EdaDreams' },
+};
+
+const LANDMARK_SLOTS = [
+  { id: 'mind-imprint', island: 'tools', x: -195, z: -128, kind: 'tower', h: 52 },
+  { id: 'lingloom', island: 'tools', x: -108, z: -136, kind: 'prism', h: 42 },
+  { id: 'dailynuts', island: 'tools', x: -222, z: -64, kind: 'beacon', h: 38 },
+  { id: 'booky-epub', island: 'tools', x: -120, z: -60, kind: 'pavilion', h: 32 },
+  { id: 'knoweia', island: 'tools', x: -165, z: -92, kind: 'dome', h: 36 },
+
+  { id: 'opinion-structures', island: 'research', x: 175, z: -122, kind: 'observatory', h: 54 },
+  { id: 'llm-as-reviewer', island: 'research', x: 112, z: -72, kind: 'prism', h: 40 },
+  { id: 'trust-imputation', island: 'research', x: 215, z: -64, kind: 'dome', h: 38 },
+  { id: 'nlp-review', island: 'research', x: 162, z: -48, kind: 'tower', h: 34 },
+
+  { id: 'review-hub', island: 'writing', x: 152, z: 108, kind: 'lighthouse', h: 50 },
+  { id: 'software-labor', island: 'writing', x: 96, z: 144, kind: 'pavilion', h: 34 },
+  { id: 'protect-brain', island: 'writing', x: 202, z: 145, kind: 'tower', h: 38 },
+  { id: 'mass-notes', island: 'writing', x: 145, z: 166, kind: 'beacon', h: 30 },
+
+  { id: 'garden-wasteland', island: 'garden', x: -158, z: 108, kind: 'tree', h: 46 },
+  { id: 'time-essay', island: 'garden', x: -98, z: 146, kind: 'pavilion', h: 28 },
+  { id: 'edadreams', island: 'garden', x: -206, z: 145, kind: 'beacon', h: 36 },
+];
+
+const THEMES = {
+  day: {
+    skyTop: '#edf4f5',
+    skyBot: '#d1e4ea',
+    sea: '#6aa4b2',
+    seaDeep: '#4c8696',
+    ripple: 'rgba(255,255,255,0.28)',
+    labelBg: 'rgba(255,253,248,0.92)',
+    labelInk: '#1b272a',
+    cloud: 'rgba(255,255,255,0.72)',
+    glow: null,
+  },
+  golden: {
+    skyTop: '#f6d8b3',
+    skyBot: '#e8a87c',
+    sea: '#5d7c8a',
+    seaDeep: '#3d5866',
+    ripple: 'rgba(255,224,173,0.34)',
+    labelBg: 'rgba(255,248,236,0.93)',
+    labelInk: '#2a1e18',
+    cloud: 'rgba(255,233,204,0.68)',
+    glow: 'rgba(255,198,107,0.35)',
+  },
+  night: {
+    skyTop: '#132036',
+    skyBot: '#1f334f',
+    sea: '#1a364c',
+    seaDeep: '#102436',
+    ripple: 'rgba(134,205,232,0.18)',
+    labelBg: 'rgba(17,28,45,0.9)',
+    labelInk: '#f5efe1',
+    cloud: 'rgba(160,185,220,0.14)',
+    glow: 'rgba(255,209,112,0.55)',
+  },
+};
+
+function lerp(a, b, t) {
+  return a + (b - a) * t;
+}
+
+async function initArchipelago() {
+  const canvas = document.getElementById('p1-canvas');
+  const wrap = document.getElementById('p1-canvas-wrap');
+  const dockEl = document.getElementById('p1-landmark-dock');
+  const dossierEl = document.getElementById('p1-dossier');
+  const bubbleTextEl = document.getElementById('p1-tuanzi-text');
+  if (!canvas || !wrap) return;
+
+  const catalog = await loadLabCatalog();
+  const byId = new Map(catalog.items.map((item) => [item.id, item]));
+  const landmarks = LANDMARK_SLOTS
+    .map((slot) => ({ ...slot, item: byId.get(slot.id) }))
+    .filter((lm) => Boolean(lm.item));
+
+  const ctx = canvas.getContext('2d');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const state = {
+    yaw: -0.58,
+    targetYaw: -0.58,
+    pitch: 0.56,
+    targetPitch: 0.56,
+    zoom: 0.88,
+    targetZoom: 0.88,
+    focusX: 0,
+    focusZ: 0,
+    targetFocusX: 0,
+    targetFocusZ: 0,
+    timeMode: 'day',
+    activeIsland: 'all',
+    selectedId: 'mind-imprint',
+    hoveredId: null,
+    boatX: -95,
+    boatZ: -35,
+    boatTargetX: -140,
+    boatTargetZ: -90,
+    boatTrail: [],
+    t: 0,
+    hitTargets: [],
+    dragging: false,
+    dragMoved: false,
+    lastX: 0,
+    lastY: 0,
+  };
+
+  function resizeCanvas() {
+    const rect = wrap.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(300, Math.round(rect.width * dpr));
+    canvas.height = Math.max(260, Math.round(rect.height * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+
+  function project(wx, wy, wz, w, h) {
+    const dx = wx - state.focusX;
+    const dz = wz - state.focusZ;
+    const cy = Math.cos(state.yaw);
+    const sy = Math.sin(state.yaw);
+    const rx = dx * cy - dz * sy;
+    const rz = dx * sy + dz * cy;
+
+    const cp = Math.cos(state.pitch);
+    const sp = Math.sin(state.pitch);
+    const ry = wy * cp - rz * sp;
+    const rz2 = wy * sp + rz * cp;
+
+    const fov = 720;
+    const dist = 660 / state.zoom;
+    const scale = fov / Math.max(120, dist + rz2);
+    const responsiveScale = Math.min(w / 780, h / 460);
+    const s = scale * Math.max(0.54, Math.min(1.16, responsiveScale));
+
+    return {
+      x: w * 0.5 + rx * s,
+      y: h * 0.58 - ry * s,
+      scale: s,
+      depth: rz2,
+    };
+  }
+
+  function selectLandmark(id, focusCamera = true) {
+    const lm = landmarks.find((entry) => entry.id === id) || landmarks[0];
+    if (!lm) return;
+    state.selectedId = lm.id;
+    state.boatTargetX = lm.x * 0.72;
+    state.boatTargetZ = lm.z * 0.72;
+    if (focusCamera) {
+      state.targetFocusX = lm.x * 0.35;
+      state.targetFocusZ = lm.z * 0.35;
+      state.targetZoom = Math.max(1.06, state.targetZoom);
+    }
+    renderDock();
+    renderDossier();
+    updateBubble(lm);
+  }
+
+  function updateBubble(lm) {
+    if (!bubbleTextEl || !lm) return;
+    const lang = getLabLang();
+    const island = ISLANDS.find((isl) => isl.id === lm.island);
+    const islandName = island ? island.name[lang] : '';
+    const title = lm.item.title[lang];
+    bubbleTextEl.textContent = lang === 'zh'
+      ? `团子已驶向【${islandName}】· ${title}`
+      : `Sailing to ${islandName} · ${title}`;
+  }
+
+  function renderDock() {
+    const lang = getLabLang();
+    const visible = state.activeIsland === 'all'
+      ? landmarks
+      : landmarks.filter((lm) => lm.island === state.activeIsland);
+
+    dockEl.innerHTML = visible.map((lm) => {
+      const col = DOMAIN_COLORS[lm.item.domain]?.dot || '#1d4e59';
+      const active = lm.id === state.selectedId ? ' is-selected' : '';
+      return `<button type="button" class="p1-dock-btn${active}" data-lm="${lm.id}">
+        <span class="p1-dock-dot" style="background:${col}" aria-hidden="true"></span>
+        <span>${escapeHtml(lm.item.title[lang])}</span>
+      </button>`;
+    }).join('');
+
+    dockEl.querySelectorAll('[data-lm]').forEach((btn) => {
+      btn.addEventListener('click', () => selectLandmark(btn.dataset.lm, true));
+    });
+  }
+
+  function renderDossier() {
+    const lang = getLabLang();
+    const lm = landmarks.find((entry) => entry.id === state.selectedId) || landmarks[0];
+    if (!lm) return;
+    const item = lm.item;
+    const island = ISLANDS.find((isl) => isl.id === lm.island);
+    const islandLabel = island ? island.name[lang] : '';
+    const neighbors = (item.connections || [])
+      .map((cid) => landmarks.find((entry) => entry.id === cid))
+      .filter(Boolean);
+
+    const actionsHtml = item.links.map((link, idx) => {
+      const cls = idx === 0 ? 'p1-action-btn is-primary' : 'p1-action-btn';
+      const ext = link.external ? ' target="_blank" rel="noopener"' : '';
+      return `<a class="${cls}" href="${escapeHtml(link.url)}"${ext}>${escapeHtml(link.label[lang])}${link.external ? ' ↗' : ' →'}</a>`;
+    }).join('');
+
+    const neighborsHtml = neighbors.length
+      ? `<div class="p1-dossier-neighbors">
+          <p>${lang === 'zh' ? '航线直达关联地标' : 'Sail to connected landmarks'}</p>
+          <div class="p1-neighbor-row">
+            ${neighbors.map((n) => `<button type="button" class="p1-neighbor-btn" data-jump="${n.id}">${escapeHtml(n.item.title[lang])}</button>`).join('')}
+          </div>
+        </div>`
+      : '';
+
+    dossierEl.innerHTML = `
+      <div class="p1-dossier-badges">
+        <span class="p1-tag p1-tag-${item.domain}">${escapeHtml(islandLabel)} · ${escapeHtml(item.status[lang])}</span>
+        <span class="p1-lang-tag">${escapeHtml(item.langBadge[lang])}</span>
+        ${item.selected ? `<span class="p1-lang-tag">${lang === 'zh' ? '精选' : 'Selected'}</span>` : ''}
+      </div>
+      <h2>${escapeHtml(item.title[lang])}</h2>
+      <p class="p1-dossier-question">${escapeHtml(item.question[lang])}</p>
+      <p class="p1-dossier-summary">${escapeHtml(item.summary[lang])}</p>
+      <p class="p1-dossier-date">${escapeHtml(item.dateLabel[lang])}</p>
+      <div class="p1-dossier-actions">${actionsHtml}</div>
+      ${neighborsHtml}
+    `;
+
+    dossierEl.querySelectorAll('[data-jump]').forEach((btn) => {
+      btn.addEventListener('click', () => selectLandmark(btn.dataset.jump, true));
+    });
+  }
+
+  function drawIsland(isl, w, h, theme) {
+    const steps = 20;
+    const bob = reducedMotion ? 0 : Math.sin(state.t * 1.1 + isl.x * 0.02) * 2.5;
+    const topPts = [];
+    const botPts = [];
+    const waterPts = [];
+    for (let i = 0; i < steps; i++) {
+      const a = (i / steps) * Math.PI * 2;
+      const wobble = 1 + 0.08 * Math.sin(a * 3 + isl.x) + 0.05 * Math.cos(a * 5);
+      const px = isl.x + Math.cos(a) * isl.rx * wobble;
+      const pz = isl.z + Math.sin(a) * isl.rz * wobble;
+      topPts.push(project(px, isl.h + bob, pz, w, h));
+      botPts.push(project(px, -4 + bob * 0.4, pz, w, h));
+      waterPts.push(project(px * 1.04, 0, pz * 1.04, w, h));
+    }
+
+    // Soft water halo
+    ctx.beginPath();
+    waterPts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+    ctx.closePath();
+    ctx.fillStyle = theme.ripple;
+    ctx.fill();
+
+    // Cliff sides
+    ctx.beginPath();
+    botPts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+    ctx.closePath();
+    ctx.fillStyle = isl.cliff;
+    ctx.fill();
+
+    for (let i = 0; i < steps; i++) {
+      const next = (i + 1) % steps;
+      ctx.beginPath();
+      ctx.moveTo(topPts[i].x, topPts[i].y);
+      ctx.lineTo(topPts[next].x, topPts[next].y);
+      ctx.lineTo(botPts[next].x, botPts[next].y);
+      ctx.lineTo(botPts[i].x, botPts[i].y);
+      ctx.closePath();
+      ctx.fillStyle = i % 2 === 0 ? isl.cliff : '#4c575c44';
+      ctx.fill();
+    }
+
+    // Top plateau
+    ctx.beginPath();
+    topPts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+    ctx.closePath();
+    ctx.fillStyle = state.timeMode === 'night' ? '#2c4252' : isl.color;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(28,36,38,0.22)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // Island caption
+    const center = project(isl.x, isl.h + bob, isl.z + isl.rz * 0.72, w, h);
+    const lang = getLabLang();
+    ctx.save();
+    ctx.font = '700 11.5px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = state.timeMode === 'night' ? '#cfdced' : 'rgba(255,255,255,0.92)';
+    ctx.fillText(isl.name[lang], center.x, center.y + 14);
+    ctx.restore();
+  }
+
+  function drawLandmark(lm, w, h, theme) {
+    const isl = ISLANDS.find((entry) => entry.id === lm.island);
+    const bob = reducedMotion ? 0 : Math.sin(state.t * 1.1 + (isl?.x || 0) * 0.02) * 2.5;
+    const baseY = (isl?.h || 20) + bob;
+    const isSelected = lm.id === state.selectedId;
+    const isHovered = lm.id === state.hoveredId;
+    const palette = DOMAIN_COLORS[lm.item.domain] || DOMAIN_COLORS.tools;
+    const base = project(lm.x, baseY, lm.z, w, h);
+    const top = project(lm.x, baseY + lm.h + (isSelected ? 6 : 0), lm.z, w, h);
+    const s = base.scale;
+    const bw = Math.max(9, 15 * s);
+
+    // Shadow ellipse
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(base.x, base.y + 2, bw * 1.15, bw * 0.52, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(18, 28, 32, 0.24)';
+    ctx.fill();
+
+    // Selected pulse ring
+    if (isSelected || isHovered) {
+      const pulse = reducedMotion ? 1.35 : 1.25 + 0.22 * Math.sin(state.t * 4);
+      ctx.beginPath();
+      ctx.ellipse(base.x, base.y + 1, bw * pulse * 1.35, bw * pulse * 0.65, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = isSelected ? '#f2b84b' : '#ffffff';
+      ctx.lineWidth = isSelected ? 2.6 : 1.8;
+      ctx.stroke();
+    }
+
+    // Architectural silhouette by kind
+    if (lm.kind === 'tree') {
+      ctx.fillStyle = '#6c4f37';
+      ctx.fillRect(base.x - bw * 0.2, top.y + (base.y - top.y) * 0.45, bw * 0.4, (base.y - top.y) * 0.55);
+      ctx.beginPath();
+      ctx.arc(top.x, top.y + 8 * s, bw * 0.95, 0, Math.PI * 2);
+      ctx.arc(top.x - bw * 0.55, top.y + 16 * s, bw * 0.65, 0, Math.PI * 2);
+      ctx.arc(top.x + bw * 0.55, top.y + 16 * s, bw * 0.65, 0, Math.PI * 2);
+      ctx.fillStyle = state.timeMode === 'night' ? '#3d825f' : '#4a8559';
+      ctx.fill();
+    } else if (lm.kind === 'observatory' || lm.kind === 'dome') {
+      const midY = top.y + (base.y - top.y) * 0.42;
+      ctx.fillStyle = state.timeMode === 'night' ? '#d7e3eb' : '#f7f5ee';
+      ctx.fillRect(base.x - bw * 0.72, midY, bw * 1.44, base.y - midY);
+      ctx.beginPath();
+      ctx.arc(base.x, midY, bw * 0.74, Math.PI, 0);
+      ctx.fillStyle = palette.roof;
+      ctx.fill();
+      ctx.strokeStyle = '#1c2426';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+    } else if (lm.kind === 'lighthouse') {
+      ctx.beginPath();
+      ctx.moveTo(base.x - bw * 0.6, base.y);
+      ctx.lineTo(base.x + bw * 0.6, base.y);
+      ctx.lineTo(top.x + bw * 0.36, top.y + 8 * s);
+      ctx.lineTo(top.x - bw * 0.36, top.y + 8 * s);
+      ctx.closePath();
+      ctx.fillStyle = '#fbf8ef';
+      ctx.fill();
+      ctx.strokeStyle = '#1c2426';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(top.x, top.y + 4 * s, bw * 0.42, 0, Math.PI * 2);
+      ctx.fillStyle = '#f2be4a';
+      ctx.fill();
+    } else if (lm.kind === 'prism') {
+      ctx.beginPath();
+      ctx.moveTo(top.x, top.y);
+      ctx.lineTo(base.x + bw * 0.75, base.y - 2);
+      ctx.lineTo(base.x, base.y + bw * 0.32);
+      ctx.lineTo(base.x - bw * 0.75, base.y - 2);
+      ctx.closePath();
+      ctx.fillStyle = palette.side;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(top.x, top.y);
+      ctx.lineTo(base.x, base.y + bw * 0.32);
+      ctx.lineTo(base.x - bw * 0.75, base.y - 2);
+      ctx.closePath();
+      ctx.fillStyle = palette.top;
+      ctx.fill();
+    } else {
+      // Stepped architectural pavilion / tower
+      ctx.fillStyle = palette.top;
+      ctx.fillRect(base.x - bw * 0.68, top.y + 6 * s, bw * 0.68, base.y - top.y - 6 * s);
+      ctx.fillStyle = palette.side;
+      ctx.fillRect(base.x, top.y + 6 * s, bw * 0.68, base.y - top.y - 6 * s);
+      ctx.beginPath();
+      ctx.moveTo(top.x, top.y - 2 * s);
+      ctx.lineTo(base.x + bw * 0.8, top.y + 8 * s);
+      ctx.lineTo(base.x - bw * 0.8, top.y + 8 * s);
+      ctx.closePath();
+      ctx.fillStyle = palette.roof;
+      ctx.fill();
+    }
+
+    // Night lantern glow
+    if (theme.glow) {
+      const grad = ctx.createRadialGradient(top.x, top.y + 4, 2, top.x, top.y + 4, bw * 2.2);
+      grad.addColorStop(0, theme.glow);
+      grad.addColorStop(1, 'rgba(255,209,112,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(top.x, top.y + 4, bw * 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Floating readable label for selected, hovered, or top anchors
+    const isAnchor = lm.id === 'mind-imprint' || lm.id === 'opinion-structures' || lm.id === 'review-hub' || lm.id === 'garden-wasteland';
+    const showLabel = isSelected || isHovered || (w >= 540 ? lm.item.selected : isAnchor);
+    if (showLabel) {
+      const lang = getLabLang();
+      const shortLabel = SHORT_LABELS[lm.id]?.[lang] || lm.item.title[lang].slice(0, 18);
+      ctx.font = `${isSelected ? '700' : '600'} 11.5px -apple-system, BlinkMacSystemFont, sans-serif`;
+      const tw = ctx.measureText(shortLabel).width;
+      const lx = Math.max(6, Math.min(w - tw - 20, top.x - tw / 2 - 7));
+      const ly = Math.max(8, top.y - 24);
+      ctx.fillStyle = isSelected ? '#1c2426' : theme.labelBg;
+      ctx.beginPath();
+      ctx.roundRect(lx, ly, tw + 14, 20, 7);
+      ctx.fill();
+      ctx.fillStyle = isSelected ? '#faf7ee' : theme.labelInk;
+      ctx.textAlign = 'center';
+      ctx.fillText(shortLabel, lx + (tw + 14) / 2, ly + 13.5);
+    }
+
+    ctx.restore();
+
+    state.hitTargets.push({
+      id: lm.id,
+      x: (base.x + top.x) * 0.5,
+      y: (base.y + top.y) * 0.5,
+      r: Math.max(22, bw * 1.45),
+      depth: base.depth,
+    });
+  }
+
+  function drawTuanziBoat(w, h) {
+    const bob = reducedMotion ? 0 : Math.sin(state.t * 3.4) * 2.2;
+    const p = project(state.boatX, 4 + bob, state.boatZ, w, h);
+    const s = Math.max(0.7, Math.min(1.25, p.scale));
+
+    // Wake trail
+    for (let i = 0; i < state.boatTrail.length; i++) {
+      const pt = state.boatTrail[i];
+      const tp = project(pt.x, 1, pt.z, w, h);
+      ctx.beginPath();
+      ctx.arc(tp.x, tp.y, Math.max(2, (i / state.boatTrail.length) * 5 * s), 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(255,255,255,${(i / state.boatTrail.length) * 0.42})`;
+      ctx.fill();
+    }
+
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.scale(s, s);
+    // Paper boat hull
+    ctx.beginPath();
+    ctx.moveTo(-16, 2);
+    ctx.lineTo(16, 2);
+    ctx.lineTo(10, 10);
+    ctx.lineTo(-10, 10);
+    ctx.closePath();
+    ctx.fillStyle = '#fffdf6';
+    ctx.fill();
+    ctx.strokeStyle = '#1c2426';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // Mini Tuanzi dumpling passenger
+    ctx.beginPath();
+    ctx.arc(0, -4, 9.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#1c2426';
+    ctx.beginPath();
+    ctx.ellipse(-3, -4, 1.3, 2, 0, 0, Math.PI * 2);
+    ctx.ellipse(3, -4, 1.3, 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawFrame() {
+    const rect = wrap.getBoundingClientRect();
+    const w = rect.width;
+    const h = rect.height;
+    const theme = THEMES[state.timeMode] || THEMES.day;
+
+    // Smooth camera & boat interpolation
+    state.yaw = lerp(state.yaw, state.targetYaw, 0.1);
+    state.pitch = lerp(state.pitch, state.targetPitch, 0.1);
+    state.zoom = lerp(state.zoom, state.targetZoom, 0.1);
+    state.focusX = lerp(state.focusX, state.targetFocusX, 0.08);
+    state.focusZ = lerp(state.focusZ, state.targetFocusZ, 0.08);
+
+    const prevBX = state.boatX;
+    const prevBZ = state.boatZ;
+    state.boatX = lerp(state.boatX, state.boatTargetX, 0.055);
+    state.boatZ = lerp(state.boatZ, state.boatTargetZ, 0.055);
+    if (Math.hypot(state.boatX - prevBX, state.boatZ - prevBZ) > 0.35) {
+      state.boatTrail.push({ x: state.boatX, z: state.boatZ });
+      if (state.boatTrail.length > 14) state.boatTrail.shift();
+    }
+
+    // Sky + sea gradient
+    const sky = ctx.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, theme.skyTop);
+    sky.addColorStop(0.32, theme.skyBot);
+    sky.addColorStop(0.38, theme.sea);
+    sky.addColorStop(1, theme.seaDeep);
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle sun/moon disc & drifting clouds
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(w * 0.84, h * 0.16, state.timeMode === 'night' ? 16 : 22, 0, Math.PI * 2);
+    ctx.fillStyle = state.timeMode === 'night' ? '#f5e6b8' : state.timeMode === 'golden' ? '#ffcf7d' : 'rgba(255,250,235,0.85)';
+    ctx.fill();
+    for (let i = 0; i < 4; i++) {
+      const cx = ((i * 230 + (reducedMotion ? 0 : state.t * 9)) % (w + 140)) - 70;
+      const cy = 28 + (i % 2) * 26;
+      ctx.fillStyle = theme.cloud;
+      ctx.beginPath();
+      ctx.roundRect(cx, cy, 68 + i * 12, 14, 7);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Sea wave rings
+    ctx.strokeStyle = theme.ripple;
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < 6; i++) {
+      const y = h * 0.44 + i * (h * 0.09);
+      const offset = reducedMotion ? 0 : Math.sin(state.t + i) * 14;
+      ctx.beginPath();
+      ctx.moveTo(20 + offset, y);
+      ctx.quadraticCurveTo(w * 0.5, y + 6, w - 20 + offset, y);
+      ctx.stroke();
+    }
+
+    // Painter's algorithm depth sort of islands
+    const sortedIslands = [...ISLANDS]
+      .filter((isl) => state.activeIsland === 'all' || isl.id === state.activeIsland)
+      .map((isl) => ({ isl, depth: project(isl.x, 0, isl.z, w, h).depth }))
+      .sort((a, b) => b.depth - a.depth);
+
+    for (const entry of sortedIslands) {
+      drawIsland(entry.isl, w, h, theme);
+    }
+
+    // Sort landmarks + boat by depth
+    state.hitTargets = [];
+    const visibleLandmarks = landmarks.filter((lm) => state.activeIsland === 'all' || lm.island === state.activeIsland);
+    const renderables = [
+      ...visibleLandmarks.map((lm) => ({ type: 'lm', lm, depth: project(lm.x, 20, lm.z, w, h).depth })),
+      { type: 'boat', depth: project(state.boatX, 4, state.boatZ, w, h).depth },
+    ].sort((a, b) => b.depth - a.depth);
+
+    for (const r of renderables) {
+      if (r.type === 'boat') drawTuanziBoat(w, h);
+      else drawLandmark(r.lm, w, h, theme);
+    }
+
+    if (!reducedMotion) state.t += 0.025;
+    window.requestAnimationFrame(drawFrame);
+  }
+
+  // Pointer orbit + click picking
+  function pointerPos(ev) {
+    const rect = canvas.getBoundingClientRect();
+    return { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
+  }
+
+  function hitTest(x, y) {
+    let best = null;
+    for (const t of state.hitTargets) {
+      const dist = Math.hypot(x - t.x, y - t.y);
+      if (dist <= t.r && (!best || t.depth < best.depth)) {
+        best = t;
+      }
+    }
+    return best?.id || null;
+  }
+
+  canvas.addEventListener('pointerdown', (ev) => {
+    state.dragging = true;
+    state.dragMoved = false;
+    state.lastX = ev.clientX;
+    state.lastY = ev.clientY;
+    canvas.setPointerCapture?.(ev.pointerId);
+  });
+
+  canvas.addEventListener('pointermove', (ev) => {
+    const pos = pointerPos(ev);
+    if (state.dragging) {
+      const dx = ev.clientX - state.lastX;
+      const dy = ev.clientY - state.lastY;
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) state.dragMoved = true;
+      state.targetYaw += dx * 0.008;
+      state.targetPitch = Math.max(0.28, Math.min(0.95, state.targetPitch + dy * 0.005));
+      state.lastX = ev.clientX;
+      state.lastY = ev.clientY;
+    } else {
+      state.hoveredId = hitTest(pos.x, pos.y);
+      canvas.style.cursor = state.hoveredId ? 'pointer' : 'grab';
+    }
+  });
+
+  canvas.addEventListener('pointerup', (ev) => {
+    if (state.dragging && !state.dragMoved) {
+      const pos = pointerPos(ev);
+      const hit = hitTest(pos.x, pos.y);
+      if (hit) selectLandmark(hit, true);
+    }
+    state.dragging = false;
+  });
+
+  // HUD controls
+  document.querySelectorAll('[data-island]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const islandId = btn.dataset.island;
+      state.activeIsland = islandId;
+      document.querySelectorAll('[data-island]').forEach((b) => b.classList.toggle('is-active', b === btn));
+      if (islandId === 'all') {
+        state.targetFocusX = 0;
+        state.targetFocusZ = 0;
+        state.targetZoom = 1.0;
+      } else {
+        const isl = ISLANDS.find((entry) => entry.id === islandId);
+        if (isl) {
+          state.targetFocusX = isl.x * 0.72;
+          state.targetFocusZ = isl.z * 0.72;
+          state.targetZoom = 1.25;
+        }
+        const firstLm = landmarks.find((lm) => lm.island === islandId);
+        if (firstLm) selectLandmark(firstLm.id, false);
+      }
+      renderDock();
+    });
+  });
+
+  document.querySelectorAll('[data-time]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.timeMode = btn.dataset.time;
+      document.querySelectorAll('[data-time]').forEach((b) => b.classList.toggle('is-active', b === btn));
+    });
+  });
+
+  document.getElementById('p1-rot-left')?.addEventListener('click', () => { state.targetYaw -= 0.45; });
+  document.getElementById('p1-rot-right')?.addEventListener('click', () => { state.targetYaw += 0.45; });
+  document.getElementById('p1-zoom-in')?.addEventListener('click', () => { state.targetZoom = Math.min(1.55, state.targetZoom + 0.18); });
+  document.getElementById('p1-zoom-out')?.addEventListener('click', () => { state.targetZoom = Math.max(0.75, state.targetZoom - 0.18); });
+  document.getElementById('p1-reset-cam')?.addEventListener('click', () => {
+    state.targetYaw = -0.58;
+    state.targetPitch = 0.56;
+    state.targetZoom = 1.0;
+    state.targetFocusX = 0;
+    state.targetFocusZ = 0;
+  });
+
+  window.addEventListener('lab:langchange', () => {
+    renderDock();
+    renderDossier();
+    const lm = landmarks.find((entry) => entry.id === state.selectedId);
+    if (lm) updateBubble(lm);
+  });
+
+  selectLandmark('mind-imprint', false);
+  window.requestAnimationFrame(drawFrame);
+}
+
+initArchipelago();
