@@ -8,11 +8,53 @@ activeProto: 1
 protoCss: /assets/lab/p1-archipelago.css
 protoJs: /assets/lab/p1-archipelago.js
 ---
-<div class="p1-shell">
+<section class="p1-world" aria-label="Interactive 3D archipelago explorer">
+  <h1 data-i18n-en="Yuxin Hou · The Archipelago of Inquiry" data-i18n-zh="侯煜欣 · 探索群岛">Yuxin Hou · The Archipelago of Inquiry</h1>
+
+  <div class="p1-island-tabs" role="group" aria-label="Jump to an island">
+    <button type="button" class="p1-island-btn is-active" data-island="all" data-i18n-en="All" data-i18n-zh="全部">All</button>
+    <button type="button" class="p1-island-btn" data-island="tools" data-i18n-en="Tools" data-i18n-zh="工具">Tools</button>
+    <button type="button" class="p1-island-btn" data-island="research" data-i18n-en="Research" data-i18n-zh="研究">Research</button>
+    <button type="button" class="p1-island-btn" data-island="writing" data-i18n-en="Writing" data-i18n-zh="写作">Writing</button>
+    <button type="button" class="p1-island-btn" data-island="garden" data-i18n-en="Garden" data-i18n-zh="随笔">Garden</button>
+  </div>
+  <div class="p1-time-controls" role="group" aria-label="Lighting mode">
+    <button type="button" class="p1-chip-btn is-active" data-time="day" data-i18n-en="Morning" data-i18n-zh="晨光">Morning</button>
+    <button type="button" class="p1-chip-btn" data-time="golden" data-i18n-en="Golden" data-i18n-zh="黄昏">Golden</button>
+    <button type="button" class="p1-chip-btn" data-time="night" data-i18n-en="Lanterns" data-i18n-zh="夜灯">Lanterns</button>
+  </div>
+
+  <canvas id="p1-canvas" width="900" height="560" tabindex="-1" role="img" aria-label="Interactive 3D archipelago with four islands representing Yuxin Hou's tools, research, writing, and personal essays. Drag to orbit or use landmark buttons below."></canvas>
+
+  <div class="p1-tuanzi-bubble" id="p1-tuanzi-bubble" aria-live="polite">
+    <span class="p1-bubble-icon">{% include 'dumpling.njk' %}</span>
+    <span id="p1-tuanzi-text" data-i18n-en="Drag to orbit · Tap a landmark to sail" data-i18n-zh="拖动旋转 · 点击地标启航">Drag to orbit · Tap a landmark to sail</span>
+  </div>
+
+  <div class="p1-camera-controls" aria-label="3D camera controls">
+    <button type="button" id="p1-rot-left" aria-label="Rotate left">↺</button>
+    <button type="button" id="p1-rot-right" aria-label="Rotate right">↻</button>
+    <button type="button" id="p1-zoom-in" aria-label="Zoom in">+</button>
+    <button type="button" id="p1-zoom-out" aria-label="Zoom out">−</button>
+    <button type="button" id="p1-reset-cam" data-i18n-en="Reset" data-i18n-zh="重置">Reset</button>
+  </div>
+
+  <div class="p1-landmark-dock" id="p1-landmark-dock" aria-label="Select a landmark"></div>
+  <dialog id="p1-panel" aria-labelledby="p1-project">
+    <form method="dialog">
+      <button type="button" id="p1-panel-lang" data-i18n-en="中文" data-i18n-zh="EN">中文</button>
+      <button autofocus data-i18n-en="Close ×" data-i18n-zh="关闭 ×">Close ×</button>
+    </form>
+    <div class="p1-dossier" id="p1-dossier"></div>
+  </dialog>
+</section>
+
+<div class="p1-shell" id="p1-text-fallback" tabindex="-1">
+  <a href="#lab-main" data-i18n-en="↑ Back to the islands" data-i18n-zh="↑ 返回群岛">↑ Back to the islands</a>
   <section class="p1-hero" aria-labelledby="p1-title">
     <div class="p1-hero-copy">
       <p class="p1-kicker" data-i18n-en="YUXIN HOU · PKU SOCIOLOGY PHD · PRINCETON VISITING · AI BUILDER" data-i18n-zh="侯煜欣 · 北京大学社会学博士生 · 普林斯顿访问 · AI 独立开发者">YUXIN HOU · PKU SOCIOLOGY PHD · PRINCETON VISITING · AI BUILDER</p>
-      <h1 id="p1-title" data-i18n-en="The Archipelago of Inquiry" data-i18n-zh="探索群岛 · 侯煜欣的 AI 与社会科学世界">The Archipelago of Inquiry</h1>
+      <h2 id="p1-title" data-i18n-en="The Archipelago of Inquiry" data-i18n-zh="探索群岛 · 侯煜欣的 AI 与社会科学世界">The Archipelago of Inquiry</h2>
       <p class="p1-thesis" data-i18n-en="{{ labCatalog.identity.thesis.en }}" data-i18n-zh="{{ labCatalog.identity.thesis.zh }}">{{ labCatalog.identity.thesis.en }}</p>
     </div>
     <div class="p1-hero-quick" aria-label="Direct flagship shortcuts">
@@ -24,55 +66,9 @@ protoJs: /assets/lab/p1-archipelago.js
         <span class="p1-q-label" data-i18n-en="Flagship paper" data-i18n-zh="代表工作论文">Flagship paper</span>
         <strong data-i18n-en="Opinion Structures →" data-i18n-zh="跨社会意见结构 →">Opinion Structures →</strong>
       </a>
-      <a class="p1-quick-link" href="#p1-text-fallback" data-i18n-en="Skip 3D → Text directory ↓" data-i18n-zh="跳过 3D → 完整文字目录 ↓">Skip 3D → Text directory ↓</a>
     </div>
   </section>
-
-  <section class="p1-stage-grid" aria-label="Interactive 3D archipelago explorer">
-    <div class="p1-viewport-card">
-      <div class="p1-hud-top">
-        <div class="p1-island-tabs" role="group" aria-label="Jump to an island">
-          <button type="button" class="p1-island-btn is-active" data-island="all" data-i18n-en="All 4 Islands" data-i18n-zh="全部四岛">All 4 Islands</button>
-          <button type="button" class="p1-island-btn" data-island="tools" data-i18n-en="Atelier · Tools" data-i18n-zh="工坊岛 · 工具">Atelier · Tools</button>
-          <button type="button" class="p1-island-btn" data-island="research" data-i18n-en="Observatory · Research" data-i18n-zh="观象台 · 研究">Observatory · Research</button>
-          <button type="button" class="p1-island-btn" data-island="writing" data-i18n-en="Reading Reef · Writing" data-i18n-zh="阅读礁 · 写作">Reading Reef · Writing</button>
-          <button type="button" class="p1-island-btn" data-island="garden" data-i18n-en="Garden Cove · Personal" data-i18n-zh="花园湾 · 随笔">Garden Cove · Personal</button>
-        </div>
-        <div class="p1-time-controls" role="group" aria-label="Lighting mode">
-          <button type="button" class="p1-chip-btn is-active" data-time="day" data-i18n-en="Morning" data-i18n-zh="晨光">Morning</button>
-          <button type="button" class="p1-chip-btn" data-time="golden" data-i18n-en="Golden" data-i18n-zh="黄昏">Golden</button>
-          <button type="button" class="p1-chip-btn" data-time="night" data-i18n-en="Lanterns" data-i18n-zh="夜灯">Lanterns</button>
-        </div>
-      </div>
-
-      <div class="p1-canvas-wrap" id="p1-canvas-wrap">
-        <canvas id="p1-canvas" width="900" height="560" role="img" aria-label="Interactive 3D archipelago with four islands representing Yuxin Hou's tools, research, writing, and personal essays. Drag to orbit or use landmark buttons below."></canvas>
-
-        <div class="p1-tuanzi-bubble" id="p1-tuanzi-bubble" aria-live="polite">
-          <span class="p1-bubble-icon">{% include 'dumpling.njk' %}</span>
-          <span id="p1-tuanzi-text" data-i18n-en="Drag to orbit the sea, or tap any landmark—I’ll sail right over!" data-i18n-zh="拖动海面旋转视角，或点击任意地标，我驾纸船带你过去！">Drag to orbit the sea, or tap any landmark—I’ll sail right over!</span>
-        </div>
-
-        <div class="p1-camera-controls" aria-label="3D camera controls">
-          <button type="button" id="p1-rot-left" aria-label="Rotate left">↺</button>
-          <button type="button" id="p1-rot-right" aria-label="Rotate right">↻</button>
-          <button type="button" id="p1-zoom-in" aria-label="Zoom in">+</button>
-          <button type="button" id="p1-zoom-out" aria-label="Zoom out">−</button>
-          <button type="button" id="p1-reset-cam" data-i18n-en="Reset" data-i18n-zh="重置">Reset</button>
-        </div>
-      </div>
-
-      <div class="p1-landmark-dock" id="p1-landmark-dock" aria-label="Select a landmark"></div>
-    </div>
-
-    <aside class="p1-dossier" id="p1-dossier" aria-live="polite" aria-label="Selected landmark field dossier">
-      <div class="p1-dossier-empty">
-        <p data-i18n-en="Loading archipelago dossier…" data-i18n-zh="正在载入岛屿档案……">Loading archipelago dossier…</p>
-      </div>
-    </aside>
-  </section>
-
-  <section class="p1-fallback" id="p1-text-fallback" aria-labelledby="p1-directory-heading">
+  <section class="p1-fallback" aria-labelledby="p1-directory-heading">
     <div class="p1-fallback-head">
       <div>
         <h2 id="p1-directory-heading" data-i18n-en="Complete Text Directory (Selected vs. Latest)" data-i18n-zh="完整文字目录（精选 vs. 最新）">Complete Text Directory (Selected vs. Latest)</h2>
@@ -120,5 +116,15 @@ protoJs: /assets/lab/p1-archipelago.js
         </ul>
       </div>
     </div>
+    <ul class="p1-item-list">
+      {% for item in labCatalog.items %}
+      {% if not item.selected and not item.latest %}
+      <li><h4><a href="{{ item.primaryLink.url }}" data-i18n-en="{{ item.title.en }}" data-i18n-zh="{{ item.title.zh }}">{{ item.title.en }}</a></h4>
+        <span class="p1-lang-tag" data-i18n-en="{{ item.langBadge.en }}" data-i18n-zh="{{ item.langBadge.zh }}">{{ item.langBadge.en }}</span>
+        <p data-i18n-en="{{ item.summary.en }}" data-i18n-zh="{{ item.summary.zh }}">{{ item.summary.en }}</p>
+      </li>
+      {% endif %}
+      {% endfor %}
+    </ul>
   </section>
 </div>

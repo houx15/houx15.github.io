@@ -2,7 +2,7 @@
 <html lang="en" data-lab-lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1{% if activeProto == 1 %}, viewport-fit=cover{% endif %}">
   <title>{{ title }} · Yuxin Hou Lab</title>
   <meta name="description" content="{{ description }}">
   <meta name="robots" content="noindex, nofollow">
@@ -27,7 +27,10 @@
         </nav>
       </div>
       <div class="lab-topbar-actions">
-        <button type="button" class="lab-lang-btn" id="lab-lang-toggle" aria-label="Switch language between English and Chinese">
+        {% if activeProto == 1 %}
+        <a class="p1-skip" href="#p1-text-fallback" data-i18n-en="Skip to text ↓" data-i18n-zh="文字目录 ↓">Skip to text ↓</a>
+        {% endif %}
+        <button type="button" class="lab-lang-btn" id="lab-lang-toggle" aria-label="{% if activeProto == 1 %}EN / 中文 · {% endif %}Switch language between English and Chinese">
           <span class="lang-pill-en">EN</span>
           <span aria-hidden="true">/</span>
           <span class="lang-pill-zh">中文</span>

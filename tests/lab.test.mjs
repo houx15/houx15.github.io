@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import os from 'node:os';
+import { execFileSync } from 'node:child_process';
 import { load } from 'cheerio';
 import buildLabCatalog from '../src/_data/labCatalog.js';
 
@@ -30,8 +32,16 @@ test('labCatalog excludes drafts and exposes Selected, Latest, and 4 prototype b
   }
 });
 
-test('built _site has isolated /lab/1..4 prototypes with zero leakage onto live homepage', async () => {
-  const siteDir = path.resolve('_site');
+test('built _site has isolated /lab/1..4 prototypes with zero leakage onto live homepage', async (t) => {
+  // CI runs tests before the production build. Keep this build isolated.
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lab-build-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  for (const name of ['src', 'lib', 'content', 'eleventy.config.js', 'package.json']) {
+    await fs.cp(name, path.join(dir, name), { recursive: true });
+  }
+  await fs.symlink(path.resolve('node_modules'), path.join(dir, 'node_modules'), 'dir');
+  execFileSync(process.execPath, [path.resolve('node_modules/@11ty/eleventy/cmd.cjs')], { cwd: dir });
+  const siteDir = path.join(dir, '_site');
   const homeHtml = await fs.readFile(path.join(siteDir, 'index.html'), 'utf8');
   assert.ok(!homeHtml.includes('/assets/lab/'), 'Live homepage must not load lab assets');
 
@@ -58,6 +68,14 @@ test('built _site has isolated /lab/1..4 prototypes with zero leakage onto live 
       if (Number(otherNum) !== num) {
         assert.ok(!html.includes(otherBundle), `/lab/${num}/ must not load ${otherBundle}`);
       }
+    }
+    if (num === 1) {
+      assert.match($('meta[name="viewport"]').attr('content'), /viewport-fit=cover/);
+      assert.equal($('.p1-world canvas').length, 1);
+      assert.equal($('.p1-skip').attr('href'), '#p1-text-fallback');
+      assert.equal($('dialog #p1-dossier').length, 1);
+      const links = new Set($('#p1-text-fallback a').map((_, a) => $(a).attr('href')).get());
+      for (const item of catalogJson.items) assert.ok(links.has(item.primaryLink.url), item.id);
     }
     assert.ok($('.lab-brief-card').length === 1, `/lab/${num}/ must include prototype brief`);
   }

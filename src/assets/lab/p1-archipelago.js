@@ -97,11 +97,11 @@ function lerp(a, b, t) {
 
 async function initArchipelago() {
   const canvas = document.getElementById('p1-canvas');
-  const wrap = document.getElementById('p1-canvas-wrap');
+  const panel = document.getElementById('p1-panel');
   const dockEl = document.getElementById('p1-landmark-dock');
   const dossierEl = document.getElementById('p1-dossier');
   const bubbleTextEl = document.getElementById('p1-tuanzi-text');
-  if (!canvas || !wrap) return;
+  if (!canvas || !panel) return;
 
   const catalog = await loadLabCatalog();
   const byId = new Map(catalog.items.map((item) => [item.id, item]));
@@ -110,13 +110,22 @@ async function initArchipelago() {
     .filter((lm) => Boolean(lm.item));
 
   const ctx = canvas.getContext('2d');
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let reducedMotion = motion.matches;
+  motion.addEventListener('change', () => {
+    reducedMotion = motion.matches;
+    state.velocity = 0;
+    state.boatTrail = [];
+  });
 
   const state = {
-    yaw: -0.58,
-    targetYaw: -0.58,
-    pitch: 0.56,
-    targetPitch: 0.56,
+    velocity: 0,
+    panelShift: 0,
+    labels: [],
+    yaw: -0.24,
+    targetYaw: -0.24,
+    pitch: 0.63,
+    targetPitch: 0.63,
     zoom: 0.88,
     targetZoom: 0.88,
     focusX: 0,
@@ -129,8 +138,8 @@ async function initArchipelago() {
     hoveredId: null,
     boatX: -95,
     boatZ: -35,
-    boatTargetX: -140,
-    boatTargetZ: -90,
+    boatTargetX: -38,
+    boatTargetZ: -36,
     boatTrail: [],
     t: 0,
     hitTargets: [],
@@ -141,67 +150,91 @@ async function initArchipelago() {
   };
 
   function resizeCanvas() {
-    const rect = wrap.getBoundingClientRect();
+    const rect = canvas.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.max(300, Math.round(rect.width * dpr));
     canvas.height = Math.max(260, Math.round(rect.height * dpr));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
   resizeCanvas();
-  window.addEventListener('resize', resizeCanvas);
+  new ResizeObserver(resizeCanvas).observe(canvas);
 
   function project(wx, wy, wz, w, h) {
     const dx = wx - state.focusX;
     const dz = wz - state.focusZ;
-    const cy = Math.cos(state.yaw);
-    const sy = Math.sin(state.yaw);
+    // Turn the long axis up the screen on narrow phones.
+    const portrait = w < h * 0.8;
+    const yaw = state.yaw + (portrait ? Math.PI / 2 : 0);
+    const cy = Math.cos(yaw);
+    const sy = Math.sin(yaw);
     const rx = dx * cy - dz * sy;
     const rz = dx * sy + dz * cy;
 
-    const cp = Math.cos(state.pitch);
-    const sp = Math.sin(state.pitch);
+    const pitch = state.pitch + (portrait ? 0.27 : 0);
+    const cp = Math.cos(pitch);
+    const sp = Math.sin(pitch);
     const ry = wy * cp - rz * sp;
     const rz2 = wy * sp + rz * cp;
 
-    const fov = 720;
-    const dist = 660 / state.zoom;
-    const scale = fov / Math.max(120, dist + rz2);
-    const responsiveScale = Math.min(w / 780, h / 460);
-    const s = scale * Math.max(0.54, Math.min(1.16, responsiveScale));
+    const fov = 1300;
+    const dist = 1150 / state.zoom;
+    const scale = fov / Math.max(120, dist - rz2);
+    const responsiveScale = portrait ? Math.min(w / 510, h / 910) : Math.min(w / 690, h / 570);
+    const s = scale * responsiveScale;
 
     return {
-      x: w * 0.5 + rx * s,
-      y: h * 0.58 - ry * s,
+      x: w * 0.5 + rx * s - (w > 740 ? state.panelShift * Math.min(210, w * 0.22) : 0),
+      y: h * (h < 581 ? 0.52 : 0.55) - ry * s - (w <= 740 ? state.panelShift * h * 0.14 : 0),
       scale: s,
-      depth: rz2,
+      depth: -rz2,
     };
   }
 
   function selectLandmark(id, focusCamera = true) {
     const lm = landmarks.find((entry) => entry.id === id) || landmarks[0];
     if (!lm) return;
+    state.velocity = 0;
+    if (state.activeIsland !== 'all' && state.activeIsland !== lm.island) {
+      state.activeIsland = 'all';
+      document.querySelectorAll('[data-island]').forEach((b) => b.classList.toggle('is-active', b.dataset.island === 'all'));
+    }
     state.selectedId = lm.id;
-    state.boatTargetX = lm.x * 0.72;
-    state.boatTargetZ = lm.z * 0.72;
+    state.boatTargetX = lm.x * 0.2;
+    state.boatTargetZ = lm.z * 0.48;
     if (focusCamera) {
-      state.targetFocusX = lm.x * 0.35;
-      state.targetFocusZ = lm.z * 0.35;
+      state.targetFocusX = lm.x * 0.85;
+      state.targetFocusZ = lm.z * 0.85;
       state.targetZoom = Math.max(1.06, state.targetZoom);
     }
     renderDock();
     renderDossier();
     updateBubble(lm);
+    if (focusCamera) {
+      if (!panel.open) panel.showModal();
+      panel.scrollTop = 0;
+      panel.querySelector('[autofocus]').focus({ preventScroll: true });
+    }
   }
+
+  document.getElementById('p1-panel-lang').addEventListener('click', () => document.getElementById('lab-lang-toggle').click());
+  panel.addEventListener('close', () => {
+    const selected = dockEl.querySelector('.is-selected');
+    selected?.focus({ preventScroll: true });
+    selected?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
+  panel.addEventListener('click', (ev) => {
+    if (ev.target === panel) panel.close();
+  });
 
   function updateBubble(lm) {
     if (!bubbleTextEl || !lm) return;
     const lang = getLabLang();
     const island = ISLANDS.find((isl) => isl.id === lm.island);
     const islandName = island ? island.name[lang] : '';
-    const title = lm.item.title[lang];
+    const title = SHORT_LABELS[lm.id][lang];
     bubbleTextEl.textContent = lang === 'zh'
-      ? `团子已驶向【${islandName}】· ${title}`
-      : `Sailing to ${islandName} · ${title}`;
+      ? `团子驶向${islandName} · ${title}`
+      : `Sailing to ${title}`;
   }
 
   function renderDock() {
@@ -215,7 +248,7 @@ async function initArchipelago() {
       const active = lm.id === state.selectedId ? ' is-selected' : '';
       return `<button type="button" class="p1-dock-btn${active}" data-lm="${lm.id}">
         <span class="p1-dock-dot" style="background:${col}" aria-hidden="true"></span>
-        <span>${escapeHtml(lm.item.title[lang])}</span>
+        <span>${escapeHtml(SHORT_LABELS[lm.id][lang])}</span>
       </button>`;
     }).join('');
 
@@ -256,7 +289,7 @@ async function initArchipelago() {
         <span class="p1-lang-tag">${escapeHtml(item.langBadge[lang])}</span>
         ${item.selected ? `<span class="p1-lang-tag">${lang === 'zh' ? '精选' : 'Selected'}</span>` : ''}
       </div>
-      <h2>${escapeHtml(item.title[lang])}</h2>
+      <h2 id="p1-project">${escapeHtml(item.title[lang])}</h2>
       <p class="p1-dossier-question">${escapeHtml(item.question[lang])}</p>
       <p class="p1-dossier-summary">${escapeHtml(item.summary[lang])}</p>
       <p class="p1-dossier-date">${escapeHtml(item.dateLabel[lang])}</p>
@@ -321,15 +354,6 @@ async function initArchipelago() {
     ctx.lineWidth = 1.2;
     ctx.stroke();
 
-    // Island caption
-    const center = project(isl.x, isl.h + bob, isl.z + isl.rz * 0.72, w, h);
-    const lang = getLabLang();
-    ctx.save();
-    ctx.font = '700 11.5px -apple-system, BlinkMacSystemFont, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = state.timeMode === 'night' ? '#cfdced' : 'rgba(255,255,255,0.92)';
-    ctx.fillText(isl.name[lang], center.x, center.y + 14);
-    ctx.restore();
   }
 
   function drawLandmark(lm, w, h, theme) {
@@ -442,21 +466,8 @@ async function initArchipelago() {
 
     // Floating readable label for selected, hovered, or top anchors
     const isAnchor = lm.id === 'mind-imprint' || lm.id === 'opinion-structures' || lm.id === 'review-hub' || lm.id === 'garden-wasteland';
-    const showLabel = isSelected || isHovered || (w >= 540 ? lm.item.selected : isAnchor);
-    if (showLabel) {
-      const lang = getLabLang();
-      const shortLabel = SHORT_LABELS[lm.id]?.[lang] || lm.item.title[lang].slice(0, 18);
-      ctx.font = `${isSelected ? '700' : '600'} 11.5px -apple-system, BlinkMacSystemFont, sans-serif`;
-      const tw = ctx.measureText(shortLabel).width;
-      const lx = Math.max(6, Math.min(w - tw - 20, top.x - tw / 2 - 7));
-      const ly = Math.max(8, top.y - 24);
-      ctx.fillStyle = isSelected ? '#1c2426' : theme.labelBg;
-      ctx.beginPath();
-      ctx.roundRect(lx, ly, tw + 14, 20, 7);
-      ctx.fill();
-      ctx.fillStyle = isSelected ? '#faf7ee' : theme.labelInk;
-      ctx.textAlign = 'center';
-      ctx.fillText(shortLabel, lx + (tw + 14) / 2, ly + 13.5);
+    if (isSelected || isHovered || isAnchor) {
+      state.labels.push({ id: lm.id, top, priority: isHovered ? 2 : isSelected ? 1 : 0 });
     }
 
     ctx.restore();
@@ -468,6 +479,30 @@ async function initArchipelago() {
       r: Math.max(22, bw * 1.45),
       depth: base.depth,
     });
+  }
+
+  function drawLabels(w, h, theme) {
+    const placed = [];
+    ctx.save();
+    ctx.font = '600 13px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.textAlign = 'center';
+    for (const { id, top, priority } of state.labels.sort((a, b) => b.priority - a.priority)) {
+      if (top.x < 0 || top.x > w || top.y < 0 || top.y > h) continue;
+      const text = SHORT_LABELS[id][getLabLang()];
+      const width = ctx.measureText(text).width + 18;
+      const x = Math.max(6, Math.min(w - width - 6, top.x - width / 2));
+      const y = top.y - 32;
+      if (placed.some((r) => Math.abs(r.y - y) < 28 && r.x < x + width + 4 && x < r.x + r.width + 4)) continue;
+      placed.push({ x, y, width, id });
+      ctx.fillStyle = priority ? '#1c2426' : theme.labelBg;
+      ctx.beginPath();
+      ctx.roundRect(x, y, width, 24, 9);
+      ctx.fill();
+      ctx.fillStyle = priority ? '#fffdf8' : theme.labelInk;
+      ctx.fillText(text, x + width / 2, y + 16);
+    }
+    ctx.restore();
+    state.labelTargets = placed;
   }
 
   function drawTuanziBoat(w, h) {
@@ -515,24 +550,37 @@ async function initArchipelago() {
     ctx.restore();
   }
 
-  function drawFrame() {
-    const rect = wrap.getBoundingClientRect();
+  let previousFrame = 0;
+  function drawFrame(now) {
+    const dt = Math.min(50, now - previousFrame);
+    previousFrame = now;
+    if (!state.dragging && !reducedMotion) {
+      state.targetYaw += state.velocity * dt;
+      state.velocity *= Math.exp(-dt / 170);
+    }
+    const ease = (rate) => reducedMotion ? 1 : 1 - Math.pow(1 - rate, dt / 16.67);
+    if (window.scrollY >= canvas.clientHeight) {
+      window.requestAnimationFrame(drawFrame);
+      return;
+    }
+    const rect = canvas.getBoundingClientRect();
     const w = rect.width;
     const h = rect.height;
     const theme = THEMES[state.timeMode] || THEMES.day;
 
     // Smooth camera & boat interpolation
-    state.yaw = lerp(state.yaw, state.targetYaw, 0.1);
-    state.pitch = lerp(state.pitch, state.targetPitch, 0.1);
-    state.zoom = lerp(state.zoom, state.targetZoom, 0.1);
-    state.focusX = lerp(state.focusX, state.targetFocusX, 0.08);
-    state.focusZ = lerp(state.focusZ, state.targetFocusZ, 0.08);
+    state.panelShift = lerp(state.panelShift, panel.open ? 1 : 0, ease(0.14));
+    state.yaw = lerp(state.yaw, state.targetYaw, ease(0.1));
+    state.pitch = lerp(state.pitch, state.targetPitch, ease(0.1));
+    state.zoom = lerp(state.zoom, state.targetZoom, ease(0.1));
+    state.focusX = lerp(state.focusX, state.targetFocusX, ease(0.08));
+    state.focusZ = lerp(state.focusZ, state.targetFocusZ, ease(0.08));
 
     const prevBX = state.boatX;
     const prevBZ = state.boatZ;
-    state.boatX = lerp(state.boatX, state.boatTargetX, 0.055);
-    state.boatZ = lerp(state.boatZ, state.boatTargetZ, 0.055);
-    if (Math.hypot(state.boatX - prevBX, state.boatZ - prevBZ) > 0.35) {
+    state.boatX = lerp(state.boatX, state.boatTargetX, ease(0.055));
+    state.boatZ = lerp(state.boatZ, state.boatTargetZ, ease(0.055));
+    if (!reducedMotion && Math.hypot(state.boatX - prevBX, state.boatZ - prevBZ) > 0.35) {
       state.boatTrail.push({ x: state.boatX, z: state.boatZ });
       if (state.boatTrail.length > 14) state.boatTrail.shift();
     }
@@ -562,15 +610,16 @@ async function initArchipelago() {
     }
     ctx.restore();
 
-    // Sea wave rings
+    // Short, staggered glints along the waves
     ctx.strokeStyle = theme.ripple;
     ctx.lineWidth = 1.2;
-    for (let i = 0; i < 6; i++) {
-      const y = h * 0.44 + i * (h * 0.09);
-      const offset = reducedMotion ? 0 : Math.sin(state.t + i) * 14;
+    for (let i = 0; i < 96; i++) {
+      const y = h * (0.38 + ((i * 47) % 97) / 155);
+      const x = w * ((i * 73) % 101) / 101 + Math.sin(state.t + i) * 8;
+      const length = 5 + (i % 6) * 4;
       ctx.beginPath();
-      ctx.moveTo(20 + offset, y);
-      ctx.quadraticCurveTo(w * 0.5, y + 6, w - 20 + offset, y);
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + length / 2, y + 3, x + length, y);
       ctx.stroke();
     }
 
@@ -586,6 +635,7 @@ async function initArchipelago() {
 
     // Sort landmarks + boat by depth
     state.hitTargets = [];
+    state.labels = [];
     const visibleLandmarks = landmarks.filter((lm) => state.activeIsland === 'all' || lm.island === state.activeIsland);
     const renderables = [
       ...visibleLandmarks.map((lm) => ({ type: 'lm', lm, depth: project(lm.x, 20, lm.z, w, h).depth })),
@@ -597,7 +647,8 @@ async function initArchipelago() {
       else drawLandmark(r.lm, w, h, theme);
     }
 
-    if (!reducedMotion) state.t += 0.025;
+    drawLabels(w, h, theme);
+    if (!reducedMotion) state.t += dt * 0.0015;
     window.requestAnimationFrame(drawFrame);
   }
 
@@ -608,17 +659,24 @@ async function initArchipelago() {
   }
 
   function hitTest(x, y) {
+    const label = state.labelTargets?.find((r) => x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + 24);
+    if (label) return label.id;
     let best = null;
     for (const t of state.hitTargets) {
       const dist = Math.hypot(x - t.x, y - t.y);
-      if (dist <= t.r && (!best || t.depth < best.depth)) {
-        best = t;
+      if (dist <= t.r && (!best || dist < best.dist)) {
+        best = { ...t, dist };
       }
     }
     return best?.id || null;
   }
 
   canvas.addEventListener('pointerdown', (ev) => {
+    if (!ev.isPrimary || ev.button !== 0) return;
+    state.velocity = 0;
+    state.lastTime = ev.timeStamp;
+    state.startX = ev.clientX;
+    state.startY = ev.clientY;
     state.dragging = true;
     state.dragMoved = false;
     state.lastX = ev.clientX;
@@ -627,11 +685,16 @@ async function initArchipelago() {
   });
 
   canvas.addEventListener('pointermove', (ev) => {
+    if (!ev.isPrimary) return;
     const pos = pointerPos(ev);
     if (state.dragging) {
       const dx = ev.clientX - state.lastX;
       const dy = ev.clientY - state.lastY;
-      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) state.dragMoved = true;
+      if (!state.dragMoved && Math.hypot(ev.clientX - state.startX, ev.clientY - state.startY) < 5) return;
+      state.dragMoved = true;
+      const speed = dx * 0.008 / Math.max(8, ev.timeStamp - state.lastTime);
+      state.velocity = lerp(state.velocity, Math.max(-0.006, Math.min(0.006, speed)), 0.45);
+      state.lastTime = ev.timeStamp;
       state.targetYaw += dx * 0.008;
       state.targetPitch = Math.max(0.28, Math.min(0.95, state.targetPitch + dy * 0.005));
       state.lastX = ev.clientX;
@@ -643,6 +706,8 @@ async function initArchipelago() {
   });
 
   canvas.addEventListener('pointerup', (ev) => {
+    if (!ev.isPrimary) return;
+    if (ev.timeStamp - state.lastTime > 70) state.velocity = 0;
     if (state.dragging && !state.dragMoved) {
       const pos = pointerPos(ev);
       const hit = hitTest(pos.x, pos.y);
@@ -650,6 +715,12 @@ async function initArchipelago() {
     }
     state.dragging = false;
   });
+
+  canvas.addEventListener('lostpointercapture', () => {
+    if (state.dragging) state.velocity = 0;
+    state.dragging = false;
+  });
+  canvas.addEventListener('pointerleave', () => { state.hoveredId = null; });
 
   // HUD controls
   document.querySelectorAll('[data-island]').forEach((btn) => {
@@ -660,7 +731,7 @@ async function initArchipelago() {
       if (islandId === 'all') {
         state.targetFocusX = 0;
         state.targetFocusZ = 0;
-        state.targetZoom = 1.0;
+        state.targetZoom = 0.88;
       } else {
         const isl = ISLANDS.find((entry) => entry.id === islandId);
         if (isl) {
@@ -687,21 +758,20 @@ async function initArchipelago() {
   document.getElementById('p1-zoom-in')?.addEventListener('click', () => { state.targetZoom = Math.min(1.55, state.targetZoom + 0.18); });
   document.getElementById('p1-zoom-out')?.addEventListener('click', () => { state.targetZoom = Math.max(0.75, state.targetZoom - 0.18); });
   document.getElementById('p1-reset-cam')?.addEventListener('click', () => {
-    state.targetYaw = -0.58;
-    state.targetPitch = 0.56;
-    state.targetZoom = 1.0;
-    state.targetFocusX = 0;
-    state.targetFocusZ = 0;
+    state.targetYaw = -0.24;
+    state.targetPitch = 0.63;
+    state.velocity = 0;
+    document.querySelector('[data-island="all"]').click();
   });
 
   window.addEventListener('lab:langchange', () => {
     renderDock();
     renderDossier();
     const lm = landmarks.find((entry) => entry.id === state.selectedId);
-    if (lm) updateBubble(lm);
+    if (lm && panel.open) updateBubble(lm);
   });
 
-  selectLandmark('mind-imprint', false);
+  renderDock();
   window.requestAnimationFrame(drawFrame);
 }
 
