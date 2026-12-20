@@ -2,10 +2,11 @@
 <html lang="en" data-lab-lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1{% if activeProto == 1 %}, viewport-fit=cover{% endif %}">
+  <meta name="viewport" content="width=device-width, initial-scale=1{% if activeProto == 1 or activeProto == 'house' %}, viewport-fit=cover{% endif %}">
   <title>{{ title }} · Yuxin Hou Lab</title>
   <meta name="description" content="{{ description }}">
   <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cellipse cx='32' cy='34' rx='26' ry='22' fill='%23fff' stroke='%23271d16' stroke-width='4'/%3E%3Ccircle cx='24' cy='33' r='3' fill='%23271d16'/%3E%3Ccircle cx='40' cy='33' r='3' fill='%23271d16'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/assets/lab/lab-common.css">
   {% if protoCss %}<link rel="stylesheet" href="{{ protoCss }}">{% endif %}
 </head>
@@ -20,6 +21,7 @@
           <span data-i18n-en="2027 Lab" data-i18n-zh="2027 实验场">2027 Lab</span>
         </a>
         <nav class="lab-proto-nav" aria-label="Homepage prototypes">
+          <a href="/lab/house/"{% if activeProto == 'house' %} aria-current="page"{% endif %}><span class="lab-num">★</span> <span data-i18n-en="House" data-i18n-zh="3D 小屋">House</span></a>
           <a href="/lab/1/"{% if activeProto == 1 %} aria-current="page"{% endif %}><span class="lab-num">01</span> <span data-i18n-en="3D World" data-i18n-zh="3D 群岛">3D World</span></a>
           <a href="/lab/2/"{% if activeProto == 2 %} aria-current="page"{% endif %}><span class="lab-num">02</span> <span data-i18n-en="Game" data-i18n-zh="认知游戏">Game</span></a>
           <a href="/lab/3/"{% if activeProto == 3 %} aria-current="page"{% endif %}><span class="lab-num">03</span> <span data-i18n-en="Workbench" data-i18n-zh="实验台">Workbench</span></a>
@@ -29,8 +31,10 @@
       <div class="lab-topbar-actions">
         {% if activeProto == 1 %}
         <a class="p1-skip" href="#p1-text-fallback" data-i18n-en="Skip to text ↓" data-i18n-zh="文字目录 ↓">Skip to text ↓</a>
+        {% elseif activeProto == 'house' %}
+        <a class="house-skip" href="#house-text-fallback" data-i18n-en="Directory &amp; Papers ↓" data-i18n-zh="文字目录 ↓">Directory &amp; Papers ↓</a>
         {% endif %}
-        <button type="button" class="lab-lang-btn" id="lab-lang-toggle" aria-label="{% if activeProto == 1 %}EN / 中文 · {% endif %}Switch language between English and Chinese">
+        <button type="button" class="lab-lang-btn" id="lab-lang-toggle" aria-label="{% if activeProto == 1 or activeProto == 'house' %}EN / 中文 · {% endif %}Switch language between English and Chinese">
           <span class="lang-pill-en">EN</span>
           <span aria-hidden="true">/</span>
           <span class="lang-pill-zh">中文</span>
@@ -43,7 +47,7 @@
   <main id="lab-main" tabindex="-1">
     {{ content | safe }}
 
-    {% if activeProto >= 1 and activeProto <= 4 %}
+    {% if activeProto == 1 or activeProto == 2 or activeProto == 3 or activeProto == 4 %}
       {% set proto = labCatalog.prototypes[activeProto - 1] %}
       <section class="lab-brief-shell" aria-labelledby="proto-brief-heading">
         <details class="lab-brief-card">

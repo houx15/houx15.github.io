@@ -1,0 +1,841 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { milestones } from '../assets/biography.js';
+import { storyCards } from '../assets/companion-stories.js';
+
+export default async function buildLabHouse() {
+  const root = process.cwd();
+  const sportsRaw = await fs.readFile(path.join(root, 'src/_data/sports.json'), 'utf8');
+  const rawSports = JSON.parse(sportsRaw);
+
+  // Flag broken TLS link noted in SITE-REVIEW.md so we never emit a broken outbound URL silently.
+  const races = rawSports.map((r) => {
+    const brokenTls = typeof r.url === 'string' && r.url.includes('race.leiut.cn');
+    return {
+      date: r.date,
+      name: { en: r.name.en, zh: r.name['zh-CN'] },
+      distance: { en: r.distance.en, zh: r.distance['zh-CN'] },
+      url: brokenTls ? null : r.url,
+      linkNote: brokenTls
+        ? {
+            en: 'Organizer link omitted (TLS hostname mismatch) · [PLACEHOLDER: verified finish time & photo]',
+            zh: '原赛事链接存在 TLS 证书问题暂不外链 · [待补充：完赛时间与照片]',
+          }
+        : null,
+      km: Number((r.distance.en.match(/(\d+)\s*km/i) || [])[1] || 0),
+      dnf: /DNF/i.test(r.distance.en),
+    };
+  });
+
+  const timelineEras = [...milestones]
+    .sort((a, b) => a.start - b.start || a.end - b.end)
+    .map((m) => ({
+      id: m.id,
+      group: m.group,
+      start: m.start,
+      end: m.end,
+      period: { en: m.en.period, zh: m['zh-CN'].period },
+      kind: { en: m.en.kind, zh: m['zh-CN'].kind },
+      title: { en: m.en.title, zh: m['zh-CN'].title },
+      description: { en: m.en.description, zh: m['zh-CN'].description },
+      links: (m.links || []).map((l) => ({
+        url: l.url,
+        label: { en: l.en, zh: l['zh-CN'] },
+      })),
+    }));
+
+  const capsules = storyCards.map((c) => ({
+    id: c.id,
+    face: c.face,
+    title: { en: c.en.title, zh: c['zh-CN'].title },
+    text: {
+      en: c.en.text.replace(/\bHer\b/g, 'Yuxin’s').replace(/\bher\b/g, 'their').replace(/\bShe\b/g, 'Yuxin').replace(/\bshe\b/g, 'they'),
+      zh: c['zh-CN'].text.replace(/她的/g, '煜欣的').replace(/她/g, '煜欣'),
+    },
+    url: c.url,
+  }));
+
+  const rooms = [
+    {
+      id: 'study',
+      name: { en: 'The Study', zh: '书房' },
+      subtitle: {
+        en: 'Books, AI tools, opinion research & essays by the sunlit window',
+        zh: '窗边书桌、书架、AI 工具、民意研究与写作笔记',
+      },
+      badge: { en: 'Room 1 · Study', zh: '1号房 · 书房' },
+      accent: '#b85a3a',
+      floorPos: { x: 0, z: 0 },
+      doors: [
+        { to: 'sports', label: { en: 'Sports Room →', zh: '去运动房 →' }, side: 'right' },
+        { to: 'fun', label: { en: 'Fun Room →', zh: '去游乐房 →' }, side: 'front' },
+      ],
+    },
+    {
+      id: 'sports',
+      name: { en: 'Sports & Aid Station', zh: '运动房 · 补给站' },
+      subtitle: {
+        en: 'Trail ultras, triathlon, CrossFit, mountain maps & personal pace splits',
+        zh: '越野跑、铁人三项、CrossFit、山野地图与个人节奏校准',
+      },
+      badge: { en: 'Room 2 · Sports', zh: '2号房 · 运动房' },
+      accent: '#2f6b78',
+      floorPos: { x: 1, z: 0 },
+      doors: [
+        { to: 'study', label: { en: '← Back to Study', zh: '← 回书房' }, side: 'left' },
+        { to: 'fun', label: { en: 'Fun Room →', zh: '去游乐房 →' }, side: 'front' },
+      ],
+    },
+    {
+      id: 'fun',
+      name: { en: 'Fun Room & Mini Park', zh: '游乐房 · 小游乐园' },
+      subtitle: {
+        en: 'Detective arcade, 涌现FM studio, gashapon, poetry magnets & living garden',
+        zh: '探案街机、涌现FM 录音角、团子扭蛋机、诗歌磁贴与花园角落',
+      },
+      badge: { en: 'Room 3 · Fun Park', zh: '3号房 · 游乐房' },
+      accent: '#9a5a82',
+      floorPos: { x: 0.5, z: 1 },
+      doors: [
+        { to: 'study', label: { en: '← Study', zh: '← 回书房' }, side: 'left' },
+        { to: 'sports', label: { en: 'Sports Room →', zh: '去运动房 →' }, side: 'right' },
+      ],
+    },
+  ];
+
+  // Every single one of the 23 labCatalog items lives as a purposeful physical object.
+  const objects = [
+    // === STUDY (17 catalog items) ===
+    {
+      id: 'obj-mind-imprint',
+      catalogId: 'mind-imprint',
+      room: 'study',
+      kind: 'monitor',
+      x: 28, y: 58, z: -112,
+      label: { en: 'Thinking-Card Monitor', zh: '思维印记显示器' },
+      short: { en: 'Mind Imprint', zh: '思维印记' },
+      whyObject: {
+        en: 'Main desk monitor open to structured thinking cards that keep human judgment in front.',
+        zh: '主书桌显示器，屏幕上是把人类独立判断放在前面的结构化思维卡。',
+      },
+      tuanziLine: {
+        en: 'Write your own hunch first — Mind Imprint only peeks in after you think!',
+        zh: '先写下你自己的直觉，思维印记才会在后面轻声提醒！',
+      },
+      playMode: 'mind-imprint',
+    },
+    {
+      id: 'obj-booky-epub',
+      catalogId: 'booky-epub',
+      room: 'study',
+      kind: 'eink',
+      x: -22, y: 58, z: -84,
+      label: { en: 'Quiet E-Ink Reader', zh: '墨水屏阅读器' },
+      short: { en: 'Booky Lab / EPUB', zh: 'Booky 阅读器' },
+      whyObject: {
+        en: 'A matte cream e-ink slab on the desk — calm book typography with an unobtrusive AI reading companion.',
+        zh: '书桌左侧的暖纸墨水屏：安静的纸书排版，配一位不喧宾夺主的阅读伴侣。',
+      },
+      tuanziLine: {
+        en: 'Tap any line on this e-ink reader to highlight it without breaking the quiet.',
+        zh: '点一下墨水屏里的句子，就能安静地划线写批注。',
+      },
+      playMode: 'eink-reader',
+    },
+    {
+      id: 'obj-dailynuts',
+      catalogId: 'dailynuts',
+      room: 'study',
+      kind: 'newspaper',
+      x: 92, y: 58, z: -82,
+      label: { en: 'Morning Paper · DailyNuts', zh: '每日晨报 · DailyNuts' },
+      short: { en: 'DailyNuts', zh: 'DailyNuts 晨报' },
+      whyObject: {
+        en: 'Freshly folded morning newspaper delivered every dawn by GitHub Actions.',
+        zh: '每天清晨由 GitHub Actions 自动投递到书桌角的双语 AI 晨报。',
+      },
+      tuanziLine: {
+        en: 'Extra, extra! Fresh arXiv & GitHub digests folded right beside the tea mug.',
+        zh: '号外号外！刚出炉的 arXiv 和 GitHub 晨报就折在茶杯旁边。',
+      },
+      playMode: 'newspaper',
+    },
+    {
+      id: 'obj-lingloom',
+      catalogId: 'lingloom',
+      room: 'study',
+      kind: 'flashcard-box',
+      x: -110, y: 42, z: 32,
+      label: { en: 'Wooden Flashcard Box', zh: '木质词卡盒 · Lingloom' },
+      short: { en: 'Lingloom', zh: 'Lingloom 词卡' },
+      whyObject: {
+        en: 'Tabbed wooden index box for Japanese, Spanish, and French curiosity cards with FSRS spacing.',
+        zh: '带日/西/法三色标签的木质索引盒，装着从兴趣出发的间隔重复词卡。',
+      },
+      tuanziLine: {
+        en: 'Flip a Japanese, Spanish, or French curiosity card from the wooden drawer!',
+        zh: '从木盒里抽一张日语、西语或法语兴趣词卡翻翻看！',
+      },
+      playMode: 'flashcards',
+    },
+    {
+      id: 'obj-vocab-builder',
+      catalogId: 'vocab-builder',
+      room: 'study',
+      kind: 'word-ring',
+      x: -74, y: 42, z: 48,
+      label: { en: 'Pocket Word-Card Ring', zh: '随身生词卡环' },
+      short: { en: 'vocab-builder', zh: 'vocab-builder' },
+      whyObject: {
+        en: 'Brass keyring of pocket context cards resting right next to the Lingloom box.',
+        zh: '紧挨着 Lingloom 词卡盒的黄铜生词环，主打极简语境记忆。',
+      },
+      tuanziLine: {
+        en: 'Tiny context loop: can you pick the word that truly fits the sentence?',
+        zh: '极简语境小测：选出最贴合句意的那张生词卡！',
+      },
+      playMode: 'vocab-cloze',
+    },
+    {
+      id: 'obj-knoweia',
+      catalogId: 'knoweia',
+      room: 'study',
+      kind: 'laptop',
+      x: -88, y: 58, z: -102,
+      label: { en: 'Socratic Coding Laptop', zh: '苏格拉底编程笔记本' },
+      short: { en: 'Knoweia', zh: 'Knoweia' },
+      whyObject: {
+        en: 'Compact laptop running a local Python tutor that asks guiding questions instead of spoiling code.',
+        zh: '运行本地 Python 智能体的副机，只启发思路、不直接剧透答案。',
+      },
+      tuanziLine: {
+        en: 'Ask Knoweia for help and watch it nudge you with a Socratic question!',
+        zh: '向 Knoweia 求助，看它如何用苏格拉底式提问引导你！',
+      },
+      playMode: 'socratic-console',
+    },
+    {
+      id: 'obj-lit-flow',
+      catalogId: 'lit-flow',
+      room: 'study',
+      kind: 'pinboard',
+      x: -84, y: 122, z: -156,
+      label: { en: 'Literature Topic Pinboard', zh: '文献脉络软木板 · LitFlow' },
+      short: { en: 'LitFlow', zh: 'LitFlow' },
+      whyObject: {
+        en: 'Cork pinboard with colored strings connecting reading notes straight into a literature review.',
+        zh: '钉满文献便签与彩色连线的软木板，让笔记保留出处并长成综述。',
+      },
+      tuanziLine: {
+        en: 'Follow the red thread from raw reading notes straight into a review paragraph.',
+        zh: '顺着软木板上的红线，看零散笔记如何长成带出处的综述。',
+      },
+      playMode: 'lit-tree',
+    },
+    {
+      id: 'obj-claude-coach',
+      catalogId: 'claude-coach',
+      room: 'study',
+      kind: 'whistle-log',
+      x: 118, y: 58, z: -108,
+      label: { en: 'Habit Log & Brass Whistle', zh: '协作习惯本与黄铜哨' },
+      short: { en: 'Claude Coach', zh: 'Claude Coach' },
+      whyObject: {
+        en: 'A small coach whistle resting on a trace notebook — grounded workflow suggestions from real history.',
+        zh: '压在协作复盘本上的黄铜哨，基于真实痕迹给出克制的协作习惯建议。',
+      },
+      tuanziLine: {
+        en: 'Tweet! Good AI habits come from reviewing real collaboration traces.',
+        zh: '嘀——好的 AI 协作习惯，来自对真实工作记录的复盘。',
+      },
+      playMode: 'habit-log',
+    },
+    {
+      id: 'obj-opinion-structures',
+      catalogId: 'opinion-structures',
+      room: 'study',
+      kind: 'survey-phone',
+      x: 96, y: 42, z: 36,
+      label: { en: 'Survey Stack & Phone Feed', zh: '纸质问卷摞 × 手机社媒流' },
+      short: { en: 'Opinion Structures', zh: '跨社会意见结构' },
+      whyObject: {
+        en: 'A neat stack of paper questionnaires right next to a glowing social-media feed — comparing both worlds across the US, Europe, and China.',
+        zh: '一摞代表性纸质问卷紧挨着发亮的社交媒体手机屏——对照美欧中九类政策意见的结构差异。',
+      },
+      tuanziLine: {
+        en: 'Guess first: do societies look more alike in surveys or on social media?',
+        zh: '先猜一猜：不同社会在问卷里更像，还是在社交媒体上更像？',
+      },
+      playMode: 'opinion-guess',
+    },
+    {
+      id: 'obj-llm-as-reviewer',
+      catalogId: 'llm-as-reviewer',
+      room: 'study',
+      kind: 'clipboard-stamp',
+      x: 132, y: 42, z: 62,
+      label: { en: 'Referee Clipboard & Stamp', zh: '评审夹板与红印章' },
+      short: { en: 'LLM-as-Reviewer', zh: 'LLM-as-Reviewer' },
+      whyObject: {
+        en: 'A reviewer clipboard with a red ink stamp: testing whether LLMs judge survey realism better than they generate it.',
+        zh: '配着红印章的评审夹板：检验大模型当“民调评判者”是否比直接“生成答案”更靠谱。',
+      },
+      tuanziLine: {
+        en: 'Stamp! Sometimes judging a distribution beats generating one from scratch.',
+        zh: '盖章！很多时候，让模型评审分布比直接生成样本更贴近真实。',
+      },
+      playMode: 'reviewer-stamp',
+    },
+    {
+      id: 'obj-trust-imputation',
+      catalogId: 'trust-imputation',
+      room: 'study',
+      kind: 'ledger-lens',
+      x: 78, y: 42, z: 74,
+      label: { en: 'Survey Ledger & Loupe', zh: 'CFPS 民调台账与放大镜' },
+      short: { en: 'Trust Imputation', zh: '国际信任插补' },
+      whyObject: {
+        en: 'A bound CFPS survey ledger under a brass loupe, inspecting missing-not-at-random attitude cells.',
+        zh: '黄铜放大镜下的 CFPS 纵贯调查台账，检验非随机缺失与本土语境编码。',
+      },
+      tuanziLine: {
+        en: 'Peek through the loupe at the blank survey cells — whose context fills them in?',
+        zh: '透过放大镜看看缺失的民调格子——不同模型填进去的是谁的语境？',
+      },
+      playMode: 'imputation-grid',
+    },
+    {
+      id: 'obj-nlp-review',
+      catalogId: 'nlp-review',
+      room: 'study',
+      kind: 'atlas-book',
+      x: -144, y: 88, z: -72,
+      label: { en: 'NLP Methods Atlas', zh: '社科 NLP 方法大典' },
+      short: { en: 'NLP Review (CJS)', zh: 'NLP 综述' },
+      whyObject: {
+        en: 'A thick teal linen-bound volume on the middle shelf mapping classic text methods to LLMs.',
+        zh: '书架中层的厚实青色布面精装书，串联从传统文本分析到大模型的社科方法地图。',
+      },
+      tuanziLine: {
+        en: 'A full methods map from dictionaries and topic models all the way to LLMs.',
+        zh: '从词典、主题模型一路到大模型验证的社会科学 NLP 完整图谱。',
+      },
+      playMode: 'nlp-map',
+    },
+    {
+      id: 'obj-friends-polarization',
+      catalogId: 'friends-polarization',
+      room: 'study',
+      kind: 'network-mobile',
+      x: -44, y: 124, z: 10,
+      label: { en: 'Brass Network Mobile', zh: '黄铜社交网络悬饰' },
+      short: { en: 'Friends Polarization', zh: '朋友极化效应' },
+      whyObject: {
+        en: 'A hanging brass mobile of connected nodes — showing how hub topology skews who you see online.',
+        zh: '悬在书房里的黄铜节点挂饰：直观展示无标度网络里的中心节点如何放大极化感知。',
+      },
+      tuanziLine: {
+        en: 'Why do your online neighbors look louder than average? Spin the network hubs!',
+        zh: '为什么网上的邻居总显得更极端？切换中心节点视角看看！',
+      },
+      playMode: 'network-bias',
+    },
+    {
+      id: 'obj-policy-diffusion',
+      catalogId: 'policy-diffusion',
+      room: 'study',
+      kind: 'scroll-tube',
+      x: -144, y: 24, z: -102,
+      label: { en: '20-Year Policy Map Scroll', zh: '二十年政策扩散卷轴' },
+      short: { en: 'Policy Diffusion', zh: '政策扩散研究' },
+      whyObject: {
+        en: 'A rolled archival map of 14,500+ policy texts from Tsinghua roots (2022–2023).',
+        zh: '收在书架底层的档案卷轴，记录清华时期对 14,500 余份政策文本的量化扩散追踪。',
+      },
+      tuanziLine: {
+        en: 'Unroll 20 years of talent & education policy networks from Yuxin’s Tsinghua years.',
+        zh: '展开清华时期的卷轴，看二十年间人才与教育政策的府际扩散网络。',
+      },
+      playMode: 'policy-scroll',
+    },
+    {
+      id: 'obj-review-hub',
+      catalogId: 'review-hub',
+      room: 'study',
+      kind: 'red-pen-pad',
+      x: 56, y: 58, z: -76,
+      label: { en: 'Red-Ink Review Desk Pad', zh: '红笔审阅台垫 · review-hub' },
+      short: { en: 'review-hub', zh: 'review-hub' },
+      whyObject: {
+        en: 'An editorial proof pad with red pen marks organizing human-AI collaborative review.',
+        zh: '画满红笔批注的校样台垫：当 AI 写得比人看还快，审阅流程该怎么设计？',
+      },
+      tuanziLine: {
+        en: 'Check off all 4 pillars of human-AI review before stamping approved!',
+        zh: '在盖下通过章前，先逐项核对人机协同审阅的四道关卡！',
+      },
+      playMode: 'review-checklist',
+    },
+    {
+      id: 'obj-software-labor',
+      catalogId: 'software-labor',
+      room: 'study',
+      kind: 'balance-scale',
+      x: -10, y: 42, z: 72,
+      label: { en: 'Evidence Balance Scale', zh: '证据天平与招聘剪报' },
+      short: { en: 'Software Labor', zh: '软件劳动市场' },
+      whyObject: {
+        en: 'A small brass scale weighing descriptive hiring trends against premature AI-causation claims.',
+        zh: '一架小小黄铜天平，一边放招聘相关性，一边检验草率的 AI 替代因果断言。',
+      },
+      tuanziLine: {
+        en: 'Weigh each headline on the scale: descriptive trend or proven AI causation?',
+        zh: '把流行说法放到天平上称一称：是招聘现象，还是被证明的 AI 因果？',
+      },
+      playMode: 'labor-scale',
+    },
+    {
+      id: 'obj-mass-notes',
+      catalogId: 'mass-notes',
+      room: 'study',
+      kind: 'spiral-notebook',
+      x: -54, y: 58, z: -74,
+      label: { en: 'Graph-Paper Spiral Notebook', zh: '方格实验笔记本 · MASS' },
+      short: { en: 'MASS Notes', zh: 'MASS 笔记' },
+      whyObject: {
+        en: 'Open spiral lab notebook dissecting how multi-agent trajectories distill back into base models.',
+        zh: '摊开的方格实验笔记，逐行拆解多智能体协作轨迹如何沉淀为模型能力。',
+      },
+      tuanziLine: {
+        en: 'Flip between Round 1 and Round 2 in the margin notes to audit the real gain.',
+        zh: '翻看实验本里的第一轮与第二轮拆解，核对真实的提升与边界。',
+      },
+      playMode: 'mass-audit',
+    },
+
+    // === SPORTS ROOM (2 catalog items + real races + 2 secrets) ===
+    {
+      id: 'obj-personal-benchmark',
+      catalogId: 'personal-benchmark',
+      room: 'sports',
+      kind: 'stopwatch',
+      x: -58, y: 52, z: -98,
+      label: { en: 'Pace Stopwatch & Split Board', zh: '个人配速秒表 · 模型基准' },
+      short: { en: 'Personal Benchmark', zh: '个性化 Benchmark' },
+      whyObject: {
+        en: 'A mechanical runner’s stopwatch: public leaderboards are someone else’s course — time models on your own splits.',
+        zh: '挂在补给墙上的机械秒表：公共榜单跑的是别人的赛道，用你自己的任务测配速才算数。',
+      },
+      tuanziLine: {
+        en: 'Click to calibrate your own split times instead of trusting generic leaderboards!',
+        zh: '点开秒表校准你自己的任务配速，别再盲信通用大模型榜单！',
+      },
+      playMode: 'benchmark-splits',
+    },
+    {
+      id: 'obj-protect-brain',
+      catalogId: 'protect-brain',
+      room: 'sports',
+      kind: 'kettlebell-board',
+      x: 92, y: 42, z: 36,
+      label: { en: 'Kettlebell & “Thinking Muscles” Board', zh: '壶铃与「思考肌肉」训练板' },
+      short: { en: 'What to Keep vs. Delegate', zh: '把什么留给自己' },
+      whyObject: {
+        en: 'CrossFit kettlebell beside a gym chalkboard asking: which thinking muscles must you refuse to outsource to AI?',
+        zh: 'CrossFit 壶铃旁的训练黑板：当 AI 接手越来越多执行，哪些思考肌肉必须自己练？',
+      },
+      tuanziLine: {
+        en: 'Never skip brain day! Sort which tasks to delegate and which muscles to train.',
+        zh: '练腿也练脑！分一分哪些任务交给 AI，哪些肌肉必须留给自己练。',
+      },
+      playMode: 'muscle-sorter',
+    },
+
+    // === FUN ROOM (4 catalog items + 2 secrets) ===
+    {
+      id: 'obj-edadreams',
+      catalogId: 'edadreams',
+      room: 'fun',
+      kind: 'arcade',
+      x: -112, y: 52, z: -102,
+      label: { en: 'EdaDreams Detective Arcade', zh: 'EdaDreams 探案街机' },
+      short: { en: 'EdaDreams', zh: 'EdaDreams 街机' },
+      whyObject: {
+        en: 'A glowing retro CRT arcade cabinet running Yuxin’s AI-context-budget mystery game.',
+        zh: '闪着荧光绿屏幕的复古街机，运行着把上下文预算做成玩法的 AI 探案游戏。',
+      },
+      tuanziLine: {
+        en: 'Insert coin! You have 10 context tokens to crack the case — pick clues wisely!',
+        zh: '投币开局！你只有 10 格上下文预算，谨慎挑选线索破案吧！',
+      },
+      playMode: 'edadreams-case',
+    },
+    {
+      id: 'obj-podcast-cutter',
+      catalogId: 'podcast-cutter',
+      room: 'fun',
+      kind: 'podcast-booth',
+      x: 84, y: 54, z: -96,
+      label: { en: '涌现FM Mic & Tape Deck', zh: '涌现FM 麦克风与磁带剪辑台' },
+      short: { en: 'Podcast Cutter · 涌现FM', zh: '播客剪辑 · 涌现FM' },
+      whyObject: {
+        en: 'Broadcast microphone and reel-to-reel deck for 涌现FM (cohosted as 小猴monkey) and timestamped editing skills.',
+        zh: '小猴monkey 共同主持《涌现FM》的广播麦与开盘剪辑机，也是播客自动剪辑 Skills 的诞生地。',
+      },
+      tuanziLine: {
+        en: 'On air! Review AI-proposed cuts on the waveform before the script slices.',
+        zh: '正在录音！先在波形上复核 AI 提议的剪辑点，再交给脚本执行。',
+      },
+      playMode: 'podcast-deck',
+    },
+    {
+      id: 'obj-garden-wasteland',
+      catalogId: 'garden-wasteland',
+      room: 'fun',
+      kind: 'terrarium',
+      x: 108, y: 40, z: 46,
+      label: { en: 'Sunlit Glass Terrarium', zh: '微景观花园玻璃罩' },
+      short: { en: 'Wasteland Garden', zh: '荒原花园' },
+      whyObject: {
+        en: 'A living miniature garden under glass — the spirit of tending a personal corner of the internet.',
+        zh: '玻璃罩里的活体微花园——把个人网站当成能发呆、种草与漫游的花园来照料。',
+      },
+      tuanziLine: {
+        en: 'Water the little sprout to watch a line bloom from Yuxin’s personal garden essay.',
+        zh: '给玻璃罩里的小芽浇浇水，看《荒原花园》里的句子慢慢开花。',
+      },
+      playMode: 'garden-terrarium',
+    },
+    {
+      id: 'obj-time-essay',
+      catalogId: 'time-essay',
+      room: 'fun',
+      kind: 'hourglass',
+      x: 14, y: 44, z: 68,
+      label: { en: 'Brass Sand Hourglass', zh: '黄铜流沙漏' },
+      short: { en: 'Learn About Time', zh: '时间随笔' },
+      whyObject: {
+        en: 'A quiet brass hourglass on the playroom shelf — honoring slow human cadence beside fast AI builds.',
+        zh: '摆在窗台上的黄铜沙漏：在飞速演进的技术旁边，留给悲伤、时间与前行的安静节奏。',
+      },
+      tuanziLine: {
+        en: 'Flip the hourglass and sit with a quiet line from “This Is How I Learn About Time.”',
+        zh: '翻转沙漏，静静读一句《This Is How I Learn About Time》里的温柔停顿。',
+      },
+      playMode: 'hourglass',
+    },
+  ];
+
+  // 8 Discoverable Secrets ("Found X/8 secrets")
+  const secrets = [
+    {
+      id: 'secret-photo-album',
+      room: 'study',
+      kind: 'photo-album',
+      x: 138, y: 26, z: -128,
+      title: { en: 'Window-Seat Photo Album', zh: '窗台皮面相册' },
+      hint: {
+        en: 'Peek near the sunlit Study window seat — a leather-bound album is tucked beside the desk.',
+        zh: '去书房窗边瞧瞧，桌旁悄悄压着一本皮面相册。',
+      },
+      tuanziReaction: {
+        en: 'Ooh, you found the Photo Album! Flip the Polaroids — 5 slots await Yuxin’s favorite photos.',
+        zh: '哇，你找到了藏在窗边的相册！翻翻拍立得——有 5 个相框正等着煜欣放进真实照片。',
+      },
+      playMode: 'photo-album',
+    },
+    {
+      id: 'secret-time-machine',
+      room: 'study',
+      kind: 'time-machine',
+      x: -146, y: 40, z: 96,
+      title: { en: 'Brass Time Machine (2015–2027)', zh: '黄铜时光机 (2015–2027)' },
+      hint: {
+        en: 'In the Study’s front-left corner sits a humming brass dial cabinet with nixie numbers.',
+        zh: '书房左前角有台嗡嗡作响的黄铜旋钮柜，亮着辉光管年份。',
+      },
+      tuanziReaction: {
+        en: 'Woooosh! Dial from 2015 Tsinghua through Higgz CTO, PKU PhD, Ultra Trails, and 2026–27 Princeton!',
+        zh: '咻——拨动年份旋钮，从 2015 清华一路穿越到创业 CTO、北大读博、越野跑与普林斯顿访学！',
+      },
+      playMode: 'time-machine',
+    },
+    {
+      id: 'secret-bookshelf',
+      room: 'study',
+      kind: 'secret-book',
+      x: -142, y: 126, z: -26,
+      title: { en: 'Tilted Crimson Book · Reading Shelf', zh: '倾斜红书暗格 · 书单' },
+      hint: {
+        en: 'One bright crimson spine on the tall Study bookshelf is sticking out slightly — pull it!',
+        zh: '书房高书架上有一本微微探出头的深红色书脊，拉一下试试！',
+      },
+      tuanziReaction: {
+        en: 'Click! A secret shelf swung open — here are the reading notes and placeholders for Yuxin’s 10–20 favorites.',
+        zh: '咔哒！书架暗格弹开了——里面收着阅读锚点，以及留给煜欣 10–20 本私藏书单的空位。',
+      },
+      playMode: 'bookshelf',
+    },
+    {
+      id: 'secret-desk-tea',
+      room: 'study',
+      kind: 'tea-mug',
+      x: 112, y: 60, z: -124,
+      title: { en: 'Steaming Tea Mug & Window Latch', zh: '热茶杯与雨窗开关' },
+      hint: {
+        en: 'Tap the warm steaming terracotta mug next to the Study window.',
+        zh: '轻轻点一下书房窗边那只冒着热气的陶土茶杯。',
+      },
+      tuanziReaction: {
+        en: 'Sip~ Raindrops on the glass make the Study extra cozy. (Owner desk items placeholder inside!)',
+        zh: '咕嘟一口热茶～窗外飘起雨丝时书房最舒服啦（里面留了真实书桌物品清单位）。',
+      },
+      playMode: 'desk-tea',
+    },
+    {
+      id: 'secret-aid-station',
+      room: 'sports',
+      kind: 'aid-station',
+      x: -12, y: 42, z: 18,
+      title: { en: 'Aid Station Table · Cups & Oranges', zh: '越野补给站 · 纸杯与甜橙' },
+      hint: {
+        en: 'Visit the Sports Room’s center camp table stocked with water cups and orange slices.',
+        zh: '去运动房中央的折叠补给桌看看，摆着纸杯和切好的甜橙！',
+      },
+      tuanziReaction: {
+        en: 'Refuel stop! Orange slice + electrolytes — and all 9 of Yuxin’s real 2025–2026 races!',
+        zh: '进站补给！来片甜橙配电解质水，顺便翻看煜欣 2025–2026 全部 9 场真实参赛记录！',
+      },
+      playMode: 'aid-station',
+    },
+    {
+      id: 'secret-trail-map',
+      room: 'sports',
+      kind: 'trail-map',
+      x: 34, y: 122, z: -156,
+      title: { en: 'Gold Pin · China Trail Map', zh: '山野等高线地图金钉' },
+      hint: {
+        en: 'On the Sports Room back wall, a glowing gold pin marks Dalian 100 & Shennongjia 70 km.',
+        zh: '运动房后墙的等高线地图上，有枚闪闪发亮的金色路线图钉。',
+      },
+      tuanziReaction: {
+        en: '351+ km across mountains & coastlines! Tap any peak pin to inspect the course.',
+        zh: '累计 351+ 公里山野与海岸赛道！点任意一枚山峰图钉查看路线。',
+      },
+      playMode: 'trail-map',
+    },
+    {
+      id: 'secret-gashapon',
+      room: 'fun',
+      kind: 'gashapon',
+      x: -22, y: 44, z: -108,
+      title: { en: 'Tuanzi Gashapon Machine', zh: '团子扭蛋机' },
+      hint: {
+        en: 'In the Fun Room, look for the glass-dome capsule machine filled with colorful spheres.',
+        zh: '游乐房中央摆着一台透明圆顶扭蛋机，里面滚满了彩色胶囊！',
+      },
+      tuanziReaction: {
+        en: 'Clunk-clatter! Turn the crank to pop a real story capsule from Yuxin’s journey!',
+        zh: '咔嗒咕噜！拧动旋钮，随机掉出一颗记录煜欣经历的真实故事扭蛋！',
+      },
+      playMode: 'gashapon',
+    },
+    {
+      id: 'secret-poetry-magnets',
+      room: 'fun',
+      kind: 'poetry-board',
+      x: -146, y: 112, z: 32,
+      title: { en: 'Shiguang Poetry Magnet Board', zh: '是光诗歌磁贴板' },
+      hint: {
+        en: 'On the Fun Room’s left wall hangs a pastel magnetic board covered in tiny word tiles.',
+        zh: '游乐房左墙挂着一块贴满彩色词句磁贴的淡绿磁力板。',
+      },
+      tuanziReaction: {
+        en: 'Honoring Yuxin’s 2022–2024 Shiguang Poetry volunteer years — tap tiles to compose a poem!',
+        zh: '致敬煜欣 2022–2024 在「是光诗歌」做志愿产品经理的时光——点磁贴拼首小诗吧！',
+      },
+      playMode: 'poetry-magnets',
+    },
+  ];
+
+  const photoPlaceholders = [
+    {
+      id: 'photo-portrait',
+      isPlaceholder: false,
+      src: '/assets/portrait.jpg',
+      date: { en: 'Current Portrait', zh: '近照' },
+      caption: {
+        en: 'Yuxin Hou — computational sociologist, AI builder, trail runner & 涌现FM cohost.',
+        zh: '侯煜欣——计算社会科学研究者、AI 独立构建者、越野跑者与《涌现FM》主播。',
+      },
+    },
+    {
+      id: 'photo-dalian',
+      isPlaceholder: true,
+      palette: ['#2e5c6b', '#d89b52'],
+      icon: '⛰️',
+      date: { en: '[PLACEHOLDER · May 2025]', zh: '[待补充照片 · 2025-05]' },
+      caption: {
+        en: 'Placeholder: Dalian 100 Ultra Trail 50 km or UTSS Shennongjia 70 km summit / finish-line photo from Yuxin.',
+        zh: '占位：大连 100 越野赛 50 km 或神农架 70 km 赛道/冲线照片（待作者提供）。',
+      },
+    },
+    {
+      id: 'photo-campus',
+      isPlaceholder: true,
+      palette: ['#7b3f36', '#e6c89a'],
+      icon: '🏛️',
+      date: { en: '[PLACEHOLDER · Tsinghua → PKU]', zh: '[待补充照片 · 清华 → 北大]' },
+      caption: {
+        en: 'Placeholder: Favorite campus corner from Tsinghua or Peking University (Weiming Lake / library).',
+        zh: '占位：清华园或北大未名湖/图书馆的珍藏瞬间（待作者提供）。',
+      },
+    },
+    {
+      id: 'photo-princeton',
+      isPlaceholder: true,
+      palette: ['#c96f32', '#334854'],
+      icon: '🍂',
+      date: { en: '[PLACEHOLDER · 2026–2027 Princeton]', zh: '[待补充照片 · 2026–2027 普林斯顿]' },
+      caption: {
+        en: 'Placeholder: Visiting year snapshot in Princeton — autumn trees, desk, or seminar walk.',
+        zh: '占位：普林斯顿访学年的秋日校园、书桌或散步随拍（待作者提供）。',
+      },
+    },
+    {
+      id: 'photo-desk',
+      isPlaceholder: true,
+      palette: ['#5c6b57', '#e8d7b7'],
+      icon: '☕',
+      date: { en: '[PLACEHOLDER · Real Desk]', zh: '[待补充照片 · 真实书桌]' },
+      caption: {
+        en: 'Placeholder: Yuxin’s real desk setup — favorite mug, notebook, or late-night prototype session.',
+        zh: '占位：煜欣的真实书桌一角——最爱用的杯子、手账或深夜做原型现场（待作者提供）。',
+      },
+    },
+    {
+      id: 'photo-podcast',
+      isPlaceholder: true,
+      palette: ['#6d4c75', '#f0b86e'],
+      icon: '🎙️',
+      date: { en: '[PLACEHOLDER · 涌现FM]', zh: '[待补充照片 · 涌现FM]' },
+      caption: {
+        en: 'Placeholder: Recording 涌现FM or a behind-the-scenes Tuanzi sketch.',
+        zh: '占位：《涌现FM》录音瞬间或团子手绘草稿（待作者提供）。',
+      },
+    },
+  ];
+
+  const bookPlaceholders = [
+    {
+      isPlaceholder: false,
+      spineColor: '#2f6b78',
+      title: { en: 'NLP for Social Science Research (CJS 2025)', zh: '社会科学研究中的自然语言处理综述 (CJS 2025)' },
+      author: { en: 'Yuxin Hou & Junming Huang', zh: '侯煜欣、黄俊铭' },
+      note: {
+        en: 'Own published review anchoring the Study shelf — bridging dictionaries, embeddings, and LLMs.',
+        zh: '放在书架上的自著发表综述，串起经典文本分析与大语言模型方法。',
+      },
+    },
+    {
+      isPlaceholder: false,
+      spineColor: '#4f7a57',
+      title: { en: 'To Garden This World from a Wasteland', zh: 'To Garden This World from a Wasteland' },
+      author: { en: 'Yuxin Hou · Personal Essay (2026)', zh: '侯煜欣 · 个人随笔 (2026)' },
+      note: {
+        en: 'Why a personal corner of the web should feel like a living garden rather than an optimized résumé.',
+        zh: '为什么个人网站应该是一座鲜活的花园，而不只是一份被优化过的简历。',
+      },
+    },
+    {
+      isPlaceholder: true,
+      spineColor: '#b85237',
+      title: { en: '[PLACEHOLDER · Favorite Sociology / Methods Book #1]', zh: '[待补充 · 最爱的社会学/方法论好书 #1]' },
+      author: { en: 'Author TBD by Yuxin', zh: '待作者填写' },
+      note: {
+        en: 'Waiting for Yuxin’s 1-line reflection on a book that reshaped how they see society or data.',
+        zh: '等待煜欣写下一句话书评：哪本书改变了看待社会或数据的方式？',
+      },
+    },
+    {
+      isPlaceholder: true,
+      spineColor: '#d49a3a',
+      title: { en: '[PLACEHOLDER · Favorite Fiction / Literature #2]', zh: '[待补充 · 私藏文学/小说 #2]' },
+      author: { en: 'Author TBD by Yuxin', zh: '待作者填写' },
+      note: {
+        en: 'Waiting for Yuxin’s pick — a novel, poetry collection, or travel book they return to.',
+        zh: '等待煜欣推荐一本会反复翻看的小说、诗集或纪行书。',
+      },
+    },
+    {
+      isPlaceholder: true,
+      spineColor: '#7b4e6b',
+      title: { en: '[PLACEHOLDER · Favorite Design / AI / Learning Book #3]', zh: '[待补充 · 设计/AI/学习类好书 #3]' },
+      author: { en: 'Author TBD by Yuxin', zh: '待作者填写' },
+      note: {
+        en: 'Waiting for 10–20 total books (title + 1 line each) to fill every spine on the Study bookshelf!',
+        zh: '待补充 10–20 本完整书单（书名 + 一句话感想），把书房的每一根书脊都填满真实记忆！',
+      },
+    },
+    {
+      isPlaceholder: true,
+      spineColor: '#3e5c76',
+      title: { en: '[PLACEHOLDER · Trail Running / Endurance Read #4]', zh: '[待补充 · 跑步/户外/耐力书 #4]' },
+      author: { en: 'Author TBD by Yuxin', zh: '待作者填写' },
+      note: {
+        en: 'A book that kept company during ultra-trail training blocks.',
+        zh: '陪伴越野跑备赛与长距离拉练的一本书。',
+      },
+    },
+  ];
+
+  const missingPersonalMaterials = [
+    {
+      area: { en: 'Study · Bookshelf', zh: '书房 · 书架' },
+      need: {
+        en: '10–20 books Yuxin has read (title, author, and 1 personal sentence each).',
+        zh: '10–20 本真实读过的书（书名、作者 + 一句话个人感受）。',
+      },
+    },
+    {
+      area: { en: 'Study · Photo Album', zh: '书房 · 相册' },
+      need: {
+        en: '5–10 personal photos with dates & short captions (trail summits, Tsinghua/PKU/Princeton, desk, 涌现FM). Currently only portrait.jpg is real.',
+        zh: '5–10 张个人照片配日期与短说明（越野冲线、清华/北大/普林斯顿、书桌、涌现FM；目前仅 portrait.jpg 为真图）。',
+      },
+    },
+    {
+      area: { en: 'Study · Real Desk Objects', zh: '书房 · 真实书桌物件' },
+      need: {
+        en: '3–5 signature objects on Yuxin’s actual desk (mug/tea, keyboard, headphones, plushie, plant, stickers).',
+        zh: '3–5 件真实书桌上的常驻小物（杯子/茶、键盘、耳机、玩偶、绿植或贴纸）。',
+      },
+    },
+    {
+      area: { en: 'Sports Room · Race Details & Aid Station', zh: '运动房 · 赛绩与补给细节' },
+      need: {
+        en: 'Finish times, elevation gains, a 1-line memory per race (including Northeast 100 DNF & Dalian 100 50 km), favorite aid-station snack, and a working Dalian 100 result URL.',
+        zh: '9 场真实赛事的完赛时间、爬升、一句话记忆（尤其是东北 100 DNF 与大连 100 50km）、最爱补给站零食，以及可用的大连 100 成绩链接。',
+      },
+    },
+    {
+      area: { en: 'Fun Room · Playful Additions', zh: '游乐房 · 趣味清单' },
+      need: {
+        en: 'Personal “fun” items/toys/mini-games Yuxin loves (beyond EdaDreams, 涌现FM, gashapon, and Shiguang Poetry magnets).',
+        zh: '除了 EdaDreams 街机、涌现FM 录音角、团子扭蛋和是光诗歌磁贴之外，还有哪些“很好玩、很有个人风格”的玩意儿？',
+      },
+    },
+  ];
+
+  return {
+    rooms,
+    objects,
+    secrets,
+    races,
+    timelineEras,
+    capsules,
+    photoPlaceholders,
+    bookPlaceholders,
+    missingPersonalMaterials,
+  };
+}

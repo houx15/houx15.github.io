@@ -79,4 +79,31 @@ test('built _site has isolated /lab/1..4 prototypes with zero leakage onto live 
     }
     assert.ok($('.lab-brief-card').length === 1, `/lab/${num}/ must include prototype brief`);
   }
+
+  // Verify /lab/house/ maps every catalog item, has 3 rooms + >=6 secrets, and stays isolated
+  const houseHtml = await fs.readFile(path.join(siteDir, 'lab/house/index.html'), 'utf8');
+  const $h = load(houseHtml);
+  assert.equal($h('h1').length, 1, '/lab/house/ must have exactly one h1');
+  assert.equal($h('meta[name="robots"]').attr('content'), 'noindex, nofollow');
+  assert.match($h('meta[name="viewport"]').attr('content'), /viewport-fit=cover/);
+  assert.equal($h('.house-stage canvas#house-canvas').length, 1);
+  assert.equal($h('dialog#house-panel').length, 1);
+  assert.equal($h('.house-skip').attr('href'), '#house-text-fallback');
+  assert.ok(houseHtml.includes('/assets/lab/house.js'));
+  assert.ok(houseHtml.includes('/assets/lab/house.css'));
+  assert.ok(!houseHtml.includes('/assets/portfolio.js'));
+
+  const houseData = JSON.parse(await fs.readFile(path.join(siteDir, 'lab/house-data.json'), 'utf8'));
+  assert.deepEqual(houseData.rooms.map((r) => r.id), ['study', 'sports', 'fun']);
+  assert.ok(houseData.secrets.length >= 6, 'House must have at least 6 hidden secrets');
+  const secretIds = new Set(houseData.secrets.map((s) => s.id));
+  assert.ok(secretIds.has('secret-photo-album'));
+  assert.ok(secretIds.has('secret-time-machine'));
+
+  const mappedCatalogIds = new Set(houseData.objects.map((o) => o.catalogId));
+  const fallbackLinks = new Set($h('#house-text-fallback a').map((_, a) => $h(a).attr('href')).get());
+  for (const item of catalogJson.items) {
+    assert.ok(mappedCatalogIds.has(item.id), `/lab/house/ must map catalog item ${item.id}`);
+    assert.ok(fallbackLinks.has(item.primaryLink.url), `/lab/house/ text directory must link ${item.id}`);
+  }
 });
