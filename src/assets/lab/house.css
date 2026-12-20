@@ -932,6 +932,25 @@
   width: 100%;
   height: 205px;
   object-fit: cover;
+  background: #f5ecda;
+}
+.hm-album-empty-mount {
+  height: 205px;
+  border: 1px dashed rgba(120, 96, 68, 0.36);
+  background:
+    radial-gradient(rgba(120, 92, 58, 0.06) 1px, transparent 0),
+    linear-gradient(145deg, #f6eedc, #ede0c5);
+  background-size: 14px 14px, 100% 100%;
+}
+.hm-blank-bookplate-rules {
+  display: grid;
+  gap: 20px;
+  padding: 22px 4px 10px;
+}
+.hm-blank-bookplate-rules i {
+  display: block;
+  height: 1px;
+  border-bottom: 1.5px dashed rgba(110, 84, 58, 0.38);
 }
 .hm-album-sketch {
   height: 205px;
@@ -3417,7 +3436,7 @@ html:has(.house-body) { scroll-behavior: auto; }
   .hm-spiral-rings i { width: 7px; height: 14px; }
   .hm-page { padding: 16px 14px 38px; }
   .hm-stamp-grid { grid-template-columns: 1fr; }
-  .hm-album-img, .hm-album-sketch { height: 160px; }
+  .hm-album-img, .hm-album-sketch, .hm-album-empty-mount { height: 160px; }
 
   .hm-turntable-bench,
   .hm-wood-nook,

@@ -89,6 +89,7 @@ test('built _site has isolated /lab/1..4 prototypes with zero leakage onto live 
   assert.equal($h('.house-stage canvas#house-canvas').length, 1);
   assert.equal($h('dialog').length, 0, '/lab/house/ must use continuous in-world transitions with zero modal dialog popups');
   assert.equal($h('.house-diegetic-sheet, .house-panel-bar').length, 0, '/lab/house/ v5 must have zero overlay reading sheets or panel bars');
+  assert.equal($h('.house-placeholder-box').length, 0, '/lab/house/ v6 must have zero visible placeholder banners in UI');
   assert.equal($h('#house-inworld-stage #house-medium-mount').length, 1);
   assert.equal($h('#house-collection #house-collection-mount').length, 1);
   assert.equal($h('.house-skip').attr('href'), '#house-text-fallback');
@@ -102,6 +103,16 @@ test('built _site has isolated /lab/1..4 prototypes with zero leakage onto live 
   const secretIds = new Set(houseData.secrets.map((s) => s.id));
   assert.ok(secretIds.has('secret-photo-album'));
   assert.ok(secretIds.has('secret-time-machine'));
+  assert.ok(houseData.photoPlaceholders.some((p) => !p.isGap && p.src), 'Photo album must include real repo images');
+  assert.ok(houseData.photoPlaceholders.some((p) => p.isGap === true), 'Unfilled photo album slots must be marked isGap: true in data');
+  assert.ok(houseData.bookPlaceholders.some((b) => !b.isGap && b.title?.en), 'Secret bookshelf must include real mined books');
+  assert.ok(houseData.bookPlaceholders.some((b) => b.isGap === true), 'Unfilled personal book list must be marked isGap: true in data');
+  assert.ok(houseData.races.every((r) => r.isGap === true && r.gaps), 'Race split/story gaps must be marked in data');
+  assert.ok(!houseData.capsules.some((c) => c.url === '/reports/evaluation-and-information-access/'), 'Draft report link must not appear in gashapon capsules');
+  for (const uiFile of ['lab/house/index.html', 'assets/lab/house-panels.js', 'assets/lab/house-media-devices.js', 'assets/lab/house-media-tactile.js']) {
+    const txt = await fs.readFile(path.join(siteDir, uiFile), 'utf8');
+    assert.equal(/\[PLACEHOLDER\]/i.test(txt), false, `Visible [PLACEHOLDER] UI label forbidden in ${uiFile}`);
+  }
   for (const entry of [...houseData.objects, ...houseData.secrets]) {
     assert.ok(
       entry.medium && entry.container && entry.surface && entry.returnLabel?.en && entry.clueLabel?.en && entry.clueLabel?.zh && entry.verb?.en,

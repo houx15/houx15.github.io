@@ -9,21 +9,33 @@ export default async function buildLabHouse() {
   const rawSports = JSON.parse(sportsRaw);
 
   // Flag broken TLS link noted in SITE-REVIEW.md so we never emit a broken outbound URL silently.
+  // Personal race split times, elevation gains, and personal stories are recorded as data-only gaps (never as UI labels).
   const races = rawSports.map((r) => {
     const brokenTls = typeof r.url === 'string' && r.url.includes('race.leiut.cn');
+    const isTri = /铁人三项|Triathlon/i.test(r.name.en + r.name['zh-CN']);
     return {
       date: r.date,
       name: { en: r.name.en, zh: r.name['zh-CN'] },
       distance: { en: r.distance.en, zh: r.distance['zh-CN'] },
+      discipline: isTri
+        ? { en: 'Standard Olympic Triathlon · Swim / Bike / Run', zh: '标准距离铁人三项 · 游泳 / 骑行 / 跑步' }
+        : { en: 'Mountain & Coastal Trail Running', zh: '山野与海岸越野跑' },
       url: brokenTls ? null : r.url,
       linkNote: brokenTls
         ? {
-            en: 'Organizer link omitted (TLS hostname mismatch) · [PLACEHOLDER: verified finish time & photo]',
-            zh: '原赛事链接存在 TLS 证书问题暂不外链 · [待补充：完赛时间与照片]',
+            en: 'Organizer page omitted (legacy TLS certificate mismatch on race.leiut.cn)',
+            zh: '主办方旧页面证书域名不匹配，暂不附外链',
           }
         : null,
       km: Number((r.distance.en.match(/(\d+)\s*km/i) || [])[1] || 0),
       dnf: /DNF/i.test(r.distance.en),
+      isGap: true,
+      gaps: {
+        finishTime: true,
+        elevationGain: !isTri,
+        personalStory: true,
+        resultUrl: Boolean(brokenTls || !r.url),
+      },
     };
   });
 
@@ -44,16 +56,30 @@ export default async function buildLabHouse() {
       })),
     }));
 
-  const capsules = storyCards.map((c) => ({
-    id: c.id,
-    face: c.face,
-    title: { en: c.en.title, zh: c['zh-CN'].title },
-    text: {
-      en: c.en.text.replace(/\bHer\b/g, 'Yuxin’s').replace(/\bher\b/g, 'their').replace(/\bShe\b/g, 'Yuxin').replace(/\bshe\b/g, 'they'),
-      zh: c['zh-CN'].text.replace(/她的/g, '煜欣的').replace(/她/g, '煜欣'),
-    },
-    url: c.url,
-  }));
+  const capsules = storyCards
+    .filter((c) => c.id !== 'evaluation')
+    .map((c) => ({
+      id: c.id,
+      face: c.face,
+      title: { en: c.en.title, zh: c['zh-CN'].title },
+      text: {
+        en: c.en.text.replace(/\bHer\b/g, 'Yuxin’s').replace(/\bher\b/g, 'their').replace(/\bShe\b/g, 'Yuxin').replace(/\bshe\b/g, 'they'),
+        zh: c['zh-CN'].text.replace(/她的/g, '煜欣的').replace(/她/g, '煜欣'),
+      },
+      url: c.url,
+    }))
+    .concat([
+      {
+        id: 'zrobot',
+        face: 6,
+        title: { en: 'Voice & chalkboard tutoring tablet', zh: '边讲边写板书的学习平板' },
+        text: {
+          en: 'Zrobot pairs spoken explanations with synchronized step-by-step chalkboard writing on an AI learning tablet.',
+          zh: 'Zrobot 在 AI 学习平板上把语音讲题与同步板书结合起来，让推导步骤跟着声音一步步出现。',
+        },
+        url: '/projects/zrobot/',
+      },
+    ]);
 
   const rooms = [
     {
@@ -187,12 +213,12 @@ export default async function buildLabHouse() {
       label: { en: 'Pocket Word-Card Ring', zh: '随身生词卡环' },
       short: { en: 'vocab-builder', zh: 'vocab-builder' },
       whyObject: {
-        en: 'Brass keyring of pocket context cards resting right next to the Lingloom box.',
-        zh: '紧挨着 Lingloom 词卡盒的黄铜生词环，主打极简语境记忆。',
+        en: 'Brass keyring of textbook-unit phonics cards (sh·ee·p, sh·i·p, c·a·t·s) tucked inside the side-table drawer.',
+        zh: '收纳在边桌抽屉里的教材单元自然拼读词卡环（sh·ee·p 等音节块拆分与掌握度唤醒）。',
       },
       tuanziLine: {
-        en: 'Tiny context loop: can you pick the word that truly fits the sentence?',
-        zh: '极简语境小测：选出最贴合句意的那张生词卡！',
+        en: 'Swing the brass ring to inspect real Unit 1 “On the Farm” phonics cards from vocab-builder!',
+        zh: '拨动黄铜卡环，翻看 vocab-builder 第一单元《On the Farm》的真实自然拼读拆分词卡！',
       },
       playMode: 'vocab-cloze',
     },
@@ -539,8 +565,8 @@ export default async function buildLabHouse() {
         zh: '去书房窗边瞧瞧，桌旁悄悄压着一本皮面相册。',
       },
       tuanziReaction: {
-        en: 'Ooh, you found the Photo Album! Flip the Polaroids — 5 slots await Yuxin’s favorite photos.',
-        zh: '哇，你找到了藏在窗边的相册！翻翻拍立得——有 5 个相框正等着煜欣放进真实照片。',
+        en: 'Ooh, you found the Window-Seat Album! Portrait and real archive snapshots from Mind Imprint, EPUB Reader, and LitFlow!',
+        zh: '哇，你找到了窗边的皮面相册！里面夹着近照，以及思维印记、桌面阅读器和 LitFlow 的真实档案快照！',
       },
       playMode: 'photo-album',
     },
@@ -555,8 +581,8 @@ export default async function buildLabHouse() {
         zh: '书房左前角有台嗡嗡作响的黄铜旋钮柜，亮着辉光管年份。',
       },
       tuanziReaction: {
-        en: 'Woooosh! Dial from 2015 Tsinghua through Higgz CTO, PKU PhD, Ultra Trails, and 2026–27 Princeton!',
-        zh: '咻——拨动年份旋钮，从 2015 清华一路穿越到创业 CTO、北大读博、越野跑与普林斯顿访学！',
+        en: 'Woooosh! Dial from 2015 Tsinghua through Higgz CTO, Guizhou & PEER, PKU PhD, and 2026–27 Princeton!',
+        zh: '咻——拨动年份旋钮，从 2015 清华一路穿越到悉之教育 CTO、公益实践、北大读博与普林斯顿访学！',
       },
       playMode: 'time-machine',
     },
@@ -571,8 +597,8 @@ export default async function buildLabHouse() {
         zh: '书房高书架上有一本微微探出头的深红色书脊，拉一下试试！',
       },
       tuanziReaction: {
-        en: 'Click! A secret shelf swung open — here are the reading notes and placeholders for Yuxin’s 10–20 favorites.',
-        zh: '咔哒！书架暗格弹开了——里面收着阅读锚点，以及留给煜欣 10–20 本私藏书单的空位。',
+        en: 'Click! A secret shelf swung open — Yiyun Li, David Freedman, Little & Rubin, and Yuxin’s CJS review!',
+        zh: '咔哒！书架暗格弹开了——李翊云、Freedman、Little & Rubin，还有煜欣发表在 CJS 的综述都在这儿！',
       },
       playMode: 'bookshelf',
     },
@@ -587,8 +613,8 @@ export default async function buildLabHouse() {
         zh: '轻轻点一下书房窗边那只冒着热气的陶土茶杯。',
       },
       tuanziReaction: {
-        en: 'Sip~ Raindrops on the glass make the Study extra cozy. (Owner desk items placeholder inside!)',
-        zh: '咕嘟一口热茶～窗外飘起雨丝时书房最舒服啦（里面留了真实书桌物品清单位）。',
+        en: 'Sip~ Pull the brass window latches to change the sky, and read the 30-minute block notes on the coaster!',
+        zh: '咕嘟一口热茶～拨动黄铜窗扣能切换窗外天色，杯垫上还记着半小时工作法与留白笔记！',
       },
       playMode: 'desk-tea',
     },
@@ -658,171 +684,222 @@ export default async function buildLabHouse() {
     },
   ];
 
+  // Real images mined from tracked repo assets + quiet unlabelled empty mounts recorded as data-only gaps (isGap: true)
   const photoPlaceholders = [
     {
       id: 'photo-portrait',
-      isPlaceholder: false,
+      isGap: false,
+      sourcePath: 'src/assets/portrait.jpg',
       src: '/assets/portrait.jpg',
-      date: { en: 'Current Portrait', zh: '近照' },
+      date: { en: '2026 · Portrait (PKU & Princeton)', zh: '2026 · 个人近照（北大 / 普林斯顿）' },
       caption: {
-        en: 'Yuxin Hou — computational sociologist, AI builder, trail runner & 涌现FM cohost.',
-        zh: '侯煜欣——计算社会科学研究者、AI 独立构建者、越野跑者与《涌现FM》主播。',
+        en: 'Yuxin Hou — PhD candidate in Computational Sociology at Peking University, Visiting Student Research Collaborator at Princeton (2026–2027), AI product builder, and 涌现FM cohost.',
+        zh: '侯煜欣——北京大学计算社会学博士生、普林斯顿大学访问学生研究合作者（2026–2027）、AI 独立产品开发者与《涌现FM》主播。',
       },
     },
     {
-      id: 'photo-dalian',
-      isPlaceholder: true,
-      palette: ['#2e5c6b', '#d89b52'],
-      icon: 'mountain',
-      date: { en: '[PLACEHOLDER · May 2025]', zh: '[待补充照片 · 2025-05]' },
+      id: 'photo-mind-imprint',
+      isGap: false,
+      sourcePath: 'content/projects/mind-imprint/pro-project.png',
+      src: '/projects/mind-imprint/pro-project.png',
+      date: { en: '2026-06 · Mind Imprint Pro', zh: '2026-06 · 思维印记 Pro 工作台' },
       caption: {
-        en: 'Placeholder: Dalian 100 Ultra Trail 50 km or UTSS Shennongjia 70 km summit / finish-line photo from Yuxin.',
-        zh: '占位：大连 100 越野赛 50 km 或神农架 70 km 赛道/冲线照片（待作者提供）。',
+        en: 'Mind Imprint (The Mark of Thinking) — project timeline and Socratic guidance workspace built zero-to-one with four collaborating agents.',
+        zh: '独立从 0 到 1 设计开发的「思维印记」Pro 研究项目管理与指导对话实拍，保留学生选题、证据与思考轨迹。',
       },
     },
     {
-      id: 'photo-campus',
-      isPlaceholder: true,
-      palette: ['#7b3f36', '#e6c89a'],
-      icon: 'campus',
-      date: { en: '[PLACEHOLDER · Tsinghua → PKU]', zh: '[待补充照片 · 清华 → 北大]' },
+      id: 'photo-epub-reader',
+      isGap: false,
+      sourcePath: 'content/projects/epub-reader-tauri/reader.png',
+      src: '/projects/epub-reader-tauri/reader.png',
+      date: { en: '2026-04 · Desktop EPUB Reader', zh: '2026-04 · 桌面阅读器历史界面' },
       caption: {
-        en: 'Placeholder: Favorite campus corner from Tsinghua or Peking University (Weiming Lake / library).',
-        zh: '占位：清华园或北大未名湖/图书馆的珍藏瞬间（待作者提供）。',
+        en: 'Historical desktop book-reader build supplied by Yuxin — pairing quiet book typography with local Markdown notes and reading discussion.',
+        zh: '作者保存的历史桌面阅读器实拍：以安静的正文阅读为中心，按需展开本地笔记与围绕书页内容的讨论。',
       },
     },
     {
-      id: 'photo-princeton',
-      isPlaceholder: true,
-      palette: ['#c96f32', '#334854'],
-      icon: 'leaf',
-      date: { en: '[PLACEHOLDER · 2026–2027 Princeton]', zh: '[待补充照片 · 2026–2027 普林斯顿]' },
+      id: 'photo-litflow',
+      isGap: false,
+      sourcePath: 'content/projects/lit-flow/reading.jpg',
+      src: '/projects/lit-flow/reading.jpg',
+      date: { en: '2025-11 · LitFlow Reading View', zh: '2025-11 · LitFlow 文献阅读视图' },
       caption: {
-        en: 'Placeholder: Visiting year snapshot in Princeton — autumn trees, desk, or seminar walk.',
-        zh: '占位：普林斯顿访学年的秋日校园、书桌或散步随拍（待作者提供）。',
+        en: 'LitFlow web workbench — linking paper metadata and reading excerpts to a multi-theme outline tree before drafting a review.',
+        zh: 'LitFlow 在线工作台实拍：左侧主题树与中间带出处的文献摘录卡片并置，让同一条笔记服务多处综述论证。',
       },
     },
     {
-      id: 'photo-desk',
-      isPlaceholder: true,
-      palette: ['#5c6b57', '#e8d7b7'],
-      icon: 'mug',
-      date: { en: '[PLACEHOLDER · Real Desk]', zh: '[待补充照片 · 真实书桌]' },
-      caption: {
-        en: 'Placeholder: Yuxin’s real desk setup — favorite mug, notebook, or late-night prototype session.',
-        zh: '占位：煜欣的真实书桌一角——最爱用的杯子、手账或深夜做原型现场（待作者提供）。',
+      id: 'photo-gap-trails-campus',
+      isGap: true,
+      gapCategory: 'personal-photos-trails-and-campus',
+      gapNeeded: {
+        en: 'Personal life photos from 2025–2026 trail races (Dalian 100 / Shennongjia 70 km / Siguniang) and Tsinghua, PKU, or Princeton campus walks, with dates and short captions.',
+        zh: '待作者补充个人生活照（一）：2025–2026 越野跑赛道/冲线照（如神农架 70 km、四姑娘山、大连 100）及清华、北大或普林斯顿校园生活随拍（附日期与一句说明）。',
       },
+      src: null,
+      date: { en: '2025–2026 · Album Mount V', zh: '2025–2026 · 相册第五页留白' },
+      caption: { en: '—', zh: '—' },
     },
     {
-      id: 'photo-podcast',
-      isPlaceholder: true,
-      palette: ['#6d4c75', '#f0b86e'],
-      icon: 'mic',
-      date: { en: '[PLACEHOLDER · 涌现FM]', zh: '[待补充照片 · 涌现FM]' },
-      caption: {
-        en: 'Placeholder: Recording 涌现FM or a behind-the-scenes Tuanzi sketch.',
-        zh: '占位：《涌现FM》录音瞬间或团子手绘草稿（待作者提供）。',
+      id: 'photo-gap-desk-podcast',
+      isGap: true,
+      gapCategory: 'personal-photos-desk-and-podcast',
+      gapNeeded: {
+        en: 'Personal life photos of Yuxin’s real desk setup and recording 涌现FM (or original Tuanzi sketches), with dates and short captions.',
+        zh: '待作者补充个人生活照（二）：真实书桌桌面日常、录制《涌现FM》现场或团子手绘原稿照片（附日期与一句说明）。',
       },
+      src: null,
+      date: { en: '2025–2026 · Album Mount VI', zh: '2025–2026 · 相册第六页留白' },
+      caption: { en: '—', zh: '—' },
     },
   ];
 
+  // Real books & monographs explicitly authored, quoted, or cited across Yuxin's essays, papers, and reading lists,
+  // plus one uninscribed linen spine representing the data-only gap for Yuxin's 10-20 personal leisure reading favorites.
   const bookPlaceholders = [
     {
-      isPlaceholder: false,
+      id: 'book-yiyun-li',
+      isGap: false,
+      sourcePath: 'content/blog/to-garden-this-world-from-a-wasteland/index.md',
+      spineColor: '#7a3b2e',
+      title: { en: 'Things in Nature Merely Grow', zh: 'Things in Nature Merely Grow' },
+      author: { en: 'Yiyun Li · Farrar, Straus and Giroux (2025)', zh: '李翊云 (Yiyun Li) · FSG (2025)' },
+      note: {
+        en: 'Quoted directly in “To Garden This World from a Wasteland”: “Things in nature merely grow” — the literary anchor behind rebuilding this website as a personal garden rather than a store.',
+        zh: '在随笔《To Garden This World from a Wasteland》中直接引用：“Things in nature merely grow.”——启发将个人网站建成任念头自然生长的花园，而非陈列橱窗。',
+      },
+    },
+    {
+      id: 'book-freedman',
+      isGap: false,
+      sourcePath: 'content/blog/review-hub/index.md',
       spineColor: '#2f6b78',
-      title: { en: 'NLP for Social Science Research (CJS 2025)', zh: '社会科学研究中的自然语言处理综述 (CJS 2025)' },
-      author: { en: 'Yuxin Hou & Junming Huang', zh: '侯煜欣、黄俊铭' },
+      title: { en: 'Statistical Models and Shoe Leather', zh: 'Statistical Models and Shoe Leather' },
+      author: { en: 'David A. Freedman (1991)', zh: 'David A. Freedman (1991)' },
       note: {
-        en: 'Own published review anchoring the Study shelf — bridging dictionaries, embeddings, and LLMs.',
-        zh: '放在书架上的自著发表综述，串起经典文本分析与大语言模型方法。',
+        en: 'Cited in the review-hub essay as the reading that reshaped its review engine: checking not merely whether text matches result tables, but whether research design and shoe-leather evidence establish the claim.',
+        zh: '在《review-hub》一文中专门记述：这一阅读直接推动了审阅系统后续的设计调整——不仅核对陈述与结果表是否一致，更要追问证据与研究设计是否真正确立了结论。',
       },
     },
     {
-      isPlaceholder: false,
+      id: 'book-little-rubin',
+      isGap: false,
+      sourcePath: 'https://github.com/houx15/data-imputation-reading-list',
       spineColor: '#4f7a57',
-      title: { en: 'To Garden This World from a Wasteland', zh: 'To Garden This World from a Wasteland' },
-      author: { en: 'Yuxin Hou · Personal Essay (2026)', zh: '侯煜欣 · 个人随笔 (2026)' },
+      title: { en: 'Statistical Analysis with Missing Data (3rd ed.)', zh: 'Statistical Analysis with Missing Data (3rd ed.)' },
+      author: { en: 'Roderick J. A. Little & Donald B. Rubin (2019)', zh: 'Roderick J. A. Little & Donald B. Rubin (2019)' },
       note: {
-        en: 'Why a personal corner of the web should feel like a living garden rather than an optimized résumé.',
-        zh: '为什么个人网站应该是一座鲜活的花园，而不只是一份被优化过的简历。',
+        en: 'Anchors Yuxin’s public data-imputation-reading-list repository and sets the classical missing-data baseline for the CFPS international trust LLM imputation study (QJIP 2025/2026).',
+        zh: '公开仓库 data-imputation-reading-list 的首部基石著作，为《国际政治科学》CFPS 国际信任民调缺失值插补研究提供了经典缺失机制参照系。',
       },
     },
     {
-      isPlaceholder: true,
-      spineColor: '#b85237',
-      title: { en: '[PLACEHOLDER · Favorite Sociology / Methods Book #1]', zh: '[待补充 · 最爱的社会学/方法论好书 #1]' },
-      author: { en: 'Author TBD by Yuxin', zh: '待作者填写' },
-      note: {
-        en: 'Waiting for Yuxin’s 1-line reflection on a book that reshaped how they see society or data.',
-        zh: '等待煜欣写下一句话书评：哪本书改变了看待社会或数据的方式？',
-      },
-    },
-    {
-      isPlaceholder: true,
-      spineColor: '#7c5116',
-      title: { en: '[PLACEHOLDER · Favorite Fiction / Literature #2]', zh: '[待补充 · 私藏文学/小说 #2]' },
-      author: { en: 'Author TBD by Yuxin', zh: '待作者填写' },
-      note: {
-        en: 'Waiting for Yuxin’s pick — a novel, poetry collection, or travel book they return to.',
-        zh: '等待煜欣推荐一本会反复翻看的小说、诗集或纪行书。',
-      },
-    },
-    {
-      isPlaceholder: true,
-      spineColor: '#7b4e6b',
-      title: { en: '[PLACEHOLDER · Favorite Design / AI / Learning Book #3]', zh: '[待补充 · 设计/AI/学习类好书 #3]' },
-      author: { en: 'Author TBD by Yuxin', zh: '待作者填写' },
-      note: {
-        en: 'Waiting for 10–20 total books (title + 1 line each) to fill every spine on the Study bookshelf!',
-        zh: '待补充 10–20 本完整书单（书名 + 一句话感想），把书房的每一根书脊都填满真实记忆！',
-      },
-    },
-    {
-      isPlaceholder: true,
+      id: 'book-cjs-nlp',
+      isGap: false,
+      sourcePath: 'src/_data/papers.json#nlp-review',
       spineColor: '#3e5c76',
-      title: { en: '[PLACEHOLDER · Trail Running / Endurance Read #4]', zh: '[待补充 · 跑步/户外/耐力书 #4]' },
-      author: { en: 'Author TBD by Yuxin', zh: '待作者填写' },
+      title: { en: 'NLP for Social Science Research (CJS 2025)', zh: '社会科学研究中的自然语言处理综述 (CJS 2025)' },
+      author: { en: 'Yuxin Hou & Junming Huang · CJS 11(1)', zh: '侯煜欣、黄俊铭 · CJS 11(1), 121–157' },
       note: {
-        en: 'A book that kept company during ultra-trail training blocks.',
-        zh: '陪伴越野跑备赛与长距离拉练的一本书。',
+        en: 'Own 37-page published review in Chinese Journal of Sociology mapping dictionaries, embeddings, and generative LLMs across empirical social-science workflows.',
+        zh: '发表于 Chinese Journal of Sociology 的 37 页英文系统综述，串起词典法、稠密表征与生成式大模型在实证社科中的方法图谱。',
       },
+    },
+    {
+      id: 'book-normal-tech',
+      isGap: false,
+      sourcePath: 'content/blog/ai-long-run-economic-development/index.md',
+      spineColor: '#7c5116',
+      title: { en: 'AI as Normal Technology', zh: 'AI as Normal Technology' },
+      author: { en: 'Arvind Narayanan & Sayash Kapoor (2025)', zh: 'Arvind Narayanan & Sayash Kapoor (2025)' },
+      note: {
+        en: 'Discussed in “Long-Run Growth and Job Opportunities in the AI Era”: why model capability, usable product design, and real organizational adoption move on distinct clocks.',
+        zh: '在《AI 时代的长期增长与工作机会》中展开讨论：区分模型能力提升、可用产品形态与组织流程真正落地之间的时间差与制度成本。',
+      },
+    },
+    {
+      id: 'book-gap-personal-list',
+      isGap: true,
+      gapCategory: 'personal-bookshelf-favorites',
+      gapNeeded: {
+        en: '10–20 personal books Yuxin loves (novels, poetry, sociology, design, endurance/trail running) + 1 personal sentence on each.',
+        zh: '待作者补充 10–20 本个人私藏书单（文学、诗歌、社会学、设计、跑步/户外等非论文引用读物，每本附书名、作者与一句话个人感受）。',
+      },
+      spineColor: '#5e493a',
+      title: { en: '', zh: '' },
+      author: { en: '', zh: '' },
+      note: { en: '', zh: '' },
     },
   ];
 
+  // Data-only inventory of unfilled personal material gaps (never rendered as UI placeholder labels; mirrored in docs/lab-previews/materials-v1.md)
   const missingPersonalMaterials = [
     {
-      area: { en: 'Study · Bookshelf', zh: '书房 · 书架' },
+      id: 'gap-books',
+      isGap: true,
+      room: 'study',
+      objectId: 'secret-bookshelf',
+      area: { en: 'Study · Bookshelf Personal Reading List', zh: '书房 · 书架个人阅读书单' },
       need: {
-        en: '10–20 books Yuxin has read (title, author, and 1 personal sentence each).',
-        zh: '10–20 本真实读过的书（书名、作者 + 一句话个人感受）。',
+        en: '10–20 personal books read outside academic citations (title, author, and 1 personal sentence each).',
+        zh: '10–20 本论文引用之外的个人爱书（书名、作者 + 一句话个人感受）。',
       },
     },
     {
-      area: { en: 'Study · Photo Album', zh: '书房 · 相册' },
+      id: 'gap-photos',
+      isGap: true,
+      room: 'study',
+      objectId: 'secret-photo-album',
+      area: { en: 'Study · Personal Life Photographs', zh: '书房 · 相册个人生活照片' },
       need: {
-        en: '5–10 personal photos with dates & short captions (trail summits, Tsinghua/PKU/Princeton, desk, 涌现FM). Currently only portrait.jpg is real.',
-        zh: '5–10 张个人照片配日期与短说明（越野冲线、清华/北大/普林斯顿、书桌、涌现FM；目前仅 portrait.jpg 为真图）。',
+        en: '5–10 personal life photos with dates & captions (trail race summits/finishes, Tsinghua/PKU/Princeton campus moments, real desk, 涌现FM recording).',
+        zh: '5–10 张个人生活照配日期与短说明（越野冲线、清华/北大/普林斯顿校园、真实书桌、《涌现FM》录音；当前已填入个人近照及 3 张真实项目历史实拍）。',
       },
     },
     {
-      area: { en: 'Study · Real Desk Objects', zh: '书房 · 真实书桌物件' },
+      id: 'gap-desk',
+      isGap: true,
+      room: 'study',
+      objectId: 'secret-desk-tea',
+      area: { en: 'Study · Physical Desk Companions', zh: '书房 · 真实书桌实体小物' },
       need: {
-        en: '3–5 signature objects on Yuxin’s actual desk (mug/tea, keyboard, headphones, plushie, plant, stickers).',
-        zh: '3–5 件真实书桌上的常驻小物（杯子/茶、键盘、耳机、玩偶、绿植或贴纸）。',
+        en: '3–5 physical objects on Yuxin’s real desk (actual tea/coffee & mug, keyboard, headphones, desk plushie/plant). Software & 30-min block workflow already filled from claude-work-habits.',
+        zh: '3–5 件真实书桌上的实体小物（常喝的茶/咖啡与杯子、键盘、耳机、绿植或玩偶；软件环境与 16×30 分钟 block 工作笔记已据实填入）。',
       },
     },
     {
-      area: { en: 'Sports Room · Race Details & Aid Station', zh: '运动房 · 赛绩与补给细节' },
+      id: 'gap-races',
+      isGap: true,
+      room: 'sports',
+      objectId: 'secret-aid-station',
+      area: { en: 'Sports Room · Race Finish Splits, Elevation & Memories', zh: '运动房 · 9 场赛事完赛用时、爬升与现场故事' },
       need: {
-        en: 'Finish times, elevation gains, a 1-line memory per race (including Northeast 100 DNF & Dalian 100 50 km), favorite aid-station snack, and a working Dalian 100 result URL.',
-        zh: '9 场真实赛事的完赛时间、爬升、一句话记忆（尤其是东北 100 DNF 与大连 100 50km）、最爱补给站零食，以及可用的大连 100 成绩链接。',
+        en: 'Official finish times, elevation gains, and 1-line race stories for the 9 real 2025–2026 races (including Northeast 100 DNF story, favorite aid-station food, and verified links for Dalian 100 & Chimu Mountain).',
+        zh: '2025–2026 全部 9 场真实赛事的完赛成绩、累计爬升、一句话赛道记忆（含东北 100 DNF 经历与最爱补给食物，以及大连 100、环敕木山成绩链接）。',
       },
     },
     {
-      area: { en: 'Fun Room · Playful Additions', zh: '游乐房 · 趣味清单' },
+      id: 'gap-timeline',
+      isGap: true,
+      room: 'study',
+      objectId: 'secret-time-machine',
+      area: { en: 'Study · Optional Personal Milestones for Time Machine', zh: '书房 · 时光机可选私人里程碑' },
       need: {
-        en: 'Personal “fun” items/toys/mini-games Yuxin loves (beyond EdaDreams, 涌现FM, gashapon, and Shiguang Poetry magnets).',
-        zh: '除了 EdaDreams 街机、涌现FM 录音角、团子扭蛋和是光诗歌磁贴之外，还有哪些“很好玩、很有个人风格”的玩意儿？',
+        en: 'Any personal milestones beyond the 12 official CV/biography stops (e.g., 涌现FM launch month, first ultra-trail finish, Princeton arrival note).',
+        zh: '在现有 12 段官方履历节点之外，是否补充更具个人温度的时刻（如《涌现FM》开播月份、首场越野赛完赛、抵达普林斯顿当日记忆）。',
+      },
+    },
+    {
+      id: 'gap-fun',
+      isGap: true,
+      room: 'fun',
+      objectId: 'secret-gashapon',
+      area: { en: 'Fun Room · Favorite Hobbies, Sketches & Playful Wishes', zh: '游乐房 · 私藏爱好、画作与趣味心愿' },
+      need: {
+        en: 'Personal drawings/sketches mentioned in claude-work-habits, favorite games/toys, or whether public game repos like VeryBoring / AgentDreams should appear in the Fun Room.',
+        zh: '在《效率系统》文末提到的随手画作、私藏游戏或小物，以及是否希望将公开仓库 VeryBoring（抽牌叙事游戏）或 AgentDreams 放进游乐房。',
       },
     },
   ];

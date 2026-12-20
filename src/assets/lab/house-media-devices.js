@@ -44,26 +44,26 @@ function renderVinylTurntable(root, ctx) {
   const tracks = [
     {
       side: 'SIDE A · 01',
-      title: zh ? '第一轨 · 缓慢的人类转速' : 'Track I · Unhurried Human Cadence',
+      title: zh ? '第一轨 · 站在海边 (Near the Sea)' : 'Track I · Standing Near the Sea',
       passage: zh
-        ? '“在飞速演进的技术工作旁边，诚实与缓慢的人类节奏同样重要。”'
-        : '“Beside fast technological work, honest and unhurried human cadence still matters.”',
+        ? '“I stood near the sea. I gaze, the wind gazes, the blue sea flows quickly.”（我站在海边。我凝望，风也凝望，蔚蓝的海水飞快流淌。）'
+        : '“I stood near the sea. I gaze, the wind gazes, the blue sea flows quickly.”',
       armDeg: 24,
     },
     {
       side: 'SIDE A · 02',
-      title: zh ? '第二轨 · 带着重量前行' : 'Track II · Carrying Weight Forward',
+      title: zh ? '第二轨 · 绿叶转黄 (Green to Yellow)' : 'Track II · Green to Yellow to None',
       passage: zh
-        ? '“有些悲伤不会被效率消解，我们只是在时间的纹路里学会带着它继续前行。”'
-        : '“Time does not erase every weight—in its grooves we learn how to carry on at a gentler rhythm.”',
+        ? '“Leaves grow, leaves pass away, leaves fall down, one by one, green to yellow to none. This is how I learn about time.”'
+        : '“Leaves grow, leaves pass away, leaves fall down, one by one, green to yellow to none. This is how I learn about time.”',
       armDeg: 31,
     },
     {
       side: 'SIDE B · 03',
-      title: zh ? '第三轨 · 留给停顿的空白' : 'Track III · Room to Pause',
+      title: zh ? '第三轨 · 继续前行 (Carrying On)' : 'Track III · Taking Action & Carrying On',
       passage: zh
-        ? '“不是所有珍贵的事物都发生在毫秒之间；愿意停下来倾听，本身就是生活的一部分。”'
-        : '“Not everything worth keeping happens at millisecond speed; pausing to listen is part of living.”',
+        ? '“Life still carries on, time still carries on... To take action on my tasks, and to take action for myself.”'
+        : '“Life still carries on, time still carries on... To take action on my tasks, and to take action for myself.”',
       armDeg: 38,
     },
   ];
@@ -229,11 +229,11 @@ function renderCassetteDeck(root, ctx) {
   const spliced = new Set();
 
   const segments = [
-    { id: 'intro', cut: false, sec: 0, label: zh ? '00:00 开场问候' : '00:00 Intro' },
-    { id: 'c1', cut: true, sec: 14, label: zh ? '14s 嗯…停顿 (AI 标红)' : '14s pause (AI mark)' },
-    { id: 'mid', cut: false, sec: 0, label: zh ? '核心对谈 · 涌现FM' : 'Core dialogue · 涌现FM' },
-    { id: 'c2', cut: true, sec: 22, label: zh ? '22s 重复口癖 (AI 标红)' : '22s repeat (AI mark)' },
-    { id: 'out', cut: false, sec: 0, label: zh ? '片尾音乐' : 'Outro' },
+    { id: 'c0', cut: true, sec: 18, label: zh ? '18s 录前拍手对齐 [region]' : '18s pre-roll clap sync [region]' },
+    { id: 'keep1', cut: false, sec: 0, label: zh ? '双轨词级时间戳对谈 (保留情感停顿)' : 'Dual-track dialogue (natural pauses kept)' },
+    { id: 'c1', cut: true, sec: 9, label: zh ? '9s 密集“就是…这个” [filler-run]' : '9s dense filler run [filler-run]' },
+    { id: 'c2', cut: true, sec: 24, label: zh ? '24s 同观点重复铺垫 [editorial]' : '24s repeated explanation [editorial]' },
+    { id: 'out', cut: false, sec: 0, label: zh ? '粗剪/精修时间轴隔离导出' : 'Rough → Fine isolated timeline export' },
   ];
 
   function draw() {
@@ -366,10 +366,10 @@ function renderCrtTelevision(root, ctx) {
   const picked = new Set();
 
   const clues = [
-    { id: 'c1', cost: 3, key: true, text: zh ? '[01] 门禁刷卡时间戳日志 (3 tok)' : '[01] Door-badge timestamp log (3 tok)' },
-    { id: 'c2', cost: 4, key: false, text: zh ? '[02] 200 条无关群聊噪音 (4 tok)' : '[02] 200 noisy group-chat lines (4 tok)' },
-    { id: 'c3', cost: 4, key: true, text: zh ? '[03] 数据库夜间导出回执 (4 tok)' : '[03] Nightly server export receipt (4 tok)' },
-    { id: 'c4', cost: 3, key: true, text: zh ? '[04] 代理委托权限变更单 (3 tok)' : '[04] Agent delegation diff (3 tok)' },
+    { id: 'c1', cost: 3, key: true, text: zh ? '[01] 初始案件邮件样本 · 藏有登记线索 (3 CTX)' : '[01] Raw case email sample · hidden lead (3 CTX)' },
+    { id: 'c2', cost: 4, key: false, text: zh ? '[02] 通用搜索：同名人物旧新闻噪音 (4 CTX)' : '[02] Generic search: namesake old-news noise (4 CTX)' },
+    { id: 'c3', cost: 4, key: true, text: zh ? '[03] 工商与域名注册原始记录 (4 CTX)' : '[03] Corporate & domain registry record (4 CTX)' },
+    { id: 'c4', cost: 3, key: true, text: zh ? '[04] 服务器登录记录 · 申请手机取证硬前置 (3 CTX)' : '[04] Server login log · unlocks phone forensics (3 CTX)' },
   ];
 
   function draw() {
@@ -522,16 +522,16 @@ function renderLaptopTinyDesktop(root, ctx) {
   let step = 0;
   const prompts = [
     {
-      ask: zh ? '输入请求：直接帮我把 ZeroDivisionError 修好' : 'Ask Tutor: “Just fix the ZeroDivisionError for me”',
+      ask: zh ? '学生提问：直接把读取 CSV 的完整代码写给我吧' : 'Ask Companion: “Just give me the full CSV reader answer”',
       reply: zh
-        ? 'knoweia> 先别急着贴补丁：当 xs == [] 时 len(xs) 返回 0。调用方期待空列表返回 None、0.0，还是显式异常？'
-        : 'knoweia> Hold on before patching: when xs == [], len(xs) is 0. Should your caller receive None, 0.0, or a ValueError?',
+        ? 'Companion Agent> 核心任务需要你亲手跑通：先试着调用 pd.read_csv("survey.csv") 并告诉我返回了哪些列名？（若是少装了依赖等环境阻塞，我会直接帮你排障。）'
+        : 'Companion Agent> Core tasks need your own run: try calling pd.read_csv("survey.csv") first and report the columns you see. (If an env/import error blocks you, I will unblock that directly.)',
     },
     {
-      ask: zh ? '回答导师：空列表应该返回 None' : 'Reply: “It should return None on empty input”',
+      ask: zh ? '回报运行观察：跑通了，但上传的数据缺少 age 字段' : 'Report run: “Loaded, but my CSV is missing the age column”',
       reply: zh
-        ? 'knoweia> 很清晰！那在计算 sum(xs) / len(xs) 之前，只需一行什么守卫条件就能表达这个契约？'
-        : 'knoweia> Crisp contract! Now what single guard clause before sum(xs) / len(xs) expresses that rule cleanly?',
+        ? 'Roadmap Manager [lock_until]> 数据专家检查未通过：当前练习要求包含 age 字段。已将本轮目标切换为修复字段或加载课程样例数据集（Memo Agent 已记录进展）。'
+        : 'Roadmap Manager [lock_until]> Data-check expert flagged missing required column "age": directive updated to fix schema or load the course sample before advancing.',
     },
   ];
 
@@ -561,7 +561,7 @@ function renderLaptopTinyDesktop(root, ctx) {
                     <span>knoweia_tutor.py — zsh</span>
                   </div>
                   <div class="hm-win-body">
-                    <pre class="hm-os-code" tabindex="0">def mean_non_empty(xs):\n    return sum(xs) / len(xs)  # fails on []</pre>
+                    <pre class="hm-os-code" tabindex="0">import pandas as pd\n# Knoweia Sidecar · Chapter: Survey Data Cleaning\ndf = pd.read_csv("survey.csv")</pre>
                     ${step > 0 ? `<p class="hm-os-reply">${escapeHtml(prompts[0].reply)}</p>` : ''}
                     ${step > 1 ? `<p class="hm-os-reply is-second">${escapeHtml(prompts[1].reply)}</p>` : ''}
                     <div class="hm-os-prompt-row">
@@ -688,7 +688,9 @@ function renderMonitorWorkspace(root, ctx) {
     const area = root.querySelector('#hm-mi-note');
     root.querySelector('#hm-mi-sample')?.addEventListener('click', () => {
       sound.click();
-      draft = zh ? '如果跳过自己动笔，流畅的生成文本很容易让人误以为自己已经想清楚了。' : 'Skipping my own rough draft makes fluent AI text masquerade as real understanding.';
+      draft = zh
+        ? '讨论“是否让地球更可持续”不能直接生成全文：必须先区分碳排放总量、人均量与电网转型三个不同尺度。'
+        : 'Before drafting on “sustainability,” I need to separate total emissions, per-capita emissions, and grid transition—they cannot be swapped.';
       unlocked = true;
       draw();
     });

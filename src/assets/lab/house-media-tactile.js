@@ -81,22 +81,22 @@ function renderBroadsheetNewspaper(root, ctx) {
 
   const columns = [
     {
-      head: zh ? '第一版 · arXiv 社科与大模型前沿' : 'COL I · arXiv AI & Social Science',
+      head: zh ? '第一版 · 08:00 UTC 研究与实验室博客' : 'COL I · 08:00 UTC Lab & Research Blogs',
       lead: zh
-        ? '黎明定时抓取计算社会科学与智能体新预印本，过滤标题党，只留方法突破与核心证据。'
-        : 'Dawn cron pipeline filters fresh CS.CL, CS.CY, and computational sociology preprints down to real method advances.',
+        ? '来自 sources.json 的定时抓取源：OpenAI News、Google Research Blog、Anthropic Research，每天清晨自动聚合一手技术发布。'
+        : 'Automated dawn ingest across sources.json feeds—OpenAI News, Google Research Blog, and Anthropic Research.',
     },
     {
-      head: zh ? '第二版 · GitHub 开源工具雷达' : 'COL II · GitHub Builder Radar',
+      head: zh ? '第二版 · arXiv cs.CL 与 HF 每日论文' : 'COL II · arXiv cs.CL & HF Daily Papers',
       lead: zh
-        ? '追踪可复现研究脚手架、轻量本地 Agent 与评估工具，直接附带仓库结构速览。'
-        : 'Tracks reproducible research harnesses, lightweight agent tools, and evaluation repos ready to run.',
+        ? '按日归档至 content/items/YYYY-MM-DD.json，将计算语言学、LLM 与 Agent 新论文提炼为中英双语主题叙事。'
+        : 'Archives daily papers into content/items/YYYY-MM-DD.json and synthesizes bilingual thematic briefs across LLM and Agent preprints.',
     },
     {
-      head: zh ? '第三版 · 中英双语清晨简报' : 'COL III · Bilingual Dawn Synthesis',
+      head: zh ? '第三版 · 单向静态发布 (main → gh-pages)' : 'COL III · One-Way Static SSG (main → gh-pages)',
       lead: zh
-        ? '通过 GitHub Actions 零运维编译成静态双语报纸，配早茶五分钟读完当日高信噪比动态。'
-        : 'Compiled zero-ops via GitHub Actions into a calm bilingual morning sheet meant to be read beside tea.',
+        ? '由 daily-ingest.yml 驱动 Next.js 静态导出至 gh-pages，带日历回溯与分类筛选，无运行时数据库与后端负担。'
+        : 'Driven by daily-ingest.yml into a zero-DB Next.js static export on gh-pages with calendar date navigation and source filters.',
     },
   ];
 
@@ -167,14 +167,14 @@ function renderCreasedSurveyLetter(root, ctx) {
 
   const notes = {
     compare: zh
-      ? '跨社会对比：美国公众态度常沿党派轴高度捆绑为一维阵营；中国受访者的态度则呈现多维议题结构，不能简单套用单一左右光谱。'
-      : 'Cross-society contrast: US public attitudes cluster tightly along a single partisan axis, whereas Chinese respondents organize attitudes across distinct, weakly coupled issue dimensions.',
+      ? '三地九议题对照：并置美国（ANES 调查 × US Twitter）、英国（EVS × GB Twitter）与中国（WVS × 微博）九类政策意见，比较代表性调查与社交媒体话语的组织结构。'
+      : '3-region × 9-topic matrix: Contrasts US (ANES × US Twitter), Great Britain (EVS × GB Twitter), and China (WVS × Weibo) across nine policy domains.',
     us: zh
-      ? '样本侧写 A（美国调查波次）：经济分配、文化议题与制度信任呈现强相关包裹（高轴向耦合）。'
-      : 'Sample A (US survey waves): Economic redistribution, cultural norms, and institutional trust lock into a high-correlation bundle.',
+      ? '调查与社媒有效维度（PR / eRank / srank）：各国在代表性调查中的两两相关矩阵与有效维度差异显著（配 Bootstrap 区间与随机打乱基线），但在社交媒体上却呈现更高相似性。'
+      : 'Effective dimensionality (PR / eRank / srank): Representative national surveys exhibit distinct correlation matrices and effective ranks (tested against bootstrap & shuffle baselines), yet align much more closely on social media.',
     cn: zh
-      ? '样本侧写 B（中国调查波次）：市场与民生预期、传统社会观念、开放议题彼此分化为独立维度，跨议题预测需结构感知建模。'
-      : 'Sample B (China survey waves): Livelihood expectations, social norms, and openness separate into distinct axes requiring structure-aware inference.',
+      ? '语义相似度校准（Fig 2G）：结合 TF-IDF 议题关键词与 OpenAI Embedding 语义距离，检验议题间相关有多少来自话题本身的语义邻近，有多少来自真实的跨社会态度耦合。'
+      : 'Semantic adjustment (Fig 2G): Uses TF-IDF topic keywords and OpenAI embeddings alongside BERT/LLM stance pipelines to separate topic-word similarity from structural opinion coupling.',
   };
 
   function draw() {
@@ -211,9 +211,9 @@ function renderCreasedSurveyLetter(root, ctx) {
             <!-- Hand-Inked Correlation Network Sketch Printed on Letter Paper -->
             <div class="hm-letter-sketch">
               <div class="hm-sketch-tabs" role="group" aria-label="${zh ? '切换社会意见结构图示' : 'Switch opinion structure diagram'}">
-                <button type="button" class="hm-ink-chip${society === 'compare' ? ' is-solid' : ''}" data-soc="compare">${zh ? '跨社会并置' : 'Side-by-Side'}</button>
-                <button type="button" class="hm-ink-chip${society === 'us' ? ' is-solid' : ''}" data-soc="us">${zh ? '一维党派捆绑' : 'Tightly Bundled'}</button>
-                <button type="button" class="hm-ink-chip${society === 'cn' ? ' is-solid' : ''}" data-soc="cn">${zh ? '多维议题分化' : 'Multi-Axis Space'}</button>
+                <button type="button" class="hm-ink-chip${society === 'compare' ? ' is-solid' : ''}" data-soc="compare">${zh ? '美/英/中九议题' : 'US · GB · CN (9 Topics)'}</button>
+                <button type="button" class="hm-ink-chip${society === 'us' ? ' is-solid' : ''}" data-soc="us">${zh ? '有效维度 eRank' : 'Survey vs. Social eRank'}</button>
+                <button type="button" class="hm-ink-chip${society === 'cn' ? ' is-solid' : ''}" data-soc="cn">${zh ? '语义相似度校准' : 'Semantic Adjustment'}</button>
               </div>
               <p class="hm-sketch-note">${escapeHtml(notes[society])}</p>
             </div>
@@ -275,9 +275,9 @@ function renderCreasedProofLetter(root, ctx) {
   let stampedReady = false;
 
   const proofPoints = [
-    zh ? '校对栏 01 · 核心主张与实证表格是否一一对齐，无越界外推' : 'Margin 01 · Claims match empirical tables without causal overreach',
-    zh ? '校对栏 02 · 识别策略、缺失值与稳健性附录可完整复现' : 'Margin 02 · Identification assumptions & robustness checks reproducible',
-    zh ? '校对栏 03 · 审稿建议聚焦可执行修订路径，而非空泛挑刺' : 'Margin 03 · Referee synthesis gives actionable revision steps',
+    zh ? '校对栏 01 · 区分三类审阅对象：证据充分的「问题」、值得追问的「线索」与 QOC「关键决策」' : 'Margin 01 · Separate fixable defects, open inquiry clues, and QOC design decisions',
+    zh ? '校对栏 02 · 新上下文锚点复核：核对原文证据摘录，防止批评模型捏造缺陷（受 Freedman 启发）' : 'Margin 02 · Fresh-context verifier checks text anchors & quotes so AI critics do not fabricate flaws',
+    zh ? '校对栏 03 · review-learn 规则沉淀：将人工接受/驳回转化为后续审阅准则，应对 EvalGen 标准漂移' : 'Margin 03 · review-learn distills accepted/rejected human feedback into explicit future review rules',
   ];
 
   function draw() {
@@ -375,22 +375,22 @@ function renderClipboardRubberStamp(root, ctx) {
 
   const lenses = [
     {
-      tab: zh ? '评分漂移检验' : 'Severity Drift',
+      tab: zh ? '直接生成基线' : 'Direct Generation',
       finding: zh
-        ? '当大模型扮演审稿人时，若缺乏明确量表锚点，容易系统性偏严或被修辞流畅度诱导高估。'
-        : 'Without explicit rubric anchors, LLM reviewers drift toward surface fluency bias or uncalibrated harshness.',
+        ? '在 SSDataBench (GSS 2018) 基准上，直接让指令微调模型逐条生成受访者回答，往往显著压缩真实人群的意见多样性。'
+        : 'On SSDataBench’s GSS 2018 track, asking an instruction-tuned LLM to directly generate respondent answers compresses real population variation.',
     },
     {
-      tab: zh ? '成对比较稳健性' : 'Pairwise Stability',
+      tab: zh ? '陈述分布 S0–S7' : 'Stated Distributions',
       finding: zh
-        ? '成对排序比直接打绝对分数更稳健，但必须检验位置顺序偏见（Position Bias）。'
-        : 'Pairwise ranking stabilizes evaluation relative to raw scalar scores, provided position-order bias is audited.',
+        ? '模型内部了解的群体分布往往多于单次采样所展现的内容：改用陈述分布读取（S0–S7），全程不使用任何人类样本训练。'
+        : 'Models often know population distributions far better than they sample from them—probed via S0–S7 stated-distribution readouts with zero human data.',
     },
     {
-      tab: zh ? '人类专家校准锚' : 'Human Anchor',
+      tab: zh ? '候选评审读取' : 'Judge Candidates',
       finding: zh
-        ? '把大模型当作辅助初筛与盲点检查器，用小样本人类专家共识校准边界，才最可靠。'
-        : 'Best deployed as a structured blind-spot screener calibrated against a gold-standard human referee subset.',
+        ? '在 500 行开发集与预注册提示词（PROMPT-WORDINGS.md）上检验：以评审/判别方式读取模型群体知识，能否优于同模型的直接生成。'
+        : 'Tests across 500 dev rows & pre-registered wordings whether reading out knowledge via candidate judgment beats direct generation on official GSS 2018 scoring.',
     },
   ];
 
@@ -401,7 +401,7 @@ function renderClipboardRubberStamp(root, ctx) {
         ${renderTabletopControls(entry, lang)}
 
         <div class="hm-walnut-clipboard">
-          <div class="hm-brass-clip" aria-hidden="true"><span>REFEREE DOSSIER</span></div>
+          <div class="hm-brass-clip" aria-hidden="true"><span>SSDATABENCH · GSS 2018</span></div>
           ${renderDiscoveryStampBadge(isNewDiscovery, lang)}
 
           <div class="hm-clipped-underleaf" aria-hidden="true"></div>
@@ -424,13 +424,13 @@ function renderClipboardRubberStamp(root, ctx) {
 
             <!-- Wooden-Handled Rubber Stamp Tool Resting on Clipboard -->
             <div class="hm-stamp-desk">
-              <button type="button" class="hm-wood-stamp" data-stamp-hit="CALIBRATED WITH HUMAN ANCHOR">
+              <button type="button" class="hm-wood-stamp" data-stamp-hit="ZERO HUMAN DATA · GSS 2018">
                 <span class="hm-stamp-knob" aria-hidden="true"></span>
-                <span>${zh ? '按下木柄红胶章：需人类基准校准' : 'Press Wooden Stamp: CALIBRATE'}</span>
+                <span>${zh ? '按下木柄红胶章：零人类数据 · 预注册实验' : 'Press Wooden Stamp: ZERO HUMAN DATA'}</span>
               </button>
               ${stampedVerdict ? `
                 <div class="hm-inked-impression" role="status">
-                  <span>${zh ? '审稿校准章 · CALIBRATED' : escapeHtml(stampedVerdict)}</span>
+                  <span>${zh ? '实验设计章 · ZERO HUMAN DATA (GSS 2018)' : escapeHtml(stampedVerdict)}</span>
                 </div>
               ` : ''}
             </div>
@@ -452,7 +452,7 @@ function renderClipboardRubberStamp(root, ctx) {
     root.querySelector('[data-stamp-hit]')?.addEventListener('click', (ev) => {
       sound.rubberStamp();
       stampedVerdict = ev.currentTarget.dataset.stampHit;
-      onTuanziSpeak(zh ? '咔哒盖章！大模型审稿必须配齐人类校准锚点！' : 'Stamped in cinnabar ink: calibrate LLM reviewers against human anchors!');
+      onTuanziSpeak(zh ? '咔哒盖章！在 GSS 2018 上零人类数据对比“评审读取”与“直接生成”！' : 'Stamped in cinnabar ink: comparing judge readout vs. generation on GSS 2018 with zero human data!');
       draw();
     });
 
@@ -471,18 +471,18 @@ function renderBrassBalanceScale(root, ctx) {
   const weights = [
     {
       gram: '50g',
-      label: zh ? '任务拆解砝码' : 'Task Granularity',
-      note: zh ? '编码并非单一动作：样板生成被加速，架构权衡与系统验证比重上升。' : 'Software work is bundle of tasks: boilerplate accelerates while architecture & verification gain weight.',
+      label: zh ? '招聘周期砝码' : 'Hiring Cycle (Revelio)',
+      note: zh ? 'Revelio 美国计算机月均招聘从 2022 年 130.75 万降至 2024 年 54.65 万，2025 年回升至 87.48 万；占全部招聘月均份额仍从 9.30% 降至 5.35%。' : 'US monthly computer postings fell from 1.308M (2022) to 546.5k (2024) and rebounded to 874.8k (2025), while share of all postings shifted from 9.30% to 5.35%.',
     },
     {
       gram: '75g',
-      label: zh ? '互补与替代砝码' : 'Complement vs. Sub',
-      note: zh ? '经验异质性显著：不同资历开发者从 AI 辅助中获得的生产力与岗位冲击并不对称。' : 'Strong cohort heterogeneity: productivity gains and displacement risks split sharply across seniority levels.',
+      label: zh ? '结构与入口砝码' : 'Entry-Level Starts (-52.5%)',
+      note: zh ? 'AI 方向份额上升、前端与移动端收缩；固定企业—职业样本中，2022–2024 软件早期职业者外部入职记录下降 52.5%（较长经历者下降 42.6%）。' : 'AI roles grew while frontend/mobile shrank; in fixed firm-occupation samples (2022–2024), early-career software starts fell 52.5% vs. 42.6% for experienced workers.',
     },
     {
       gram: '90g',
-      label: zh ? '真实劳动数据砝码' : 'Empirical Payroll & Git',
-      note: zh ? '用真实代码提交与劳动力调查校准宏大叙事，拒绝非黑即白的「程序员消失论」。' : 'Grounds sweeping AI-doom headlines in observed commit traces, job postings, and labor-market microdata.',
+      label: zh ? '因果边界砝码' : 'Pre-ChatGPT & Exposure Check',
+      note: zh ? '跨职业比较中，早期组相对经验组的额外下降在较低 AI 暴露职业反而更大，且分化早于 ChatGPT 推出——必须把需求重组与 AI 独立因果区分开。' : 'Across occupations, extra early-career declines were larger in lower AI-exposure work and began pre-ChatGPT—separating market restructuring from simple AI-replacement claims.',
     },
   ];
 
@@ -562,25 +562,25 @@ function renderParchmentScroll(root, ctx) {
 
   const waves = [
     {
-      span: '2002 – 2007',
-      title: zh ? '第一阶段 · 沿海与先行试点星火' : 'Phase I · Coastal & Early Municipal Pilots',
+      span: '2022 · 高教评论',
+      title: zh ? '《推进学科-专业二元治理体系改革》(高等教育评论 2022)' : 'Discipline–Major Dual Governance Reform (Higher Ed Review 2022)',
       detail: zh
-        ? '政策创新率先在少数制度容量高、财政空间足的先行城市萌发，呈点状分布。'
-        : 'Early policy experiments emerge in high-capacity pioneer municipalities along isolated nodes.',
+        ? '阎琨、江宇辉、吴菡、张雨颀、侯煜欣：辨析高校学科建设与专业建设的内在逻辑及辩证关系，探讨培养层次与双元治理改革路径。'
+        : 'Yan, Jiang, Wu, Zhang, & Hou (2022): Analyzes the internal logics of academic disciplines vs. degree programs in university governance reform.',
     },
     {
-      span: '2008 – 2014',
-      title: zh ? '第二阶段 · 邻近效仿与跨省横向扩散' : 'Phase II · Horizontal Peer Learning & River Corridors',
+      span: '2010–2021 · 12,356 篇',
+      title: zh ? '《我国教育强国战略的政策扩散研究》(清华大学教育研究 2022)' : 'Education Strategy Diffusion · 12,356 Documents (Tsinghua J. Ed. 2022)',
       detail: zh
-        ? '同级政府间的竞争与横向学习驱动政策跨省扩散，文本相似度揭示出清晰的区域传播路径。'
-        : 'Peer emulation and regional competition propagate policy templates across provincial boundaries.',
+        ? '阎琨、侯煜欣：基于 2010–2021 年中央及地方 12,356 件教育强国政策文献构建参照网络，从强度、广度、速度、方向四维量化府际扩散。'
+        : 'Yan & Hou (2022): Bibliometric reference networks across 12,356 central and local policy documents (2010–2021) measuring intensity, breadth, speed, and direction.',
     },
     {
-      span: '2015 – 2021',
-      title: zh ? '第三阶段 · 自上而下信号与制度收敛' : 'Phase III · Top-Down Signaling & National Convergence',
+      span: '2002–2021 · 2,163 篇',
+      title: zh ? '《人才强国战略的政策扩散与发展》(国家教育行政学院学报 2023)' : 'Talent Strategy Diffusion · 2,163 Documents (JNAEA 2023)',
       detail: zh
-        ? '二十年政策文本追踪表明：纵向激励与横向模仿交织演化，地方文本从多元试水走向规范收敛。'
-        : 'Two decades of document corpora show vertical mandates braided with local adaptation into national convergence.',
+        ? '阎琨、侯煜欣：追踪二十年 2,163 件人才政策文本，发现三级机构参照结构；规划类政策扩散强度跨越整个有效期，而意见/决定类仅持续 4–7 年。'
+        : 'Yan & Hou (2023): Maps 2,163 talent-policy texts over 20 years—identifying a three-tier agency network where planning docs diffuse far longer than 4–7 year opinions.',
     },
   ];
 
@@ -666,24 +666,30 @@ function renderCedarIndexBox(root, ctx) {
   const cards = [
     {
       tab: 'JP · 日本語',
-      word: '木漏れ日 (komorebi)',
-      context: '森の小道を走ると、木漏れ日が揺れていた。',
-      meaning: zh ? '穿过树叶缝隙洒下的斑驳阳光 · 来自越野跑随笔语境' : 'Sunlight filtering through forest leaves · captured from a trail-running essay',
-      fsrs: 'FSRS: Again 1d · Good 6d · Easy 15d',
+      word: '飲む (のむ · nomu)',
+      context: '毎朝、家の近くの店でコーヒーを飲む。(lib/content/ja.ts)',
+      meaning: zh
+        ? '动词「喝」（声调 1）· 仓库口诀：“nomu 听着像‘糯米’：喝一碗糯米酒”'
+        : 'Verb “to drink” (pitch 1) · Lingloom mnemonic: “nomu sounds like ‘no more’ — said after you drink too much”',
+      fsrs: 'ts-fsrs · R1/R2/R3/K/G/E · ja.ts',
     },
     {
       tab: 'ES · Español',
-      word: 'madrugada',
-      context: 'Salimos en plena madrugada hacia la cresta.',
-      meaning: zh ? '破晓前的深夜与黎明之间 · 长距离出发时刻的高频词' : 'The quiet hours between midnight and dawn · when ultra-trail starts begin',
-      fsrs: 'FSRS: Again 1d · Good 4d · Easy 11d',
+      word: 'gustar',
+      context: 'Cada mañana me gusta mucho el café. (lib/content/es.ts)',
+      meaning: zh
+        ? '动词「让…喜欢」· 仓库口诀：“gustar 像‘够斯塔’：够味儿，我喜欢”'
+        : 'Verb “to please / to like” · Lingloom mnemonic: “Think ‘gusto’: it gives me gusto → I like it”',
+      fsrs: 'ts-fsrs · R1/R2/R3/K/G/E · es.ts',
     },
     {
       tab: 'FR · Français',
-      word: 'flâner',
-      context: 'Flâner dans un jardin numérique sans hâte.',
-      meaning: zh ? '不带目的地漫步闲逛 · 呼应个人网站「花园」隐喻' : 'To wander observantly without rush · echoing the digital garden ethos',
-      fsrs: 'FSRS: Again 1d · Good 8d · Easy 19d',
+      word: 'commander',
+      context: 'Le matin, j’adore commander un café et du pain. (lib/content/fr.ts)',
+      meaning: zh
+        ? '动词「点（菜），订购」· 迁移提醒：“不是英语 command（命令）；在餐厅点东西就用它。”'
+        : 'Verb “to order” · False-friend note: “Not English ‘to command’ — what you say when ordering food.”',
+      fsrs: 'ts-fsrs · R1/R2/R3/K/G/E · fr.ts',
     },
   ];
 
@@ -772,19 +778,25 @@ function renderDrawerWordRing(root, ctx) {
 
   const ringCards = [
     {
-      word: 'epistemic humility',
-      src: 'Captured from: CJS 2025 draft',
-      gloss: zh ? '认识论上的谦逊——把大模型测量建立在可证伪的人类基准之上。' : 'Knowing what a model cannot know without calibrated human ground truth.',
+      word: 'sheep · /ʃiːp/',
+      src: 'tb1-g3a-u1 · Unit 1 On the Farm',
+      gloss: zh
+        ? '自然拼读块：[sh] 辅音二合字母 + [ee] 元音组合 + [p] → n. 绵羊（掌握 → 沉睡 → 唤醒）'
+        : 'Phonics blocks: [sh] consonant digraph + [ee] vowel team + [p] → n. sheep (mastered → sleeping → awakened)',
     },
     {
-      word: 'cadence',
-      src: 'Captured from: Shennongjia 70 km log',
-      gloss: zh ? '步频与节律——无论是跑山还是写代码，不急促才能走完长距离。' : 'Sustainable rhythm across steep climbs and long research arcs alike.',
+      word: 'ship · /ʃɪp/',
+      src: 'tb1-g3a-u1 · Unit 1 On the Farm',
+      gloss: zh
+        ? '自然拼读块：[sh] /ʃ/ + [i] 短元音 /ɪ/ + [p] /p/ → n. 船（与 sheep 长短元音最小对立）'
+        : 'Phonics blocks: [sh] /ʃ/ + short vowel [i] /ɪ/ + [p] /p/ → n. ship (paired against /iː/ in sheep)',
     },
     {
-      word: 'scaffolding',
-      src: 'Captured from: Knoweia & Mind Imprint notes',
-      gloss: zh ? '脚手架——支撑学习者自己够到答案，而不是替学习者把答案写完。' : 'Temporary structure that helps a thinker reach the answer themselves.',
+      word: 'cats · /kæts/',
+      src: 'tb1-g3a-u1 · Unit 1 On the Farm',
+      gloss: zh
+        ? '自然拼读块：[c] + [a] + [t] + [s] → n. 猫（复数）；配套单元圈词跟读、听写与教师看板'
+        : 'Phonics blocks: [c] + [a] + [t] + [s] → n. cats (plural); paired with unit passage circling, dictation & teacher view',
     },
   ];
 
@@ -856,16 +868,16 @@ function renderDrawerWhistleLog(root, ctx) {
 
   const drills = [
     {
-      bad: zh ? '原始轨迹：连续 5 次盲改报错行，未先读测试契约' : 'Raw trace: 5 blind patch retries without reading failing test contract',
-      coach: zh ? '教练哨声复盘：先停手读完整错误栈与边界条件，再做一次精准修改。' : 'Coach whistle: Pause retries—read the full invariant & stack trace before editing.',
+      bad: zh ? '/insights 线索 01：每次拆大功能都在聊天里重讲一遍 git worktree 与约束规则' : '/insights clue 01: Re-explaining git worktree splits & constraints in chat every project',
+      coach: zh ? '/coach 落地（operationalization）：生成固化约束的 worktree 拆分自定义命令，不再止步于看报告截图。' : '/coach action: Operationalize into a reusable worktree-split command with baked-in repo constraints.',
     },
     {
-      bad: zh ? '原始轨迹：在单次会话堆积无关上下文导致注意力漂移' : 'Raw trace: Context window bloated with stale exploration logs',
-      coach: zh ? '教练哨声复盘：提炼已验证结论写入检查点，保持协作指令干净聚焦。' : 'Coach whistle: Distill verified facts into a clean checkpoint and trim noise.',
+      bad: zh ? '/insights 线索 02：反复口头交代同一套详细 spec 结构，读完最佳实践仍路径依赖' : '/insights clue 02: Repeating the same spec template structure by hand across sessions',
+      coach: zh ? '/coach 落地：由 skill-creator 抽成专用 spec skill，并写入本地已安装与采纳/拒绝历史避免重复打扰。' : '/coach action: Extract a dedicated spec skill and log accept/reject history locally so rejected tips are not spammed.',
     },
     {
-      bad: zh ? '原始轨迹：把模糊需求直接抛给代理生成千行代码' : 'Raw trace: Vague one-liner prompt generating 1,000 unverified lines',
-      coach: zh ? '教练哨声复盘：先把验收标准与最小可验证切片定清，人类掌舵方向。' : 'Coach whistle: Define concrete acceptance criteria and verify one slice at a time.',
+      bad: zh ? '/insights 线索 03：直接调陌生外部 API 或 SDK，因缺少参考示例反复纠偏' : '/insights clue 03: Calling unfamiliar external APIs/SDKs without reference docs causes retry loops',
+      coach: zh ? '/coach 落地：在开发工作流中加入前置约定——涉及外部接口前先附上官方 SDK 文档与最小 demo。' : '/coach action: Add a workflow preflight rule requiring SDK docs and a minimal demo before external API coding.',
     },
   ];
 
@@ -938,24 +950,24 @@ function renderLockerStopwatch(root, ctx) {
   const splits = [
     {
       handDeg: 48,
-      time: 'SPLIT 01 · SELF-ANCHOR',
+      time: 'KIT · YAML + EXAM.MD',
       note: zh
-        ? '就像越野跑不能盲跟别人起跑配速一样：先建立属于你真实痛点与工作流的「个人评测集」，而不是只看刷榜分数。'
-        : 'Like pacing a 50 km ultra against your own heart rate rather than the front pack: build a personal benchmark from your real workflows, not generic leaderboards.',
+        ? 'Personal AI Scorer Kit：招人读论文不能只看他“画鹈鹕骑自行车”好不好。从个人历史与访谈提取题目与使用频率权重，导出不含参考答案的 EXAM.md 与统一 context pack。'
+        : 'Personal AI Scorer Kit: You wouldn’t hire a paper reader based on drawing a pelican on a bicycle. Builds a weighted YAML kit from your real usage history and exports answer-free EXAM.md.',
     },
     {
       handDeg: 156,
-      time: 'SPLIT 02 · EDGE FAILURE',
+      time: 'RECIPE · READ & IDEATE',
       note: zh
-        ? '把平时真正绊倒过模型的 20 个棘手案例攒成私家试金石，每次新模型发布跑一遍立见高下。'
-        : 'Collect the 20 gnarly cases where models actually failed you; re-run that private test suite whenever a shiny model drops.',
+        ? 'Measurement recipes：论文阅读核查关键论点覆盖与原文证据支持；头脑风暴拆开新颖度、多样性与有用性，并将“事实正确性”与“个人风格偏好”严格分开记录。'
+        : 'Measurement recipes: Paper-reading checks key-claim coverage and textual evidence; brainstorming separates novelty, diversity, and usefulness—keeping factual accuracy distinct from style taste.',
     },
     {
       handDeg: 282,
-      time: 'SPLIT 03 · LONG CADENCE',
+      time: '3x RUN · JUDGE AUDIT',
       note: zh
-        ? '真正重要的不是单圈冲刺，而是跨月度迭代后系统是否依旧可靠、可控、贴合你自己的判断标准。'
-        : 'What counts is sustained reliability over months of real work—calibrated to your own bar for truth and craft.',
+        ? '默认每题独立运行 3 次（支持 OpenRouter、百炼与手动交接），附上匿名人工评分表校准 LLM Judge 偏差（参考 HELM、PRISM 8,011 对话与 Bean 445 项评测效度审查）。'
+        : 'Runs 3 repeats per task across OpenRouter or Bailian and pairs automated LLM judges with blind human calibration sheets to audit position/verbosity bias and construct validity.',
     },
   ];
 
@@ -1032,28 +1044,20 @@ function renderLockerChalkboard(root, ctx) {
 
   const tasks = [
     {
-      label: zh ? '样板格式清洗与日志搬运' : 'Boilerplate formatting & log plumbing',
+      label: zh ? '档位 1 (简单·已知·次要)：文献格式整理、材料提取与重复表达归并' : 'Tier 1 (Simple · Known · Secondary): Literature formatting & excerpt extraction',
       ideal: 'muscle',
-      tagEn: 'DELEGATE TO AI MUSCLE',
-      tagZh: '交给 AI 肌肉代劳',
     },
     {
-      label: zh ? '定义研究核心假设与因果边界' : 'Framing core research question & causal stakes',
+      label: zh ? '档位 8 (复杂·未知·重要)：判断研究问题为何值得问，以及什么证据会改变结论' : 'Tier 8 (Complex · Unknown · Core): Why a question matters & what evidence changes your mind',
       ideal: 'brain',
-      tagEn: 'PROTECT FOR DEEP BRAIN',
-      tagZh: '留给大脑深度思考',
     },
     {
-      label: zh ? '批量脚本草稿与重复语法转换' : 'Routine syntax translation & test scaffolding',
+      label: zh ? '档位 2 (常规明确功能)：路径清楚的模块实现（仍需人核查系统边界与失败影响）' : 'Tier 2 (Known Feature Code): Clear implementation—while still auditing system boundaries',
       ideal: 'muscle',
-      tagEn: 'DELEGATE TO AI MUSCLE',
-      tagZh: '交给 AI 肌肉代劳',
     },
     {
-      label: zh ? '品味取舍、伦理判断与原创架构' : 'Taste, ethical judgment & original synthesis',
+      label: zh ? '档位 8 (产品品味与署名写作)：决定删掉什么功能、何时不打扰用户、区分己见与流畅套话' : 'Tier 8 (Product Taste & Authored Voice): Deciding what to cut, when to stay quiet, and owning claims',
       ideal: 'brain',
-      tagEn: 'PROTECT FOR DEEP BRAIN',
-      tagZh: '留给大脑深度思考',
     },
   ];
 
@@ -1177,18 +1181,20 @@ function renderFlipRaceBibs(root, ctx) {
                   <em class="hm-bib-cue">${zh ? '点击翻转号码布背面查看赛事故事 ↻' : 'Click race bib to flip over for race story on back ↻'}</em>
                 </span>
 
-                <!-- BACK OF RACE BIB (Handwritten Race Story + Timing Chip Strip) -->
+                <!-- BACK OF RACE BIB (Verified Race Record + Timing Chip Strip) -->
                 <span class="hm-bib-face is-back">
                   <span class="hm-timing-foam" aria-hidden="true">RFID TIMING TRANSPONDER · DO NOT FOLD</span>
                   <strong class="hm-bib-back-head">${escapeHtml(r.name[lang])} (${escapeHtml(r.distance[lang])})</strong>
                   <span class="hm-bib-handnote">
+                    ${escapeHtml(r.discipline?.[lang] || (zh ? '山野与海岸耐力赛' : 'Trail & Endurance Event'))} · ${escapeHtml(r.date)}
+                    <br>
                     ${r.dnf
                       ? (zh
-                        ? '赛后手记：在东北 100 的山野夜色里选择诚实退赛（DNF）——敬畏自然与身体信号，也是长距离耐力教给人的清醒一课。[待补充：煜欣的一句话现场记忆]'
-                        : 'Back-of-bib note: Stepping off course for an honest DNF at Northeast 100—listening to mountain weather and body signals is part of ultra craft. [PLACEHOLDER: Yuxin’s 1-line race memory]')
+                        ? '参赛状态：50 km 组别中途退赛（DNF）· 真实记录于个人主页运动档案（2025–2026 累计参赛 9 场：越野跑、铁人三项与日常骑车 / CrossFit）。'
+                        : 'Official status: 50 km DNF · Logged candidly in Yuxin’s 2025–2026 endurance archive alongside 8 completed mountain/coastal trail runs & triathlon.')
                       : (zh
-                        ? `赛后手记：${r.date} 站上起跑线，累计跨越 351+ 公里山野、公路与公开水域。[待补充：煜欣的完赛成绩、爬升与最难忘补给站瞬间]`
-                        : `Back-of-bib note: Toed the line on ${r.date}—part of 351+ km across mountain ridges, roads, and open water in 2025–2026. [PLACEHOLDER: Yuxin’s finish split & favorite aid-station memory]`)}
+                        ? `参赛记录：${r.date} 正式参赛（${escapeHtml(r.distance.zh)}）· 属 2025–2026 九场真实越野跑与标准铁三赛历之一（完赛分段时间：—）。`
+                        : `Official log: ${r.date} start (${escapeHtml(r.distance.en)}) · Part of Yuxin’s 9 verified 2025–2026 trail and triathlon events (Finish split: —).`)}
                   </span>
                   ${r.linkNote ? `<small class="hm-bib-ph">${escapeHtml(r.linkNote[lang])}</small>` : ''}
                   <em class="hm-bib-cue">${zh ? '点击翻回号码布正面 ↻' : 'Click to flip back to front of bib ↻'}</em>
@@ -1239,21 +1245,21 @@ function renderCorkPinboard(root, ctx) {
   const nodes = [
     {
       pos: 'tl',
-      code: 'SEED PAPER · 2019',
-      title: zh ? '种子文献与核心问题锚定' : 'Seed Question & Anchor Papers',
-      note: zh ? '从真实 DOI/arXiv 元数据出发建立引用树，绝不凭空捏造幻觉文献。' : 'Grounds every citation edge in verified DOI / OpenAlex / arXiv records—zero fabricated papers.',
+      code: 'SOURCES · DOI / ARXIV',
+      title: zh ? '批量文本拆卡与元数据补全' : 'Bulk --- / > Note Ingest & Provenance',
+      note: zh ? '一段阅读摘录用 --- 拆成多条笔记、用 > 挂载主题，并支持 DOI / arXiv 补全文献出处。' : 'Splits reading blocks via --- delimiters and > topic tags while resolving DOI / arXiv source metadata.',
     },
     {
       pos: 'tr',
-      code: 'LINEAGE · 2021–2024',
-      title: zh ? '方法分叉与争论脉络追踪' : 'Methodological Forks & Debates',
-      note: zh ? '红线串起支持、修正与反驳关系，一眼看清领域分歧在哪条假设上。' : 'Red yarn threads trace where later empirical studies replicate, refine, or contest an assumption.',
+      code: 'D1 · NESTED-SET TREE',
+      title: zh ? '多对多主题树与缩进大纲编辑' : 'Many-to-Many Nested-Set Theme Tree',
+      note: zh ? 'Cloudflare Workers + Hono + D1 维护多对多连接：同一条笔记可同时归入“概念界定”与“测量方法”而不丢出处。' : 'Cloudflare Workers + Hono + D1 link one note across multiple themes via nested-set boundaries without duplicating text.',
     },
     {
       pos: 'bl',
-      code: 'GAP SYNTHESIS · 2025',
-      title: zh ? '可核查综述草稿与空白定位' : 'Auditable Synthesis & Open Gaps',
-      note: zh ? '每一句综述判断都能顺着红毛线回溯到原始段落证据。' : 'Every synthesis sentence traces back along its yarn thread to inspectable source passages.',
+      code: 'COMPOSE & POLISH',
+      title: zh ? '双击引文入稿与受限子树综合' : 'Double-Click Citations & Subtree Compose',
+      note: zh ? '写作视图双击卡片插入 (Author, Year)；AI Compose 仅接收当前选定主题子树的已整理笔记，绝不混入外部全网臆测。' : 'Double-click cards to append (Author, Year) into drafts; AI Compose receives only the selected theme subtree’s curated notes.',
     },
   ];
 
@@ -1315,10 +1321,10 @@ function renderMagneticPoetryBoard(root, ctx) {
   const zh = lang === 'zh';
 
   const bank = zh
-    ? ['山风', '在黎明', '翻过', '田野的信', '慢一点', '听见', '星星', '落在', '孩子笔尖', '发光的', '荒原', '种一朵花']
-    : ['mountain wind', 'at dawn', 'turns over', 'a quiet page', 'unhurried', 'children write', 'wildflowers', 'across', 'the wasteland', 'lantern light', 'listens', 'still'];
+    ? ['在荒原上', '种一座花园', '海风凝望', '绿叶转黄', '阳光抵达', '白日梦者', '自由生长', '不急着证明', '孩子写诗', '念头漫游', '带着悲伤', '继续前行']
+    : ['from a wasteland', 'to garden', 'the wind gazes', 'green to yellow', 'merely grow', 'daydreamer', 'thought wanderer', 'sunshine arrives', 'against time', 'freedom', 'children write', 'carries on'];
 
-  let composed = zh ? ['山风', '听见', '孩子笔尖', '种一朵花'] : ['mountain wind', 'listens', 'children write', 'wildflowers'];
+  let composed = zh ? ['在荒原上', '种一座花园', '不急着证明', '自由生长'] : ['from a wasteland', 'to garden', 'thought wanderer', 'merely grow'];
 
   function draw() {
     const remaining = bank.filter((w) => !composed.includes(w));
@@ -1501,10 +1507,18 @@ function renderBellJarTerrarium(root, ctx) {
   let pouring = false;
 
   const lines = [
-    zh ? '第 1 阶 · 破土：在算法喂养的荒原里，先圈出一小块属于自己的湿润土壤。' : 'Stage I · Sprout: Carve out one quiet patch of living soil beside algorithmic feeds.',
-    zh ? '第 2 阶 · 抽枝：个人网站不必是一份紧绷的简历，它可以允许好奇心自由分岔。' : 'Stage II · Stem: A personal site need not act like an anxious CV—it can branch with curiosity.',
-    zh ? '第 3 阶 · 结蕾：把未完成的思考、跑过的山路与小工具都种在同一座花园里。' : 'Stage III · Bud: Plant half-finished notes, mountain trails, and small tools in one shared garden.',
-    zh ? '第 4 阶 · 盛放：当路过的人推门进来能会心一笑，这片花园就已经活过来了。' : 'Stage IV · Full Bloom: When a visitor steps inside and lingers in wonder, the garden is alive.',
+    zh
+      ? '第 1 阶 · 破土：“To destroy, and then to reestablish. This is the only principle of moving forward, as in software development, as in personal growth.”'
+      : 'Stage I · Sprout: “To destroy, and then to reestablish. This is the only principle of moving forward, as in software development, as in personal growth.”',
+    zh
+      ? '第 2 阶 · 抽枝：告别讨好（fawning）的陈列橱窗，为追求自由（freedom）的自己留一间真正的屋子。'
+      : 'Stage II · Stem: Turning away from a “fawning room” built to impress others—toward freedom and a room of one’s own.',
+    zh
+      ? '第 3 阶 · 结蕾：如李翊云所写，“Things in nature merely grow.”——不能拥有实体花园，就先在网页上种一座任万物自然生长的花园。'
+      : 'Stage III · Bud: As Yiyun Li writes, “Things in nature merely grow”—building a garden on the website where things flourish as they will.',
+    zh
+      ? '第 4 阶 · 盛放：把位置留给停不下笔的写作者、对抗时间流逝的拍照者、每分钟都在做白日梦的人与凭好奇心连接万物的漫游者。'
+      : 'Stage IV · Full Bloom: Leaving space for the writer who cannot stop writing, the photographer fighting passing time, the daydreamer, and the thought wanderer.',
   ];
 
   function plantSvg(st) {
@@ -1645,14 +1659,14 @@ function renderSteamingTeaWindow(root, ctx) {
             </button>
 
             <article class="hm-coaster-note">
-              <p class="hm-book-kicker">${zh ? '软木杯垫手记 · 窗边书桌' : 'CORK COASTER NOTE · STUDY SILL'}</p>
+              <p class="hm-book-kicker">${zh ? '软木杯垫手记 · 2025-11-06 工作笔记' : 'CORK COASTER NOTE · WORK HABITS LOG (2025-11-06)'}</p>
               <h3>${escapeHtml(entry.title[lang])}</h3>
               <p>${zh
-                ? '拨动上方四枚黄铜窗扣，整座 3D 小屋的天色、雨丝与台灯光晕都会随之实时变换。'
-                : 'Pull any of the four brass window latches above to shift the entire 3D house between sunlit noon, dusk, rain streaks, and warm night lamps.'}</p>
+                ? '拨动上方四枚黄铜窗扣，整座 3D 小屋的晴光、黄昏、雨丝与夜灯会实时切换。书桌软件日常：打开工作目录运行 Claude Code / Codex（配 CLAUDE.md 与 git worktrees）及本地 Tauri 阅读器。'
+                : 'Pull any brass window latch above to shift the whole 3D house between sunlit noon, dusk, rain, and night lamps. Daily software desk: terminal working directory with Claude Code / Codex (CLAUDE.md + git worktrees) and the local Tauri book reader.'}</p>
               <p class="hm-coaster-ph">${zh
-                ? '[待补充个人素材]：等待煜欣填入真实书桌上的 3–5 件常驻小物（平时喝什么茶/咖啡、机械键盘、耳机或桌角玩偶）。'
-                : '[PLACEHOLDER · Real Desk Items]: Reserved for Yuxin’s actual 3–5 desk companions (favorite tea/coffee mug, keyboard, headphones, or desk figurine).'}</p>
+                ? '半小时 Block 备忘：“具体的事情是洪水，会自动填充所有的时间。”过去每天排 16 个半小时 block（8 小时），后来提醒自己：时间排得下不等于还有精力——要给看闲书、画画和“暂时无法证明价值的探索”留出不必立项的空白。'
+                : '30-Minute Block Memo: “Concrete tasks are a flood that automatically fills all available time.” Alongside 16 half-hour daily blocks (8h), protect unscheduled energy for non-work reading, sketching, and explorations that need not prove immediate ROI.'}</p>
             </article>
           </div>
         </div>

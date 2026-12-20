@@ -572,29 +572,29 @@ function renderSpiralNotebook(root, ctx) {
   const spreads = [
     {
       leftHtml: `
-        <p class="hm-book-kicker">${zh ? '实验笔记 · 第 1 页' : 'LAB NOTEBOOK · FOLIO 01'}</p>
+        <p class="hm-book-kicker">${zh ? '实验笔记 · 第 1 页 (Qwen3.6-27B)' : 'LAB NOTEBOOK · FOLIO 01 (Qwen3.6-27B)'}</p>
         <h3 class="hm-book-title">${escapeHtml(catalogItem.title[lang])}</h3>
         <p class="hm-book-prose">${escapeHtml(catalogItem.summary[lang])}</p>
-        <p class="hm-book-caption">${escapeHtml(catalogItem.dateLabel[lang])}</p>
+        <p class="hm-book-caption">${escapeHtml(catalogItem.dateLabel[lang])} · arXiv:2610.12176v1</p>
       `,
       rightHtml: `
-        <p class="hm-book-kicker">${zh ? '第 1 轮拆解 · 多智能体轨迹蒸馏' : 'ROUND 1 · WORKFLOW SEARCH & SFT'}</p>
+        <p class="hm-book-kicker">${zh ? '第 1 轮拆解 · 工作流搜索与轨迹 SFT' : 'ROUND 1 · WORKFLOW SEARCH & LORA SFT'}</p>
         <div class="hm-graph-sketch">
-          <span>Multi-Agent Rollouts</span>
+          <span>8 Tasks × 18 Rollouts → Bradley–Terry Top 15</span>
           <span aria-hidden="true">↓</span>
-          <span>Verifier Filter → Base SFT</span>
+          <span>119 Trajectories (17.22M tok) → 6×H100 LoRA SFT (19h)</span>
         </div>
         <p class="hm-book-prose">${zh
-          ? '第一轮通过搜索多智能体工作流并筛选经检验的高质量轨迹回灌基座模型，获得最显著的能力跃升。翻页查看第 2 轮边际边界 →'
-          : 'Round 1 captures the steepest gain by searching multi-agent topologies and distilling verified trajectories back into the base model. Turn corner for Round 2 →'}</p>
+          ? 'MASS 先固定权重搜索角色与交接工作流，再用成果排序筛选前 15 条轨迹做监督微调（SFT，而非逐步 RL），把编排与执行经验写回同一套 LoRA 参数。翻页查看局限 →'
+          : 'MASS first searches multi-agent workflows with frozen weights, then ranks 18 rollouts via Bradley–Terry to fine-tune orchestrator and worker roles via LoRA SFT (not step-level RL). Turn corner for Round 2 →'}</p>
       `,
     },
     {
       leftHtml: `
-        <p class="hm-book-kicker">${zh ? '第 2 轮拆解 · 收益收敛与边界' : 'ROUND 2 · MARGINAL GAINS & LIMITS'}</p>
+        <p class="hm-book-kicker">${zh ? '第 2 轮拆解 · 任务数、轨迹数与泛化边界' : 'ROUND 2 · TASK DIVERSITY & TRANSFER LIMITS'}</p>
         <p class="hm-book-prose">${zh
-          ? '第二轮继续自监督迭代时边际收益明显收窄：跨任务迁移高度受制于验证器信号质量与轨迹多样性，不能把多智能体当成无限永动机。'
-          : 'In Round 2, marginal gains narrow sharply: cross-task transfer hinges on verifier fidelity and trajectory diversity rather than endless self-play.'}</p>
+          ? '同一任务采样 18 次能增加行为变体，却不等于增加新任务数量；好成果也未必保证轨迹每一步无误，且模仿示范不自动代表偏离路径后的恢复能力。'
+          : 'Sampling 18 trajectories on 8 tasks adds behavioral variants rather than task diversity; high-scoring final outputs can still hide flawed intermediate steps and off-policy recovery gaps.'}</p>
       `,
       rightHtml: `
         <p class="hm-book-kicker">${zh ? '原始学习笔记索引' : 'NOTEBOOK SOURCE & LINKS'}</p>
@@ -629,14 +629,14 @@ function renderEinkFolioBook(root, ctx) {
 
   const lines = zh
     ? [
-      '好阅读器应当安静得像一本纸书，绝不喧宾夺主。',
-      '手指划过书页即可留下水彩批注，Markdown 笔记按书沉淀在本地。',
-      'AI 阅读伴侣只在你轻敲书页边栏提问时才轻声回应。',
+      'Tauri + Rust + Foliate 核心只收拢阅读本身：打开书、按书保存字体字号与页边距、记住 CFI 阅读位置。',
+      '富文本高亮与笔记保留 Markdown 表达，随时能把自己的阅读记录完整带出应用（SQLite 本地持久化）。',
+      '在演进版阅读器中，BM25 段落检索与 SQLite FTS5 跨书记忆只在选区追问或读完全书打开 End（Write | Chat）页时介入。',
     ]
     : [
-      'A good book reader should feel as quiet as paper—never shouting over the author.',
-      'Brush any printed sentence to leave a warm highlight; Markdown notes stay local per book.',
-      'The AI companion speaks only when invited in the margin, keeping your own reading rhythm intact.',
+      'Tauri + Rust + Foliate narrows the core to reading itself: open local books, save per-book typography, and restore exact CFI reading position.',
+      'Highlights and Tiptap rich notes export cleanly as local Markdown via SQLite—so your notes never stay trapped inside one app.',
+      'In the companion build, BM25 passage retrieval and SQLite FTS5 cross-book memory step in only on selection queries or the end-of-book Write | Chat leaf.',
     ];
 
   const makeSpreads = () => [
@@ -703,19 +703,16 @@ function renderEinkFolioBook(root, ctx) {
 
 function renderPhotoAlbumBook(root, ctx) {
   const { entry, houseData, lang, isNewDiscovery, reducedMotion, sound, onClose } = ctx;
-  const zh = lang === 'zh';
   const photos = houseData.photoPlaceholders;
 
   function renderMountedPhoto(p) {
-    const media = !p.isPlaceholder
+    const isGap = Boolean(p.isGap || !p.src);
+    const media = !isGap
       ? `<img class="hm-album-img" src="${escapeHtml(p.src)}" alt="${escapeHtml(p.caption[lang])}">`
-      : `<div class="hm-album-sketch" style="background:linear-gradient(145deg,${p.palette[0]},${p.palette[1]})">
-          <span class="hm-album-ico">${houseIcon(p.icon || 'mountain', 'hm-sketch-svg')}</span>
-          <span class="hm-album-phtag">${zh ? '待放照片 · PLACEHOLDER' : 'PHOTO PLACEHOLDER'}</span>
-        </div>`;
+      : `<div class="hm-album-empty-mount" aria-hidden="true"></div>`;
 
     return `
-      <figure class="hm-mounted-photo">
+      <figure class="hm-mounted-photo${isGap ? ' is-unmounted' : ''}">
         <div class="hm-photo-frame">
           <i class="hm-pcorner tl" aria-hidden="true"></i>
           <i class="hm-pcorner tr" aria-hidden="true"></i>
@@ -754,13 +751,14 @@ function renderPhotoAlbumBook(root, ctx) {
 }
 
 function renderSecretBookshelfNook(root, ctx) {
-  const { entry, houseData, lang, isNewDiscovery, sound, onClose } = ctx;
+  const { entry, houseData, lang, isNewDiscovery, sound } = ctx;
   const zh = lang === 'zh';
   const books = houseData.bookPlaceholders;
   let picked = 0;
 
   function draw() {
     const cur = books[picked];
+    const curGap = Boolean(cur.isGap);
     root.innerHTML = `
       <div class="hm-scene hm-nook-scene">
         <h2 id="house-panel-title" class="lab-sr-only">${escapeHtml(entry.title[lang])}</h2>
@@ -768,20 +766,32 @@ function renderSecretBookshelfNook(root, ctx) {
         <div class="hm-wood-nook">
           ${renderDiscoveryStampBadge(isNewDiscovery, lang)}
           <div class="hm-nook-shelf" role="group" aria-label="${zh ? '暗格藏书书脊' : 'Secret compartment book spines'}">
-            ${books.map((b, i) => `
-              <button type="button" class="hm-painted-spine${i === picked ? ' is-pulled' : ''}${b.isPlaceholder ? ' is-ph' : ''}"
-                style="--spine-col:${b.spineColor}" data-spine-idx="${i}">
-                <span class="hm-spine-band"></span>
-                <span class="hm-spine-title">${escapeHtml(b.title[lang])}</span>
-                <span class="hm-spine-band"></span>
-              </button>
-            `).join('')}
+            ${books.map((b, i) => {
+              const bGap = Boolean(b.isGap);
+              return `
+                <button type="button" class="hm-painted-spine${i === picked ? ' is-pulled' : ''}${bGap ? ' is-unlettered' : ''}"
+                  style="--spine-col:${b.spineColor}" data-spine-idx="${i}">
+                  <span class="hm-spine-band"></span>
+                  ${bGap
+                    ? `<span class="lab-sr-only">${zh ? '空白布面藏书册' : 'Uninscribed clothbound volume'}</span>`
+                    : `<span class="hm-spine-title">${escapeHtml(b.title[lang])}</span>`}
+                  <span class="hm-spine-band"></span>
+                </button>
+              `;
+            }).join('')}
           </div>
           <div class="hm-open-bookplate">
-            <p class="hm-book-kicker">${cur.isPlaceholder ? (zh ? '藏书票占位 · 待作者题写' : 'EX LIBRIS PLACEHOLDER') : (zh ? '书架自著锚点' : 'SHELF ANCHOR')}</p>
-            <h3>${escapeHtml(cur.title[lang])}</h3>
-            <p class="hm-bookplate-author">${escapeHtml(cur.author[lang])}</p>
-            <p class="hm-book-prose">${escapeHtml(cur.note[lang])}</p>
+            ${curGap ? `
+              <p class="hm-book-kicker">EX LIBRIS · YUXIN HOU</p>
+              <div class="hm-blank-bookplate-rules" aria-hidden="true">
+                <i></i><i></i><i></i><i></i>
+              </div>
+            ` : `
+              <p class="hm-book-kicker">${zh ? '书架阅读锚点 · EX LIBRIS' : 'READING ANCHOR · EX LIBRIS'}</p>
+              <h3>${escapeHtml(cur.title[lang])}</h3>
+              <p class="hm-bookplate-author">${escapeHtml(cur.author[lang])}</p>
+              <p class="hm-book-prose">${escapeHtml(cur.note[lang])}</p>
+            `}
           </div>
         </div>
       </div>

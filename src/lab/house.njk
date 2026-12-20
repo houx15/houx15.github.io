@@ -115,7 +115,7 @@ protoJs: /assets/lab/house.js
     </div>
   </section>
 
-  <section class="house-dir-section house-two-col" aria-label="Secrets, races, and placeholders">
+  <section class="house-dir-section house-two-col" aria-label="Secrets and real race log">
     <div class="house-subcard">
       <h2 data-i18n-en="8 Hidden Entrances &amp; Secrets" data-i18n-zh="8 个可探索隐藏入口">8 Hidden Entrances &amp; Secrets</h2>
       <ul class="house-plain-list">
@@ -144,17 +144,5 @@ protoJs: /assets/lab/house.js
         {% endfor %}
       </ul>
     </div>
-  </section>
-
-  <section class="house-dir-section house-placeholder-box" aria-labelledby="placeholder-heading">
-    <h2 id="placeholder-heading" data-i18n-en="Clearly Marked Placeholders · Personal Material Needed from Yuxin" data-i18n-zh="明确标注的占位清单 · 待侯煜欣补充的个人素材">Clearly Marked Placeholders · Personal Material Needed from Yuxin</h2>
-    <ul class="house-plain-list">
-      {% for item in labHouse.missingPersonalMaterials %}
-      <li>
-        <strong data-i18n-en="{{ item.area.en }}" data-i18n-zh="{{ item.area.zh }}">{{ item.area.en }}:</strong>
-        <span data-i18n-en="{{ item.need.en }}" data-i18n-zh="{{ item.need.zh }}">{{ item.need.en }}</span>
-      </li>
-      {% endfor %}
-    </ul>
   </section>
 </div>
