@@ -87,8 +87,9 @@ test('built _site has isolated /lab/1..4 prototypes with zero leakage onto live 
   assert.equal($h('meta[name="robots"]').attr('content'), 'noindex, nofollow');
   assert.match($h('meta[name="viewport"]').attr('content'), /viewport-fit=cover/);
   assert.equal($h('.house-stage canvas#house-canvas').length, 1);
-  assert.equal($h('dialog#house-panel').length, 1);
-  assert.equal($h('dialog#house-collection').length, 1);
+  assert.equal($h('dialog').length, 0, '/lab/house/ must use continuous in-world transitions with zero modal dialog popups');
+  assert.equal($h('#house-inworld-stage #house-diegetic-sheet').length, 1);
+  assert.equal($h('#house-collection .house-journal-book').length, 1);
   assert.equal($h('.house-skip').attr('href'), '#house-text-fallback');
   assert.ok(houseHtml.includes('/assets/lab/house.js'));
   assert.ok(houseHtml.includes('/assets/lab/house.css'));
@@ -101,7 +102,26 @@ test('built _site has isolated /lab/1..4 prototypes with zero leakage onto live 
   assert.ok(secretIds.has('secret-photo-album'));
   assert.ok(secretIds.has('secret-time-machine'));
   for (const entry of [...houseData.objects, ...houseData.secrets]) {
-    assert.ok(entry.container && entry.clueLabel?.en && entry.clueLabel?.zh && entry.verb?.en, `Missing container metadata on ${entry.id}`);
+    assert.ok(entry.container && entry.surface && entry.returnLabel?.en && entry.clueLabel?.en && entry.clueLabel?.zh && entry.verb?.en, `Missing container/surface metadata on ${entry.id}`);
+  }
+
+  // Strictly forbid emoji codepoints anywhere in /lab/house/ HTML, data JSON, CSS, or JS modules
+  const emojiRe = /\p{Emoji_Presentation}|\uFE0F|[\u{1F1E6}-\u{1FAFF}]/u;
+  const houseFilesToScan = [
+    path.join(siteDir, 'lab/house/index.html'),
+    path.join(siteDir, 'lab/house-data.json'),
+    path.join(siteDir, 'assets/lab/house.css'),
+    path.join(siteDir, 'assets/lab/house.js'),
+    path.join(siteDir, 'assets/lab/house-panels.js'),
+    path.join(siteDir, 'assets/lab/house-renderer.js'),
+    path.join(siteDir, 'assets/lab/house-icons.js'),
+    path.join(siteDir, 'assets/lab/house-room-study.js'),
+    path.join(siteDir, 'assets/lab/house-room-sports.js'),
+    path.join(siteDir, 'assets/lab/house-room-fun.js'),
+  ];
+  for (const fp of houseFilesToScan) {
+    const content = await fs.readFile(fp, 'utf8');
+    assert.equal(emojiRe.test(content), false, `Emoji codepoint forbidden in ${path.relative(siteDir, fp)}`);
   }
 
   const mappedCatalogIds = new Set(houseData.objects.map((o) => o.catalogId));

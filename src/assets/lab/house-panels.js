@@ -1,4 +1,5 @@
 import { escapeHtml } from './lab-common.js';
+import { houseIcon, renderGardenStageSvg } from './house-icons.js';
 
 export function createSoundFx() {
   let enabled = false;
@@ -129,9 +130,9 @@ function buildInteractiveWidget(playMode, lang, houseData, callbacks) {
       <div class="hw-box" data-widget="flashcards">
         <p class="hw-kicker">${zh ? '可玩 FSRS 词卡盒 · 点击翻面' : 'PLAYABLE FSRS DRAWER · TAP TO FLIP'}</p>
         <div class="hw-chip-row">
-          <button type="button" class="hw-chip is-on" data-fc-idx="0">🇯🇵 ${zh ? '日语 · 越野' : 'JP · Trail'}</button>
-          <button type="button" class="hw-chip" data-fc-idx="1">🇪🇸 ${zh ? '西语 · 餐桌' : 'ES · Café'}</button>
-          <button type="button" class="hw-chip" data-fc-idx="2">🇫🇷 ${zh ? '法语 · 漫游' : 'FR · Stroll'}</button>
+          <button type="button" class="hw-chip is-on" data-fc-idx="0"><span class="hw-lang-pill">JP</span> ${zh ? '日语 · 越野' : 'Japanese · Trail'}</button>
+          <button type="button" class="hw-chip" data-fc-idx="1"><span class="hw-lang-pill">ES</span> ${zh ? '西语 · 餐桌' : 'Spanish · Café'}</button>
+          <button type="button" class="hw-chip" data-fc-idx="2"><span class="hw-lang-pill">FR</span> ${zh ? '法语 · 漫游' : 'French · Stroll'}</button>
         </div>
         <button type="button" class="hw-flashcard" id="hw-fc-card" aria-live="polite">
           <span class="hw-fc-front">尾根 (おね · one)</span>
@@ -342,10 +343,10 @@ function buildInteractiveWidget(playMode, lang, houseData, callbacks) {
         <p class="hw-kicker">${zh ? 'EDADREAMS 探案街机 · 10 格上下文预算' : 'PLAYABLE ARCADE · 10-TOKEN CONTEXT BUDGET'}</p>
         <p class="hw-arcade-bar">${zh ? '剩余预算：' : 'Budget left: '}<strong id="hw-eda-budget">10</strong> / 10 tokens</p>
         <div class="hw-eda-clues">
-          <button type="button" class="hw-clue-btn" data-cost="3" data-key="true">${zh ? '📄 门禁时间戳日志 (3 tok)' : '📄 Door-badge timestamp log (3 tok)'}</button>
-          <button type="button" class="hw-clue-btn" data-cost="4" data-key="false">${zh ? '💬 200 条无关闲聊记录 (4 tok)' : '💬 200 noisy group-chat messages (4 tok)'}</button>
-          <button type="button" class="hw-clue-btn" data-cost="4" data-key="true">${zh ? '🧾 服务器导出凭证 (4 tok)' : '🧾 Server export receipt (4 tok)'}</button>
-          <button type="button" class="hw-clue-btn" data-cost="3" data-key="true">${zh ? '🔑 委托权限变更单 (3 tok)' : '🔑 Delegation permission diff (3 tok)'}</button>
+          <button type="button" class="hw-clue-btn" data-cost="3" data-key="true">${houseIcon('doc')} ${zh ? '门禁时间戳日志 (3 tok)' : 'Door-badge timestamp log (3 tok)'}</button>
+          <button type="button" class="hw-clue-btn" data-cost="4" data-key="false">${houseIcon('chat')} ${zh ? '200 条无关闲聊记录 (4 tok)' : '200 noisy group-chat messages (4 tok)'}</button>
+          <button type="button" class="hw-clue-btn" data-cost="4" data-key="true">${houseIcon('receipt')} ${zh ? '服务器导出凭证 (4 tok)' : 'Server export receipt (4 tok)'}</button>
+          <button type="button" class="hw-clue-btn" data-cost="3" data-key="true">${houseIcon('key')} ${zh ? '委托权限变更单 (3 tok)' : 'Delegation permission diff (3 tok)'}</button>
         </div>
         <div class="hw-result" id="hw-eda-out">${zh ? '选出 3 条核心证据且不超预算，体验上下文管理就是核心玩法！' : 'Select the 3 critical pieces of evidence within 10 tokens—context budgeting is the gameplay!'}</div>
       </div>`;
@@ -358,9 +359,9 @@ function buildInteractiveWidget(playMode, lang, houseData, callbacks) {
         <p class="hw-hint-small">${zh ? '点亮橙色片段批准删除口癖与长停顿，再交由确定性脚本执行：' : 'Click orange AI-proposed cuts to approve trimming filler & pauses before deterministic audio scripts run:'}</p>
         <div class="hw-wave-row">
           <span class="hw-wave-seg is-keep">${zh ? '00:00 开场' : '00:00 Intro'}</span>
-          <button type="button" class="hw-wave-seg is-cut" data-sec="14">${zh ? '✂ 14s 嗯…停顿' : '✂ 14s pause'}</button>
+          <button type="button" class="hw-wave-seg is-cut" data-sec="14">${houseIcon('scissors')} ${zh ? '14s 嗯…停顿' : '14s pause'}</button>
           <span class="hw-wave-seg is-keep">${zh ? '核心讨论' : 'Core chat'}</span>
-          <button type="button" class="hw-wave-seg is-cut" data-sec="22">${zh ? '✂ 22s 重复口癖' : '✂ 22s repeat'}</button>
+          <button type="button" class="hw-wave-seg is-cut" data-sec="22">${houseIcon('scissors')} ${zh ? '22s 重复口癖' : '22s repeat'}</button>
           <span class="hw-wave-seg is-keep">${zh ? '结尾彩蛋' : 'Outro'}</span>
         </div>
         <p class="hw-hint-small" id="hw-pod-out">${zh ? '已批准剪掉 0 秒 · 点击橙色段复核（小猴monkey 共同主持《涌现FM》）' : '0s trimmed · Tap orange cuts to approve (Yuxin cohosts 涌现FM as 小猴monkey)'}</p>
@@ -371,8 +372,8 @@ function buildInteractiveWidget(playMode, lang, houseData, callbacks) {
     return `
       <div class="hw-box" data-widget="garden-terrarium">
         <p class="hw-kicker">${zh ? '玻璃罩微花园 · 给念头浇水' : 'INTERACTIVE TERRARIUM · WATER A THOUGHT'}</p>
-        <div class="hw-garden-stage" id="hw-garden-stage">🌱</div>
-        <button type="button" class="hw-btn" data-action="water-garden">${zh ? '💧 给小芽浇一次水' : '💧 Water the seedling'}</button>
+        <div class="hw-garden-stage" id="hw-garden-stage" data-stage="0">${renderGardenStageSvg(0)}</div>
+        <button type="button" class="hw-btn" data-action="water-garden">${houseIcon('drop')} ${zh ? '给小芽浇一次水' : 'Water the seedling'}</button>
         <p class="hw-quote" id="hw-garden-quote">${zh ? '“不只是静态简历，而是一座可以写作、摄影、发呆、让念头自由漫游的花园。”' : '“Not a static résumé, but a living garden for writing, photography, daydreaming, and letting thoughts wander.”'}</p>
       </div>`;
   }
@@ -381,7 +382,7 @@ function buildInteractiveWidget(playMode, lang, houseData, callbacks) {
     return `
       <div class="hw-box" data-widget="hourglass">
         <p class="hw-kicker">${zh ? '黄铜流沙漏 · 翻转读一句时间随笔' : 'INTERACTIVE HOURGLASS · FLIP FOR A LINE'}</p>
-        <button type="button" class="hw-btn" data-action="flip-sand">⏳ ${zh ? '翻转沙漏' : 'Flip the hourglass'}</button>
+        <button type="button" class="hw-btn" data-action="flip-sand">${houseIcon('hourglass')} ${zh ? '翻转沙漏' : 'Flip the hourglass'}</button>
         <p class="hw-quote" id="hw-sand-quote">${zh ? '在飞速演进的技术工作旁边，诚实与缓慢的人类节奏同样重要。' : 'Beside fast technological work, honest and unhurried human cadence still matters.'}</p>
       </div>`;
   }
@@ -475,9 +476,9 @@ function buildInteractiveWidget(playMode, lang, houseData, callbacks) {
         <p class="hw-kicker">✦ ${zh ? '隐藏入口 · 书桌热茶与窗外天色' : 'SECRET · STEAMING TEA & WINDOW MOOD'}</p>
         <p>${zh ? '点一下切换窗外天气，陪团子喝口热茶：' : 'Switch the window weather while Tuanzi takes a warm sip:'}</p>
         <div class="hw-chip-row">
-          <button type="button" class="hw-btn-sm" data-set-mood="sunlit">☀️ ${zh ? '晴光书房' : 'Sunlit Study'}</button>
-          <button type="button" class="hw-btn-sm" data-set-mood="rainy">🌧️ ${zh ? '窗外听雨' : 'Rainy Window'}</button>
-          <button type="button" class="hw-btn-sm" data-set-mood="lamp">🕯️ ${zh ? '深夜台灯' : 'Warm Lamp'}</button>
+          <button type="button" class="hw-btn-sm" data-set-mood="sunlit">${houseIcon('sun')} ${zh ? '晴光书房' : 'Sunlit Study'}</button>
+          <button type="button" class="hw-btn-sm" data-set-mood="rainy">${houseIcon('rain')} ${zh ? '窗外听雨' : 'Rainy Window'}</button>
+          <button type="button" class="hw-btn-sm" data-set-mood="lamp">${houseIcon('lamp')} ${zh ? '深夜台灯' : 'Warm Lamp'}</button>
         </div>
         <div class="hw-placeholder-note">
           <strong>${zh ? '[待补充 · 真实书桌小物]' : '[PLACEHOLDER · Real Desk Objects]'}</strong>
@@ -499,8 +500,8 @@ function buildInteractiveWidget(playMode, lang, houseData, callbacks) {
       <div class="hw-box" data-widget="aid-station">
         <p class="hw-kicker">✦ ${zh ? '隐藏入口 · 越野补给站与 9 场真实赛事' : 'SECRET · AID STATION & ALL 9 REAL RACES'}</p>
         <div class="hw-chip-row">
-          <button type="button" class="hw-btn-sm is-good" data-refuel="orange">🍊 ${zh ? '递给团子一片甜橙' : 'Give Tuanzi an orange slice'}</button>
-          <button type="button" class="hw-btn-sm" data-refuel="water">🥤 ${zh ? '补一杯电解质水' : 'Electrolyte cup'}</button>
+          <button type="button" class="hw-btn-sm is-good" data-refuel="orange">${houseIcon('orange')} ${zh ? '递给团子一片甜橙' : 'Give Tuanzi an orange slice'}</button>
+          <button type="button" class="hw-btn-sm" data-refuel="water">${houseIcon('cup')} ${zh ? '补一杯电解质水' : 'Electrolyte cup'}</button>
         </div>
         <p class="hw-hint-small" id="hw-refuel-out">${zh ? `2025–2026 已记录 ${houseData.races.length} 场真实比赛，累计 ${totalKm}+ km（含铁人三项标铁）` : `${houseData.races.length} real races logged in 2025–2026 (${totalKm}+ trail km + Standard Triathlon)`}</p>
         <ul class="hw-race-list">${listHtml}</ul>
@@ -530,7 +531,7 @@ function buildInteractiveWidget(playMode, lang, houseData, callbacks) {
     return `
       <div class="hw-box" data-widget="gashapon">
         <p class="hw-kicker">✦ ${zh ? '隐藏入口 · 团子故事扭蛋机' : 'SECRET · TUANZI STORY GASHAPON'}</p>
-        <button type="button" class="hw-btn" data-action="spin-gashapon">🎲 ${zh ? '拧动旋钮 · 掉出一颗真实故事扭蛋' : 'Turn crank · Drop a real story capsule'}</button>
+        <button type="button" class="hw-btn" data-action="spin-gashapon">${houseIcon('gashapon')} ${zh ? '拧动旋钮 · 掉出一颗真实故事扭蛋' : 'Turn crank · Drop a real story capsule'}</button>
         <div class="hw-result" id="hw-gasha-out">${zh ? '每次转动都会随机掉出一颗来自侯煜欣真实经历（创业 CTO、公益、研究、AI 产品）的彩色胶囊！' : 'Every crank drops a colorful capsule from Yuxin’s real journey (CTO years, nonprofits, research, AI tools)!'}</div>
       </div>`;
   }
@@ -863,7 +864,7 @@ function wireWidgetHandlers(root, { houseData, lang, onMoodChange, onJumpObject,
         sound.click();
         root.querySelectorAll('[data-net]').forEach((x) => x.classList.toggle('is-on', x === b));
         netOut.textContent = b.dataset.net === 'hub'
-          ? (zh ? '⚠ 中心节点效应：因为大 V 拥有远高于平均的连接度，你的关注流里“朋友”显得比你和整体人口更极化！' : '⚠ Hub-bias illusion: Because high-degree hubs appear in far more neighborhoods, your friends look more polarized than the true population!')
+          ? (zh ? '[注意] 中心节点效应：因为大 V 拥有远高于平均的连接度，你的关注流里“朋友”显得比你和整体人口更极化！' : '[Note] Hub-bias illusion: Because high-degree hubs appear in far more neighborhoods, your friends look more polarized than the true population!')
           : (zh ? '普通用户分布相对温和；但无标度网络里高连接度的中心账号更容易进入每个人的视野。' : 'Random individuals cluster closer to the middle—yet in scale-free networks, high-degree hubs dominate everyone’s feed.');
       });
     });
@@ -895,7 +896,7 @@ function wireWidgetHandlers(root, { houseData, lang, onMoodChange, onJumpObject,
         sound.click();
         const done = [...rcChecks].filter((x) => x.checked).length;
         out.textContent = done === rcChecks.length
-          ? (zh ? '🔴 已盖章：人机协同审阅就绪！' : '🔴 STAMPED: Human-AI Review Ready!')
+          ? (zh ? '[已盖红章] 人机协同审阅就绪！' : '[STAMPED] Human-AI Review Ready!')
           : (zh ? `已完成 ${done}/4 项审阅核对…` : `${done}/4 review checks verified…`);
       });
     });
@@ -971,7 +972,7 @@ function wireWidgetHandlers(root, { houseData, lang, onMoodChange, onJumpObject,
         const cur = tasks[step];
         const ok = b.dataset.msPick === cur.best;
         res.hidden = false;
-        res.textContent = (ok ? '✓ ' : '💡 ') + cur.why;
+        res.textContent = (ok ? '✓ ' : '→ ') + cur.why;
         step = (step + 1) % tasks.length;
         msPrompt.textContent = tasks[step].t;
       });
@@ -992,7 +993,7 @@ function wireWidgetHandlers(root, { houseData, lang, onMoodChange, onJumpObject,
           budget += cost;
         } else {
           if (budget < cost) {
-            out.textContent = zh ? '⚠ 上下文窗口已满！先卸载一条噪音线索再试。' : '⚠ Context window full! Drop a noisy clue first.';
+            out.textContent = zh ? '[预算已满] 上下文窗口已满！先卸载一条噪音线索再试。' : '[Window Full] Context window full! Drop a noisy clue first.';
             return;
           }
           b.classList.add('is-picked');
@@ -1003,7 +1004,7 @@ function wireWidgetHandlers(root, { houseData, lang, onMoodChange, onJumpObject,
         const allKey = picked.length === 3 && picked.every((x) => x.dataset.key === 'true');
         if (allKey) {
           sound.secret();
-          out.textContent = zh ? '🎉 破案成功！3 条关键证据刚好装进 10 格上下文，零噪音干扰！' : '🎉 Case cracked! All 3 true clues fit cleanly inside 10 tokens with zero noise!';
+          out.textContent = zh ? '★ 破案成功！3 条关键证据刚好装进 10 格上下文，零噪音干扰！' : '★ Case cracked! All 3 true clues fit cleanly inside 10 tokens with zero noise!';
           onTuanziSpeak(zh ? '太机智了！上下文预算刚好卡满破案！' : 'Brilliant detective work—10 tokens spent with zero noise!');
         } else {
           out.textContent = zh ? `已载入 ${picked.length} 条线索（剩余 ${budget} tokens）。` : `${picked.length} clue(s) loaded (${budget} tokens remaining).`;
@@ -1031,22 +1032,24 @@ function wireWidgetHandlers(root, { houseData, lang, onMoodChange, onJumpObject,
   // Garden terrarium
   root.querySelector('[data-action="water-garden"]')?.addEventListener('click', () => {
     sound.click();
-    const stages = ['🌱', '🌿', '🌷', '🌻'];
     const quotes = zh
       ? [
         '“不只是静态简历，而是一座可以写作、摄影、发呆、让念头自由漫游的花园。”',
         '“在算法的荒原里亲手照料一小块土地，让好奇心按自己的季节发芽。”',
         '“慢一点没关系，花园本来就不是为了 KPI 而建的。”',
+        '“每一次回来浇水，都是在替未来的自己留一盏温和的灯。”',
       ]
       : [
         '“Not a static résumé, but a living garden for writing, photography, daydreaming, and letting thoughts wander.”',
         '“Tending a small living corner of the internet so curiosity blooms on its own season.”',
         '“A garden isn’t optimized for clicks—it stays alive because someone keeps returning to water it.”',
+        '“Each quiet return adds one more leaf to a place that grows at human speed.”',
       ];
     const st = root.querySelector('#hw-garden-stage');
     const q = root.querySelector('#hw-garden-quote');
-    const next = (stages.indexOf(st.textContent) + 1) % stages.length;
-    st.textContent = stages[next];
+    const next = (Number(st.dataset.stage || 0) + 1) % 4;
+    st.dataset.stage = String(next);
+    st.innerHTML = renderGardenStageSvg(next);
     q.textContent = quotes[next % quotes.length];
   });
 
@@ -1086,7 +1089,7 @@ function wireWidgetHandlers(root, { houseData, lang, onMoodChange, onJumpObject,
       } else {
         polaroid.innerHTML = `
           <div class="hw-photo-ph" style="background:linear-gradient(135deg,${p.palette[0]},${p.palette[1]})">
-            <span class="hw-ph-icon" aria-hidden="true">${p.icon}</span>
+            <span class="hw-ph-icon" aria-hidden="true">${houseIcon(p.icon || 'mountain', 'hw-ph-svg')}</span>
             <span class="hw-ph-tag">${zh ? '占位照片 · 待作者替换' : 'PLACEHOLDER · OWNER PHOTO NEEDED'}</span>
           </div>
           <p class="hw-photo-date">${escapeHtml(p.date[lang])}</p>
@@ -1150,8 +1153,8 @@ function wireWidgetHandlers(root, { houseData, lang, onMoodChange, onJumpObject,
       const out = root.querySelector('#hw-refuel-out');
       const isOrange = b.dataset.refuel === 'orange';
       out.textContent = isOrange
-        ? (zh ? '🍊 团子啃了一大口甜橙，体力槽瞬间回满！准备继续翻山！' : '🍊 Tuanzi chomped a bright orange slice—energy bar refilled for the next ridge!')
-        : (zh ? '🥤 干杯！电解质水下肚，腿不抽筋啦！' : '🥤 Cheers! Electrolytes topped up—ready for kilometer 50!');
+        ? (zh ? '团子啃了一大口甜橙，体力槽瞬间回满！准备继续翻山！' : 'Tuanzi chomped a bright orange slice—energy bar refilled for the next ridge!')
+        : (zh ? '干杯！电解质水下肚，腿不抽筋啦！' : 'Cheers! Electrolytes topped up—ready for kilometer 50!');
       onTuanziSpeak(out.textContent);
     });
   });
@@ -1186,7 +1189,7 @@ function wireWidgetHandlers(root, { houseData, lang, onMoodChange, onJumpObject,
       lastIdx = next;
       const c = caps[next];
       gashaOut.innerHTML = `
-        <strong>🎉 #${c.face} · ${escapeHtml(c.title[lang])}</strong>
+        <strong>✦ #${c.face} · ${escapeHtml(c.title[lang])}</strong>
         <p>${escapeHtml(c.text[lang])}</p>
         <p><a href="${escapeHtml(c.url)}">${zh ? '顺着线索去看看 →' : 'Follow this thread →'}</a></p>`;
       onTuanziSpeak(zh ? `叮咚！掉出第 ${c.face} 号故事扭蛋「${c.title.zh}」！` : `Clunk! Capsule #${c.face}: “${c.title.en}”!`);

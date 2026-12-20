@@ -1,97 +1,57 @@
-// Modular 2.5D Hand-Illustrated Storybook Isometric Diorama renderer for /lab/house/
-// Lazy-loads room prop modules (Study, Sports, Fun) on demand via dynamic import().
-import {
-  getRoomOffset, createPaperGrainPattern, tint, poly, drawBox,
-  drawContactAO, drawGlow, drawSparkle,
-} from './house-draw-utils.js';
+// 2.5D Hand-Illustrated Storybook Raster Diorama Renderer for /lab/house/ v4
+// Renders real painted cutaway rooms + transparent WebP prop sprite atlases,
+// multi-plane parallax lean, local-time mood lighting, and continuous in-world open choreography.
 
-export { getRoomOffset };
+export const ROOM_OFFSETS = {
+  study: { ox: -610, oy: -235 },
+  sports: { ox: 610, oy: -235 },
+  fun: { ox: 0, oy: 475 },
+};
+
+export function getRoomOffset(roomId) {
+  return ROOM_OFFSETS[roomId] || { ox: 0, oy: 0 };
+}
 
 const MOODS = {
   sunlit: {
-    bgTop: '#f4e9d3',
-    bgBot: '#dec9a5',
-    winSky: '#8bc0d2',
-    winSkyBot: '#cde4e8',
-    winAccent: '#f9dc8e',
-    wallTop: '#e2cfb0',
-    lampGlow: 0.16,
-    ambientDark: 0,
-    ink: '#312118',
-    labelBg: 'rgba(255, 250, 241, 0.96)',
-    labelInk: '#241a14',
+    bgTop: '#f5ecda',
+    bgBot: '#efe3ca',
+    tintColor: null,
+    tintAlpha: 0,
+    lampGlow: 0.14,
+    ink: '#2b1d14',
+    labelBg: 'rgba(255, 250, 240, 0.96)',
+    labelInk: '#241912',
   },
   dusk: {
-    bgTop: '#efd3b8',
-    bgBot: '#d39f86',
-    winSky: '#d98566',
-    winSkyBot: '#f5c798',
-    winAccent: '#ffe29a',
-    wallTop: '#d7b59a',
-    lampGlow: 0.52,
-    ambientDark: 0.1,
-    ink: '#2d1c15',
-    labelBg: 'rgba(255, 247, 236, 0.96)',
+    bgTop: '#eccab0',
+    bgBot: '#d59d80',
+    tintColor: 'rgba(218, 118, 62, 0.20)',
+    tintAlpha: 0.20,
+    lampGlow: 0.62,
+    ink: '#2b1a13',
+    labelBg: 'rgba(255, 246, 234, 0.96)',
     labelInk: '#241812',
   },
   rainy: {
-    bgTop: '#d4dee0',
-    bgBot: '#b6c3c8',
-    winSky: '#526e7d',
-    winSkyBot: '#7d98a6',
-    winAccent: '#a5beca',
-    wallTop: '#cec7b6',
-    lampGlow: 0.56,
-    ambientDark: 0.09,
-    ink: '#281f19',
-    labelBg: 'rgba(252, 249, 244, 0.96)',
-    labelInk: '#1e1915',
+    bgTop: '#cfdadd',
+    bgBot: '#b3c2c8',
+    tintColor: 'rgba(84, 116, 138, 0.22)',
+    tintAlpha: 0.22,
+    lampGlow: 0.68,
+    ink: '#231c17',
+    labelBg: 'rgba(250, 248, 243, 0.96)',
+    labelInk: '#1d1814',
   },
   lamp: {
-    bgTop: '#1a2132',
-    bgBot: '#272e43',
-    winSky: '#131d33',
-    winSkyBot: '#23314d',
-    winAccent: '#f8df9b',
-    wallTop: '#a79070',
-    lampGlow: 0.92,
-    ambientDark: 0.29,
-    ink: '#221710',
-    labelBg: 'rgba(29, 23, 19, 0.95)',
+    bgTop: '#182030',
+    bgBot: '#242d42',
+    tintColor: 'rgba(24, 34, 62, 0.54)',
+    tintAlpha: 0.54,
+    lampGlow: 1.0,
+    ink: '#1f150f',
+    labelBg: 'rgba(28, 22, 18, 0.95)',
     labelInk: '#fff7e8',
-  },
-};
-
-const ROOM_PALETTES = {
-  study: {
-    floorA: '#d9ae77',
-    floorB: '#d1a46b',
-    floorSide: '#a27444',
-    floorRight: '#895e34',
-    wallFrontTop: '#faf2e1',
-    wallFrontBot: '#eee0c5',
-    wallSideTop: '#efe2cb',
-    wallSideBot: '#dfcfb2',
-  },
-  sports: {
-    floorA: '#d2ab7e',
-    floorB: '#c8a071',
-    floorSide: '#96714b',
-    floorRight: '#7d5c3a',
-    wallFrontTop: '#f3f5ec',
-    wallFrontBot: '#e3e8da',
-    wallSideTop: '#e6ecde',
-    wallSideBot: '#d4dccb',
-  },
-  fun: {
-    floorA: '#e4c393',
-    floorB: '#dab684',
-    floorSide: '#ad8758',
-    floorRight: '#926e43',
-    wallFrontTop: '#fdf3ea',
-    wallFrontBot: '#f3dfd1',
-    wallSideTop: '#f5e4d9',
-    wallSideBot: '#e7cfc1',
   },
 };
 
@@ -101,9 +61,100 @@ function easeOutBack(t) {
   return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
 }
 
+function drawInkStar(ctx, x, y, r, color = '#f2b844') {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(0, -r);
+  ctx.quadraticCurveTo(r * 0.18, -r * 0.18, r, 0);
+  ctx.quadraticCurveTo(r * 0.18, r * 0.18, 0, r);
+  ctx.quadraticCurveTo(-r * 0.18, r * 0.18, -r, 0);
+  ctx.quadraticCurveTo(-r * 0.18, -r * 0.18, 0, -r);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawRadialPool(ctx, x, y, r, rgb, alpha) {
+  if (alpha <= 0.01 || r <= 2) return;
+  const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+  g.addColorStop(0, `rgba(${rgb}, ${alpha.toFixed(3)})`);
+  g.addColorStop(0.55, `rgba(${rgb}, ${(alpha * 0.38).toFixed(3)})`);
+  g.addColorStop(1, `rgba(${rgb}, 0)`);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+// Feather outer parchment surround of 1152x864 room cutaway so it floats seamlessly on any viewport/mood
+function buildFeatheredRoomCanvas(img) {
+  const w = img.naturalWidth || img.width;
+  const h = img.naturalHeight || img.height;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d');
+  g.drawImage(img, 0, 0);
+
+  const rimX = Math.round(w * 0.105);
+  const rimY = Math.round(h * 0.062);
+  g.globalCompositeOperation = 'destination-out';
+
+  const leftG = g.createLinearGradient(0, 0, rimX, 0);
+  leftG.addColorStop(0, 'rgba(0,0,0,1)');
+  leftG.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = leftG;
+  g.fillRect(0, 0, rimX, h);
+
+  const rightG = g.createLinearGradient(w, 0, w - rimX, 0);
+  rightG.addColorStop(0, 'rgba(0,0,0,1)');
+  rightG.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = rightG;
+  g.fillRect(w - rimX, 0, rimX, h);
+
+  const topG = g.createLinearGradient(0, 0, 0, rimY);
+  topG.addColorStop(0, 'rgba(0,0,0,1)');
+  topG.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = topG;
+  g.fillRect(0, 0, w, rimY);
+
+  const botG = g.createLinearGradient(0, h, 0, h - rimY);
+  botG.addColorStop(0, 'rgba(0,0,0,1)');
+  botG.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = botG;
+  g.fillRect(0, h - rimY, w, rimY);
+
+  return c;
+}
+
 export function createHouseRenderer(canvas) {
   const ctx = canvas.getContext('2d');
-  const paperGrain = createPaperGrainPattern(ctx);
+  const imageCache = new Map();
+  const featheredCache = new Map();
+
+  function ensureImage(url, isRoomBg = false) {
+    if (!url) return null;
+    const cached = imageCache.get(url);
+    if (cached) {
+      if (cached.ready) {
+        if (isRoomBg && !featheredCache.has(url)) {
+          featheredCache.set(url, buildFeatheredRoomCanvas(cached.img));
+        }
+        return isRoomBg ? featheredCache.get(url) : cached.img;
+      }
+      return null;
+    }
+    const img = new Image();
+    const record = { img, ready: false };
+    img.onload = () => {
+      record.ready = true;
+      if (isRoomBg) featheredCache.set(url, buildFeatheredRoomCanvas(img));
+    };
+    img.src = url;
+    imageCache.set(url, record);
+    return null;
+  }
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
@@ -113,673 +164,278 @@ export function createHouseRenderer(canvas) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  function makeProjector(state, w, h) {
-    const portrait = w < h * 0.82;
-    const baseAngle = Math.PI * 0.25 + state.yaw;
-    const ca = Math.cos(baseAngle);
-    const sa = Math.sin(baseAngle);
-    const cp = Math.cos(state.pitch);
-    const sp = Math.sin(state.pitch);
+  function computeCamera(state, w, h) {
     const isOverview = state.room === 'overview';
-    const baseSpan = isOverview ? (portrait ? 940 : 1140) : (portrait ? 425 : 475);
-    const scaleBase = Math.min(w / baseSpan, h / (isOverview ? 765 : 460)) * state.zoom;
-    const cx = w * 0.5 - (w > 780 ? state.panelShift * Math.min(210, w * 0.21) : 0);
-    const cy = h * (portrait ? 0.545 : 0.57) - (w <= 780 ? state.panelShift * h * 0.14 : 0);
+    const portrait = w < h * 0.85;
+    const fitW = isOverview ? 2360 : (portrait ? 960 : 1090);
+    const fitH = isOverview ? 1680 : (portrait ? 820 : 815);
+    const baseScale = Math.min(w / fitW, h / fitH) * state.zoom;
 
-    return function project(wx, wy, wz) {
-      const dx = wx - state.focusX;
-      const dz = wz - state.focusZ;
-      const rx = dx * ca - dz * sa;
-      const rz = dx * sa + dz * ca;
-      const sy = wy * cp - rz * sp;
-      const depth = rz * cp + wy * sp;
-      return { x: cx + rx * scaleBase, y: cy - sy * scaleBase, s: scaleBase, depth };
+    // When an object is opened in-world, shift camera frame smoothly so the opened container
+    // remains prominently visible beside (desktop) or above (mobile) its diegetic reading sheet!
+    const focusShiftX = w > 820 ? -state.focusOpen * Math.min(235, w * 0.19) : 0;
+    const focusShiftY = w <= 820 ? -state.focusOpen * Math.min(185, h * 0.21) : 0;
+
+    const cx = w * 0.5 + focusShiftX;
+    const cy = h * (portrait ? 0.48 : 0.51) + focusShiftY;
+
+    return {
+      scale: baseScale,
+      cx,
+      cy,
+      worldToScreen(wx, wy, depth = 0.4) {
+        const px = (depth - 0.35) * state.leanX * 22;
+        const py = (depth - 0.35) * state.leanY * 14;
+        return {
+          x: cx + (wx - state.camX + px) * baseScale,
+          y: cy + (wy - state.camY + py) * baseScale,
+          s: baseScale,
+        };
+      },
+      roomToWorld(roomId, rx, ry) {
+        const off = getRoomOffset(roomId);
+        return {
+          wx: off.ox + (rx - 576),
+          wy: off.oy + (ry - 432),
+        };
+      },
     };
   }
 
-  function drawRoomShell(proj, roomId, state, mood) {
-    const { ox, oz } = getRoomOffset(roomId);
-    const pal = ROOM_PALETTES[roomId];
-    const d = mood.ambientDark;
-    const ink = mood.ink;
+  function drawAtlasSprite(atlasImg, frames, frameName, sx, sy, scale, opts = {}) {
+    if (!atlasImg || !frames || !frameName) return false;
+    const fr = frames[frameName];
+    if (!fr) return false;
 
-    // Grounded double architectural shadow
-    poly(ctx, [proj(ox - 190, -20, oz - 168), proj(ox + 190, -20, oz - 168), proj(ox + 190, -20, oz + 172), proj(ox - 190, -20, oz + 172)],
-      'rgba(34, 22, 14, 0.11)', null, 0);
-    poly(ctx, [proj(ox - 178, -17, oz - 164), proj(ox + 180, -17, oz - 164), proj(ox + 180, -17, oz + 166), proj(ox - 178, -17, oz + 166)],
-      'rgba(34, 22, 14, 0.16)', null, 0);
-
-    // Floor slab + alternating wood planks + staggered plank joints & subtle knots
-    drawBox(ctx, proj, ox - 172, -16, oz - 162, 344, 16, 324,
-      tint(pal.floorA, d), tint(pal.floorSide, d), tint(pal.floorRight, d), ink, 1.4);
-
-    for (let i = 0; i < 12; i++) {
-      const px = ox - 172 + i * 28.6;
-      if (i % 2 === 1) {
-        poly(ctx, [proj(px, 0.2, oz - 161), proj(px + 28.6, 0.2, oz - 161), proj(px + 28.6, 0.2, oz + 161), proj(px, 0.2, oz + 161)],
-          tint(pal.floorB, d), null, 0);
-      }
-      ctx.strokeStyle = 'rgba(72, 46, 24, 0.2)'; ctx.lineWidth = 0.9;
-      const a = proj(px, 0.4, oz - 161), b = proj(px, 0.4, oz + 161);
-      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-      const seamZ = oz - 110 + ((i * 67) % 210);
-      const s1 = proj(px, 0.4, seamZ), s2 = proj(px + 28.6, 0.4, seamZ);
-      ctx.beginPath(); ctx.moveTo(s1.x, s1.y); ctx.lineTo(s2.x, s2.y); ctx.stroke();
+    const dw = fr.w * scale;
+    const dh = fr.h * scale;
+    ctx.save();
+    ctx.translate(sx, sy);
+    if (opts.rot) ctx.rotate(opts.rot);
+    if (opts.scaleX !== undefined || opts.scaleY !== undefined) {
+      ctx.scale(opts.scaleX ?? 1, opts.scaleY ?? 1);
     }
+    if (opts.alpha !== undefined) ctx.globalAlpha *= opts.alpha;
+    if (opts.glowColor) {
+      ctx.shadowColor = opts.glowColor;
+      ctx.shadowBlur = opts.glowBlur || 18;
+    }
+    ctx.drawImage(atlasImg, fr.x, fr.y, fr.w, fr.h, -dw * 0.5, -dh * 0.5, dw, dh);
+    ctx.restore();
+    return { w: dw, h: dh };
+  }
 
-    // Back wall & Left wall with vertical lighting gradient
-    const backWallPts = [proj(ox - 172, 0, oz - 162), proj(ox + 172, 0, oz - 162), proj(ox + 172, 188, oz - 162), proj(ox - 172, 188, oz - 162)];
-    const bwGrad = ctx.createLinearGradient(backWallPts[2].x, backWallPts[2].y, backWallPts[0].x, backWallPts[0].y);
-    bwGrad.addColorStop(0, tint(pal.wallFrontTop, d));
-    bwGrad.addColorStop(1, tint(pal.wallFrontBot, d));
-    drawBox(ctx, proj, ox - 172, 0, oz - 174, 344, 188, 12,
-      tint(mood.wallTop, d * 0.4), bwGrad, tint(pal.wallSideBot, d), ink, 1.35);
+  function drawWindowWeatherOverlay(spec, off, cam, state) {
+    if (!spec.windowPanes?.length) return;
+    if (state.mood === 'sunlit') return;
 
-    const sideWallPts = [proj(ox - 172, 0, oz - 162), proj(ox - 172, 0, oz + 162), proj(ox - 172, 188, oz + 162), proj(ox - 172, 188, oz - 162)];
-    const swGrad = ctx.createLinearGradient(sideWallPts[3].x, sideWallPts[3].y, sideWallPts[1].x, sideWallPts[1].y);
-    swGrad.addColorStop(0, tint(pal.wallSideTop, d));
-    swGrad.addColorStop(1, tint(pal.wallSideBot, d));
-    drawBox(ctx, proj, ox - 184, 0, oz - 174, 12, 188, 336,
-      tint(mood.wallTop, d * 0.4), tint(pal.wallSideBot, d), swGrad, ink, 1.35);
+    for (const pane of spec.windowPanes) {
+      const pts = pane.map((pt) => {
+        const wpt = cam.roomToWorld(spec.id, pt.x, pt.y);
+        return cam.worldToScreen(wpt.wx, wpt.wy, 0.12);
+      });
 
-    // Soft corner & floor-wall Ambient Occlusion strips
-    poly(ctx, [proj(ox - 172, 0, oz - 161.5), proj(ox - 154, 0, oz - 161.5), proj(ox - 154, 188, oz - 161.5), proj(ox - 172, 188, oz - 161.5)],
-      'rgba(48, 32, 20, 0.08)', null, 0);
-    poly(ctx, [proj(ox - 171.5, 0, oz - 161.5), proj(ox - 171.5, 0, oz - 144), proj(ox - 171.5, 188, oz - 144), proj(ox - 171.5, 188, oz - 161.5)],
-      'rgba(48, 32, 20, 0.07)', null, 0);
-    poly(ctx, [proj(ox - 171, 0.5, oz - 161), proj(ox + 172, 0.5, oz - 161), proj(ox + 172, 0.5, oz - 145), proj(ox - 171, 0.5, oz - 145)],
-      'rgba(42, 28, 16, 0.14)', null, 0);
-    poly(ctx, [proj(ox - 171, 0.5, oz - 161), proj(ox - 155, 0.5, oz - 161), proj(ox - 155, 0.5, oz + 161), proj(ox - 171, 0.5, oz + 161)],
-      'rgba(42, 28, 16, 0.12)', null, 0);
+      ctx.save();
+      ctx.beginPath();
+      pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.closePath();
+      ctx.clip();
 
-    // Baseboard trim
-    poly(ctx, [proj(ox - 172, 0, oz - 161), proj(ox + 172, 0, oz - 161), proj(ox + 172, 10, oz - 161), proj(ox - 172, 10, oz - 161)],
-      tint('#a97c4e', d), ink, 0.85);
-    poly(ctx, [proj(ox - 171, 0, oz - 161), proj(ox - 171, 0, oz + 162), proj(ox - 171, 10, oz + 162), proj(ox - 171, 10, oz - 161)],
-      tint('#956c42', d), ink, 0.85);
+      const minX = Math.min(...pts.map((p) => p.x));
+      const maxX = Math.max(...pts.map((p) => p.x));
+      const minY = Math.min(...pts.map((p) => p.y));
+      const maxY = Math.max(...pts.map((p) => p.y));
 
-    // Delegate the 40+ bespoke room props to the lazy-loaded room module!
-    const mod = state.roomModules?.[roomId];
-    if (mod?.drawRoom) {
-      mod.drawRoom(ctx, proj, ox, oz, state, mood, d, ink);
+      if (state.mood === 'dusk') {
+        const g = ctx.createLinearGradient(0, minY, 0, maxY);
+        g.addColorStop(0, 'rgba(218, 102, 68, 0.52)');
+        g.addColorStop(1, 'rgba(255, 198, 118, 0.42)');
+        ctx.fillStyle = g;
+        ctx.fillRect(minX - 4, minY - 4, maxX - minX + 8, maxY - minY + 8);
+      } else if (state.mood === 'rainy') {
+        ctx.fillStyle = 'rgba(64, 92, 112, 0.48)';
+        ctx.fillRect(minX - 4, minY - 4, maxX - minX + 8, maxY - minY + 8);
+        ctx.strokeStyle = 'rgba(232, 245, 255, 0.72)';
+        ctx.lineWidth = Math.max(1.1, 1.4 * cam.scale);
+        const spanW = Math.max(24, maxX - minX);
+        const spanH = Math.max(24, maxY - minY);
+        for (let r = 0; r < 22; r++) {
+          const rx = minX + ((r * 29) % spanW);
+          const travel = state.reducedMotion ? (r * 19) % spanH : ((r * 23 + state.t * 165) % spanH);
+          const ry = minY + travel;
+          ctx.beginPath();
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx - 5 * cam.scale, ry + 15 * cam.scale);
+          ctx.stroke();
+        }
+      } else if (state.mood === 'lamp') {
+        const g = ctx.createLinearGradient(0, minY, 0, maxY);
+        g.addColorStop(0, 'rgba(14, 22, 44, 0.84)');
+        g.addColorStop(1, 'rgba(28, 42, 72, 0.74)');
+        ctx.fillStyle = g;
+        ctx.fillRect(minX - 4, minY - 4, maxX - minX + 8, maxY - minY + 8);
+        ctx.fillStyle = 'rgba(255, 244, 206, 0.88)';
+        for (let st = 0; st < 9; st++) {
+          const sx = minX + 10 + ((st * 31) % Math.max(16, maxX - minX - 18));
+          const sy = minY + 12 + ((st * 23) % Math.max(16, (maxY - minY) * 0.65));
+          ctx.beginPath();
+          ctx.arc(sx, sy, (st % 2 === 0 ? 1.6 : 1.1) * cam.scale, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
     }
   }
 
-  function drawDoorways(proj, roomId, roomMeta, state, mood, lang) {
-    if (state.room !== 'overview' && state.room !== roomId) return;
-    const { ox, oz } = getRoomOffset(roomId);
-    const ink = mood.ink;
-    const d = mood.ambientDark;
-
-    for (const door of roomMeta.doors) {
-      let wx, wy, wz, pts;
-      if (door.side === 'right') {
-        wx = ox + 150; wy = 48; wz = oz - 160;
-        pts = [proj(ox + 134, 0, oz - 160), proj(ox + 166, 0, oz - 160), proj(ox + 166, 98, oz - 160), proj(ox + 134, 98, oz - 160)];
-      } else if (door.side === 'left') {
-        wx = ox - 170; wy = 48; wz = oz - 140;
-        pts = [proj(ox - 170, 0, oz - 154), proj(ox - 170, 0, oz - 122), proj(ox - 170, 98, oz - 122), proj(ox - 170, 98, oz - 154)];
-      } else {
-        wx = ox + 2; wy = 4; wz = oz + 144;
-        pts = [proj(ox - 34, 2, oz + 128), proj(ox + 38, 2, oz + 128), proj(ox + 38, 2, oz + 158), proj(ox - 34, 2, oz + 158)];
-      }
-
-      const id = `door:${roomId}:${door.to}`;
-      const isHovered = state.hoveredId === id;
-      const center = proj(wx, wy, wz);
-      const fillCol = door.side === 'front'
-        ? (isHovered ? '#f0b649' : tint('#e2be80', d))
-        : (isHovered ? '#f0b649' : tint('#6b472d', d));
-      poly(ctx, pts, fillCol, isHovered ? '#ffffff' : ink, isHovered ? 2.2 : 1.4);
-
-      if (door.side !== 'front') {
-        const glowP = proj(wx, wy + 8, wz);
-        drawGlow(ctx, glowP.x, glowP.y, Math.max(18, 38 * glowP.s), 'rgba(255,216,130,ALPHA)', isHovered ? 0.72 : 0.3);
-        ctx.fillStyle = '#e5b852';
-        ctx.beginPath(); ctx.arc(center.x + 5 * center.s, center.y + 4 * center.s, Math.max(2, 3 * center.s), 0, Math.PI * 2); ctx.fill();
-      }
-
-      if (state.room === roomId) {
-        state.hitTargets.push({
-          id,
-          kind: 'door',
-          toRoom: door.to,
-          x: center.x,
-          y: center.y,
-          r: Math.max(26, 30 * center.s),
-          depth: center.depth - 10,
-        });
-        state.labels.push({
-          id,
-          text: door.label[lang],
-          x: center.x,
-          y: center.y - (door.side === 'front' ? 14 : 38 * center.s),
-          priority: isHovered ? 4 : 1,
-          isDoor: true,
-        });
+  function drawOverviewBridges(cam, mood) {
+    // Hand-drawn stepping-stone wooden garden walkways connecting the 3 cutaway rooms in Overview
+    const paths = [
+      [[-150, -210], [150, -210]],
+      [[-310, 85], [-130, 235]],
+      [[310, 85], [130, 235]],
+    ];
+    ctx.save();
+    for (const [[x1, y1], [x2, y2]] of paths) {
+      const steps = 6;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const p = cam.worldToScreen(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, 0.35);
+        ctx.fillStyle = 'rgba(56, 38, 22, 0.16)';
+        ctx.beginPath();
+        ctx.ellipse(p.x, p.y + 3 * p.s, 22 * p.s, 10 * p.s, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#cfa36e';
+        ctx.beginPath();
+        ctx.ellipse(p.x, p.y, 20 * p.s, 9 * p.s, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = mood.ink;
+        ctx.lineWidth = Math.max(1, 1.3 * p.s);
+        ctx.stroke();
       }
     }
+    ctx.restore();
   }
 
-  function drawItemObject(proj, entry, isSecret, state, mood, lang) {
-    const { ox, oz } = getRoomOffset(entry.room);
-    const wx = ox + entry.x;
-    const wy = entry.y;
-    const wz = oz + entry.z;
+  function drawInteractiveProp(spec, atlasImg, entry, isSecret, cam, state, mood, lang) {
+    const pl = spec.placements?.[entry.id];
+    if (!pl) return;
+
     const isHovered = state.hoveredId === entry.id;
-    const isSelected = state.selectedId === entry.id;
+    const isFocused = state.selectedId === entry.id;
     const isHinted = state.hintedId === entry.id;
     const isDiscovered = state.discovered.has(entry.id);
-    const rawOpen = state.openAnim[entry.id] ?? (isDiscovered ? 1 : 0);
-    const open = rawOpen >= 1 ? 1 : (rawOpen <= 0 ? 0 : easeOutBack(rawOpen));
     const isActiveRoom = state.room === entry.room;
 
-    const wobbleY = (!state.reducedMotion && isHovered) ? (2.2 + Math.sin(state.t * 10) * 1.4) : 0;
-    const p = proj(wx, wy + wobbleY, wz);
-    const s = p.s;
-    const ink = mood.ink;
-    const d = mood.ambientDark;
+    // Continuous physical open animation state:
+    // Currently focused item animates smoothly 0 -> 1; previously discovered items can rest gently ajar or closed until focused,
+    // or show their open state when focused and subtle discovered glint when resting!
+    const rawOpen = state.openAnim[entry.id] ?? 0;
+    const isOpeningOrFocused = rawOpen > 0.02;
+    const eased = rawOpen >= 1 ? 1 : (rawOpen <= 0 ? 0 : Math.min(1.08, easeOutBack(rawOpen)));
 
-    ctx.save();
+    const hoverLift = (!state.reducedMotion && isHovered && !isFocused) ? (2.6 + Math.sin(state.t * 7) * 1.4) : 0;
 
-    if (isHovered || isHinted) {
-      const pulse = state.reducedMotion ? 1.15 : 1.06 + 0.14 * Math.sin(state.t * 5.5);
-      drawGlow(ctx, p.x, p.y - 8 * s, Math.max(26, 38 * s * pulse), 'rgba(255, 210, 110, ALPHA)', isHinted ? 0.65 : 0.45);
+    // Container-specific physical opening motion in room pixels
+    let dx = 0, dy = -hoverLift, rot = 0, scaleX = 1, scaleY = 1;
+    const anim = pl.anim || 'box';
+    if (rawOpen > 0.001) {
+      const mid = Math.sin(Math.min(1, rawOpen) * Math.PI);
+      if (anim === 'box') {
+        dy -= mid * 10 + Math.min(1, rawOpen) * 4;
+        scaleY = 1 + mid * 0.08;
+      } else if (anim === 'book') {
+        // Horizontal cover-hinge swing as book/folio/laptop opens
+        scaleX = rawOpen < 0.35 ? (1 - rawOpen * 0.55) : (0.81 + (rawOpen - 0.35) * 0.29);
+        dy -= Math.min(1, rawOpen) * 4;
+      } else if (anim === 'drawer-left') {
+        dx -= eased * 12;
+        dy += eased * 7;
+      } else if (anim === 'drawer-right') {
+        dx += eased * 12;
+        dy += eased * 7;
+      } else if (anim === 'scroll') {
+        scaleX = 0.62 + 0.38 * Math.min(1, eased);
+      } else if (anim === 'locker') {
+        dx -= mid * 5;
+        scaleX = 1 + mid * 0.06;
+      } else if (anim === 'hourglass') {
+        rot = Math.min(1, rawOpen) * Math.PI;
+      } else if (anim === 'mug' || anim === 'jar') {
+        dy -= mid * 8;
+      } else if (anim === 'gashapon') {
+        rot = Math.sin(rawOpen * Math.PI * 2) * 0.09 * (1 - Math.min(1, rawOpen));
+      } else if (anim === 'mobile' && !state.reducedMotion) {
+        dx += Math.sin(state.t * 2.4) * 5;
+      }
+    } else if (anim === 'mobile' && !state.reducedMotion) {
+      dx += Math.sin(state.t * 1.1) * 2.5;
     }
 
-    const stroke = isHovered ? '#e59a28' : (isHinted ? '#f2b84b' : ink);
-    const lw = isHovered ? 1.95 : 1.15;
-    const wyW = wy + wobbleY;
+    const wpt = cam.roomToWorld(entry.room, pl.x + dx, pl.y + dy);
+    const sp = cam.worldToScreen(wpt.wx, wpt.wy, pl.depth ?? 0.5);
 
-    switch (entry.kind) {
-      case 'monitor': {
-        drawBox(ctx, proj, wx - 28, wyW + 4, wz - 5, 56, 38, 7, '#434f56', '#2c353b', '#364148', stroke, lw);
-        drawBox(ctx, proj, wx - 8, wyW, wz - 4, 16, 4, 10, '#364148', '#242c31', '#2c353b', ink, 0.9);
-        const scrPts = [proj(wx - 24, wyW + 9, wz + 2.5), proj(wx + 24, wyW + 9, wz + 2.5), proj(wx + 24, wyW + 38, wz + 2.5), proj(wx - 24, wyW + 38, wz + 2.5)];
-        if (open > 0.15) {
-          poly(ctx, scrPts, '#e9f6f2', ink, 0.9);
-          poly(ctx, [proj(wx - 20, wyW + 16, wz + 3), proj(wx - 2, wyW + 16, wz + 3), proj(wx - 2, wyW + 33, wz + 3), proj(wx - 20, wyW + 33, wz + 3)], '#f2c179', null);
-          poly(ctx, [proj(wx + 2, wyW + 16, wz + 3), proj(wx + 20, wyW + 16, wz + 3), proj(wx + 20, wyW + 33, wz + 3), proj(wx + 2, wyW + 33, wz + 3)], '#8dc2cb', null);
-          drawGlow(ctx, p.x, p.y - 20 * s, 42 * s, 'rgba(182,238,228,ALPHA)', (0.26 + mood.lampGlow * 0.45) * Math.min(1, open));
-        } else {
-          poly(ctx, scrPts, '#1e272c', ink, 0.9);
-          const led = proj(wx + 20, wyW + 7, wz + 2.8);
-          ctx.fillStyle = '#f2b84b';
-          ctx.beginPath(); ctx.arc(led.x, led.y, Math.max(1.8, 2.4 * s), 0, Math.PI * 2); ctx.fill();
-        }
-        // Little handwritten yellow sticky note stuck on monitor corner!
-        const sn = proj(wx + 22, wyW + 13, wz + 3.2);
-        ctx.fillStyle = '#ffe27a';
-        ctx.fillRect(sn.x - 4 * s, sn.y - 4 * s, 8 * s, 8 * s);
-        ctx.strokeStyle = ink; ctx.lineWidth = 0.7; ctx.strokeRect(sn.x - 4 * s, sn.y - 4 * s, 8 * s, 8 * s);
-        break;
-      }
-      case 'eink': {
-        if (open > 0.2) {
-          drawBox(ctx, proj, wx - 24, wyW, wz - 16, 22, 3.2, 32, '#8b6f56', '#6b533e', '#7b6149', stroke, lw);
-          drawBox(ctx, proj, wx - 2, wyW, wz - 16, 24, 4, 32, '#f9f6ec', '#dcd5c3', '#c8c0ac', stroke, lw);
-          poly(ctx, [proj(wx + 2, wyW + 4.4, wz - 6), proj(wx + 18, wyW + 4.4, wz - 6), proj(wx + 18, wyW + 4.4, wz - 1), proj(wx + 2, wyW + 4.4, wz - 1)], '#f4cd6b', null);
-        } else {
-          drawBox(ctx, proj, wx - 14, wyW, wz - 16, 28, 5, 34, '#9a7e63', '#735b45', '#856b53', stroke, lw);
-          poly(ctx, [proj(wx - 14, wyW + 5.2, wz - 2), proj(wx + 14, wyW + 5.2, wz - 2), proj(wx + 14, wyW + 5.2, wz + 3), proj(wx - 14, wyW + 5.2, wz + 3)], '#d9a441', null);
-        }
-        // Red silk bookmark ribbon sticking out of bottom edge!
-        const bm = proj(wx, wyW + 3, wz + 18);
-        ctx.strokeStyle = '#c83e2b'; ctx.lineWidth = Math.max(1.8, 2.4 * s);
-        ctx.beginPath(); ctx.moveTo(bm.x, bm.y); ctx.lineTo(bm.x + 5 * s, bm.y + 9 * s); ctx.stroke();
-        break;
-      }
-      case 'morning-box': {
-        drawBox(ctx, proj, wx - 17, wyW, wz - 14, 34, 11, 28, '#c69a68', '#986f42', '#ae8252', stroke, lw);
-        if (open > 0.15) {
-          const lift = Math.min(1, open) * 10;
-          drawBox(ctx, proj, wx - 13, wyW + 6 + lift * 0.45, wz - 10, 26, 5, 20, '#f7efda', '#dcd0b4', '#c9bc9e', ink, 0.9);
-          drawBox(ctx, proj, wx - 17, wyW + 11 + lift * 0.8, wz - 16, 34, 3, 14, '#d3aa79', '#a57c4e', '#ba8f5f', stroke, lw);
-        } else {
-          poly(ctx, [proj(wx - 2, wyW + 11.4, wz - 14), proj(wx + 2, wyW + 11.4, wz - 14), proj(wx + 2, wyW + 11.4, wz + 14), proj(wx - 2, wyW + 11.4, wz + 14)], '#f4ebd6', null);
-          poly(ctx, [proj(wx - 17, wyW + 11.4, wz - 2), proj(wx + 17, wyW + 11.4, wz - 2), proj(wx + 17, wyW + 11.4, wz + 2), proj(wx - 17, wyW + 11.4, wz + 2)], '#f4ebd6', null);
-        }
-        break;
-      }
-      case 'flashcard-box': {
-        drawBox(ctx, proj, wx - 16, wyW, wz - 12, 32, 14, 24, '#b87d44', '#855529', '#9b6735', stroke, lw);
-        if (open > 0.15) {
-          const k = Math.min(1, open);
-          drawBox(ctx, proj, wx - 13, wyW + 11 + k * 5, wz - 7, 26, 7, 3, '#e07a5f', '#c26046', '#c26046', ink, 0.7);
-          drawBox(ctx, proj, wx - 13, wyW + 12 + k * 6, wz - 1, 26, 7, 3, '#f2cc8f', '#d4ae6f', '#d4ae6f', ink, 0.7);
-          drawBox(ctx, proj, wx - 13, wyW + 11 + k * 5, wz + 5, 26, 7, 3, '#4e949e', '#3a767f', '#3a767f', ink, 0.7);
-          drawBox(ctx, proj, wx - 16, wyW + 14 + k * 10, wz - 14, 32, 3, 12, '#c88c52', '#956436', '#ac7642', stroke, lw);
-        } else {
-          const cl = proj(wx, wyW + 11, wz + 12.5);
-          ctx.fillStyle = '#e5b84b';
-          ctx.beginPath(); ctx.arc(cl.x, cl.y, Math.max(2, 3 * s), 0, Math.PI * 2); ctx.fill();
-        }
-        break;
-      }
-      case 'side-drawer':
-      case 'desk-drawer': {
-        const slide = Math.min(1, open) * 20;
-        const baseY = entry.kind === 'desk-drawer' ? 28 : 16;
-        const dzBase = entry.kind === 'desk-drawer' ? -68 : 48;
-        const dw = entry.kind === 'desk-drawer' ? 34 : 38;
-        drawBox(ctx, proj, wx - dw / 2, baseY, oz + dzBase + slide, dw, 14, 22, '#e8d5b3', '#9e6b3e', '#b37b4b', stroke, lw);
-        if (open > 0.25) {
-          drawBox(ctx, proj, wx - 10, baseY + 12, oz + dzBase + slide + 4, 20, 6, 12,
-            entry.kind === 'desk-drawer' ? '#e5b242' : '#fffdf5', '#d9d0b8', '#c8be9f', ink, 0.8);
-        }
-        const knob = proj(wx, baseY + 7, oz + dzBase + slide + 23);
-        ctx.fillStyle = '#e5b84b';
-        ctx.beginPath(); ctx.arc(knob.x, knob.y, Math.max(2.5, 3.6 * s), 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = ink; ctx.lineWidth = 0.9; ctx.stroke();
-        break;
-      }
-      case 'laptop': {
-        drawBox(ctx, proj, wx - 18, wyW, wz - 10, 36, 3.5, 24, '#cbd2d6', '#9aa3a8', '#aeb7bc', stroke, lw);
-        if (open > 0.15) {
-          const liftH = 24 * Math.min(1, open);
-          drawBox(ctx, proj, wx - 18, wyW + 3, wz - 12, 36, liftH, 3, '#46545c', '#2a353b', '#35424a', stroke, lw);
-          poly(ctx, [proj(wx - 15, wyW + 6, wz - 8.5), proj(wx + 15, wyW + 6, wz - 8.5), proj(wx + 15, wyW + 3 + liftH - 2, wz - 8.5), proj(wx - 15, wyW + 3 + liftH - 2, wz - 8.5)],
-            '#18333a', null);
-          drawGlow(ctx, p.x, p.y - 12 * s, 26 * s, 'rgba(134,230,214,ALPHA)', 0.25 * Math.min(1, open));
-        } else {
-          drawBox(ctx, proj, wx - 18, wyW + 3.5, wz - 10, 36, 2.5, 24, '#b8c1c6', '#8d979c', '#a0aab0', stroke, lw);
-          // Cute tiny round dumpling sticker on closed laptop lid!
-          const stk = proj(wx, wyW + 6.3, wz + 2);
-          ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(stk.x, stk.y, 3.2 * s, 0, Math.PI * 2); ctx.fill();
-        }
-        break;
-      }
-      case 'pinboard': {
-        poly(ctx, [proj(wx - 38, wyW - 22, wz), proj(wx + 38, wyW - 22, wz), proj(wx + 38, wyW + 24, wz), proj(wx - 38, wyW + 24, wz)],
-          tint('#c9945f', d), stroke, lw + 0.4);
-        const n1 = proj(wx - 22, wyW + 6, wz + 1), n2 = proj(wx + 2, wyW - 6, wz + 1), n3 = proj(wx + 22, wyW + 8, wz + 1);
-        ctx.strokeStyle = open > 0.2 ? '#e03e2d' : '#a84738';
-        ctx.lineWidth = Math.max(1.3, (open > 0.2 ? 2.2 : 1.3) * s);
-        ctx.beginPath(); ctx.moveTo(n1.x, n1.y); ctx.lineTo(n2.x, n2.y); ctx.lineTo(n3.x, n3.y); ctx.stroke();
-        for (const [pt, col] of [[n1, '#fde49c'], [n2, '#b9e2dc'], [n3, '#f7c5b8']]) {
-          ctx.fillStyle = col;
-          ctx.fillRect(pt.x - 6 * s, pt.y - 6 * s, 12 * s, 12 * s);
-          ctx.strokeStyle = ink; ctx.lineWidth = 0.8; ctx.strokeRect(pt.x - 6 * s, pt.y - 6 * s, 12 * s, 12 * s);
-          ctx.fillStyle = '#c43e2f'; ctx.beginPath(); ctx.arc(pt.x, pt.y - 4.5 * s, 1.5 * s, 0, Math.PI * 2); ctx.fill();
-        }
-        break;
-      }
-      case 'envelope-survey': {
-        if (open > 0.2) {
-          drawBox(ctx, proj, wx - 22, wyW, wz - 12, 24, 14, 22, '#fffdf6', '#e4ddc8', '#d4ccb6', stroke, lw);
-          drawBox(ctx, proj, wx + 8, wyW, wz - 10, 15, 4, 24, '#2a3c4f', '#1c2a38', '#223344', stroke, lw);
-          poly(ctx, [proj(wx + 10, wyW + 4.4, wz - 8), proj(wx + 21, wyW + 4.4, wz - 8), proj(wx + 21, wyW + 4.4, wz + 11), proj(wx + 10, wyW + 4.4, wz + 11)], '#7cc6e8', null);
-          drawGlow(ctx, p.x + 12 * s, p.y - 3 * s, 24 * s, 'rgba(124,198,232,ALPHA)', 0.35 + mood.lampGlow * 0.35);
-        } else {
-          drawBox(ctx, proj, wx - 18, wyW, wz - 13, 36, 5.5, 26, '#e6cfa8', '#c4ab82', '#d4bc94', stroke, lw);
-          const sl = proj(wx, wyW + 6, wz);
-          ctx.fillStyle = '#b93b2a';
-          ctx.beginPath(); ctx.arc(sl.x, sl.y, Math.max(3.5, 5 * s), 0, Math.PI * 2); ctx.fill();
-          ctx.strokeStyle = ink; ctx.lineWidth = 0.8; ctx.stroke();
-        }
-        break;
-      }
-      case 'clipboard-stamp': {
-        drawBox(ctx, proj, wx - 12, wyW, wz - 14, 24, 4, 28, '#9d683d', '#754b29', '#885932', stroke, lw);
-        if (open > 0.2) {
-          poly(ctx, [proj(wx - 9, wyW + 4.4, wz - 10), proj(wx + 9, wyW + 4.4, wz - 10), proj(wx + 9, wyW + 4.4, wz + 11), proj(wx - 9, wyW + 4.4, wz + 11)], '#fffef9', null);
-          drawBox(ctx, proj, wx + 13, wyW, wz - 4, 10, 12, 10, '#c43e2f', '#922b20', '#ab3528', stroke, lw);
-        } else {
-          drawBox(ctx, proj, wx - 11, wyW + 4, wz - 13, 22, 2.5, 26, '#e2c997', '#bda474', '#ceb585', ink, 0.9);
-        }
-        break;
-      }
-      case 'ledger-lens': {
-        if (open > 0.2) {
-          drawBox(ctx, proj, wx - 18, wyW, wz - 12, 34, 5, 22, '#f9f5e8', '#284538', '#315445', stroke, lw);
-          ctx.strokeStyle = '#d9a441'; ctx.lineWidth = Math.max(1.8, 2.5 * s);
-          ctx.beginPath(); ctx.arc(p.x + 6 * s, p.y - 9 * s, 6.5 * s, 0, Math.PI * 2); ctx.stroke();
-          ctx.beginPath(); ctx.moveTo(p.x + 10 * s, p.y - 4 * s); ctx.lineTo(p.x + 17 * s, p.y + 3 * s); ctx.stroke();
-        } else {
-          drawBox(ctx, proj, wx - 15, wyW, wz - 12, 28, 7, 22, '#3d6352', '#284538', '#315445', stroke, lw);
-        }
-        break;
-      }
-      case 'atlas-book': {
-        const pull = Math.min(1, open) * 12;
-        drawBox(ctx, proj, wx - 8 + pull, wyW, wz - 10, 18, 26, 18, '#2f6b78', '#204d57', '#275c68', stroke, lw);
-        break;
-      }
-      case 'network-mobile': {
-        const topP = proj(wx, wy + 34, wz);
-        const speed = open > 0.2 ? 2.4 : 1.1;
-        const swing = state.reducedMotion ? 0 : Math.sin(state.t * speed) * 6 * s;
-        const nA = { x: p.x - 16 * s + swing, y: p.y + 4 * s };
-        const nB = { x: p.x + 16 * s - swing * 0.6, y: p.y + 8 * s };
-        const nC = { x: p.x + swing * 0.4, y: p.y - 8 * s };
-        ctx.strokeStyle = '#c8973e'; ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(topP.x, topP.y); ctx.lineTo(nC.x, nC.y);
-        ctx.moveTo(nC.x, nC.y); ctx.lineTo(nA.x, nA.y);
-        ctx.moveTo(nC.x, nC.y); ctx.lineTo(nB.x, nB.y);
-        ctx.moveTo(nA.x, nA.y); ctx.lineTo(nB.x, nB.y);
-        ctx.stroke();
-        for (const [pt, col, r] of [[nC, '#e07a5f', 6.5], [nA, '#2f6b78', 5], [nB, '#f2cc8f', 5.5]]) {
-          ctx.fillStyle = col;
-          ctx.beginPath(); ctx.arc(pt.x, pt.y, Math.max(3.5, r * s), 0, Math.PI * 2); ctx.fill();
-          ctx.strokeStyle = stroke; ctx.lineWidth = 1.1; ctx.stroke();
-        }
-        break;
-      }
-      case 'scroll-tube': {
-        const unroll = Math.min(1, open) * 14;
-        drawBox(ctx, proj, wx - 10 + unroll * 0.4, wyW, wz - 14, 16 + unroll, 10, 28, '#efe0be', '#c8b48c', '#d8c59e', stroke, lw);
-        if (open < 0.2) {
-          poly(ctx, [proj(wx - 10, wyW + 10.4, wz - 2), proj(wx + 6, wyW + 10.4, wz - 2), proj(wx + 6, wyW + 10.4, wz + 2), proj(wx - 10, wyW + 10.4, wz + 2)], '#b84832', null);
-        }
-        break;
-      }
-      case 'envelope-red': {
-        drawBox(ctx, proj, wx - 15, wyW, wz - 11, 30, 3.8, 22, open > 0.2 ? '#fffaf0' : '#f1dec4', '#d8c3a5', '#c8b396', stroke, lw);
-        if (open > 0.2) {
-          ctx.strokeStyle = '#c63f2f'; ctx.lineWidth = Math.max(1.5, 2.2 * s);
-          ctx.beginPath(); ctx.moveTo(p.x - 9 * s, p.y - 3 * s); ctx.lineTo(p.x + 9 * s, p.y - 9 * s); ctx.stroke();
-        } else {
-          poly(ctx, [proj(wx - 15, wyW + 4.1, wz - 2), proj(wx + 15, wyW + 4.1, wz - 2), proj(wx + 15, wyW + 4.1, wz + 2), proj(wx - 15, wyW + 4.1, wz + 2)], '#c43e2f', null);
-        }
-        break;
-      }
-      case 'envelope-scale': {
-        drawBox(ctx, proj, wx - 14, wyW, wz - 12, 28, 4.5, 22, open > 0.2 ? '#fffaf0' : '#d8b788', '#b59264', '#c5a274', stroke, lw);
-        const base = proj(wx, wyW + 5, wz);
-        const top = proj(wx, wyW + 27, wz);
-        const tilt = state.reducedMotion ? 0.1 : Math.sin(state.t * (open > 0.2 ? 2.4 : 1.1)) * 0.16;
-        ctx.strokeStyle = '#c8953a'; ctx.lineWidth = Math.max(1.8, 2.3 * s);
-        ctx.beginPath(); ctx.moveTo(base.x, base.y); ctx.lineTo(top.x, top.y); ctx.stroke();
-        const lx = top.x - 15 * s, ly = top.y + tilt * 20 * s;
-        const rx = top.x + 15 * s, ry = top.y - tilt * 20 * s;
-        ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(rx, ry); ctx.stroke();
-        ctx.fillStyle = '#e6ba5c';
-        ctx.beginPath(); ctx.arc(lx, ly + 7 * s, 5 * s, 0, Math.PI); ctx.fill();
-        ctx.beginPath(); ctx.arc(rx, ry + 7 * s, 5 * s, 0, Math.PI); ctx.fill();
-        break;
-      }
-      case 'spiral-notebook': {
-        if (open > 0.2) {
-          drawBox(ctx, proj, wx - 18, wyW, wz - 11, 36, 4, 22, '#f9f7ee', '#d8d2bf', '#c7c0ab', stroke, lw);
-          poly(ctx, [proj(wx - 16, wyW + 4.4, wz - 9), proj(wx + 16, wyW + 4.4, wz - 9), proj(wx + 16, wyW + 4.4, wz + 9), proj(wx - 16, wyW + 4.4, wz + 9)], '#e2edf0', null);
-        } else {
-          drawBox(ctx, proj, wx - 12, wyW, wz - 11, 24, 5, 22, '#4f6d7a', '#354c57', '#405b68', stroke, lw);
-        }
-        break;
-      }
-      case 'photo-album': {
-        if (open > 0.2) {
-          drawBox(ctx, proj, wx - 20, wyW, wz - 13, 40, 5, 26, '#7c3f32', '#572a20', '#693428', stroke, lw);
-          poly(ctx, [proj(wx - 17, wyW + 5.4, wz - 10), proj(wx + 17, wyW + 5.4, wz - 10), proj(wx + 17, wyW + 5.4, wz + 10), proj(wx - 17, wyW + 5.4, wz + 10)], '#fffdf5', ink, 0.7);
-          poly(ctx, [proj(wx + 2, wyW + 5.7, wz - 7), proj(wx + 14, wyW + 5.7, wz - 7), proj(wx + 14, wyW + 5.7, wz + 5), proj(wx + 2, wyW + 5.7, wz + 5)], '#6e9ab0', null);
-        } else {
-          drawBox(ctx, proj, wx - 15, wyW, wz - 12, 30, 8, 24, '#7c3f32', '#572a20', '#693428', stroke, lw);
-          poly(ctx, [proj(wx - 8, wyW + 8.4, wz - 6), proj(wx + 8, wyW + 8.4, wz - 6), proj(wx + 8, wyW + 8.4, wz + 6), proj(wx - 8, wyW + 8.4, wz + 6)], '#e8c47a', null);
-        }
-        break;
-      }
-      case 'time-machine': {
-        drawContactAO(ctx, proj, wx - 22, 0, wz - 22, 44, 44, 0.22);
-        drawBox(ctx, proj, wx - 22, wyW - 40, wz - 22, 44, 78, 44, '#c9933e', '#8c6122', '#a8782e', stroke, lw + 0.2);
-        const dial = proj(wx + 22, wyW + 6, wz);
-        ctx.fillStyle = open > 0.2 ? '#162f38' : '#2a3336';
-        ctx.beginPath(); ctx.arc(dial.x - 4 * s, dial.y, Math.max(8, 12.5 * s), 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = open > 0.2 ? '#ffd978' : '#b8944a'; ctx.lineWidth = 2; ctx.stroke();
-        const handAng = state.reducedMotion ? -0.6 : state.t * (open > 0.2 ? 3.2 : 0.7);
-        ctx.beginPath();
-        ctx.moveTo(dial.x - 4 * s, dial.y);
-        ctx.lineTo(dial.x - 4 * s + Math.cos(handAng) * 8.5 * s, dial.y + Math.sin(handAng) * 8.5 * s);
-        ctx.stroke();
-        if (open > 0.2) drawGlow(ctx, dial.x - 4 * s, dial.y, 34 * s, 'rgba(255,208,96,ALPHA)', 0.55);
-        break;
-      }
-      case 'secret-book': {
-        const pull = 7 + Math.min(1, open) * 14;
-        drawBox(ctx, proj, wx - 4 + pull, wyW - 4, wz - 6, 16, 26, 11, '#d93f2b', '#a32819', '#bc3322', stroke, lw + 0.3);
-        if (open > 0.25) drawGlow(ctx, p.x + 6 * s, p.y, 26 * s, 'rgba(255,216,120,ALPHA)', 0.45);
-        break;
-      }
-      case 'tea-mug': {
-        // Cork coaster + half-drunk terracotta tea mug + dark amber tea + hanging tea-bag tag + rising steam!
-        ctx.fillStyle = '#c49562';
-        ctx.beginPath(); ctx.ellipse(p.x, p.y + 3 * s, 9.5 * s, 4.5 * s, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#c85a3a';
-        ctx.beginPath(); ctx.roundRect(p.x - 7 * s, p.y - 11 * s, 14 * s, 13 * s, 3 * s); ctx.fill();
-        ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke();
-        // Half-drunk dark tea surface + tiny white paper tea-bag tag hanging off rim
-        ctx.fillStyle = '#6c3a1d';
-        ctx.beginPath(); ctx.ellipse(p.x, p.y - 8.5 * s, 5.2 * s, 2.2 * s, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#fffaf0';
-        ctx.fillRect(p.x + 6.5 * s, p.y - 6 * s, 3.8 * s, 4.5 * s);
-        const drift = state.reducedMotion ? 0 : Math.sin(state.t * 2.5) * 3.5 * s;
-        ctx.strokeStyle = open > 0.25 ? 'rgba(255,255,255,0.92)' : 'rgba(255,255,255,0.68)';
-        ctx.lineWidth = open > 0.25 ? 2 : 1.4;
-        ctx.beginPath();
-        ctx.moveTo(p.x - 2 * s, p.y - 14 * s);
-        ctx.quadraticCurveTo(p.x + drift, p.y - 24 * s, p.x - 2 * s, p.y - 34 * s);
-        ctx.stroke();
-        break;
-      }
-      case 'locker-50':
-      case 'locker-70': {
-        const is50 = entry.kind === 'locker-50';
-        const cTop = is50 ? '#3c7a89' : '#3d6b56';
-        const cFront = is50 ? '#295763' : '#2a4d3d';
-        const cRight = is50 ? '#326876' : '#335c49';
-        drawContactAO(ctx, proj, wx - 22, 0, wz - 20, 44, 40, 0.22);
-        drawBox(ctx, proj, wx - 22, wyW, wz - 20, 44, 92, 40, tint(cTop, d), tint(cFront, d), tint(cRight, d), stroke, lw + 0.15);
-        // Aero triathlon helmet resting atop Locker #050!
-        if (is50) {
-          const hm = proj(wx, wyW + 96, wz);
-          ctx.fillStyle = tint('#e6eef2', d);
-          ctx.beginPath(); ctx.ellipse(hm.x, hm.y, 11 * s, 7 * s, -0.15, Math.PI, 0); ctx.closePath(); ctx.fill();
-          ctx.strokeStyle = ink; ctx.lineWidth = 1; ctx.stroke();
-        }
-        if (open > 0.15) {
-          poly(ctx, [proj(wx - 17, wyW + 6, wz + 20.5), proj(wx + 17, wyW + 6, wz + 20.5), proj(wx + 17, wyW + 86, wz + 20.5), proj(wx - 17, wyW + 86, wz + 20.5)],
-            '#1d282c', ink, 0.9);
-          const itemP = proj(wx, wyW + 46, wz + 21);
-          if (is50) {
-            ctx.fillStyle = '#f8eed8';
-            ctx.beginPath(); ctx.arc(itemP.x, itemP.y, Math.max(6, 10 * s), 0, Math.PI * 2); ctx.fill();
-            ctx.strokeStyle = '#e06c3c'; ctx.lineWidth = 2; ctx.stroke();
-          } else {
-            ctx.fillStyle = '#f0b84b';
-            ctx.beginPath(); ctx.arc(itemP.x, itemP.y + 8 * s, Math.max(6, 9 * s), 0, Math.PI * 2); ctx.fill();
-          }
-          const swing = Math.min(1, open) * 28;
-          poly(ctx, [
-            proj(wx - 22, wyW + 4, wz + 20),
-            proj(wx - 22 - swing * 0.4, wyW + 4, wz + 20 + swing),
-            proj(wx - 22 - swing * 0.4, wyW + 88, wz + 20 + swing),
-            proj(wx - 22, wyW + 88, wz + 20),
-          ], tint(cTop, d), stroke, lw);
-          drawGlow(ctx, itemP.x, itemP.y, 26 * s, 'rgba(255,220,130,ALPHA)', 0.42);
-        } else {
-          const numP = proj(wx, wyW + 66, wz + 21);
-          ctx.fillStyle = '#f7ecd4';
-          ctx.font = `700 ${Math.max(8, Math.round(10 * s))}px ui-monospace, monospace`;
-          ctx.textAlign = 'center';
-          ctx.fillText(is50 ? '050' : '070', numP.x, numP.y);
-          const lockP = proj(wx + 12, wyW + 42, wz + 21);
-          ctx.fillStyle = '#e5b84b';
-          ctx.fillRect(lockP.x - 3 * s, lockP.y - 3 * s, 6 * s, 7 * s);
-        }
-        break;
-      }
-      case 'aid-station': {
-        const jarP = proj(wx + 16, wyW + 6, wz - 2);
-        ctx.fillStyle = 'rgba(232, 248, 245, 0.72)';
-        ctx.beginPath(); ctx.roundRect(jarP.x - 9 * s, jarP.y - 16 * s, 18 * s, 20 * s, 4 * s); ctx.fill();
-        ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke();
-        ctx.fillStyle = '#f28c28';
-        ctx.beginPath(); ctx.arc(jarP.x - 2 * s, jarP.y - 4 * s, 5 * s, 0, Math.PI * 2); ctx.arc(jarP.x + 4 * s, jarP.y - 8 * s, 4.5 * s, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#a87444';
-        if (open > 0.25) ctx.fillRect(jarP.x + 12 * s, jarP.y - 2 * s, 10 * s, 5 * s);
-        else ctx.fillRect(jarP.x - 7 * s, jarP.y - 20 * s, 14 * s, 5 * s);
-        for (const [cx, cz] of [[-22, -4], [-8, 0]]) {
-          const cp = proj(wx + cx, wyW + 2, wz + cz);
-          ctx.fillStyle = '#ffffff';
-          ctx.beginPath(); ctx.arc(cp.x, cp.y, Math.max(4.5, 6.2 * s), 0, Math.PI * 2); ctx.fill();
-          ctx.strokeStyle = ink; ctx.lineWidth = 1; ctx.stroke();
-        }
-        break;
-      }
-      case 'trail-map': {
-        poly(ctx, [proj(wx - 68, wyW - 32, wz), proj(wx + 68, wyW - 32, wz), proj(wx + 68, wyW + 34, wz), proj(wx - 68, wyW + 34, wz)],
-          tint('#efe4c6', d), tint('#6b4528', d), 3);
-        const r1 = proj(wx - 48, wyW - 6, wz + 1), r2 = proj(wx - 16, wyW + 18, wz + 1), r3 = proj(wx + 12, wyW + 2, wz + 1), r4 = proj(wx + 46, wyW + 22, wz + 1);
-        ctx.strokeStyle = open > 0.2 ? '#d9532f' : '#5f7f67';
-        ctx.lineWidth = open > 0.2 ? 2.6 : 1.8;
-        ctx.beginPath(); ctx.moveTo(r1.x, r1.y); ctx.lineTo(r2.x, r2.y); ctx.lineTo(r3.x, r3.y); ctx.lineTo(r4.x, r4.y); ctx.stroke();
-        for (const pt of [r2, r3, r4]) {
-          ctx.fillStyle = open > 0.2 ? '#ffd159' : '#e5a933';
-          ctx.beginPath(); ctx.arc(pt.x, pt.y, Math.max(3.5, 5.2 * s), 0, Math.PI * 2); ctx.fill();
-          ctx.strokeStyle = ink; ctx.lineWidth = 1; ctx.stroke();
-        }
-        break;
-      }
-      case 'retro-tv': {
-        drawContactAO(ctx, proj, wx - 28, 0, wz - 22, 56, 44, 0.22);
-        drawBox(ctx, proj, wx - 28, wyW, wz - 22, 56, 32, 44, tint('#b87e4c', d), tint('#885831', d), tint('#9c683d', d), ink, 1.25);
-        drawBox(ctx, proj, wx - 24, wyW + 32, wz - 18, 48, 42, 36, '#7a4a2d', '#54301b', '#663c24', stroke, lw + 0.2);
-        const antBase = proj(wx, wyW + 74, wz);
-        const antL = proj(wx - 16, wyW + 96, wz - 6), antR = proj(wx + 16, wyW + 98, wz + 4);
-        ctx.strokeStyle = '#3b4348'; ctx.lineWidth = Math.max(1.5, 2 * s);
-        ctx.beginPath(); ctx.moveTo(antBase.x, antBase.y); ctx.lineTo(antL.x, antL.y); ctx.moveTo(antBase.x, antBase.y); ctx.lineTo(antR.x, antR.y); ctx.stroke();
-        const scrPts = [proj(wx - 18, wyW + 38, wz + 18.6), proj(wx + 10, wyW + 38, wz + 18.6), proj(wx + 10, wyW + 68, wz + 18.6), proj(wx - 18, wyW + 68, wz + 18.6)];
-        if (open > 0.15) {
-          poly(ctx, scrPts, '#163c30', ink, 1.1);
-          const sc = proj(wx - 4, wyW + 53, wz + 19);
-          ctx.strokeStyle = '#74f7b2'; ctx.lineWidth = 1.6;
-          ctx.beginPath();
-          ctx.moveTo(sc.x - 10 * s, sc.y - 4 * s); ctx.lineTo(sc.x + 10 * s, sc.y - 4 * s);
-          ctx.moveTo(sc.x - 10 * s, sc.y + 3 * s); ctx.lineTo(sc.x + 6 * s, sc.y + 3 * s);
-          ctx.stroke();
-          drawGlow(ctx, sc.x, sc.y, 44 * s, 'rgba(116,247,178,ALPHA)', (0.42 + mood.lampGlow * 0.4) * Math.min(1, open));
-        } else {
-          poly(ctx, scrPts, '#222b2e', ink, 1.1);
-          const gl1 = proj(wx - 14, wyW + 62, wz + 19), gl2 = proj(wx - 4, wyW + 50, wz + 19);
-          ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.moveTo(gl1.x, gl1.y); ctx.lineTo(gl2.x, gl2.y); ctx.stroke();
-        }
-        for (const dy of [58, 47]) {
-          const dp = proj(wx + 17, wyW + dy, wz + 19);
-          ctx.fillStyle = '#e5c687';
-          ctx.beginPath(); ctx.arc(dp.x, dp.y, Math.max(2.2, 3.2 * s), 0, Math.PI * 2); ctx.fill();
-        }
-        break;
-      }
-      case 'podcast-booth': {
-        drawContactAO(ctx, proj, wx - 36, 0, wz - 22, 72, 44, 0.22);
-        drawBox(ctx, proj, wx - 36, wyW - 54, wz - 22, 72, 46, 44, '#c48d5a', '#91623a', '#a67448', stroke, lw);
-        drawBox(ctx, proj, wx - 22, wyW - 8, wz - 14, 44, 18, 22, '#3a4952', '#263238', '#303e46', stroke, lw);
-        const rL = proj(wx - 10, wyW + 4, wz + 9), rR = proj(wx + 10, wyW + 4, wz + 9);
-        const spin = (!state.reducedMotion && open > 0.2) ? state.t * 3.5 : 0;
-        for (const rp of [rL, rR]) {
-          ctx.fillStyle = '#f2cc8f';
-          ctx.beginPath(); ctx.arc(rp.x, rp.y, Math.max(4, 6.5 * s), 0, Math.PI * 2); ctx.fill();
-          ctx.strokeStyle = ink; ctx.lineWidth = 1; ctx.stroke();
-          ctx.beginPath(); ctx.moveTo(rp.x, rp.y); ctx.lineTo(rp.x + Math.cos(spin) * 5 * s, rp.y + Math.sin(spin) * 5 * s); ctx.stroke();
-        }
-        const mBase = proj(wx + 24, wyW - 8, wz), mHead = proj(wx + 14, wyW + 22, wz + 6);
-        ctx.strokeStyle = '#24292c'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(mBase.x, mBase.y); ctx.lineTo(mHead.x, mHead.y); ctx.stroke();
-        ctx.fillStyle = open > 0.2 ? '#e64935' : '#8a463a';
-        ctx.beginPath(); ctx.arc(mHead.x, mHead.y, Math.max(4, 6 * s), 0, Math.PI * 2); ctx.fill();
-        if (open > 0.2) drawGlow(ctx, mHead.x, mHead.y, 24 * s, 'rgba(240,95,75,ALPHA)', 0.45);
-        break;
-      }
-      case 'glass-jar': {
-        drawBox(ctx, proj, wx - 16, wyW - 2, wz - 16, 32, 7, 32, '#8b5e3c', '#634027', '#764d30', stroke, lw);
-        ctx.fillStyle = 'rgba(205, 240, 234, 0.56)';
-        ctx.beginPath(); ctx.roundRect(p.x - 13 * s, p.y - 30 * s, 26 * s, 26 * s, 7 * s); ctx.fill();
-        ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke();
-        if (open > 0.2) {
-          ctx.fillStyle = '#a87444';
-          ctx.fillRect(p.x + 15 * s, p.y - 8 * s, 9 * s, 6 * s);
-          ctx.fillStyle = '#4c8f59';
-          ctx.beginPath(); ctx.arc(p.x, p.y - 16 * s, Math.max(5, 8.5 * s), 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = '#f5c24c';
-          ctx.beginPath(); ctx.arc(p.x, p.y - 25 * s, Math.max(3, 5 * s), 0, Math.PI * 2); ctx.fill();
-        } else {
-          ctx.fillStyle = '#a87444';
-          ctx.fillRect(p.x - 8 * s, p.y - 35 * s, 16 * s, 6 * s);
-          ctx.strokeStyle = ink; ctx.lineWidth = 0.9; ctx.strokeRect(p.x - 8 * s, p.y - 35 * s, 16 * s, 6 * s);
-          ctx.fillStyle = '#5a8a63';
-          ctx.beginPath(); ctx.arc(p.x, p.y - 12 * s, Math.max(3.5, 5.5 * s), 0, Math.PI * 2); ctx.fill();
-        }
-        break;
-      }
-      case 'hourglass': {
-        const top = proj(wx, wyW + 18, wz), bot = proj(wx, wyW - 4, wz);
-        ctx.fillStyle = open > 0.2 ? '#f7d882' : '#dfc27a';
-        ctx.beginPath();
-        ctx.moveTo(top.x - 8 * s, top.y); ctx.lineTo(top.x + 8 * s, top.y);
-        ctx.lineTo(bot.x - 8 * s, bot.y); ctx.lineTo(bot.x + 8 * s, bot.y);
-        ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = '#b7822e'; ctx.lineWidth = 1.8; ctx.stroke();
-        break;
-      }
-      case 'gashapon': {
-        drawContactAO(ctx, proj, wx - 18, 0, wz - 18, 36, 36, 0.2);
-        drawBox(ctx, proj, wx - 18, wyW - 44, wz - 18, 36, 46, 36, '#e07a5f', '#b2523a', '#c8644a', stroke, lw);
-        const dome = proj(wx, wyW + 16, wz);
-        ctx.fillStyle = 'rgba(235, 248, 250, 0.74)';
-        ctx.beginPath(); ctx.arc(dome.x, dome.y, Math.max(12, 20 * s), 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = stroke; ctx.lineWidth = 1.3; ctx.stroke();
-        const caps = [[-6, 4, '#f2cc8f'], [6, 5, '#81b29a'], [0, -5, '#e07a5f'], [-7, -4, '#7aa7c7'], [7, -4, '#d98fb3']];
-        for (const [cx, cy, col] of caps) {
-          ctx.fillStyle = col;
-          ctx.beginPath(); ctx.arc(dome.x + cx * s, dome.y + cy * s, Math.max(3, 5 * s), 0, Math.PI * 2); ctx.fill();
-        }
-        if (open > 0.2) {
-          const drop = proj(wx, wyW - 34, wz + 22);
-          ctx.fillStyle = '#ffd166';
-          ctx.beginPath(); ctx.arc(drop.x, drop.y, Math.max(4, 6 * s), 0, Math.PI * 2); ctx.fill();
-          ctx.strokeStyle = ink; ctx.lineWidth = 1.1; ctx.stroke();
-        }
-        break;
-      }
-      case 'poetry-board': {
-        poly(ctx, [proj(wx, wyW - 26, wz - 42), proj(wx, wyW - 26, wz + 42), proj(wx, wyW + 28, wz + 42), proj(wx, wyW + 28, wz - 42)],
-          tint('#d8eadf', d), stroke, lw + 0.5);
-        const tiles = open > 0.2
-          ? [[-14, -22, '#f5c784'], [-14, 4, '#f2a694'], [2, -16, '#9ec9d6'], [2, 12, '#e5b8d4'], [16, -6, '#b8dfb8']]
-          : [[-12, -24, '#f5c784'], [6, -12, '#f2a694'], [-8, 12, '#9ec9d6'], [10, 22, '#e5b8d4']];
-        for (const [ty, tz, col] of tiles) {
-          const tp = proj(wx + 1, wyW + ty, wz + tz);
-          ctx.fillStyle = col;
-          ctx.fillRect(tp.x - 8 * s, tp.y - 3.5 * s, 16 * s, 7 * s);
-          ctx.strokeStyle = ink; ctx.lineWidth = 0.7; ctx.strokeRect(tp.x - 8 * s, tp.y - 3.5 * s, 16 * s, 7 * s);
-        }
-        break;
-      }
-      default: {
-        drawBox(ctx, proj, wx - 12, wyW, wz - 12, 24, 16, 24, '#e6c596', '#b88d58', '#cca26d', stroke, lw);
-      }
+    // Dim non-focused props slightly while inspecting one opened object so focus stays crystal clear
+    const dimAlpha = (state.selectedId && !isFocused) ? 0.80 : 1.0;
+
+    const basePropScale = ((isOpeningOrFocused && rawOpen > 0.32) ? (pl.openScale || pl.scale * 1.14) : pl.scale) * cam.scale;
+    const activeFrame = (rawOpen > 0.32 && pl.open) ? pl.open : pl.closed;
+
+    let glowColor = null;
+    let glowBlur = 0;
+    if (isFocused) {
+      glowColor = 'rgba(255, 212, 118, 0.92)';
+      glowBlur = 26 * cam.scale;
+    } else if (isHovered || isHinted) {
+      glowColor = isHinted ? 'rgba(248, 190, 68, 0.95)' : 'rgba(255, 210, 112, 0.85)';
+      glowBlur = 18 * cam.scale;
     }
 
-    if (isActiveRoom && (isHinted || (isSecret && !isDiscovered))) {
-      const bob = state.reducedMotion ? 0 : Math.sin(state.t * 3.1 + entry.x) * 3 * s;
-      drawSparkle(ctx, p.x + 12 * s, p.y - 22 * s + bob, Math.max(4, (isHinted ? 9.5 : 6) * s), '#f5b83d');
+    if (isFocused || isHovered || isHinted) {
+      drawRadialPool(ctx, sp.x, sp.y, 44 * cam.scale, '255, 214, 122', isFocused ? 0.42 : 0.28);
     }
 
-    ctx.restore();
+    const drawn = drawAtlasSprite(atlasImg, spec.frames, activeFrame, sp.x, sp.y, basePropScale, {
+      rot,
+      scaleX,
+      scaleY,
+      alpha: dimAlpha,
+      glowColor,
+      glowBlur,
+    });
+
+    // Screen/CRT power-on phosphor scanline burst during 0.08..0.45
+    if (anim === 'screen' && rawOpen > 0.06 && rawOpen < 0.55) {
+      const k = (rawOpen - 0.06) / 0.49;
+      ctx.save();
+      ctx.fillStyle = `rgba(210, 255, 236, ${(1 - k) * 0.85})`;
+      ctx.fillRect(sp.x - 28 * cam.scale, sp.y - (2 + k * 14) * cam.scale, 56 * cam.scale, (3 + k * 22) * cam.scale);
+      ctx.restore();
+    }
+    if (anim === 'screen' && rawOpen >= 0.32) {
+      drawRadialPool(ctx, sp.x, sp.y - 6 * cam.scale, 58 * cam.scale, '176, 240, 224', 0.24 + mood.lampGlow * 0.25);
+    }
+
+    // Gentle ink-star glint for hinted items or undiscovered secrets
+    if (isActiveRoom && !state.selectedId && (isHinted || (isSecret && !isDiscovered))) {
+      const bob = state.reducedMotion ? 0 : Math.sin(state.t * 3.0 + pl.x) * 3 * cam.scale;
+      drawInkStar(ctx, sp.x + 16 * cam.scale, sp.y - 18 * cam.scale + bob, Math.max(4.5, (isHinted ? 9 : 5.8) * cam.scale), '#f2b63d');
+    }
 
     if (isActiveRoom) {
+      const hitR = drawn ? Math.max(22, Math.min(56, Math.max(drawn.w, drawn.h) * 0.48)) : Math.max(24, 30 * cam.scale);
       state.hitTargets.push({
         id: entry.id,
         kind: isSecret ? 'secret' : 'object',
         entry,
-        x: p.x,
-        y: p.y - 8 * s,
-        r: Math.max(22, 25 * s),
-        depth: p.depth,
+        x: sp.x,
+        y: sp.y,
+        r: hitR,
+        rx: pl.x,
+        ry: pl.y,
+        depth: pl.depth ?? 0.5,
       });
 
-      if (isHovered || isSelected || isHinted) {
+      if ((isHovered || isHinted) && !state.selectedId) {
         const revealedName = isSecret ? entry.title[lang] : entry.short[lang];
         const hoverCue = isDiscovered
           ? `✓ ${revealedName}`
@@ -787,9 +443,9 @@ export function createHouseRenderer(canvas) {
         state.labels.push({
           id: entry.id,
           text: hoverCue,
-          x: p.x,
-          y: p.y - 34 * s,
-          priority: isHovered ? 5 : (isHinted ? 4 : 3),
+          x: sp.x,
+          y: sp.y - (hitR + 10),
+          priority: isHovered ? 5 : 4,
           isSecret,
           isDiscovered,
         });
@@ -797,127 +453,115 @@ export function createHouseRenderer(canvas) {
     }
   }
 
-  function drawTuanzi(proj, state) {
-    const hop = state.reducedMotion ? 0 : Math.abs(Math.sin(state.t * 4.5)) * (state.tuanziMoving ? 10 : 2.2);
-    const p = proj(state.tuanziX, 12 + hop, state.tuanziZ);
-    const s = Math.max(0.65, Math.min(1.3, p.s));
+  function drawAmbientSprites(spec, atlasImg, cam, state) {
+    if (!spec.ambientSprites?.length || !atlasImg) return;
+    for (const amb of spec.ambientSprites) {
+      let scaleX = 1, scaleY = 1, dy = 0;
+      if (amb.kind === 'cat' && !state.reducedMotion) {
+        const br = Math.sin(state.t * 2.0);
+        scaleX = 1 + br * 0.022;
+        scaleY = 1 - br * 0.018;
+      } else if (amb.kind === 'sparrow' && !state.reducedMotion) {
+        dy = -Math.abs(Math.sin(state.t * 4.2)) * 5;
+      }
+      const wpt = cam.roomToWorld(spec.id, amb.x, amb.y + dy);
+      const sp = cam.worldToScreen(wpt.wx, wpt.wy, amb.depth ?? 0.6);
+      drawAtlasSprite(atlasImg, spec.frames, amb.frame, sp.x, sp.y, amb.scale * cam.scale, {
+        scaleX,
+        scaleY,
+        alpha: state.selectedId ? 0.85 : 1,
+      });
 
-    let lookX = 0, lookY = 0;
-    if (state.hoveredId) {
-      const target = state.hitTargets.find((t) => t.id === state.hoveredId);
-      if (target) {
-        const dx = target.x - p.x;
-        const dy = target.y - p.y;
-        const len = Math.max(1, Math.hypot(dx, dy));
-        lookX = (dx / len) * 2.2;
-        lookY = (dy / len) * 1.6;
+      // Gentle floating 'z' above the sleeping ginger cat
+      if (amb.kind === 'cat' && !state.reducedMotion && !state.selectedId) {
+        const zPhase = (state.t * 0.5) % 1;
+        ctx.save();
+        ctx.fillStyle = `rgba(82, 54, 34, ${((1 - zPhase) * 0.65).toFixed(3)})`;
+        ctx.font = `700 ${Math.max(9, Math.round(11 * cam.scale))}px ui-monospace, monospace`;
+        ctx.fillText('z', sp.x + (12 + zPhase * 7) * cam.scale, sp.y - (16 + zPhase * 16) * cam.scale);
+        ctx.restore();
       }
     }
-
-    ctx.save();
-    ctx.translate(p.x, p.y);
-    ctx.scale(s, s);
-
-    ctx.fillStyle = 'rgba(34, 24, 18, 0.22)';
-    ctx.beginPath(); ctx.ellipse(0, 14 + hop * 0.4, 18, 7.5, 0, 0, Math.PI * 2); ctx.fill();
-
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.ellipse(0, 0, 20, 17, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#241b16'; ctx.lineWidth = 2.2; ctx.stroke();
-
-    ctx.fillStyle = '#241b16'; ctx.strokeStyle = '#241b16';
-    if (state.tuanziMood === 'happy') {
-      ctx.lineWidth = 2.2;
-      ctx.beginPath(); ctx.arc(-6 + lookX * 0.5, -1 + lookY * 0.5, 3.5, Math.PI, 0); ctx.stroke();
-      ctx.beginPath(); ctx.arc(6 + lookX * 0.5, -1 + lookY * 0.5, 3.5, Math.PI, 0); ctx.stroke();
-    } else if (state.tuanziMood === 'amazed') {
-      ctx.beginPath();
-      ctx.arc(-6 + lookX, -1 + lookY, 3, 0, Math.PI * 2);
-      ctx.arc(6 + lookX, -1 + lookY, 3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.arc(0, 5, 2.5, 0, Math.PI * 2); ctx.stroke();
-    } else {
-      ctx.beginPath();
-      ctx.ellipse(-6 + lookX, -1 + lookY, 2.2, 3.4, 0, 0, Math.PI * 2);
-      ctx.ellipse(6 + lookX, -1 + lookY, 2.2, 3.4, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.fillStyle = 'rgba(232, 126, 110, 0.48)';
-    ctx.beginPath();
-    ctx.ellipse(-12, 4, 3.6, 2.1, 0, 0, Math.PI * 2);
-    ctx.ellipse(12, 4, 3.6, 2.1, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    if (state.tuanziRoom === 'sports') {
-      ctx.strokeStyle = '#2f6b78'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(-16, -9); ctx.quadraticCurveTo(0, -13, 16, -9); ctx.stroke();
-      ctx.fillStyle = '#ffd166';
-      ctx.beginPath(); ctx.arc(0, -11, 4, 0, Math.PI * 2); ctx.fill();
-    } else if (state.tuanziRoom === 'fun') {
-      ctx.fillStyle = '#e07a5f';
-      ctx.beginPath(); ctx.moveTo(-7, -14); ctx.lineTo(7, -14); ctx.lineTo(0, -28); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = '#241b16'; ctx.lineWidth = 1.3; ctx.stroke();
-      ctx.fillStyle = '#ffd166';
-      ctx.beginPath(); ctx.arc(0, -29, 2.8, 0, Math.PI * 2); ctx.fill();
-    } else {
-      ctx.strokeStyle = '#9d6b38'; ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.arc(-6, -1, 5.2, 0, Math.PI * 2);
-      ctx.arc(6, -1, 5.2, 0, Math.PI * 2);
-      ctx.moveTo(-1, -1); ctx.lineTo(1, -1);
-      ctx.stroke();
-    }
-
-    if (state.hoveredId && !state.hoveredId.startsWith('door:') && !state.hoveredId.startsWith('room:')) {
-      const sym = state.discovered.has(state.hoveredId) ? '✦' : '?';
-      ctx.fillStyle = '#fffaf0';
-      ctx.beginPath(); ctx.arc(20, -18, 8.5, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#8c3f26'; ctx.lineWidth = 1.3; ctx.stroke();
-      ctx.fillStyle = '#8c3f26';
-      ctx.font = '700 11px -apple-system, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(sym, 20, -14);
-    }
-
-    ctx.restore();
   }
 
-  function drawParticles(state) {
-    if (!state.particles?.length) return;
-    ctx.save();
-    for (const pt of state.particles) {
-      const alpha = Math.max(0, pt.life / pt.maxLife);
-      ctx.globalAlpha = alpha;
-      drawSparkle(ctx, pt.x, pt.y, pt.size * alpha + 1.5, pt.color);
-    }
-    ctx.restore();
-  }
-
-  function drawOverviewRoomBadges(proj, rooms, state, lang) {
-    if (state.room !== 'overview') return;
-    for (const r of rooms) {
-      const { ox, oz } = getRoomOffset(r.id);
-      const p = proj(ox, 118, oz - 10);
-      const id = `room:${r.id}`;
+  function drawDoorHotspots(spec, roomMeta, cam, state, lang) {
+    if (state.room !== spec.id || state.selectedId) return;
+    const doorDefs = spec.doors || [];
+    for (const dMeta of roomMeta.doors) {
+      const dSpec = doorDefs.find((d) => d.to === dMeta.to) || { x: 900, y: 470, r: 52, side: dMeta.side };
+      const id = `door:${spec.id}:${dMeta.to}`;
       const isHovered = state.hoveredId === id;
+      const wpt = cam.roomToWorld(spec.id, dSpec.x, dSpec.y);
+      const sp = cam.worldToScreen(wpt.wx, wpt.wy, 0.38);
+
+      drawRadialPool(ctx, sp.x, sp.y, (isHovered ? 56 : 38) * cam.scale, '255, 212, 118', isHovered ? 0.55 : 0.24);
+
       state.hitTargets.push({
         id,
-        kind: 'room',
-        toRoom: r.id,
-        x: p.x,
-        y: p.y + 38 * p.s,
-        r: Math.max(58, 125 * p.s),
-        depth: p.depth,
+        kind: 'door',
+        toRoom: dMeta.to,
+        x: sp.x,
+        y: sp.y,
+        r: Math.max(30, dSpec.r * cam.scale),
+        depth: 0.9,
       });
-      state.labels.push({
-        id,
-        text: r.badge[lang] + ' →',
-        x: p.x,
-        y: p.y,
-        priority: isHovered ? 4 : 2,
-        isDoor: true,
-      });
+
+      if (isHovered) {
+        state.labels.push({
+          id,
+          text: dMeta.label[lang],
+          x: sp.x,
+          y: sp.y - 26 * cam.scale,
+          priority: 5,
+          isDoor: true,
+        });
+      }
+    }
+  }
+
+  function drawTuanziMascot(studySpec, studyAtlas, cam, state) {
+    if (state.room === 'overview' || !studySpec || !studyAtlas) return;
+    const hop = state.reducedMotion ? 0 : Math.abs(Math.sin(state.t * 4.6)) * (state.tuanziMoving ? 9 : 1.8);
+    const wpt = cam.roomToWorld(state.tuanziRoom, state.tuanziX, state.tuanziY - hop);
+    const sp = cam.worldToScreen(wpt.wx, wpt.wy, 0.76);
+
+    let frame = 'tuanzi_study';
+    if (state.tuanziMood === 'amazed') frame = 'tuanzi_amazed';
+    else if (state.tuanziRoom === 'sports') frame = 'tuanzi_sports';
+    else if (state.tuanziRoom === 'fun') frame = 'tuanzi_fun';
+
+    // Ground contact shadow
+    ctx.save();
+    ctx.fillStyle = 'rgba(42, 28, 18, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(sp.x, sp.y + (22 + hop * 0.35) * cam.scale, 22 * cam.scale, 8.5 * cam.scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    drawAtlasSprite(studyAtlas, studySpec.frames, frame, sp.x, sp.y, 0.44 * cam.scale, {
+      alpha: state.selectedId ? 0.88 : 1,
+    });
+
+    // Little hand-drawn thought pip when hovering an interactive container
+    if (state.hoveredId && !state.selectedId && !state.hoveredId.startsWith('door:') && !state.hoveredId.startsWith('room:')) {
+      const sym = state.discovered.has(state.hoveredId) ? '✓' : '?';
+      const bx = sp.x + 24 * cam.scale;
+      const by = sp.y - 22 * cam.scale;
+      const br = Math.max(8, 9.5 * cam.scale);
+      ctx.save();
+      ctx.fillStyle = '#fffaf0';
+      ctx.beginPath();
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#8c3f26';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.fillStyle = '#8c3f26';
+      ctx.font = `700 ${Math.max(10, Math.round(11 * cam.scale))}px -apple-system, BlinkMacSystemFont, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(sym, bx, by + 0.5);
+      ctx.restore();
     }
   }
 
@@ -929,22 +573,25 @@ export function createHouseRenderer(canvas) {
     const sorted = [...state.labels].sort((a, b) => b.priority - a.priority);
     for (const lb of sorted) {
       if (lb.x < 10 || lb.x > w - 10 || lb.y < 14 || lb.y > h - 14) continue;
-      const textW = ctx.measureText(lb.text).width + 18;
+      const textW = ctx.measureText(lb.text).width + 20;
       const x = Math.max(8, Math.min(w - textW - 8, lb.x - textW / 2));
       const y = Math.max(54, Math.min(h - 92, lb.y - 12));
       if (placed.some((r) => Math.abs(r.y - y) < 27 && r.x < x + textW + 4 && x < r.x + r.width + 4)) continue;
-      placed.push({ x, y, width: textW, height: 24, id: lb.id });
+      placed.push({ x, y, width: textW, height: 25, id: lb.id });
 
-      const active = lb.priority >= 3;
+      const active = lb.priority >= 4;
       ctx.fillStyle = lb.isDoor
-        ? (active ? '#682c19' : 'rgba(140, 63, 38, 0.9)')
-        : (active ? '#2c1e16' : mood.labelBg);
-      ctx.beginPath(); ctx.roundRect(x, y, textW, 24, 10); ctx.fill();
-      ctx.strokeStyle = active ? '#f5b83d' : (lb.isDoor ? '#f5d29c' : 'rgba(50,35,26,0.22)');
-      ctx.lineWidth = 1.1; ctx.stroke();
+        ? (active ? '#682c19' : 'rgba(134, 58, 34, 0.92)')
+        : (active ? '#2b1d14' : mood.labelBg);
+      ctx.beginPath();
+      ctx.roundRect(x, y, textW, 25, 11);
+      ctx.fill();
+      ctx.strokeStyle = active ? '#f2b844' : (lb.isDoor ? '#f5d29c' : 'rgba(50, 35, 26, 0.22)');
+      ctx.lineWidth = 1.15;
+      ctx.stroke();
 
       ctx.fillStyle = (active || lb.isDoor) ? '#fff9ee' : mood.labelInk;
-      ctx.fillText(lb.text, x + textW / 2, y + 16);
+      ctx.fillText(lb.text, x + textW / 2, y + 16.5);
     }
     ctx.restore();
     state.labelTargets = placed;
@@ -956,92 +603,163 @@ export function createHouseRenderer(canvas) {
     const h = rect.height;
     const mood = MOODS[state.mood] || MOODS.sunlit;
 
+    // 1. Warm cotton-paper backdrop + subtle vignette
     const bg = ctx.createLinearGradient(0, 0, 0, h);
     bg.addColorStop(0, mood.bgTop);
     bg.addColorStop(1, mood.bgBot);
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
 
-    const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.28, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
-    vig.addColorStop(0, 'rgba(0,0,0,0)');
-    vig.addColorStop(1, state.mood === 'lamp' ? 'rgba(6,10,18,0.42)' : 'rgba(68,46,24,0.12)');
-    ctx.fillStyle = vig;
-    ctx.fillRect(0, 0, w, h);
-
     if (state.mood === 'lamp') {
-      ctx.fillStyle = 'rgba(255, 244, 214, 0.35)';
-      for (let i = 0; i < 36; i++) {
+      ctx.fillStyle = 'rgba(255, 244, 214, 0.28)';
+      for (let i = 0; i < 32; i++) {
         const sx = ((i * 137) % 100) * 0.01 * w;
-        const sy = ((i * 71) % 60) * 0.01 * h;
-        ctx.beginPath(); ctx.arc(sx, sy, (i % 2) ? 1.5 : 1, 0, Math.PI * 2); ctx.fill();
+        const sy = ((i * 71) % 62) * 0.01 * h;
+        ctx.beginPath();
+        ctx.arc(sx, sy, (i % 2) ? 1.4 : 0.9, 0, Math.PI * 2);
+        ctx.fill();
       }
     }
 
-    const proj = makeProjector(state, w, h);
+    const cam = computeCamera(state, w, h);
     state.hitTargets = [];
     state.labels = [];
 
     if (state.room === 'overview') {
-      const bridge1 = [proj(-104, -4, -176), proj(104, -4, -176), proj(104, -4, -146), proj(-104, -4, -146)];
-      const bridge2 = [proj(-24, -4, 14), proj(24, -4, 14), proj(24, -4, 140), proj(-24, -4, 140)];
-      poly(ctx, bridge1, '#c8ab7c', mood.ink, 1.1);
-      poly(ctx, bridge2, '#c8ab7c', mood.ink, 1.1);
+      drawOverviewBridges(cam, mood);
     }
 
     const visibleRooms = state.room === 'overview'
       ? houseData.rooms
       : houseData.rooms.filter((r) => r.id === state.room);
 
-    const sortedRooms = [...visibleRooms]
-      .map((r) => {
-        const { ox, oz } = getRoomOffset(r.id);
-        return { r, depth: proj(ox, 0, oz).depth };
-      })
-      .sort((a, b) => a.depth - b.depth);
+    // Preload Study sprite atlas so Tuanzi's illustrated sprites are always ready in every room
+    const studySpec = state.roomModules?.study?.spec;
+    const studyAtlas = studySpec ? ensureImage(studySpec.atlasUrl, false) : null;
 
-    for (const { r } of sortedRooms) {
-      drawRoomShell(proj, r.id, state, mood);
-      drawDoorways(proj, r.id, r, state, mood, lang);
+    for (const roomMeta of visibleRooms) {
+      const mod = state.roomModules?.[roomMeta.id];
+      const spec = mod?.spec;
+      const off = getRoomOffset(roomMeta.id);
 
-      const roomItems = [
-        ...houseData.objects.filter((o) => o.room === r.id).map((o) => ({ type: 'obj', entry: o })),
-        ...houseData.secrets.filter((sec) => sec.room === r.id).map((sec) => ({ type: 'sec', entry: sec })),
-      ];
-      if (state.tuanziRoom === r.id) roomItems.push({ type: 'tuanzi' });
+      if (spec) {
+        const bgCanvas = ensureImage(spec.bgUrl, true);
+        const atlasImg = ensureImage(spec.atlasUrl, false);
+        const centerS = cam.worldToScreen(off.ox, off.oy, 0.35);
+        const rw = spec.width * cam.scale;
+        const rh = spec.height * cam.scale;
 
-      const { ox, oz } = getRoomOffset(r.id);
-      roomItems.sort((a, b) => {
-        const da = a.type === 'tuanzi'
-          ? proj(state.tuanziX, 12, state.tuanziZ).depth
-          : proj(ox + a.entry.x, a.entry.y, oz + a.entry.z).depth;
-        const db = b.type === 'tuanzi'
-          ? proj(state.tuanziX, 12, state.tuanziZ).depth
-          : proj(ox + b.entry.x, b.entry.y, oz + b.entry.z).depth;
-        return da - db;
-      });
+        if (bgCanvas) {
+          ctx.drawImage(bgCanvas, centerS.x - rw * 0.5, centerS.y - rh * 0.5, rw, rh);
+        }
 
-      for (const item of roomItems) {
-        if (item.type === 'tuanzi') drawTuanzi(proj, state);
-        else drawItemObject(proj, item.entry, item.type === 'sec', state, mood, lang);
+        // Window weather (Rainy streaks, Dusk sunset, Lamp starry night)
+        drawWindowWeatherOverlay(spec, off, cam, state);
+
+        // Ambient living sprites (sleeping ginger cat, floor books, sparrow, etc.)
+        drawAmbientSprites(spec, atlasImg, cam, state);
+
+        // Depth-sorted interactive container sprites (closed -> open transformations!)
+        const roomEntries = [
+          ...houseData.objects.filter((o) => o.room === roomMeta.id).map((entry) => ({ entry, isSecret: false })),
+          ...houseData.secrets.filter((s) => s.room === roomMeta.id).map((entry) => ({ entry, isSecret: true })),
+        ].sort((a, b) => {
+          const da = spec.placements?.[a.entry.id]?.depth ?? 0.5;
+          const db = spec.placements?.[b.entry.id]?.depth ?? 0.5;
+          return da - db;
+        });
+
+        for (const { entry, isSecret } of roomEntries) {
+          drawInteractiveProp(spec, atlasImg, entry, isSecret, cam, state, mood, lang);
+        }
+
+        // Foreground room micro-animations (live ticking clock + pendulum, tea steam, goldfish, Ferris wheel)
+        if (spec.drawForegroundDetails) {
+          ctx.save();
+          ctx.translate(centerS.x - rw * 0.5, centerS.y - rh * 0.5);
+          ctx.scale(cam.scale, cam.scale);
+          spec.drawForegroundDetails(ctx, state, mood);
+          ctx.restore();
+        }
+
+        // Atmospheric mood wash & warm volumetric lamp pools
+        if (mood.tintColor && bgCanvas) {
+          ctx.save();
+          ctx.globalCompositeOperation = state.mood === 'lamp' ? 'multiply' : 'source-over';
+          ctx.fillStyle = mood.tintColor;
+          ctx.beginPath();
+          ctx.ellipse(centerS.x, centerS.y + 18 * cam.scale, rw * 0.45, rh * 0.44, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        if (mood.lampGlow > 0.25 && spec.lampPools?.length) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'screen';
+          for (const lp of spec.lampPools) {
+            const wpt = cam.roomToWorld(spec.id, lp.x, lp.y);
+            const sp = cam.worldToScreen(wpt.wx, wpt.wy, 0.55);
+            drawRadialPool(ctx, sp.x, sp.y, lp.r * cam.scale, lp.color, mood.lampGlow * 0.52 * (lp.weight ?? 1));
+          }
+          ctx.restore();
+        }
+
+        drawDoorHotspots(spec, roomMeta, cam, state, lang);
+      }
+
+      // Overview whole-room click hotspot & badge
+      if (state.room === 'overview') {
+        const sp = cam.worldToScreen(off.ox, off.oy - 140, 0.4);
+        const hitCenter = cam.worldToScreen(off.ox, off.oy, 0.4);
+        const id = `room:${roomMeta.id}`;
+        state.hitTargets.push({
+          id,
+          kind: 'room',
+          toRoom: roomMeta.id,
+          x: hitCenter.x,
+          y: hitCenter.y,
+          r: Math.max(70, 340 * cam.scale),
+          depth: 0.5,
+        });
+        state.labels.push({
+          id,
+          text: `${roomMeta.badge[lang]} →`,
+          x: sp.x,
+          y: sp.y,
+          priority: state.hoveredId === id ? 5 : 3,
+          isDoor: true,
+        });
       }
     }
 
-    // Subtle fine cotton-paper grain overlay for storybook cohesion
-    if (paperGrain) {
-      ctx.fillStyle = paperGrain;
+    // Wandering illustrated Tuanzi mascot
+    drawTuanziMascot(studySpec, studyAtlas, cam, state);
+
+    // Discovery ink-star particles
+    if (state.particles?.length) {
+      ctx.save();
+      for (const pt of state.particles) {
+        const alpha = Math.max(0, pt.life / pt.maxLife);
+        ctx.globalAlpha = alpha;
+        drawInkStar(ctx, pt.x, pt.y, pt.size * alpha + 1.5, pt.color);
+      }
+      ctx.restore();
+    }
+
+    // Subtle outer vignette
+    const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.30, w * 0.5, h * 0.5, Math.max(w, h) * 0.74);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, state.mood === 'lamp' ? 'rgba(6, 10, 18, 0.46)' : 'rgba(64, 42, 22, 0.13)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, w, h);
+
+    // Soft crossfade veil on room switch
+    if (state.roomTransition > 0.01) {
+      ctx.fillStyle = `rgba(244, 234, 214, ${(state.roomTransition * 0.28).toFixed(3)})`;
       ctx.fillRect(0, 0, w, h);
     }
 
-    drawParticles(state);
-    drawOverviewRoomBadges(proj, houseData.rooms, state, lang);
     drawLabels(w, h, state, mood);
-
-    if (state.roomTransition > 0.01 && !state.reducedMotion) {
-      ctx.fillStyle = state.mood === 'lamp'
-        ? `rgba(18, 24, 36, ${(state.roomTransition * 0.48).toFixed(2)})`
-        : `rgba(244, 234, 214, ${(state.roomTransition * 0.45).toFixed(2)})`;
-      ctx.fillRect(0, 0, w, h);
-    }
   }
 
   return { resize, render };

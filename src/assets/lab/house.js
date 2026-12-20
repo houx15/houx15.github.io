@@ -1,6 +1,7 @@
 import { getLabLang, loadLabCatalog, escapeHtml } from './lab-common.js';
 import { createHouseRenderer, getRoomOffset } from './house-renderer.js';
 import { createSoundFx, renderHousePanel } from './house-panels.js';
+import { houseIcon } from './house-icons.js';
 
 const DISCOVERED_KEY = 'houx15_house_discovered_v2';
 const IDLE_HINT_MS = 20000;
@@ -14,28 +15,28 @@ function detectLocalMood() {
 }
 
 const ROOM_LOADERS = {
-  study: () => import('./house-room-study.js').then((m) => ({ drawRoom: m.drawStudyRoom, wanderSpots: m.STUDY_WANDER_SPOTS })),
-  sports: () => import('./house-room-sports.js').then((m) => ({ drawRoom: m.drawSportsRoom, wanderSpots: m.SPORTS_WANDER_SPOTS })),
-  fun: () => import('./house-room-fun.js').then((m) => ({ drawRoom: m.drawFunRoom, wanderSpots: m.FUN_WANDER_SPOTS })),
+  study: () => import('./house-room-study.js').then((m) => ({ spec: m.STUDY_ROOM_SPEC, wanderSpots: m.STUDY_WANDER_SPOTS })),
+  sports: () => import('./house-room-sports.js').then((m) => ({ spec: m.SPORTS_ROOM_SPEC, wanderSpots: m.SPORTS_WANDER_SPOTS })),
+  fun: () => import('./house-room-fun.js').then((m) => ({ spec: m.FUN_ROOM_SPEC, wanderSpots: m.FUN_WANDER_SPOTS })),
 };
 
-const CONTAINER_ICONS = {
-  box: '📦',
-  drawer: '🗄️',
-  book: '📘',
-  jar: '🫙',
-  envelope: '✉️',
-  locker: '🔐',
-  tv: '📺',
-  gashapon: '🎲',
-  scroll: '📜',
-  'tape-deck': '🎙️',
-  'time-machine': '⏳',
-  map: '🗺️',
-  board: '📌',
-  mug: '☕',
-  monitor: '🖥️',
-  mobile: '✨',
+const CONTAINER_ICON_KEYS = {
+  box: 'box',
+  drawer: 'drawer',
+  book: 'book',
+  jar: 'jar',
+  envelope: 'envelope',
+  locker: 'locker',
+  tv: 'tv',
+  gashapon: 'gashapon',
+  scroll: 'scroll',
+  'tape-deck': 'tape-deck',
+  'time-machine': 'time-machine',
+  map: 'map',
+  board: 'board',
+  mug: 'mug',
+  monitor: 'monitor',
+  mobile: 'mobile',
 };
 
 function lerp(a, b, t) {
@@ -63,21 +64,29 @@ function saveDiscovered(set) {
 
 async function initHouse() {
   const canvas = document.getElementById('house-canvas');
-  const panel = document.getElementById('house-panel');
+  const inworldStage = document.getElementById('house-inworld-stage');
+  const diegeticSheet = document.getElementById('house-diegetic-sheet');
   const panelBody = document.getElementById('house-panel-body');
   const panelRoomTag = document.getElementById('house-panel-room-tag');
-  const collectionDlg = document.getElementById('house-collection');
+  const panelReturnBtn = document.getElementById('house-panel-return');
+  const returnTextEl = document.getElementById('house-return-text');
+  const collectionStage = document.getElementById('house-collection');
   const collectionBody = document.getElementById('house-collection-body');
   const collectionStats = document.getElementById('house-collection-stats');
   const collectionBtn = document.getElementById('house-collection-btn');
+  const collectionCloseBtn = document.getElementById('house-collection-close');
   const dockEl = document.getElementById('house-dock');
-  const roomSubEl = document.getElementById('house-room-sub');
+  const tuanziBubbleEl = document.getElementById('house-tuanzi-bubble');
   const tuanziTextEl = document.getElementById('house-tuanzi-text');
   const secretCountEl = document.getElementById('house-secret-count');
   const hintBtn = document.getElementById('house-hint-btn');
+  const moodCycleBtn = document.getElementById('house-mood-cycle');
+  const moodIconEl = document.getElementById('house-mood-icon');
+  const moodLabelEl = document.getElementById('house-mood-label');
+  const resetCamBtn = document.getElementById('house-reset-cam');
   const soundBtn = document.getElementById('house-sound-btn');
   const soundIcon = document.getElementById('house-sound-icon');
-  if (!canvas || !panel) return;
+  if (!canvas || !inworldStage || !diegeticSheet) return;
 
   const [catalog, houseData] = await Promise.all([
     loadLabCatalog(),
@@ -101,39 +110,39 @@ async function initHouse() {
   const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   const studyOff = getRoomOffset('study');
   const initialDiscovered = loadDiscovered();
-  const initialOpenAnim = {};
-  for (const id of initialDiscovered) initialOpenAnim[id] = 1;
 
   const state = {
     room: 'study',
     mood: 'sunlit',
     reducedMotion: motionQuery.matches,
-    yaw: 0,
-    targetYaw: 0,
-    pitch: 0.62,
-    targetPitch: 0.62,
+    camX: studyOff.ox,
+    camY: studyOff.oy,
+    targetCamX: studyOff.ox,
+    targetCamY: studyOff.oy,
     zoom: 1.0,
     targetZoom: 1.0,
-    focusX: studyOff.ox,
-    focusZ: studyOff.oz,
-    targetFocusX: studyOff.ox,
-    targetFocusZ: studyOff.oz,
-    panelShift: 0,
+    leanX: 0,
+    leanY: 0,
+    targetLeanX: 0,
+    targetLeanY: 0,
+    focusOpen: 0,
     roomTransition: 0,
     tuanziRoom: 'study',
-    tuanziX: studyOff.ox + 8,
-    tuanziZ: studyOff.oz + 16,
-    tuanziTargetX: studyOff.ox + 8,
-    tuanziTargetZ: studyOff.oz + 16,
+    tuanziX: 548,
+    tuanziY: 566,
+    tuanziTargetX: 548,
+    tuanziTargetY: 566,
     tuanziMoving: false,
     tuanziMood: 'calm',
     hoveredId: null,
     selectedId: null,
     activeTarget: null,
     activeIsNew: false,
+    journalOpen: false,
     hintedId: null,
     discovered: initialDiscovered,
-    openAnim: initialOpenAnim,
+    openAnim: {},
+    openTargets: {},
     roomModules: {},
     roomPromises: {},
     particles: [],
@@ -150,7 +159,7 @@ async function initHouse() {
     lastWander: performance.now(),
     wanderIdx: 0,
     idleHintGivenFor: null,
-    pendingOpenTimer: null,
+    pendingRevealTimer: null,
     t: 0,
   };
 
@@ -179,9 +188,17 @@ async function initHouse() {
     state.lastActivity = performance.now();
   }
 
+  let bubbleHideTimer = null;
   function setTuanziBubble(text, mood = 'calm') {
     state.tuanziMood = mood;
     if (tuanziTextEl) tuanziTextEl.textContent = text;
+    if (tuanziBubbleEl && text) {
+      tuanziBubbleEl.classList.remove('is-quiet');
+      if (bubbleHideTimer) clearTimeout(bubbleHideTimer);
+      bubbleHideTimer = setTimeout(() => {
+        tuanziBubbleEl.classList.add('is-quiet');
+      }, 5200);
+    }
   }
 
   function spawnSparkles(screenX, screenY, isSecret) {
@@ -210,9 +227,15 @@ async function initHouse() {
     const foundSecrets = houseData.secrets.filter((s) => state.discovered.has(s.id)).length;
     const totalSecrets = houseData.secrets.length;
     if (secretCountEl) {
-      secretCountEl.textContent = lang === 'zh'
-        ? `图鉴 ${foundTotal}/${total} · 彩蛋 ${foundSecrets}/${totalSecrets}`
-        : `Found ${foundTotal}/${total} · ${foundSecrets}/${totalSecrets} secrets`;
+      secretCountEl.textContent = `${foundTotal}/${total}`;
+    }
+    if (collectionBtn) {
+      collectionBtn.setAttribute(
+        'title',
+        lang === 'zh'
+          ? `打开小屋探索图鉴手账（已发现 ${foundTotal}/${total}，含 ${foundSecrets}/${totalSecrets} 彩蛋）`
+          : `Open House Field Collection Journal (${foundTotal}/${total} found, ${foundSecrets}/${totalSecrets} secrets)`
+      );
     }
     if (collectionStats) {
       collectionStats.textContent = lang === 'zh'
@@ -222,28 +245,65 @@ async function initHouse() {
   }
 
   function updateRoomHeader() {
-    const lang = getLabLang();
     document.querySelectorAll('[data-room]').forEach((b) => {
       b.classList.toggle('is-active', b.dataset.room === state.room);
     });
-    if (!roomSubEl) return;
-    if (state.room === 'overview') {
-      roomSubEl.textContent = lang === 'zh'
-        ? '全屋俯瞰 · 点击任意房间推门进入探索'
-        : 'Whole House · Click any room to step inside and explore';
-    } else {
-      const rm = roomById.get(state.room);
-      if (!rm) return;
-      const roomItems = allEntries.filter((x) => x.entry.room === state.room);
-      const roomFound = roomItems.filter((x) => state.discovered.has(x.entry.id)).length;
-      roomSubEl.textContent = lang === 'zh'
-        ? `${rm.name.zh} · 已打开 ${roomFound}/${roomItems.length} 件物件，点盒子、抽屉、书本与信封探索`
-        : `${rm.name.en} · ${roomFound}/${roomItems.length} opened — poke boxes, drawers, books & packets`;
+  }
+
+  function closeFocusedObject({ restoreFocus = true } = {}) {
+    if (state.pendingRevealTimer) {
+      clearTimeout(state.pendingRevealTimer);
+      state.pendingRevealTimer = null;
     }
+    const prevId = state.selectedId;
+    if (prevId) {
+      state.openTargets[prevId] = 0;
+      if (state.reducedMotion) state.openAnim[prevId] = 0;
+    }
+    state.selectedId = null;
+    state.activeTarget = null;
+    inworldStage.classList.remove('is-open');
+    inworldStage.hidden = true;
+    document.body.classList.remove('is-object-focused');
+
+    // Smoothly glide camera back to room view
+    if (state.room === 'overview') {
+      state.targetCamX = 0;
+      state.targetCamY = 85;
+      state.targetZoom = 0.96;
+    } else {
+      const off = getRoomOffset(state.room);
+      state.targetCamX = off.ox;
+      state.targetCamY = off.oy;
+      state.targetZoom = 1.0;
+    }
+    if (state.reducedMotion) {
+      state.camX = state.targetCamX;
+      state.camY = state.targetCamY;
+      state.zoom = state.targetZoom;
+      state.focusOpen = 0;
+    }
+
+    renderDock();
+    if (restoreFocus && prevId) {
+      const btn = dockEl?.querySelector(`[data-dock-id="${prevId}"]`);
+      btn?.focus({ preventScroll: true });
+    }
+  }
+
+  function closeJournal({ restoreFocus = true } = {}) {
+    if (!state.journalOpen) return;
+    state.journalOpen = false;
+    collectionStage.classList.remove('is-open');
+    collectionStage.hidden = true;
+    if (restoreFocus) collectionBtn?.focus({ preventScroll: true });
   }
 
   function enterRoom(roomId, playSfx = true) {
     markActivity();
+    closeJournal({ restoreFocus: false });
+    if (state.selectedId) closeFocusedObject({ restoreFocus: false });
+
     ensureRoomLoaded(roomId);
     const changed = state.room !== roomId;
     state.room = roomId;
@@ -252,21 +312,21 @@ async function initHouse() {
     if (changed && !state.reducedMotion) state.roomTransition = 1;
 
     if (roomId === 'overview') {
-      state.targetFocusX = 0;
-      state.targetFocusZ = 35;
-      state.targetZoom = 0.94;
-      state.targetYaw = 0;
+      state.targetCamX = 0;
+      state.targetCamY = 85;
+      state.targetZoom = 0.96;
     } else {
       const off = getRoomOffset(roomId);
-      state.targetFocusX = off.ox;
-      state.targetFocusZ = off.oz;
-      state.targetZoom = 1.02;
+      state.targetCamX = off.ox;
+      state.targetCamY = off.oy;
+      state.targetZoom = 1.0;
       state.tuanziRoom = roomId;
-      state.tuanziTargetX = off.ox + 8;
-      state.tuanziTargetZ = off.oz + 16;
-      if (state.reducedMotion) {
+      const firstSpot = state.roomModules[roomId]?.wanderSpots?.[0] || { x: 550, y: 565 };
+      state.tuanziTargetX = firstSpot.x;
+      state.tuanziTargetY = firstSpot.y;
+      if (state.reducedMotion || changed) {
         state.tuanziX = state.tuanziTargetX;
-        state.tuanziZ = state.tuanziTargetZ;
+        state.tuanziY = state.tuanziTargetY;
       }
       const rm = roomById.get(roomId);
       const lang = getLabLang();
@@ -279,19 +339,46 @@ async function initHouse() {
         );
       }
     }
+    if (state.reducedMotion) {
+      state.camX = state.targetCamX;
+      state.camY = state.targetCamY;
+      state.zoom = state.targetZoom;
+    }
     if (playSfx) sound.door();
     updateRoomHeader();
     renderDock();
   }
 
+  const MOOD_ORDER = ['sunlit', 'dusk', 'rainy', 'lamp'];
+  const MOOD_META = {
+    sunlit: { icon: 'sun', en: 'Sunlit', zh: '晴光' },
+    dusk: { icon: 'sun', en: 'Dusk', zh: '黄昏' },
+    rainy: { icon: 'rain', en: 'Rainy', zh: '听雨' },
+    lamp: { icon: 'lamp', en: 'Lamp', zh: '夜灯' },
+  };
+
+  function updateMoodControl() {
+    const lang = getLabLang();
+    const meta = MOOD_META[state.mood] || MOOD_META.sunlit;
+    if (moodIconEl) moodIconEl.innerHTML = houseIcon(meta.icon);
+    if (moodLabelEl) moodLabelEl.textContent = meta[lang];
+    if (moodCycleBtn) {
+      moodCycleBtn.dataset.moodCurrent = state.mood;
+      moodCycleBtn.setAttribute(
+        'title',
+        lang === 'zh' ? `切换房间光线与天气（当前：${meta.zh}）` : `Cycle room lighting and weather (current: ${meta.en})`
+      );
+    }
+  }
+
   function setMood(moodId) {
+    if (!MOOD_META[moodId]) return;
     markActivity();
     state.mood = moodId;
     document.body.dataset.houseMood = moodId;
-    document.querySelectorAll('[data-mood]').forEach((b) => {
-      b.classList.toggle('is-active', b.dataset.mood === moodId);
-    });
+    updateMoodControl();
   }
+  window.__houseSetMood = setMood;
 
   function playContainerSound(entry, isSecret) {
     if (isSecret) return sound.secret();
@@ -300,42 +387,79 @@ async function initHouse() {
     return sound.openBox();
   }
 
-  function openTarget(kind, entry, { immediate = false, openDialog = true } = {}) {
+  async function openTarget(kind, entry, { immediate = false } = {}) {
     if (!entry) return;
     markActivity();
-    if (state.pendingOpenTimer) {
-      clearTimeout(state.pendingOpenTimer);
-      state.pendingOpenTimer = null;
+    closeJournal({ restoreFocus: false });
+    if (state.pendingRevealTimer) {
+      clearTimeout(state.pendingRevealTimer);
+      state.pendingRevealTimer = null;
+    }
+
+    // Close previously opened container if jumping directly from one object to another
+    if (state.selectedId && state.selectedId !== entry.id) {
+      state.openTargets[state.selectedId] = 0;
     }
 
     const lang = getLabLang();
     if (state.room !== entry.room) {
-      enterRoom(entry.room, false);
+      state.room = entry.room;
+      state.tuanziRoom = entry.room;
+      updateRoomHeader();
     }
+    const mod = await ensureRoomLoaded(entry.room);
+    const spec = mod?.spec;
+    const pl = spec?.placements?.[entry.id];
 
     const wasDiscovered = state.discovered.has(entry.id);
     const newlyFound = !wasDiscovered;
     if (newlyFound) {
       state.discovered.add(entry.id);
       saveDiscovered(state.discovered);
-      state.openAnim[entry.id] = state.reducedMotion || immediate ? 1 : 0.01;
-    } else {
+    }
+
+    state.openTargets[entry.id] = 1;
+    if (state.reducedMotion || immediate) {
       state.openAnim[entry.id] = 1;
+    } else if ((state.openAnim[entry.id] ?? 0) < 0.05) {
+      state.openAnim[entry.id] = 0.02;
     }
 
     if (state.hintedId === entry.id) state.hintedId = null;
     state.selectedId = entry.id;
     state.activeTarget = { kind, entry };
     state.activeIsNew = newlyFound;
+    document.body.classList.add('is-object-focused');
 
+    // Continuous camera dolly straight onto the physical object in-scene!
     const off = getRoomOffset(entry.room);
-    state.tuanziRoom = entry.room;
-    state.tuanziTargetX = off.ox + entry.x * 0.55;
-    state.tuanziTargetZ = off.oz + entry.z * 0.55 + 18;
-    state.targetFocusX = off.ox + entry.x * 0.32;
-    state.targetFocusZ = off.oz + entry.z * 0.32;
+    const rx = pl ? pl.x : 576;
+    const ry = pl ? pl.y : 432;
+    state.targetCamX = off.ox + (rx - 576);
+    state.targetCamY = off.oy + (ry - 432);
+    state.targetZoom = 1.92;
+    if (state.reducedMotion) {
+      state.camX = state.targetCamX;
+      state.camY = state.targetCamY;
+      state.zoom = state.targetZoom;
+      state.focusOpen = 1;
+    }
 
-    // Emit sparkle burst right at the 3D container position!
+    // Walk Tuanzi to a nearby floor spot to admire the opened object
+    const spots = mod?.wanderSpots || [{ x: 548, y: 566 }];
+    let bestSpot = spots[0];
+    let bestDist = Infinity;
+    for (const spt of spots) {
+      const d = Math.hypot(spt.x - rx, spt.y - ry);
+      if (d < bestDist) {
+        bestDist = d;
+        bestSpot = spt;
+      }
+    }
+    state.tuanziRoom = entry.room;
+    state.tuanziTargetX = bestSpot.x;
+    state.tuanziTargetY = bestSpot.y;
+
     const hit = state.hitTargets.find((h) => h.id === entry.id);
     if (hit && newlyFound) spawnSparkles(hit.x, hit.y, kind === 'secret');
 
@@ -347,29 +471,31 @@ async function initHouse() {
     const revealedName = kind === 'secret' ? entry.title[lang] : entry.short[lang];
     const reaction = kind === 'secret' ? entry.tuanziReaction[lang] : entry.tuanziLine[lang];
     if (newlyFound) {
-      const prefix = lang === 'zh' ? `✨ 发现「${revealedName}」！` : `✨ Discovered “${revealedName}”! `;
+      const prefix = lang === 'zh' ? `新发现「${revealedName}」：` : `Discovered “${revealedName}”: `;
       setTuanziBubble(prefix + reaction, 'amazed');
     } else {
       setTuanziBubble(reaction, 'happy');
     }
 
-    if (!openDialog) return;
-
-    const showNow = () => {
+    const unfoldDiegeticSurface = () => {
       renderCurrentPanel();
-      if (!panel.open) panel.showModal();
-      panel.scrollTop = 0;
-      panel.querySelector('[autofocus]')?.focus({ preventScroll: true });
+      inworldStage.hidden = false;
+      requestAnimationFrame(() => {
+        inworldStage.classList.add('is-open');
+        diegeticSheet.scrollTop = 0;
+        panelReturnBtn?.focus({ preventScroll: true });
+      });
     };
 
-    // Let the visitor enjoy the juicy 3D box/drawer/TV opening animation before the panel slides in!
-    if (newlyFound && !state.reducedMotion && !immediate) {
-      state.pendingOpenTimer = setTimeout(() => {
-        state.pendingOpenTimer = null;
-        showNow();
-      }, 360);
+    // Let camera glide in and lid/book/drawer physically open in-scene as the reading surface unfolds!
+    if (!state.reducedMotion && !immediate) {
+      inworldStage.classList.remove('is-open');
+      state.pendingRevealTimer = setTimeout(() => {
+        state.pendingRevealTimer = null;
+        unfoldDiegeticSurface();
+      }, 240);
     } else {
-      showNow();
+      unfoldDiegeticSurface();
     }
   }
 
@@ -379,6 +505,14 @@ async function initHouse() {
     const { kind, entry } = state.activeTarget;
     const rm = roomById.get(entry.room);
     if (panelRoomTag && rm) panelRoomTag.textContent = rm.badge[lang];
+
+    // Configure medium-specific physical reading surface + contextual return phrase
+    diegeticSheet.dataset.surface = entry.surface || 'open-book-spread';
+    const retPhrase = entry.returnLabel?.[lang] || (lang === 'zh' ? '放回原处' : 'Put back');
+    if (returnTextEl) {
+      returnTextEl.innerHTML = `${houseIcon('returnBack')} <span>${escapeHtml(retPhrase)} · Esc</span>`;
+    }
+
     const catalogItem = kind === 'object' ? catalogById.get(entry.catalogId) : null;
 
     renderHousePanel(panelBody, {
@@ -391,7 +525,7 @@ async function initHouse() {
       onMoodChange: (m) => {
         setMood(m);
         setTuanziBubble(
-          lang === 'zh' ? '窗外天气已经切换好啦！' : 'Window weather updated!',
+          lang === 'zh' ? '窗外天色已经切换好啦！' : 'Window weather updated!',
           'happy'
         );
       },
@@ -414,12 +548,12 @@ async function initHouse() {
       const foundInRoom = items.filter((x) => state.discovered.has(x.entry.id)).length;
       const cards = items.map(({ kind, entry }) => {
         const isFound = state.discovered.has(entry.id);
-        const icon = CONTAINER_ICONS[entry.container] || '✦';
+        const iconKey = CONTAINER_ICON_KEYS[entry.container] || 'spark';
         if (isFound) {
           const title = kind === 'secret' ? entry.title[lang] : entry.short[lang];
           const sub = entry.clueLabel ? entry.clueLabel[lang] : '';
           return `<button type="button" class="hc-card is-found${kind === 'secret' ? ' is-secret' : ''}" data-col-open="${entry.id}">
-            <span class="hc-icon" aria-hidden="true">${kind === 'secret' ? '✦' : icon}</span>
+            <span class="hc-icon" aria-hidden="true">${houseIcon(kind === 'secret' ? 'spark' : iconKey)}</span>
             <span class="hc-text">
               <strong>${escapeHtml(title)}</strong>
               <small>${escapeHtml(sub)}</small>
@@ -428,7 +562,7 @@ async function initHouse() {
         }
         const clue = entry.clueLabel ? entry.clueLabel[lang] : (zh ? '未打开物件' : 'Unopened object');
         return `<button type="button" class="hc-card is-locked" data-col-hint="${entry.id}">
-          <span class="hc-icon" aria-hidden="true">${icon}</span>
+          <span class="hc-icon" aria-hidden="true">${houseIcon(iconKey)}</span>
           <span class="hc-text">
             <strong>???</strong>
             <small>${escapeHtml(clue)}</small>
@@ -444,10 +578,10 @@ async function initHouse() {
 
     collectionBody.innerHTML = `
       <div class="hc-header">
-        <h2 id="house-collection-title">${zh ? '小屋探索图鉴' : 'House Collection Book'}</h2>
+        <h2 id="house-collection-title">${zh ? '小屋探索图鉴手账' : 'House Field Collection Journal'}</h2>
         <p>${zh
-          ? '点已发现的图鉴可直接重温；点「???」卡片会让团子带你去那个房间并点亮线索。'
-          : 'Tap any discovered stamp to reopen it, or tap a “???” card to walk to its room with a gentle glint.'}</p>
+          ? '点已发现的图鉴可直接滑近重温；点「???」卡片会让团子带你去那个房间并点亮线索。'
+          : 'Select any discovered stamp to glide straight to it, or select a “???” card to walk to its room with a gentle glint.'}</p>
       </div>
       ${sections}
     `;
@@ -455,16 +589,29 @@ async function initHouse() {
     collectionBody.querySelectorAll('[data-col-open]').forEach((b) => {
       b.addEventListener('click', () => {
         const match = entryById.get(b.dataset.colOpen);
-        collectionDlg.close();
-        if (match) openTarget(match.kind, match.entry, { immediate: true });
+        closeJournal({ restoreFocus: false });
+        if (match) openTarget(match.kind, match.entry);
       });
     });
     collectionBody.querySelectorAll('[data-col-hint]').forEach((b) => {
       b.addEventListener('click', () => {
         const match = entryById.get(b.dataset.colHint);
-        collectionDlg.close();
+        closeJournal({ restoreFocus: false });
         if (match) triggerHintFor(match);
       });
+    });
+  }
+
+  function openJournal() {
+    markActivity();
+    if (state.selectedId) closeFocusedObject({ restoreFocus: false });
+    sound.click();
+    renderCollectionBook();
+    state.journalOpen = true;
+    collectionStage.hidden = false;
+    requestAnimationFrame(() => {
+      collectionStage.classList.add('is-open');
+      collectionCloseBtn?.focus({ preventScroll: true });
     });
   }
 
@@ -478,13 +625,12 @@ async function initHouse() {
       ? entry.hint[lang]
       : (lang === 'zh'
         ? `试试点开「${clue}」，看看里面藏着什么！`
-        : `Psst… try inspecting the “${clue}” to see what’s tucked inside!`);
-    setTuanziBubble(`💡 ${hintText}`, 'amazed');
+        : `Try inspecting the “${clue}” to see what’s tucked inside!`);
+    setTuanziBubble((lang === 'zh' ? '线索：' : 'Hint: ') + hintText, 'amazed');
   }
 
   function triggerNextHint(isAutoIdle = false) {
     const lang = getLabLang();
-    // Prefer unopened items in the current room first
     const inRoom = allEntries.filter((x) => x.entry.room === state.room && !state.discovered.has(x.entry.id));
     const anywhere = allEntries.filter((x) => !state.discovered.has(x.entry.id));
     const pool = inRoom.length ? inRoom : anywhere;
@@ -492,14 +638,13 @@ async function initHouse() {
       if (!isAutoIdle) {
         setTuanziBubble(
           lang === 'zh'
-            ? '🎉 太厉害啦！小屋里全部 31 件物件与彩蛋你都收集齐了！'
-            : '🎉 Incredible! You’ve opened all 31 objects & secrets across Yuxin’s house!',
+            ? '太厉害啦！小屋里全部 31 件物件与彩蛋你都收集齐了！'
+            : 'Incredible! You’ve opened all 31 objects & secrets across Yuxin’s house!',
           'happy'
         );
       }
       return;
     }
-    // Prefer a secret or signature container first for delight
     const pick = pool.find((x) => x.kind === 'secret') || pool[0];
     if (isAutoIdle && state.idleHintGivenFor === pick.entry.id) return;
     state.idleHintGivenFor = pick.entry.id;
@@ -529,25 +674,25 @@ async function initHouse() {
 
     const doorBtns = (rm?.doors || []).map((d) => `
       <button type="button" class="house-dock-btn is-door" data-dock-room="${d.to}">
-        <span>🚪 ${escapeHtml(d.label[lang])}</span>
+        ${houseIcon('door')}
+        <span>${escapeHtml(d.label[lang])}</span>
       </button>`).join('');
 
-    // Unopened items show ONLY their physical container clue + "?"; discovered items reveal their real name!
     const itemBtns = roomItems.map(({ kind, entry }) => {
       const isFound = state.discovered.has(entry.id);
       const sel = state.selectedId === entry.id ? ' is-selected' : '';
-      const icon = CONTAINER_ICONS[entry.container] || '✦';
+      const iconKey = CONTAINER_ICON_KEYS[entry.container] || 'spark';
       if (isFound) {
         const title = kind === 'secret' ? entry.title[lang] : entry.short[lang];
         const cls = kind === 'secret' ? ' is-secret' : ' is-discovered';
         return `<button type="button" class="house-dock-btn${cls}${sel}" data-dock-id="${entry.id}">
-          <span aria-hidden="true">${kind === 'secret' ? '✦' : '✓'}</span>
+          ${houseIcon(kind === 'secret' ? 'spark' : 'check')}
           <span>${escapeHtml(title)}</span>
         </button>`;
       }
       const clue = entry.clueLabel ? entry.clueLabel[lang] : (lang === 'zh' ? '神秘物件' : 'Mystery object');
       return `<button type="button" class="house-dock-btn is-unopened${sel}" data-dock-id="${entry.id}">
-        <span aria-hidden="true">${icon}</span>
+        ${houseIcon(iconKey)}
         <span>${escapeHtml(clue)} ?</span>
       </button>`;
     }).join('');
@@ -559,7 +704,12 @@ async function initHouse() {
     });
     dockEl.querySelectorAll('[data-dock-id]').forEach((b) => {
       b.addEventListener('click', () => {
-        const match = entryById.get(b.dataset.dockId);
+        const id = b.dataset.dockId;
+        if (state.selectedId === id) {
+          closeFocusedObject({ restoreFocus: true });
+          return;
+        }
+        const match = entryById.get(id);
         if (match) openTarget(match.kind, match.entry);
       });
       b.addEventListener('mouseenter', () => { state.hoveredId = b.dataset.dockId; });
@@ -605,19 +755,29 @@ async function initHouse() {
   canvas.addEventListener('pointermove', (ev) => {
     if (!ev.isPrimary) return;
     const pos = pointerPos(ev);
+    const rect = canvas.getBoundingClientRect();
+    if (!state.reducedMotion) {
+      state.targetLeanX = ((pos.x / Math.max(1, rect.width)) - 0.5) * 2;
+      state.targetLeanY = ((pos.y / Math.max(1, rect.height)) - 0.5) * 2;
+    }
+
     if (state.dragging) {
       const dx = ev.clientX - state.lastX;
       const dy = ev.clientY - state.lastY;
       if (!state.dragMoved && Math.hypot(ev.clientX - state.startX, ev.clientY - state.startY) < 5) return;
       state.dragMoved = true;
-      state.targetYaw = Math.max(-0.36, Math.min(0.36, state.targetYaw + dx * 0.0055));
-      state.targetPitch = Math.max(0.46, Math.min(0.84, state.targetPitch + dy * 0.004));
+      if (!state.selectedId) {
+        const off = state.room === 'overview' ? { ox: 0, oy: 85 } : getRoomOffset(state.room);
+        const maxPan = state.room === 'overview' ? 420 : 210;
+        state.targetCamX = Math.max(off.ox - maxPan, Math.min(off.ox + maxPan, state.targetCamX - dx / Math.max(0.5, state.zoom)));
+        state.targetCamY = Math.max(off.oy - maxPan * 0.75, Math.min(off.oy + maxPan * 0.75, state.targetCamY - dy / Math.max(0.5, state.zoom)));
+      }
       state.lastX = ev.clientX;
       state.lastY = ev.clientY;
     } else {
       const hit = hitTest(pos.x, pos.y);
       state.hoveredId = hit?.id || null;
-      canvas.style.cursor = hit ? 'pointer' : 'grab';
+      canvas.style.cursor = hit ? 'pointer' : (state.selectedId ? 'zoom-out' : 'grab');
     }
   });
 
@@ -629,34 +789,56 @@ async function initHouse() {
       if (hit) {
         if (hit.kind === 'door' || hit.kind === 'room') {
           enterRoom(hit.toRoom, true);
+        } else if (state.selectedId === hit.id) {
+          closeFocusedObject({ restoreFocus: false });
         } else {
           openTarget(hit.kind, hit.entry);
         }
+      } else if (state.selectedId) {
+        // Clicking the surrounding room steps smoothly back out of the focused object!
+        sound.click();
+        closeFocusedObject({ restoreFocus: false });
       }
     }
     state.dragging = false;
   });
 
   canvas.addEventListener('lostpointercapture', () => { state.dragging = false; });
-  canvas.addEventListener('pointerleave', () => { state.hoveredId = null; });
+  canvas.addEventListener('pointerleave', () => {
+    state.hoveredId = null;
+    state.targetLeanX = 0;
+    state.targetLeanY = 0;
+  });
 
   // HUD controls
   document.querySelectorAll('[data-room]').forEach((b) => {
     b.addEventListener('click', () => enterRoom(b.dataset.room, true));
   });
-  document.querySelectorAll('[data-mood]').forEach((b) => {
-    b.addEventListener('click', () => {
-      sound.click();
-      setMood(b.dataset.mood);
-    });
+  moodCycleBtn?.addEventListener('click', () => {
+    sound.click();
+    const nextIdx = (MOOD_ORDER.indexOf(state.mood) + 1) % MOOD_ORDER.length;
+    setMood(MOOD_ORDER[nextIdx]);
   });
+
+  canvas.addEventListener('wheel', (ev) => {
+    if (state.selectedId || state.journalOpen) return;
+    if (ev.ctrlKey || Math.abs(ev.deltaY) < 48 || state.targetZoom > 1.02) {
+      // Allow pinch-zoom or zoomed-in wheel adjustments without blocking page scroll to text directory at 1.0x
+      if (ev.ctrlKey || state.targetZoom > 1.04) {
+        ev.preventDefault();
+        markActivity();
+        const step = ev.deltaY < 0 ? 0.12 : -0.12;
+        state.targetZoom = Math.max(0.82, Math.min(2.2, state.targetZoom + step));
+      }
+    }
+  }, { passive: false });
 
   soundBtn?.addEventListener('click', () => {
     markActivity();
     const next = !sound.isEnabled();
     sound.setEnabled(next);
     soundBtn.setAttribute('aria-pressed', String(next));
-    if (soundIcon) soundIcon.textContent = next ? '🔊' : '🔇';
+    if (soundIcon) soundIcon.innerHTML = houseIcon(next ? 'soundOn' : 'soundOff');
     const lang = getLabLang();
     soundBtn.setAttribute('aria-label', next
       ? (lang === 'zh' ? '关闭轻音效（当前开启）' : 'Toggle cozy sound effects (currently on)')
@@ -666,81 +848,94 @@ async function initHouse() {
   hintBtn?.addEventListener('click', () => {
     markActivity();
     sound.click();
+    if (state.selectedId) closeFocusedObject({ restoreFocus: false });
     triggerNextHint(false);
   });
 
   collectionBtn?.addEventListener('click', () => {
-    markActivity();
-    sound.click();
-    renderCollectionBook();
-    if (!collectionDlg.open) collectionDlg.showModal();
-    collectionDlg.scrollTop = 0;
+    if (state.journalOpen) closeJournal({ restoreFocus: true });
+    else openJournal();
   });
-
+  collectionCloseBtn?.addEventListener('click', () => {
+    sound.click();
+    closeJournal({ restoreFocus: true });
+  });
+  collectionStage?.addEventListener('click', (ev) => {
+    if (ev.target === collectionStage) closeJournal({ restoreFocus: true });
+  });
   document.getElementById('house-collection-lang')?.addEventListener('click', () => {
     document.getElementById('lab-lang-toggle')?.click();
   });
-  collectionDlg?.addEventListener('click', (ev) => {
-    if (ev.target === collectionDlg) collectionDlg.close();
-  });
 
-  document.getElementById('house-rot-left')?.addEventListener('click', () => {
-    markActivity();
-    state.targetYaw = Math.max(-0.36, state.targetYaw - 0.18);
+  panelReturnBtn?.addEventListener('click', () => {
+    sound.click();
+    closeFocusedObject({ restoreFocus: true });
   });
-  document.getElementById('house-rot-right')?.addEventListener('click', () => {
-    markActivity();
-    state.targetYaw = Math.min(0.36, state.targetYaw + 0.18);
+  inworldStage.addEventListener('click', (ev) => {
+    if (ev.target === inworldStage) {
+      sound.click();
+      closeFocusedObject({ restoreFocus: true });
+    }
   });
-  document.getElementById('house-zoom-in')?.addEventListener('click', () => {
-    markActivity();
-    state.targetZoom = Math.min(1.42, state.targetZoom + 0.14);
-  });
-  document.getElementById('house-zoom-out')?.addEventListener('click', () => {
-    markActivity();
-    state.targetZoom = Math.max(0.76, state.targetZoom - 0.14);
-  });
-  document.getElementById('house-reset-cam')?.addEventListener('click', () => {
-    state.targetYaw = 0;
-    state.targetPitch = 0.62;
-    enterRoom(state.room, false);
-  });
-
   document.getElementById('house-panel-lang')?.addEventListener('click', () => {
     document.getElementById('lab-lang-toggle')?.click();
   });
-  panel.addEventListener('click', (ev) => {
-    if (ev.target === panel) panel.close();
-  });
-  panel.addEventListener('close', () => {
-    markActivity();
-    state.selectedId = null;
-    const sel = dockEl?.querySelector('.is-selected');
-    sel?.focus({ preventScroll: true });
+
+  resetCamBtn?.addEventListener('click', () => {
+    if (state.selectedId) closeFocusedObject({ restoreFocus: false });
+    else enterRoom(state.room, false);
   });
 
   window.addEventListener('keydown', (ev) => {
     markActivity();
+    if (ev.key === 'Escape') {
+      if (state.journalOpen) {
+        ev.preventDefault();
+        sound.click();
+        closeJournal({ restoreFocus: true });
+        return;
+      }
+      if (state.selectedId) {
+        ev.preventDefault();
+        sound.click();
+        closeFocusedObject({ restoreFocus: true });
+        return;
+      }
+    }
     const tag = document.activeElement?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || panel.open || collectionDlg?.open) return;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || state.journalOpen) return;
+    if (state.selectedId) return;
+
     if (ev.key === '0') enterRoom('overview', true);
     else if (ev.key === '1') enterRoom('study', true);
     else if (ev.key === '2') enterRoom('sports', true);
     else if (ev.key === '3') enterRoom('fun', true);
-    else if (ev.key === 'c' || ev.key === 'C') collectionBtn?.click();
-    else if (ev.key === 'ArrowLeft') state.targetYaw = Math.max(-0.36, state.targetYaw - 0.15);
-    else if (ev.key === 'ArrowRight') state.targetYaw = Math.min(0.36, state.targetYaw + 0.15);
+    else if (ev.key === 'c' || ev.key === 'C') openJournal();
+    else if (ev.key === 'm' || ev.key === 'M') {
+      const nextIdx = (MOOD_ORDER.indexOf(state.mood) + 1) % MOOD_ORDER.length;
+      setMood(MOOD_ORDER[nextIdx]);
+    } else if (ev.key === '+' || ev.key === '=') {
+      state.targetZoom = Math.min(2.25, state.targetZoom + 0.16);
+    } else if (ev.key === '-' || ev.key === '_') {
+      state.targetZoom = Math.max(0.78, state.targetZoom - 0.16);
+    } else if (ev.key === 'ArrowLeft') {
+      const off = state.room === 'overview' ? { ox: 0 } : getRoomOffset(state.room);
+      state.targetCamX = Math.max(off.ox - 200, state.targetCamX - 80);
+    } else if (ev.key === 'ArrowRight') {
+      const off = state.room === 'overview' ? { ox: 0 } : getRoomOffset(state.room);
+      state.targetCamX = Math.min(off.ox + 200, state.targetCamX + 80);
+    }
   });
 
   window.addEventListener('lab:langchange', () => {
     updateRoomHeader();
     updateProgressCounter();
+    updateMoodControl();
     renderDock();
-    if (panel.open) renderCurrentPanel();
-    if (collectionDlg?.open) renderCollectionBook();
+    if (state.selectedId) renderCurrentPanel();
+    if (state.journalOpen) renderCollectionBook();
   });
 
-  // Main animation loop (including open animations, particles, room transitions & 20s idle hint!)
   let prevTime = 0;
   function frame(now) {
     const dtMs = Math.min(50, now - prevTime || 16);
@@ -748,14 +943,24 @@ async function initHouse() {
     prevTime = now;
     const ease = (rate) => (state.reducedMotion ? 1 : 1 - Math.pow(1 - rate, dtMs / 16.67));
 
-    // Advance open animations (0 -> 1 over ~0.38s)
-    for (const id of Object.keys(state.openAnim)) {
-      if (state.openAnim[id] < 1) {
-        state.openAnim[id] = state.reducedMotion ? 1 : Math.min(1, state.openAnim[id] + dt * 2.6);
+    // Advance physical container open/close animations smoothly
+    for (const id of Object.keys(state.openTargets)) {
+      const goal = state.openTargets[id];
+      const cur = state.openAnim[id] ?? 0;
+      if (Math.abs(goal - cur) > 0.002) {
+        if (state.reducedMotion) {
+          state.openAnim[id] = goal;
+        } else if (goal > cur) {
+          state.openAnim[id] = Math.min(1, cur + dt * 2.5);
+        } else {
+          state.openAnim[id] = Math.max(0, cur - dt * 3.2);
+        }
+      } else {
+        state.openAnim[id] = goal;
       }
     }
 
-    // Advance sparkle particles
+    // Advance ink-star particles
     if (state.particles.length) {
       for (const pt of state.particles) {
         pt.x += pt.vx * dt;
@@ -766,99 +971,70 @@ async function initHouse() {
       state.particles = state.particles.filter((pt) => pt.life > 0);
     }
 
-    // Fade soft room transition veil
     if (state.roomTransition > 0) {
       state.roomTransition = Math.max(0, state.roomTransition - dt * 3.1);
     }
 
-    // Autonomous Tuanzi wandering across cozy room waypoints when idle (respects reduced motion)
-    if (!state.reducedMotion && !state.dragging && !panel.open && !collectionDlg?.open && state.room !== 'overview') {
+    // Autonomous Tuanzi wandering across room floor spots when idle
+    if (!state.reducedMotion && !state.dragging && !state.selectedId && !state.journalOpen && state.room !== 'overview') {
       if (now - state.lastWander > WANDER_MS) {
         state.lastWander = now;
         const spots = state.roomModules[state.room]?.wanderSpots;
         if (spots?.length) {
           state.wanderIdx = (state.wanderIdx + 1) % spots.length;
           const sp = spots[state.wanderIdx];
-          const off = getRoomOffset(state.room);
           state.tuanziRoom = state.room;
-          state.tuanziTargetX = off.ox + sp.x;
-          state.tuanziTargetZ = off.oz + sp.z;
+          state.tuanziTargetX = sp.x;
+          state.tuanziTargetY = sp.y;
           state.tuanziMood = state.wanderIdx % 2 === 0 ? 'calm' : 'happy';
         }
       }
     }
 
-    // Gentle ~20-second idle hint when visitor hasn't poked anything
-    if (!panel.open && !collectionDlg?.open && state.room !== 'overview') {
+    // Gentle ~20-second idle hint
+    if (!state.selectedId && !state.journalOpen && state.room !== 'overview') {
       if (now - state.lastActivity > IDLE_HINT_MS) {
-        state.lastActivity = now; // don't spam; wait another 20s before next nudge
+        state.lastActivity = now;
         triggerNextHint(true);
       }
     }
 
     if (window.scrollY < canvas.clientHeight + 80) {
-      state.panelShift = lerp(state.panelShift, panel.open ? 1 : 0, ease(0.16));
-      state.yaw = lerp(state.yaw, state.targetYaw, ease(0.12));
-      state.pitch = lerp(state.pitch, state.targetPitch, ease(0.12));
-      state.zoom = lerp(state.zoom, state.targetZoom, ease(0.12));
-      state.focusX = lerp(state.focusX, state.targetFocusX, ease(0.1));
-      state.focusZ = lerp(state.focusZ, state.targetFocusZ, ease(0.1));
+      state.focusOpen = lerp(state.focusOpen, state.selectedId ? 1 : 0, ease(0.15));
+      state.camX = lerp(state.camX, state.targetCamX, ease(0.14));
+      state.camY = lerp(state.camY, state.targetCamY, ease(0.14));
+      state.zoom = lerp(state.zoom, state.targetZoom, ease(0.14));
+      state.leanX = lerp(state.leanX, state.targetLeanX, ease(0.10));
+      state.leanY = lerp(state.leanY, state.targetLeanY, ease(0.10));
 
-      const distT = Math.hypot(state.tuanziTargetX - state.tuanziX, state.tuanziTargetZ - state.tuanziZ);
-      state.tuanziMoving = distT > 2;
-      state.tuanziX = lerp(state.tuanziX, state.tuanziTargetX, ease(0.09));
-      state.tuanziZ = lerp(state.tuanziZ, state.tuanziTargetZ, ease(0.09));
+      const dxT = state.tuanziTargetX - state.tuanziX;
+      const dyT = state.tuanziTargetY - state.tuanziY;
+      const distT = Math.hypot(dxT, dyT);
+      state.tuanziMoving = distT > 3;
+      state.tuanziX = lerp(state.tuanziX, state.tuanziTargetX, ease(0.08));
+      state.tuanziY = lerp(state.tuanziY, state.tuanziTargetY, ease(0.08));
 
-      if (!state.reducedMotion) state.t += dtMs * 0.0016;
+      state.t = now * 0.001;
+      if (resetCamBtn) {
+        const defaultZoom = state.room === 'overview' ? 0.96 : 1.0;
+        const baseOff = state.room === 'overview' ? { ox: 0, oy: 85 } : getRoomOffset(state.room);
+        const moved = Math.abs(state.targetZoom - defaultZoom) > 0.08
+          || Math.hypot(state.targetCamX - baseOff.ox, state.targetCamY - baseOff.oy) > 36;
+        resetCamBtn.hidden = Boolean(state.selectedId || !moved);
+      }
       renderer.render(state, houseData, getLabLang());
     }
-    window.requestAnimationFrame(frame);
+    requestAnimationFrame(frame);
   }
-
-  // Deterministic verification & capture hook
-  window.__houseLab = {
-    enterRoom: async (r) => { await ensureRoomLoaded(r); enterRoom(r, false); },
-    setMood: (m) => setMood(m),
-    loadedRooms: () => Object.keys(state.roomModules),
-    hoverItem: (id) => { state.hoveredId = id || null; },
-    openItem: (id, opts = {}) => {
-      const match = entryById.get(id);
-      if (match) openTarget(match.kind, match.entry, opts);
-    },
-    openSecret: (id) => {
-      const match = entryById.get(id);
-      if (match) openTarget(match.kind, match.entry, { immediate: true });
-    },
-    openObject: (id) => {
-      const match = entryById.get(id);
-      if (match) openTarget(match.kind, match.entry, { immediate: true });
-    },
-    openCollection: () => {
-      renderCollectionBook();
-      if (!collectionDlg.open) collectionDlg.showModal();
-    },
-    closePanel: () => {
-      if (panel.open) panel.close();
-      if (collectionDlg?.open) collectionDlg.close();
-    },
-    resetProgress: () => {
-      state.discovered.clear();
-      for (const k of Object.keys(state.openAnim)) delete state.openAnim[k];
-      saveDiscovered(state.discovered);
-      state.selectedId = null;
-      state.hintedId = null;
-      updateProgressCounter();
-      updateRoomHeader();
-      renderDock();
-    },
-  };
 
   await ensureRoomLoaded('study');
   setMood(detectLocalMood());
   updateRoomHeader();
   updateProgressCounter();
   renderDock();
-  window.requestAnimationFrame(frame);
+  requestAnimationFrame(frame);
 }
 
-initHouse();
+initHouse().catch((err) => {
+  console.error('[House Prototype]', err);
+});

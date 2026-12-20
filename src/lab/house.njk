@@ -12,77 +12,72 @@ protoJs: /assets/lab/house.js
   <canvas id="house-canvas" width="1200" height="760" tabindex="-1" role="img" aria-label="Interactive 3D cutaway house with three rooms: Study, Sports and Aid Station, and Fun Room. Drag to tilt the room, click furniture or glowing doorways to explore, or use the room and object controls below."></canvas>
 
   <div class="house-left-hud">
-    <div class="house-title-block">
-      <h1 data-i18n-en="Yuxin’s House" data-i18n-zh="侯煜欣的小屋">Yuxin’s House</h1>
-      <p class="house-room-sub" id="house-room-sub" data-i18n-en="Study · Open boxes, drawers, books &amp; packets to discover what’s inside" data-i18n-zh="书房 · 试着打开盒子、抽屉、书本与信封，发现藏在里面的故事">Study · Open boxes, drawers, books &amp; packets to discover what’s inside</p>
-    </div>
-
-    <div class="house-nav-cluster" aria-label="House rooms and floor plan">
-      <div class="house-floorplan" role="group" aria-label="Switch rooms">
-        <button type="button" class="house-room-btn" data-room="overview" data-i18n-en="House" data-i18n-zh="全屋">House</button>
-        <button type="button" class="house-room-btn is-active" data-room="study" data-i18n-en="1 · Study" data-i18n-zh="1 · 书房">1 · Study</button>
-        <button type="button" class="house-room-btn" data-room="sports" data-i18n-en="2 · Sports" data-i18n-zh="2 · 运动房">2 · Sports</button>
-        <button type="button" class="house-room-btn" data-room="fun" data-i18n-en="3 · Fun Park" data-i18n-zh="3 · 游乐房">3 · Fun Park</button>
-      </div>
+    <h1 class="house-wordmark" data-i18n-en="Yuxin’s House" data-i18n-zh="侯煜欣的小屋">Yuxin’s House</h1>
+    <div class="house-floorplan" role="group" aria-label="Switch rooms">
+      <button type="button" class="house-room-btn" data-room="overview" data-i18n-en="House" data-i18n-zh="全屋">House</button>
+      <button type="button" class="house-room-btn is-active" data-room="study" data-i18n-en="Study" data-i18n-zh="书房">Study</button>
+      <button type="button" class="house-room-btn" data-room="sports" data-i18n-en="Sports" data-i18n-zh="运动房">Sports</button>
+      <button type="button" class="house-room-btn" data-room="fun" data-i18n-en="Fun" data-i18n-zh="游乐房">Fun</button>
     </div>
   </div>
 
-  <div class="house-right-hud">
-    <div class="house-secrets-pill" aria-label="Collection book and hints">
-      <button type="button" id="house-collection-btn" class="house-collection-trigger">
-        <span class="house-secret-star" aria-hidden="true">📖</span>
-        <span id="house-secret-count" aria-live="polite" data-i18n-en="Found 0/31 · 0/8 secrets" data-i18n-zh="已发现 0/31 · 0/8 彩蛋">Found 0/31 · 0/8 secrets</span>
-      </button>
-      <button type="button" id="house-hint-btn" class="house-mini-btn" data-i18n-en="Hint" data-i18n-zh="线索">Hint</button>
-    </div>
-    <div class="house-mood-bar" role="group" aria-label="Local-time lighting, weather, and sound">
-      <button type="button" class="house-mood-btn is-active" data-mood="sunlit" data-i18n-en="Sunlit" data-i18n-zh="晴光">Sunlit</button>
-      <button type="button" class="house-mood-btn" data-mood="dusk" data-i18n-en="Dusk" data-i18n-zh="黄昏">Dusk</button>
-      <button type="button" class="house-mood-btn" data-mood="rainy" data-i18n-en="Rainy" data-i18n-zh="听雨">Rainy</button>
-      <button type="button" class="house-mood-btn" data-mood="lamp" data-i18n-en="Lamp" data-i18n-zh="夜灯">Lamp</button>
-      <button type="button" id="house-sound-btn" class="house-sound-btn" aria-pressed="false" data-aria-en="Toggle cozy sound effects (currently off)" data-aria-zh="开关轻音效（当前关闭）" aria-label="Toggle cozy sound effects (currently off)">
-        <span aria-hidden="true" id="house-sound-icon">🔇</span>
-        <span class="house-sound-label" data-i18n-en="Sound" data-i18n-zh="音效">Sound</span>
-      </button>
-    </div>
+  <div class="house-right-hud" role="group" aria-label="Journal, lighting, and sound">
+    <button type="button" id="house-collection-btn" class="house-collection-trigger" title="Open House Field Collection Journal">
+      <span class="house-secret-star" aria-hidden="true">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="house-svg-ico"><path d="M3.5 4.5c2.2-.8 4.5-.6 6.5.6 2-1.2 4.3-1.4 6.5-.6v11c-2.2-.7-4.5-.5-6.5.7-2-1.2-4.3-1.4-6.5-.7z"/><path d="M10 5.2v10.9"/><path d="M5.5 8h2.5M5.5 10.8h2.5M12 8h2.5M12 10.8h2.5"/></svg>
+      </span>
+      <span class="lab-sr-only" data-i18n-en="Collection journal " data-i18n-zh="探索图鉴 ">Collection journal </span>
+      <span id="house-secret-count" aria-live="polite">0/31</span>
+    </button>
+    <button type="button" id="house-hint-btn" class="house-util-btn" data-i18n-en="Hint" data-i18n-zh="线索">Hint</button>
+    <button type="button" id="house-mood-cycle" class="house-util-btn" data-mood-current="sunlit" title="Cycle room lighting and weather">
+      <span id="house-mood-icon" class="house-ico-wrap" aria-hidden="true"></span>
+      <span class="lab-sr-only" data-i18n-en="Lighting: " data-i18n-zh="光线：">Lighting: </span>
+      <span id="house-mood-label">Sunlit</span>
+    </button>
+    <button type="button" id="house-sound-btn" class="house-sound-btn" aria-pressed="false" aria-label="Toggle cozy sound effects (currently off)">
+      <span aria-hidden="true" id="house-sound-icon" class="house-ico-wrap">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="house-svg-ico"><path d="M3.5 7.8h3l4.2-3.4v11.2L6.5 12.2h-3z"/><path d="M13.5 7.8l3.6 4.4M17.1 7.8l-3.6 4.4"/></svg>
+      </span>
+    </button>
   </div>
 
-  <div class="house-tuanzi-bubble" id="house-tuanzi-bubble" aria-live="polite">
+  <div class="house-tuanzi-bubble is-quiet" id="house-tuanzi-bubble" aria-live="polite">
     <span class="house-bubble-avatar" id="house-bubble-avatar">{% include 'dumpling.njk' %}</span>
-    <span id="house-tuanzi-text" data-i18n-en="Welcome home! Try opening a box, drawer, book, or envelope to see what’s hidden inside." data-i18n-zh="欢迎来家里做客！点开桌上的盒子、抽屉、书本或信封，看看里面藏着什么。">Welcome home! Try opening a box, drawer, book, or envelope to see what’s hidden inside.</span>
+    <span id="house-tuanzi-text"></span>
   </div>
 
-  <div class="house-cam-bar" aria-label="3D view controls">
-    <button type="button" id="house-rot-left" aria-label="Tilt view left">↺</button>
-    <button type="button" id="house-rot-right" aria-label="Tilt view right">↻</button>
-    <button type="button" id="house-zoom-in" aria-label="Zoom in">+</button>
-    <button type="button" id="house-zoom-out" aria-label="Zoom out">−</button>
-    <button type="button" id="house-reset-cam" data-i18n-en="Reset" data-i18n-zh="重置">Reset</button>
+  <button type="button" id="house-reset-cam" class="house-reset-floating" hidden data-i18n-en="Reset view" data-i18n-zh="重置视角">Reset view</button>
+
+  <div class="house-dock" id="house-dock" aria-label="Keyboard accessible objects and doorways in this room (Tab to reveal)"></div>
+
+  <div id="house-inworld-stage" class="house-inworld-stage" role="region" aria-labelledby="house-panel-title" hidden>
+    <div class="house-diegetic-sheet" id="house-diegetic-sheet" data-surface="open-book-spread">
+      <div class="house-panel-bar">
+        <div class="house-panel-bar-left">
+          <button type="button" id="house-panel-lang" data-i18n-en="中文" data-i18n-zh="EN">中文</button>
+          <span class="house-panel-room-tag" id="house-panel-room-tag"></span>
+        </div>
+        <button type="button" id="house-panel-return" class="house-return-pill">
+          <span id="house-return-text" data-i18n-en="Put back · Esc" data-i18n-zh="放回原处 · Esc">Put back · Esc</span>
+        </button>
+      </div>
+      <div class="house-panel-body" id="house-panel-body"></div>
+    </div>
   </div>
 
-  <div class="house-dock" id="house-dock" aria-label="Objects and doorways in this room"></div>
-
-  <dialog id="house-panel" aria-labelledby="house-panel-title">
-    <form method="dialog" class="house-panel-bar">
-      <div class="house-panel-bar-left">
-        <button type="button" id="house-panel-lang" data-i18n-en="中文" data-i18n-zh="EN">中文</button>
-        <span class="house-panel-room-tag" id="house-panel-room-tag"></span>
+  <div id="house-collection" class="house-journal-stage" role="region" aria-labelledby="house-collection-title" hidden>
+    <div class="house-journal-book">
+      <div class="house-panel-bar">
+        <div class="house-panel-bar-left">
+          <button type="button" id="house-collection-lang" data-i18n-en="中文" data-i18n-zh="EN">中文</button>
+          <span class="house-panel-room-tag" id="house-collection-stats">0 / 31</span>
+        </div>
+        <button type="button" id="house-collection-close" class="house-return-pill" data-i18n-en="Close journal · Esc" data-i18n-zh="合上图鉴手账 · Esc">Close journal · Esc</button>
       </div>
-      <button autofocus class="house-panel-close" data-i18n-en="Close ×" data-i18n-zh="关闭 ×">Close ×</button>
-    </form>
-    <div class="house-panel-body" id="house-panel-body"></div>
-  </dialog>
-
-  <dialog id="house-collection" aria-labelledby="house-collection-title">
-    <form method="dialog" class="house-panel-bar">
-      <div class="house-panel-bar-left">
-        <button type="button" id="house-collection-lang" data-i18n-en="中文" data-i18n-zh="EN">中文</button>
-        <span class="house-panel-room-tag" id="house-collection-stats">0 / 31</span>
-      </div>
-      <button autofocus class="house-panel-close" data-i18n-en="Close ×" data-i18n-zh="关闭 ×">Close ×</button>
-    </form>
-    <div class="house-collection-body" id="house-collection-body"></div>
-  </dialog>
+      <div class="house-collection-body" id="house-collection-body"></div>
+    </div>
+  </div>
 </section>
 
 <div class="house-directory-shell" id="house-text-fallback" tabindex="-1">
