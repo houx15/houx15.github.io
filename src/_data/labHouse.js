@@ -827,10 +827,217 @@ export default async function buildLabHouse() {
     },
   ];
 
+  // Container & discovery clue metadata for every object and secret
+  // (Never shows project names before discovery; every item lives in an openable physical thing.)
+  const containerMeta = {
+    'obj-mind-imprint': {
+      kind: 'monitor',
+      container: 'monitor',
+      clueLabel: { en: 'Sleeping Desk Monitor', zh: '休眠中的书桌显示器' },
+      verb: { en: 'Wake monitor', zh: '唤醒屏幕' },
+    },
+    'obj-booky-epub': {
+      kind: 'eink',
+      container: 'book',
+      clueLabel: { en: 'Linen Reading Folio', zh: '亚麻阅读夹' },
+      verb: { en: 'Open folio', zh: '翻开阅读夹' },
+    },
+    'obj-dailynuts': {
+      kind: 'morning-box',
+      container: 'box',
+      clueLabel: { en: 'Tied Morning Parcel Box', zh: '系绳晨间包裹盒' },
+      verb: { en: 'Open box', zh: '打开盒子' },
+    },
+    'obj-lingloom': {
+      kind: 'flashcard-box',
+      container: 'box',
+      clueLabel: { en: 'Cedar Index Box', zh: '雪松木索引盒' },
+      verb: { en: 'Lift lid', zh: '掀开木盒' },
+    },
+    'obj-vocab-builder': {
+      kind: 'side-drawer',
+      container: 'drawer',
+      clueLabel: { en: 'Side-Table Drawer', zh: '边桌小抽屉' },
+      verb: { en: 'Pull drawer', zh: '拉开抽屉' },
+    },
+    'obj-knoweia': {
+      kind: 'laptop',
+      container: 'book',
+      clueLabel: { en: 'Closed Silver Laptop', zh: '合上的银色笔记本' },
+      verb: { en: 'Lift screen', zh: '掀开电脑' },
+    },
+    'obj-lit-flow': {
+      kind: 'pinboard',
+      container: 'board',
+      clueLabel: { en: 'Pinned Corkboard', zh: '钉满便签的软木板' },
+      verb: { en: 'Inspect threads', zh: '拉近软木板' },
+    },
+    'obj-claude-coach': {
+      kind: 'desk-drawer',
+      container: 'drawer',
+      clueLabel: { en: 'Right Desk Drawer', zh: '书桌右侧抽屉' },
+      verb: { en: 'Pull drawer', zh: '拉开抽屉' },
+    },
+    'obj-opinion-structures': {
+      kind: 'envelope-survey',
+      container: 'envelope',
+      clueLabel: { en: 'Wax-Sealed Survey Packet', zh: '火漆封口问卷袋' },
+      verb: { en: 'Unseal packet', zh: '拆开封口' },
+    },
+    'obj-llm-as-reviewer': {
+      kind: 'clipboard-stamp',
+      container: 'envelope',
+      clueLabel: { en: 'Stamped Referee Folder', zh: '盖章评审文件夹' },
+      verb: { en: 'Open folder', zh: '翻开文件夹' },
+    },
+    'obj-trust-imputation': {
+      kind: 'ledger-lens',
+      container: 'book',
+      clueLabel: { en: 'Bound Green Ledger', zh: '深绿布面台账' },
+      verb: { en: 'Open ledger', zh: '翻开台账' },
+    },
+    'obj-nlp-review': {
+      kind: 'atlas-book',
+      container: 'book',
+      clueLabel: { en: 'Thick Teal Volume', zh: '厚青色精装书' },
+      verb: { en: 'Pull book', zh: '抽出厚书' },
+    },
+    'obj-friends-polarization': {
+      kind: 'network-mobile',
+      container: 'mobile',
+      clueLabel: { en: 'Hanging Brass Mobile', zh: '黄铜几何悬饰' },
+      verb: { en: 'Spin mobile', zh: '轻拨悬饰' },
+    },
+    'obj-policy-diffusion': {
+      kind: 'scroll-tube',
+      container: 'scroll',
+      clueLabel: { en: 'Ribbon-Tied Scroll', zh: '系带档案卷轴' },
+      verb: { en: 'Unroll scroll', zh: '展开卷轴' },
+    },
+    'obj-review-hub': {
+      kind: 'envelope-red',
+      container: 'envelope',
+      clueLabel: { en: 'Red-Ribbon Proof Envelope', zh: '红绳校样信封' },
+      verb: { en: 'Open envelope', zh: '拆开信封' },
+    },
+    'obj-software-labor': {
+      kind: 'envelope-scale',
+      container: 'envelope',
+      clueLabel: { en: 'Kraft Dossier & Scale', zh: '牛皮档案袋与小天平' },
+      verb: { en: 'Unseal dossier', zh: '拆开档案袋' },
+    },
+    'obj-mass-notes': {
+      kind: 'spiral-notebook',
+      container: 'book',
+      clueLabel: { en: 'Closed Spiral Notebook', zh: '合上的方格线圈本' },
+      verb: { en: 'Flip open', zh: '翻开笔记' },
+    },
+    'obj-personal-benchmark': {
+      kind: 'locker-50',
+      container: 'locker',
+      clueLabel: { en: 'Trail Locker #050', zh: '050 号运动储物柜' },
+      verb: { en: 'Open locker', zh: '打开储物柜' },
+    },
+    'obj-protect-brain': {
+      kind: 'locker-70',
+      container: 'locker',
+      clueLabel: { en: 'Gym Locker #070', zh: '070 号训练储物柜' },
+      verb: { en: 'Open locker', zh: '打开储物柜' },
+    },
+    'obj-edadreams': {
+      kind: 'retro-tv',
+      container: 'tv',
+      clueLabel: { en: 'Retro CRT TV (off)', zh: '关机中的复古电视' },
+      verb: { en: 'Switch on TV', zh: '打开电视' },
+    },
+    'obj-podcast-cutter': {
+      kind: 'podcast-booth',
+      container: 'tape-deck',
+      clueLabel: { en: 'Reel-to-Reel Tape Deck', zh: '开盘磁带机' },
+      verb: { en: 'Switch on deck', zh: '开启磁带机' },
+    },
+    'obj-garden-wasteland': {
+      kind: 'glass-jar',
+      container: 'jar',
+      clueLabel: { en: 'Corked Glass Terrarium Jar', zh: '木塞玻璃微景观罐' },
+      verb: { en: 'Pop jar lid', zh: '拔开木塞' },
+    },
+    'obj-time-essay': {
+      kind: 'hourglass',
+      container: 'jar',
+      clueLabel: { en: 'Brass Sand Glass', zh: '黄铜流沙瓶' },
+      verb: { en: 'Flip glass', zh: '翻转沙漏' },
+    },
+    'secret-photo-album': {
+      kind: 'photo-album',
+      container: 'book',
+      clueLabel: { en: 'Leather-Bound Book', zh: '窗边深棕皮面书' },
+      verb: { en: 'Open book', zh: '翻开皮面书' },
+    },
+    'secret-time-machine': {
+      kind: 'time-machine',
+      container: 'time-machine',
+      clueLabel: { en: 'Humming Brass Cabinet', zh: '嗡嗡作响的黄铜柜' },
+      verb: { en: 'Open hatch', zh: '打开柜门' },
+    },
+    'secret-bookshelf': {
+      kind: 'secret-book',
+      container: 'book',
+      clueLabel: { en: 'Tilted Crimson Spine', zh: '探出头的深红书脊' },
+      verb: { en: 'Pull spine', zh: '拉动红书' },
+    },
+    'secret-desk-tea': {
+      kind: 'tea-mug',
+      container: 'mug',
+      clueLabel: { en: 'Steaming Terracotta Mug', zh: '冒热气的陶土杯' },
+      verb: { en: 'Lift lid & sip', zh: '揭盖喝茶' },
+    },
+    'secret-aid-station': {
+      kind: 'aid-station',
+      container: 'jar',
+      clueLabel: { en: 'Aid-Station Jar & Cups', zh: '补给桌玻璃罐与纸杯' },
+      verb: { en: 'Open jar', zh: '打开补给罐' },
+    },
+    'secret-trail-map': {
+      kind: 'trail-map',
+      container: 'map',
+      clueLabel: { en: 'Pinned Mountain Map', zh: '钉着金钉的等高线图' },
+      verb: { en: 'Inspect pins', zh: '细看路线图' },
+    },
+    'secret-gashapon': {
+      kind: 'gashapon',
+      container: 'gashapon',
+      clueLabel: { en: 'Glass-Dome Capsule Machine', zh: '玻璃圆顶扭蛋机' },
+      verb: { en: 'Crank capsule', zh: '拧出扭蛋' },
+    },
+    'secret-poetry-magnets': {
+      kind: 'poetry-board',
+      container: 'board',
+      clueLabel: { en: 'Pastel Magnetic Wall Board', zh: '淡绿词贴磁力板' },
+      verb: { en: 'Inspect magnets', zh: '拨动磁贴' },
+    },
+  };
+
+  // Enrich objects and secrets with container metadata + tuned locker/TV placements
+  const enrichedObjects = objects.map((o) => {
+    const m = containerMeta[o.id] || {};
+    const posOverrides = {
+      'obj-personal-benchmark': { x: -136, y: 0, z: -98 },
+      'obj-protect-brain': { x: 112, y: 0, z: 32 },
+      'obj-edadreams': { x: -116, y: 0, z: -102 },
+    };
+    return { ...o, ...(posOverrides[o.id] || {}), ...m };
+  });
+
+  const enrichedSecrets = secrets.map((s) => ({
+    ...s,
+    ...(containerMeta[s.id] || {}),
+  }));
+
   return {
     rooms,
-    objects,
-    secrets,
+    objects: enrichedObjects,
+    secrets: enrichedSecrets,
     races,
     timelineEras,
     capsules,

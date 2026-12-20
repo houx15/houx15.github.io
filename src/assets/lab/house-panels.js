@@ -40,6 +40,18 @@ export function createSoundFx() {
       if (enabled) tone(523.25, 0.12, 'triangle', 0.05);
     },
     click: () => tone(380, 0.06, 'triangle', 0.045),
+    openBox: () => {
+      tone(310, 0.07, 'triangle', 0.05, 0);
+      tone(465, 0.11, 'sine', 0.055, 0.06);
+    },
+    drawer: () => {
+      tone(195, 0.12, 'sawtooth', 0.028, 0);
+      tone(290, 0.09, 'triangle', 0.04, 0.07);
+    },
+    tvOn: () => {
+      tone(160, 0.08, 'sine', 0.045, 0);
+      tone(620, 0.16, 'sine', 0.05, 0.05);
+    },
     door: () => {
       tone(240, 0.09, 'triangle', 0.05, 0);
       tone(320, 0.11, 'triangle', 0.045, 0.07);
@@ -543,7 +555,7 @@ function buildInteractiveWidget(playMode, lang, houseData, callbacks) {
   return '';
 }
 
-export function renderHousePanel(container, { target, catalogItem, houseData, lang, onMoodChange, onJumpObject, onTuanziSpeak, sound }) {
+export function renderHousePanel(container, { target, catalogItem, houseData, lang, isNewDiscovery, onMoodChange, onJumpObject, onTuanziSpeak, sound }) {
   const zh = lang === 'zh';
   const isSecret = target.kind === 'secret';
   const entry = target.entry;
@@ -552,6 +564,13 @@ export function renderHousePanel(container, { target, catalogItem, houseData, la
   const whyLine = isSecret
     ? entry.tuanziReaction[lang]
     : entry.whyObject[lang];
+  const containerCue = entry.clueLabel ? entry.clueLabel[lang] : '';
+  const revealBanner = isNewDiscovery
+    ? `<div class="house-reveal-banner" role="status">
+        <span>✦ ${zh ? '新发现！' : 'NEW DISCOVERY!'}</span>
+        <small>${escapeHtml(containerCue)} → ${escapeHtml(title)}</small>
+      </div>`
+    : '';
 
   const widgetHtml = buildInteractiveWidget(entry.playMode, lang, houseData, { onMoodChange, onTuanziSpeak, sound });
 
@@ -571,12 +590,13 @@ export function renderHousePanel(container, { target, catalogItem, houseData, la
       ? `<div class="house-neighbors">
           <p>${zh ? '顺着线索逛逛相关物件' : 'Walk over to related objects'}</p>
           <div class="hw-chip-row">
-            ${neighbors.map((n) => `<button type="button" class="hw-chip" data-jump-obj="${n.id}">${escapeHtml(n.short[lang])}</button>`).join('')}
+            ${neighbors.map((n) => `<button type="button" class="hw-chip" data-jump-obj="${n.id}">${escapeHtml(n.clueLabel ? n.clueLabel[lang] : n.short[lang])}</button>`).join('')}
           </div>
         </div>`
       : '';
 
     detailsHtml = `
+      ${revealBanner}
       <div class="house-badges">
         <span class="house-badge house-badge-${entry.room}">${escapeHtml(entry.label[lang])}</span>
         <span class="house-lang-badge">${escapeHtml(catalogItem.langBadge[lang])}</span>
@@ -593,6 +613,7 @@ export function renderHousePanel(container, { target, catalogItem, houseData, la
     `;
   } else {
     detailsHtml = `
+      ${revealBanner}
       <div class="house-badges">
         <span class="house-badge house-badge-secret">✦ ${zh ? '隐藏彩蛋' : 'Hidden Secret'}</span>
         <span class="house-lang-badge">${escapeHtml(entry.room.toUpperCase())}</span>

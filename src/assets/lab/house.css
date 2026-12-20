@@ -117,13 +117,24 @@
 }
 
 .house-secrets-pill {
-  padding: 4px 6px 4px 12px;
-  gap: 8px;
+  padding: 3px 6px 3px 4px;
+  gap: 6px;
   font-size: 12.5px;
   font-weight: 700;
   color: #2c1e16;
 }
-.house-secret-star { color: #a66208; font-size: 14px; }
+.house-collection-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px !important;
+  min-height: 30px !important;
+  border-radius: 18px !important;
+  color: #2c1e16 !important;
+  font-weight: 700 !important;
+}
+.house-collection-trigger:hover { background: rgba(140, 63, 38, 0.12) !important; }
+.house-secret-star { color: #9c5907; font-size: 14px; }
 
 .house-stage button {
   padding: 0 11px;
@@ -220,6 +231,16 @@
   background: #fdf0d1 !important;
   color: #5e3804 !important;
   border-color: #c88e28 !important;
+}
+.house-dock-btn.is-discovered {
+  background: #e9f3ee !important;
+  color: #164935 !important;
+  border-color: #7eb09a !important;
+}
+.house-dock-btn.is-unopened {
+  background: var(--pill-bg) !important;
+  color: #4b392e !important;
+  border-style: dashed !important;
 }
 .house-dock-btn.is-selected {
   background: #2c1e16 !important;
@@ -714,11 +735,91 @@
 .house-plain-list a { color: #194f5c; font-weight: 600; }
 .house-muted { color: #524237; }
 
+/* Discovery Reveal Banner & Game Collection Book Dialog */
+.house-reveal-banner {
+  background: linear-gradient(135deg, #8c3f26, #b85d30);
+  color: #fffaf0;
+  border-radius: 12px;
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.house-reveal-banner span { font-size: 11.5px; font-weight: 800; letter-spacing: 0.05em; }
+.house-reveal-banner small { font-size: 12.5px; color: #fcecd5; }
+
+#house-collection {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  width: min(680px, 94vw);
+  max-height: min(82dvh, 720px);
+  border: 1.5px solid #cbbda3;
+  border-radius: 22px;
+  background: #fffdf7;
+  color: #231a14;
+  box-shadow: 0 22px 60px rgba(24, 16, 10, 0.32);
+  overscroll-behavior: contain;
+}
+#house-collection::backdrop { background: rgba(24, 18, 13, 0.38); }
+.house-collection-body {
+  padding: 16px 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.hc-header h2 { margin: 0 0 4px; font: 700 1.4rem/1.2 var(--lab-font-serif); }
+.hc-header p { margin: 0; font-size: 13.5px; color: #524237; }
+.hc-room-group h3 {
+  margin: 0 0 9px;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #5b4334;
+  display: flex;
+  justify-content: space-between;
+}
+.hc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 8px;
+}
+.hc-card {
+  display: flex !important;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 11px !important;
+  border-radius: 12px !important;
+  text-align: left;
+  white-space: normal !important;
+  min-height: 54px !important;
+}
+.hc-card.is-found {
+  background: #f5efe2 !important;
+  border: 1.5px solid #b89f79 !important;
+  color: #231a14 !important;
+}
+.hc-card.is-found.is-secret {
+  background: #fdf2d6 !important;
+  border-color: #c88e28 !important;
+}
+.hc-card.is-locked {
+  background: #faf7f0 !important;
+  border: 1.5px dashed #cbbba0 !important;
+  color: #524237 !important;
+}
+.hc-card:hover { border-color: #8c3f26 !important; background: #faecda !important; }
+.hc-icon { font-size: 18px; flex: none; }
+.hc-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.hc-text strong { font-size: 12.5px; line-height: 1.25; }
+.hc-text small { font-size: 11px; color: #5b4a3e; font-weight: 500; }
+
 /* Hide floating chrome while reading dialog */
-.house-body:has(#house-panel[open]) :is(.lab-topbar, .house-left-hud, .house-right-hud, .house-cam-bar, .house-dock, .house-tuanzi-bubble) {
+.house-body:has(:is(#house-panel[open], #house-collection[open])) :is(.lab-topbar, .house-left-hud, .house-right-hud, .house-cam-bar, .house-dock, .house-tuanzi-bubble) {
   visibility: hidden;
 }
-html:has(#house-panel[open]) { overflow: hidden; }
+html:has(:is(#house-panel[open], #house-collection[open])) { overflow: hidden; }
 html:has(.house-body) { scroll-behavior: auto; }
 
 @media (max-width: 1040px) {

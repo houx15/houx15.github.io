@@ -14,7 +14,7 @@ protoJs: /assets/lab/house.js
   <div class="house-left-hud">
     <div class="house-title-block">
       <h1 data-i18n-en="Yuxin’s House" data-i18n-zh="侯煜欣的小屋">Yuxin’s House</h1>
-      <p class="house-room-sub" id="house-room-sub" data-i18n-en="Study · Poke furniture, follow doorways, hunt 8 secrets" data-i18n-zh="书房 · 点点家具、穿过门洞、寻找 8 个隐藏彩蛋">Study · Poke furniture, follow doorways, hunt 8 secrets</p>
+      <p class="house-room-sub" id="house-room-sub" data-i18n-en="Study · Open boxes, drawers, books &amp; packets to discover what’s inside" data-i18n-zh="书房 · 试着打开盒子、抽屉、书本与信封，发现藏在里面的故事">Study · Open boxes, drawers, books &amp; packets to discover what’s inside</p>
     </div>
 
     <div class="house-nav-cluster" aria-label="House rooms and floor plan">
@@ -28,9 +28,11 @@ protoJs: /assets/lab/house.js
   </div>
 
   <div class="house-right-hud">
-    <div class="house-secrets-pill" aria-label="Hidden secrets progress">
-      <span class="house-secret-star" aria-hidden="true">✦</span>
-      <span id="house-secret-count" aria-live="polite" data-i18n-en="Found 0/8 secrets" data-i18n-zh="已发现 0/8 彩蛋">Found 0/8 secrets</span>
+    <div class="house-secrets-pill" aria-label="Collection book and hints">
+      <button type="button" id="house-collection-btn" class="house-collection-trigger">
+        <span class="house-secret-star" aria-hidden="true">📖</span>
+        <span id="house-secret-count" aria-live="polite" data-i18n-en="Found 0/31 · 0/8 secrets" data-i18n-zh="已发现 0/31 · 0/8 彩蛋">Found 0/31 · 0/8 secrets</span>
+      </button>
       <button type="button" id="house-hint-btn" class="house-mini-btn" data-i18n-en="Hint" data-i18n-zh="线索">Hint</button>
     </div>
     <div class="house-mood-bar" role="group" aria-label="Window weather and sound">
@@ -46,7 +48,7 @@ protoJs: /assets/lab/house.js
 
   <div class="house-tuanzi-bubble" id="house-tuanzi-bubble" aria-live="polite">
     <span class="house-bubble-avatar" id="house-bubble-avatar">{% include 'dumpling.njk' %}</span>
-    <span id="house-tuanzi-text" data-i18n-en="Welcome home! Click the e-ink reader, survey stack, or hunt hidden secrets." data-i18n-zh="欢迎来家里做客！点点墨水屏、问卷摞，或找找隐藏彩蛋。">Welcome home! Click the e-ink reader, survey stack, or hunt hidden secrets.</span>
+    <span id="house-tuanzi-text" data-i18n-en="Welcome home! Try opening a box, drawer, book, or envelope to see what’s hidden inside." data-i18n-zh="欢迎来家里做客！点开桌上的盒子、抽屉、书本或信封，看看里面藏着什么。">Welcome home! Try opening a box, drawer, book, or envelope to see what’s hidden inside.</span>
   </div>
 
   <div class="house-cam-bar" aria-label="3D view controls">
@@ -68,6 +70,17 @@ protoJs: /assets/lab/house.js
       <button autofocus class="house-panel-close" data-i18n-en="Close ×" data-i18n-zh="关闭 ×">Close ×</button>
     </form>
     <div class="house-panel-body" id="house-panel-body"></div>
+  </dialog>
+
+  <dialog id="house-collection" aria-labelledby="house-collection-title">
+    <form method="dialog" class="house-panel-bar">
+      <div class="house-panel-bar-left">
+        <button type="button" id="house-collection-lang" data-i18n-en="中文" data-i18n-zh="EN">中文</button>
+        <span class="house-panel-room-tag" id="house-collection-stats">0 / 31</span>
+      </div>
+      <button autofocus class="house-panel-close" data-i18n-en="Close ×" data-i18n-zh="关闭 ×">Close ×</button>
+    </form>
+    <div class="house-collection-body" id="house-collection-body"></div>
   </dialog>
 </section>
 

@@ -88,6 +88,7 @@ test('built _site has isolated /lab/1..4 prototypes with zero leakage onto live 
   assert.match($h('meta[name="viewport"]').attr('content'), /viewport-fit=cover/);
   assert.equal($h('.house-stage canvas#house-canvas').length, 1);
   assert.equal($h('dialog#house-panel').length, 1);
+  assert.equal($h('dialog#house-collection').length, 1);
   assert.equal($h('.house-skip').attr('href'), '#house-text-fallback');
   assert.ok(houseHtml.includes('/assets/lab/house.js'));
   assert.ok(houseHtml.includes('/assets/lab/house.css'));
@@ -99,6 +100,9 @@ test('built _site has isolated /lab/1..4 prototypes with zero leakage onto live 
   const secretIds = new Set(houseData.secrets.map((s) => s.id));
   assert.ok(secretIds.has('secret-photo-album'));
   assert.ok(secretIds.has('secret-time-machine'));
+  for (const entry of [...houseData.objects, ...houseData.secrets]) {
+    assert.ok(entry.container && entry.clueLabel?.en && entry.clueLabel?.zh && entry.verb?.en, `Missing container metadata on ${entry.id}`);
+  }
 
   const mappedCatalogIds = new Set(houseData.objects.map((o) => o.catalogId));
   const fallbackLinks = new Set($h('#house-text-fallback a').map((_, a) => $h(a).attr('href')).get());
