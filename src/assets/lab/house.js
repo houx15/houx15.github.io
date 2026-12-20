@@ -4,6 +4,20 @@ import { createSoundFx, renderHousePanel } from './house-panels.js';
 
 const DISCOVERED_KEY = 'houx15_house_discovered_v2';
 const IDLE_HINT_MS = 20000;
+const WANDER_MS = 7500;
+
+function detectLocalMood() {
+  const hr = new Date().getHours();
+  if (hr >= 6 && hr < 17) return 'sunlit';
+  if (hr >= 17 && hr < 20) return 'dusk';
+  return 'lamp';
+}
+
+const ROOM_LOADERS = {
+  study: () => import('./house-room-study.js').then((m) => ({ drawRoom: m.drawStudyRoom, wanderSpots: m.STUDY_WANDER_SPOTS })),
+  sports: () => import('./house-room-sports.js').then((m) => ({ drawRoom: m.drawSportsRoom, wanderSpots: m.SPORTS_WANDER_SPOTS })),
+  fun: () => import('./house-room-fun.js').then((m) => ({ drawRoom: m.drawFunRoom, wanderSpots: m.FUN_WANDER_SPOTS })),
+};
 
 const CONTAINER_ICONS = {
   box: '📦',
@@ -120,6 +134,8 @@ async function initHouse() {
     hintedId: null,
     discovered: initialDiscovered,
     openAnim: initialOpenAnim,
+    roomModules: {},
+    roomPromises: {},
     particles: [],
     hitTargets: [],
     labels: [],
@@ -131,10 +147,26 @@ async function initHouse() {
     lastX: 0,
     lastY: 0,
     lastActivity: performance.now(),
+    lastWander: performance.now(),
+    wanderIdx: 0,
     idleHintGivenFor: null,
     pendingOpenTimer: null,
     t: 0,
   };
+
+  function ensureRoomLoaded(roomId) {
+    if (roomId === 'overview') {
+      return Promise.all(['study', 'sports', 'fun'].map((id) => ensureRoomLoaded(id)));
+    }
+    if (state.roomModules[roomId]) return Promise.resolve(state.roomModules[roomId]);
+    if (!state.roomPromises[roomId] && ROOM_LOADERS[roomId]) {
+      state.roomPromises[roomId] = ROOM_LOADERS[roomId]().then((mod) => {
+        state.roomModules[roomId] = mod;
+        return mod;
+      });
+    }
+    return state.roomPromises[roomId] || Promise.resolve(null);
+  }
 
   motionQuery.addEventListener('change', () => {
     state.reducedMotion = motionQuery.matches;
@@ -212,9 +244,11 @@ async function initHouse() {
 
   function enterRoom(roomId, playSfx = true) {
     markActivity();
+    ensureRoomLoaded(roomId);
     const changed = state.room !== roomId;
     state.room = roomId;
     state.hintedId = null;
+    state.lastWander = performance.now();
     if (changed && !state.reducedMotion) state.roomTransition = 1;
 
     if (roomId === 'overview') {
@@ -737,6 +771,23 @@ async function initHouse() {
       state.roomTransition = Math.max(0, state.roomTransition - dt * 3.1);
     }
 
+    // Autonomous Tuanzi wandering across cozy room waypoints when idle (respects reduced motion)
+    if (!state.reducedMotion && !state.dragging && !panel.open && !collectionDlg?.open && state.room !== 'overview') {
+      if (now - state.lastWander > WANDER_MS) {
+        state.lastWander = now;
+        const spots = state.roomModules[state.room]?.wanderSpots;
+        if (spots?.length) {
+          state.wanderIdx = (state.wanderIdx + 1) % spots.length;
+          const sp = spots[state.wanderIdx];
+          const off = getRoomOffset(state.room);
+          state.tuanziRoom = state.room;
+          state.tuanziTargetX = off.ox + sp.x;
+          state.tuanziTargetZ = off.oz + sp.z;
+          state.tuanziMood = state.wanderIdx % 2 === 0 ? 'calm' : 'happy';
+        }
+      }
+    }
+
     // Gentle ~20-second idle hint when visitor hasn't poked anything
     if (!panel.open && !collectionDlg?.open && state.room !== 'overview') {
       if (now - state.lastActivity > IDLE_HINT_MS) {
@@ -766,8 +817,9 @@ async function initHouse() {
 
   // Deterministic verification & capture hook
   window.__houseLab = {
-    enterRoom: (r) => enterRoom(r, false),
+    enterRoom: async (r) => { await ensureRoomLoaded(r); enterRoom(r, false); },
     setMood: (m) => setMood(m),
+    loadedRooms: () => Object.keys(state.roomModules),
     hoverItem: (id) => { state.hoveredId = id || null; },
     openItem: (id, opts = {}) => {
       const match = entryById.get(id);
@@ -801,7 +853,8 @@ async function initHouse() {
     },
   };
 
-  setMood('sunlit');
+  await ensureRoomLoaded('study');
+  setMood(detectLocalMood());
   updateRoomHeader();
   updateProgressCounter();
   renderDock();

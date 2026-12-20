@@ -96,6 +96,8 @@
   font-weight: 600;
   color: #4a372b;
 }
+.house-body[data-house-mood="dusk"] { background: #e8c4a6; }
+.house-body[data-house-mood="dusk"] #house-canvas { background: #e8c4a6; }
 .house-body[data-house-mood="lamp"] { background: #1c2334; }
 .house-body[data-house-mood="lamp"] #house-canvas { background: #1c2334; }
 .house-body[data-house-mood="lamp"] .house-title-block h1 { color: #fff6e4; }
