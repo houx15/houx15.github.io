@@ -118,3 +118,91 @@ Opened `https://felixrieseberg.com/?room=1` in headless Chrome with Apple Metal 
   - Desktop `1440×900`: [`house-study-1440.png`](docs/lab-previews/house-study-1440.png), [`house-sports-1440.png`](docs/lab-previews/house-sports-1440.png), [`house-fun-1440.png`](docs/lab-previews/house-fun-1440.png), [`house-overview-1440.png`](docs/lab-previews/house-overview-1440.png), [`house-album-1440.png`](docs/lab-previews/house-album-1440.png), [`house-timemachine-1440.png`](docs/lab-previews/house-timemachine-1440.png), [`house-collection-1440.png`](docs/lab-previews/house-collection-1440.png).
   - Mobile `390×844`: [`house-study-390.png`](docs/lab-previews/house-study-390.png), [`house-sports-390.png`](docs/lab-previews/house-sports-390.png), [`house-fun-390.png`](docs/lab-previews/house-fun-390.png), [`house-fun-after-390.png`](docs/lab-previews/house-fun-after-390.png).
   - End-to-end 3-transition GIF (Leather Book → Photo Album spread; Morning Parcel Box → *DailyNuts* broadsheet; Retro CRT TV → *EdaDreams* detective screen — open, interact/read, return): [`house-three-transitions-v4.gif`](docs/lab-previews/house-three-transitions-v4.gif).
+
+---
+
+## v5 Medium-True Physical Object Overhaul (Zero Panels / Overlay Boxes)
+
+### Architectural Shift from v4 to v5
+- **Zero overlay panels, cards, or reading panes**: Removed `.house-diegetic-sheet`, `.house-panel-bar`, and side-panel card chrome completely. Clicking any object dives the camera straight into the centered object (`2.45×` zoom, zero sideways panel offset), animates its room sprite open, and transitions directly into the **physical object itself as the full interface**, hand-styled in the same Warm Ink & Gouache Storybook aesthetic (`#2B1D14` sepia ink borders, cotton-paper grain, walnut, brass, leather, Tyvek, phosphor glass, and cinnabar ink).
+- **Modular medium engine**:
+  - [`src/assets/lab/house-panels.js`](src/assets/lab/house-panels.js): Procedural Web Audio foley synthesizer (`createSoundFx()`, off by default), draggable & clickable two-page book page-curl engine (`mountInteractiveBook()`), 6 book/album/shelf media, and the two-page **Stamped Field Collection Book** (`renderStampedCollectionBook()`).
+  - [`src/assets/lab/house-media-devices.js`](src/assets/lab/house-media-devices.js): 7 mechanical & electronic physical devices (`vinyl-turntable`, `cassette-tape-deck`, `crt-television`, `laptop-desktop`, `monitor-os`, `nixie-chronometer`, `gashapon-machine`).
+  - [`src/assets/lab/house-media-tactile.js`](src/assets/lab/house-media-tactile.js): 18 paper, wood, brass, locker, race-bib, wall-board, map, and botanical artifacts.
+- **Game feel & Collection Book stamping**:
+  - Discovering any object or secret presses a fresh angled cinnabar seal (`FOUND · STAMPED / 已收录 · 小屋图鉴`) onto the artifact, pulses the top-right Collection Book counter with a rubber-stamp thump, and stamps a permanent red seal into the two-page page-curl Field Stamp Album (`#house-collection-mount`).
+  - Optional procedural Web Audio foley (strictly off by default until the visitor enables Sound) provides tactile feedback for paper page-turns, book thuds, wax-seal cracks, 33⅓ RPM vinyl needle drops (with warm low-pass analog maj7 chords), cassette transport clunks, CRT horizontal cathode warm-up hums, locker clanks, brass crank ratchets, capsule pops, coach whistle chirps, and water pours.
+
+### Complete 31-Object Physical Medium Mapping
+
+| # | Entry ID | Room | In-Room Clue | Medium Key | Medium-True Interaction & In-World Return |
+|---|---|---|---|---|---|
+| 1 | `obj-nlp-review` | Study | Thick Teal Volume | `two-page-book` | Two-page clothbound book spread (*NLP for Social Science Research*, CJS 2025); drag or click bottom corners (or `←`/`→`) to curl pages and tap printed methods tree nodes. Return: *Close book*. |
+| 2 | `obj-trust-imputation` | Study | Bound Green Ledger | `two-page-ledger` | Two-page bound green survey ledger (*CFPS Trust Imputation*); tap `[MISSING · LOUPE]` ledger cells to inspect MNAR & local-context imputation on cotton ledger paper. Return: *Close survey ledger*. |
+| 3 | `obj-mass-notes` | Study | Closed Spiral Notebook | `spiral-graph-notebook` | Wire-o spiral graph-paper lab notebook (*Multi-Agent Workflow Search*); curl pages from Round 1 trajectory SFT sketch to Round 2 marginal-gain limits. Return: *Close spiral notebook*. |
+| 4 | `obj-booky-epub` | Study | Linen Reading Folio | `eink-folio-book` | Open linen book folio with Ex Libris pocket on left and 300-PPI matte e-ink slate on right; brush sentences to highlight and toggle Warm Paper / Night Ink. Return: *Close reading folio*. |
+| 5 | `secret-photo-album` | Study | Leather-Bound Book | `photo-album-book` | Stitched brown leather photo album; curl pages across mounted photos held by four black triangular archival photo corners with handwritten captions (`portrait.jpg` + 5 marked `[PLACEHOLDER]` slots). Return: *Close leather album*. |
+| 6 | `secret-bookshelf` | Study | Tilted Crimson Spine | `secret-book-nook` | Secret walnut bookshelf compartment; pull vertical painted book spines out from the shelf to read the open Ex Libris bookplate (`2` own works + `4` `[PLACEHOLDER]` slots). Return: *Slide secret shelf shut*. |
+| 7 | `obj-time-essay` | Fun | Vinyl Sleeve & Turntable | `vinyl-turntable` | Illustrated cardboard LP jacket + carved walnut turntable (*This Is How I Learn About Time*); slide the 33⅓ RPM vinyl out onto the platter, drop the pivoting brass tonearm to spin grooves & read center track label (warm chord plays only if Sound is enabled). Return: *Lift needle & sleeve LP*. |
+| 8 | `obj-podcast-cutter` | Fun | Cassette & Tape Deck | `cassette-tape-deck` | Brushed-aluminum *涌现FM* master cassette deck; push floating cassette into smoked-acrylic well, press `[ PLAY ]` to spin spoked tape hubs & bounce VU needles, and snip AI-marked red tape segments on the magnetic splice rail. Return: *Eject cassette*. |
+| 9 | `obj-edadreams` | Fun | Retro CRT TV (off) | `crt-television` | Rabbit-ear walnut CRT television (*EdaDreams*); clicks on with horizontal cathode beam warm-up into curved emerald phosphor glass where you solve the 10-token context-budget detective case, or twist rotary `POWER` knob off. Return: *Switch off TV knob*. |
+| 10 | `obj-knoweia` | Study | Closed Silver Laptop | `laptop-desktop` | Hinged silver laptop lid opening to a tiny playable KnoweiaOS desktop with a dark Python zsh Socratic tutor terminal window beside a paper `README.md` window. Return: *Close laptop lid*. |
+| 11 | `obj-mind-imprint` | Study | Sleeping Desk Monitor | `monitor-os` | Studio display bezel with yellow `"Hunch 1st!"` sticky note; write or ink a sample human hunch on pinned Card 01 to unseal AI scaffolding Card 02, or tap the chin `STANDBY` LED. Return: *Sleep monitor*. |
+| 12 | `secret-time-machine` | Study | Humming Brass Cabinet | `nixie-chronometer` | Riveted brass chronometer cabinet with 4 glowing amber Nixie tubes (`2015`–`2026`), rotary brass gear wheel, and printed telegraph biography strip. Return: *Latch brass hatch*. |
+| 13 | `secret-gashapon` | Fun | Glass-Dome Capsule Machine | `gashapon-machine` | Illustrated glass-globe gashapon machine; turn the rotary brass crank `360°` to tumble painted spheres and drop a two-tone capsule into the chute, then tap the capsule to pop its two shells open and unfurl a real story fortune slip. Return: *Step back from gashapon*. |
+| 14 | `obj-dailynuts` | Study | Tied Morning Parcel Box | `broadsheet-newspaper` | Unfolded 3-column *DailyNuts Gazette* newsprint broadsheet with visible vertical & horizontal center fold creases; tap columns to circle arXiv, GitHub, and Bilingual Dawn dispatches in red ink. Return: *Fold paper into parcel*. |
+| 15 | `obj-opinion-structures` | Study | Wax-Sealed Survey Packet | `creased-letter-survey` | Vellum envelope with cracked crimson wax seal unfolding a 3-panel horizontally creased cotton working-paper letter comparing tightly bundled vs. multi-axis cross-society opinion structures. Return: *Refold letter into envelope*. |
+| 16 | `obj-review-hub` | Study | Red-Ribbon Proof Envelope | `creased-letter-proof` | Kraft string-and-button proof envelope unfolding a 3-crease scholarly galley proof; mark red fountain-pen checkmarks in three referee margins and press the cinnabar `PROOF VERIFIED` seal. Return: *Refold letter into envelope*. |
+| 17 | `obj-llm-as-reviewer` | Study | Stamped Referee Folder | `clipboard-rubber-stamp` | Grained walnut clipboard with antique brass clip, stacked referee rubric sheets, and a wooden-handled red rubber stamp that thumps an angled `CALIBRATED` ink impression onto the page. Return: *Set clipboard down*. |
+| 18 | `obj-software-labor` | Study | Kraft Dossier & Scale | `physics-brass-scale` | Antique two-pan brass balance scale on walnut plinth above an unfolded labor briefing; place `50g`, `75g`, and `90g` engraved brass evidence weights onto the right pan to tilt the beam against hype headlines. Return: *Clear scale pans*. |
+| 19 | `obj-policy-diffusion` | Study | Ribbon-Tied Scroll | `parchment-scroll` | Aged parchment scroll unrolled between two turned walnut end-rollers; step across `2002–2007`, `2008–2014`, and `2015–2021` to trace river-and-province policy diffusion paths. Return: *Roll up scroll*. |
+| 20 | `obj-lingloom` | Study | Cedar Index Box | `cedar-index-box` | Open hinged cedarwood 3×5 index box with `JP / ES / FR` kraft divider tabs and a ruled 3×5 flashcard that flips `180°` in 3D (`rotateY`) to show contextual meaning & FSRS intervals on the back. Return: *Latch cedar lid*. |
+| 21 | `obj-vocab-builder` | Study | Side-Table Drawer | `drawer-word-ring` | Pulled-out dovetailed oak drawer with brass half-moon pull holding punched context-vocabulary cards swinging around a hinged brass binder ring. Return: *Slide drawer shut*. |
+| 22 | `obj-claude-coach` | Study | Right Desk Drawer | `drawer-whistle-log` | Pulled-out green-baize walnut desk drawer holding a chirping brass coach whistle on braided cord beside an open stitched session-trace reflection logbook. Return: *Close desk drawer*. |
+| 23 | `obj-personal-benchmark` | Sports | Trail Locker #050 | `locker-stopwatch` | Louvered slate-teal steel Locker `#050` swung open on left hinges to reveal a pick-up chrome mechanical split stopwatch (press top crown plunger to sweep the split hand) and pinned pace card. Return: *Swing Locker #050 shut*. |
+| 24 | `obj-protect-brain` | Sports | Gym Locker #070 | `locker-chalkboard` | Louvered forest-sage steel Locker `#070` swung open to reveal a wood-framed slate gym chalkboard where you sort habits between `[BRAIN]` deep judgment and `[AI MUSCLE]` delegation. Return: *Swing Locker #070 shut*. |
+| 25 | `secret-aid-station` | Sports | Race Bibs & Orange Jar | `flip-race-bibs` | Trail aid-station camp tabletop spreading all 9 real 2025–2026 weathered Tyvek race bibs (`#050`, `#070`, `#100`, etc.) with 4 corner safety pins; click any bib to 3D-flip `180°` and read the handwritten race story & `[PLACEHOLDER]` split notes on the RFID-backed reverse. Return: *Stack bibs & step back*. |
+| 26 | `obj-lit-flow` | Study | Pinned Corkboard | `cork-pinboard` | Oak-framed natural corkboard with brass pushpins and crimson SVG yarn catenary threads linking seed papers and methodological forks to a pinned literature synthesis card. Return: *Step back from board*. |
+| 27 | `secret-poetry-magnets` | Fun | Pastel Magnetic Wall Board | `magnetic-poetry-board` | Sage enameled steel wall board honoring 2022–2024 *Shiguang Poetry* volunteer years; snap bevel-edged ivory word-tile magnets onto the composition rail or lift them off to rearrange verses. Return: *Step back from magnets*. |
+| 28 | `secret-trail-map` | Sports | Pinned Mountain Map | `contour-trail-map` | Walnut-framed topographic contour map studded with 9 clickable gold summit pins (`351+ km` across 2025–2026 courses) and a tied surveyor elevation tag along the lower frame. Return: *Step back from map*. |
+| 29 | `obj-garden-wasteland` | Fun | Corked Glass Terrarium Jar | `bell-jar-terrarium` | Uncorked hand-blown glass bell-jar terrarium on walnut base with tilting miniature brass watering can that pours droplets and grows the 4-stage painted botanical flower (*To Garden This World from a Wasteland*). Return: *Cork glass jar*. |
+| 30 | `secret-desk-tea` | Study | Steaming Terracotta Mug | `steaming-tea-window` | Cedar window sill with uncovered steaming terracotta tea mug on cork coaster (`[PLACEHOLDER]` real desk items note) below 4 pullable brass casement latches that switch live house weather (`Sunlit / Dusk / Rainy / Lamp`). Return: *Cover tea mug*. |
+| 31 | `obj-friends-polarization` | Study | Hanging Brass Mobile | `kinetic-brass-mobile` | Suspended kinetic brass wire-and-sphere mobile above an engraved brass plaque; toggle counterweight between Friendship-Paradox Hub-Dominated topology and Random-Friend Baseline. Return: *Let mobile settle*. |
+
+### Tailscale-Only Live Device Preview (`http://100.109.120.56:3411/lab/house/`)
+- **Clean out-of-repo build directory**: `~/house-preview/site` (copied cleanly from `_site/` built off branch `lab/homepage-prototypes`, leaving `/Users/monkey/Codings/houx15.github.io` completely untouched by preview server runtime).
+- **Network boundary**: Served by `~/house-preview/server.mjs` under macOS user `launchd` agent `~/Library/LaunchAgents/local.houx15.house-preview.plist`, explicitly bound to `host: '100.109.120.56'`, `port: 3411` (the Mac mini's Tailscale interface `utun4` address — never `0.0.0.0` or LAN/WAN interfaces).
+- **How to check status**:
+  ```sh
+  lsof -nP -iTCP:3411 -sTCP:LISTEN
+  curl -I http://100.109.120.56:3411/lab/house/
+  ```
+- **How to stop and remove the preview server**:
+  ```sh
+  launchctl bootout gui/$(id -u)/local.houx15.house-preview
+  rm -f ~/Library/LaunchAgents/local.houx15.house-preview.plist
+  rm -rf ~/house-preview
+  ```
+
+### v5 Verification Evidence
+- **Build, link check & unit/isolation tests**:
+  - `bun run build`: passed (`Copied 157 Wrote 70 files` in working checkout; `Copied 151 Wrote 66 files` in clean branch build).
+  - `bun run check`: passed (`Site checks passed: { pages: 61, files: 255 }` on clean branch build; `{ pages: 65, files: 266 }` in working checkout).
+  - `node --test tests/lab.test.mjs`: passed (`2/2`, verifying zero `<dialog>` modals, zero `.house-diegetic-sheet` / `.house-panel-bar` overlay panels, explicit `medium` metadata on all 31 objects/secrets, and zero emoji codepoints across all `/lab/house/` modules including `house-media-devices.js` and `house-media-tactile.js`).
+- **Built-site emoji codepoint scan**: Scanned all `167` built text/SVG files in `~/house-preview/site` and `174` files in `_site/` for `\p{Emoji_Presentation}`, `\uFE0F`, and `[\u{1F000}-\u{1FAFF}]` → **`0` emoji codepoints**.
+- **Headless Chrome + axe-core 4.14.1 (WCAG 2.0/2.1 A/AA)**:
+  - **0 axe violations** across **63 audited states** covering desktop `1440×900` and mobile `390×844` across rooms, all major medium classes (books, ledgers, spiral notebooks, e-ink folios, photo album, secret bookshelf, vinyl turntable, cassette deck, CRT TV, laptop OS, monitor OS, Nixie chronometer, gashapon machine, broadsheet newspaper, creased letters, walnut clipboard, brass balance scale, cedar index box, drawers, steel lockers `#050` & `#070`, 3D-flipping race bibs, magnetic poetry board, contour trail map, bell-jar terrarium, tea window sill, kinetic mobile), the two-page Stamped Field Collection Book (Spreads 1 & 2), and Chinese (`中文`) medium rendering.
+  - **93/93 full open → interact → physical return cycles** (`31/31` objects at `1440×900`, `31/31` at `390×844`, and `31/31` under `prefers-reduced-motion: reduce`) passed with **0 runtime/HTTP errors** and **0 horizontal overflows**.
+- **Tailscale live server verification**:
+  - `lsof -nP -iTCP:3411 -sTCP:LISTEN` confirmed Node listening **exclusively** on `100.109.120.56:3411 (LISTEN)`.
+  - `curl -fsSI http://100.109.120.56:3411/lab/house/` returned `HTTP/1.1 200 OK` (`Content-Type: text/html; charset=utf-8`, `X-Robots-Tag: noindex, nofollow`).
+- **Page weight, lazy loading & Mobile 4G cold load (`390×844`, 2× DPR, 4 Mbps down / 1.5 Mbps up / 80 ms RTT)**:
+  - Initial load fetches `14` resources (`518.5 KiB` initial HTML/CSS/JS/JSON + lazy room WebP art streamed on canvas render, with **`0` bytes** of Sports or Fun room assets fetched on initial Study visit).
+  - Three cold Mobile 4G runs: median **`1,095 ms` load event** (`1095 / 1095 / 1105 ms`) and **`1,583 ms` interactive** (`1580 / 1583 / 1591 ms`).
+- **10 End-to-End Medium GIFs (`5 media × 1440×900 & 390×844`) + v5 Stills**:
+  1. **Book (Two-Page Spread & Page-Curl · `obj-nlp-review`)**: [`house-v5-book-1440.gif`](docs/lab-previews/house-v5-book-1440.gif) · [`house-v5-book-390.gif`](docs/lab-previews/house-v5-book-390.gif)
+  2. **Vinyl Record & Turntable (`obj-time-essay`)**: [`house-v5-record-1440.gif`](docs/lab-previews/house-v5-record-1440.gif) · [`house-v5-record-390.gif`](docs/lab-previews/house-v5-record-390.gif)
+  3. **Retro CRT Television (`obj-edadreams`)**: [`house-v5-tv-1440.gif`](docs/lab-previews/house-v5-tv-1440.gif) · [`house-v5-tv-390.gif`](docs/lab-previews/house-v5-tv-390.gif)
+  4. **Wax-Sealed Envelope & Creased Letter (`obj-opinion-structures`)**: [`house-v5-letter-1440.gif`](docs/lab-previews/house-v5-letter-1440.gif) · [`house-v5-letter-390.gif`](docs/lab-previews/house-v5-letter-390.gif)
+  5. **Glass-Dome Gashapon Machine (`secret-gashapon`)**: [`house-v5-gashapon-1440.gif`](docs/lab-previews/house-v5-gashapon-1440.gif) · [`house-v5-gashapon-390.gif`](docs/lab-previews/house-v5-gashapon-390.gif)
+  - Bonus v5 stills: [`house-v5-collection-1440.png`](docs/lab-previews/house-v5-collection-1440.png) (Two-Page Stamped Field Album) · [`house-v5-racebib-flipped-1440.png`](docs/lab-previews/house-v5-racebib-flipped-1440.png) (3D-Flipped Tyvek Race Bib reverse).

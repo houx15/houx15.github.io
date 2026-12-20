@@ -97,6 +97,31 @@ export const FUN_ROOM_SPEC = {
         ctx.fill();
       }
     }
+
+    // 3. Hand-inked miniature Vinyl Record Sleeve & 33⅓ disc leaning beside the hourglass on front-center table (556, 710)
+    ctx.save();
+    ctx.translate(556, 712);
+    ctx.rotate(-0.18);
+    ctx.fillStyle = '#c85a3b';
+    ctx.strokeStyle = '#2b1d14';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(-14, -14, 24, 24, 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#f5e8ce';
+    ctx.fillRect(-10, -10, 16, 9);
+    // Black vinyl LP peeking out of top-right of sleeve
+    ctx.fillStyle = '#1e1b18';
+    ctx.beginPath();
+    ctx.arc(9, -2, 10.5, -Math.PI * 0.55, Math.PI * 0.55);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#e5b24c';
+    ctx.beginPath();
+    ctx.arc(9, -2, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
     ctx.restore();
   },
 };

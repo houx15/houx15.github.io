@@ -1,6 +1,6 @@
 import { getLabLang, loadLabCatalog, escapeHtml } from './lab-common.js';
 import { createHouseRenderer, getRoomOffset } from './house-renderer.js';
-import { createSoundFx, renderHousePanel } from './house-panels.js';
+import { createSoundFx, renderHouseMedium, renderStampedCollectionBook } from './house-panels.js';
 import { houseIcon } from './house-icons.js';
 
 const DISCOVERED_KEY = 'houx15_house_discovered_v2';
@@ -37,6 +37,7 @@ const CONTAINER_ICON_KEYS = {
   mug: 'mug',
   monitor: 'monitor',
   mobile: 'mobile',
+  vinyl: 'vinyl',
 };
 
 function lerp(a, b, t) {
@@ -65,16 +66,10 @@ function saveDiscovered(set) {
 async function initHouse() {
   const canvas = document.getElementById('house-canvas');
   const inworldStage = document.getElementById('house-inworld-stage');
-  const diegeticSheet = document.getElementById('house-diegetic-sheet');
-  const panelBody = document.getElementById('house-panel-body');
-  const panelRoomTag = document.getElementById('house-panel-room-tag');
-  const panelReturnBtn = document.getElementById('house-panel-return');
-  const returnTextEl = document.getElementById('house-return-text');
+  const mediumMount = document.getElementById('house-medium-mount');
   const collectionStage = document.getElementById('house-collection');
-  const collectionBody = document.getElementById('house-collection-body');
-  const collectionStats = document.getElementById('house-collection-stats');
+  const collectionMount = document.getElementById('house-collection-mount');
   const collectionBtn = document.getElementById('house-collection-btn');
-  const collectionCloseBtn = document.getElementById('house-collection-close');
   const dockEl = document.getElementById('house-dock');
   const tuanziBubbleEl = document.getElementById('house-tuanzi-bubble');
   const tuanziTextEl = document.getElementById('house-tuanzi-text');
@@ -86,7 +81,7 @@ async function initHouse() {
   const resetCamBtn = document.getElementById('house-reset-cam');
   const soundBtn = document.getElementById('house-sound-btn');
   const soundIcon = document.getElementById('house-sound-icon');
-  if (!canvas || !inworldStage || !diegeticSheet) return;
+  if (!canvas || !inworldStage || !mediumMount) return;
 
   const [catalog, houseData] = await Promise.all([
     loadLabCatalog(),
@@ -233,14 +228,9 @@ async function initHouse() {
       collectionBtn.setAttribute(
         'title',
         lang === 'zh'
-          ? `打开小屋探索图鉴手账（已发现 ${foundTotal}/${total}，含 ${foundSecrets}/${totalSecrets} 彩蛋）`
-          : `Open House Field Collection Journal (${foundTotal}/${total} found, ${foundSecrets}/${totalSecrets} secrets)`
+          ? `打开小屋盖章收集册（已盖章 ${foundTotal}/${total}，含 ${foundSecrets}/${totalSecrets} 彩蛋）`
+          : `Open House Field Stamp Album (${foundTotal}/${total} stamped, ${foundSecrets}/${totalSecrets} secrets)`
       );
-    }
-    if (collectionStats) {
-      collectionStats.textContent = lang === 'zh'
-        ? `已发现 ${foundTotal} / ${total}（含 ${foundSecrets}/${totalSecrets} 彩蛋）`
-        : `${foundTotal} / ${total} discovered (${foundSecrets}/${totalSecrets} secrets)`;
     }
   }
 
@@ -255,6 +245,8 @@ async function initHouse() {
       clearTimeout(state.pendingRevealTimer);
       state.pendingRevealTimer = null;
     }
+    sound.stopAmbient?.();
+    delete mediumMount.__bookApi;
     const prevId = state.selectedId;
     if (prevId) {
       state.openTargets[prevId] = 0;
@@ -294,8 +286,10 @@ async function initHouse() {
   function closeJournal({ restoreFocus = true } = {}) {
     if (!state.journalOpen) return;
     state.journalOpen = false;
+    delete collectionMount?.__bookApi;
     collectionStage.classList.remove('is-open');
     collectionStage.hidden = true;
+    document.body.classList.remove('is-journal-open');
     if (restoreFocus) collectionBtn?.focus({ preventScroll: true });
   }
 
@@ -431,13 +425,13 @@ async function initHouse() {
     state.activeIsNew = newlyFound;
     document.body.classList.add('is-object-focused');
 
-    // Continuous camera dolly straight onto the physical object in-scene!
+    // Continuous camera dive straight into the physical object in-scene!
     const off = getRoomOffset(entry.room);
     const rx = pl ? pl.x : 576;
     const ry = pl ? pl.y : 432;
     state.targetCamX = off.ox + (rx - 576);
     state.targetCamY = off.oy + (ry - 432);
-    state.targetZoom = 1.92;
+    state.targetZoom = 2.45;
     if (state.reducedMotion) {
       state.camX = state.targetCamX;
       state.camY = state.targetCamY;
@@ -464,6 +458,14 @@ async function initHouse() {
     if (hit && newlyFound) spawnSparkles(hit.x, hit.y, kind === 'secret');
 
     playContainerSound(entry, kind === 'secret');
+    if (newlyFound) {
+      if (collectionBtn) {
+        collectionBtn.classList.remove('is-just-stamped');
+        void collectionBtn.offsetWidth;
+        collectionBtn.classList.add('is-just-stamped');
+      }
+      setTimeout(() => sound.rubberStamp(), 150);
+    }
     updateProgressCounter();
     updateRoomHeader();
     renderDock();
@@ -471,57 +473,52 @@ async function initHouse() {
     const revealedName = kind === 'secret' ? entry.title[lang] : entry.short[lang];
     const reaction = kind === 'secret' ? entry.tuanziReaction[lang] : entry.tuanziLine[lang];
     if (newlyFound) {
-      const prefix = lang === 'zh' ? `新发现「${revealedName}」：` : `Discovered “${revealedName}”: `;
+      const prefix = lang === 'zh' ? `已盖章收录「${revealedName}」：` : `Stamped “${revealedName}”: `;
       setTuanziBubble(prefix + reaction, 'amazed');
     } else {
       setTuanziBubble(reaction, 'happy');
     }
 
-    const unfoldDiegeticSurface = () => {
-      renderCurrentPanel();
+    const openPhysicalMedium = () => {
+      renderCurrentMedium();
       inworldStage.hidden = false;
       requestAnimationFrame(() => {
         inworldStage.classList.add('is-open');
-        diegeticSheet.scrollTop = 0;
-        panelReturnBtn?.focus({ preventScroll: true });
+        mediumMount.scrollTop = 0;
+        mediumMount.querySelector('#house-panel-return')?.focus({ preventScroll: true });
       });
     };
 
-    // Let camera glide in and lid/book/drawer physically open in-scene as the reading surface unfolds!
+    // Dive camera straight into the room prop as it opens, then bloom into the full tactile medium!
     if (!state.reducedMotion && !immediate) {
       inworldStage.classList.remove('is-open');
       state.pendingRevealTimer = setTimeout(() => {
         state.pendingRevealTimer = null;
-        unfoldDiegeticSurface();
-      }, 240);
+        openPhysicalMedium();
+      }, 195);
     } else {
-      unfoldDiegeticSurface();
+      openPhysicalMedium();
     }
   }
 
-  function renderCurrentPanel() {
+  function renderCurrentMedium() {
     if (!state.activeTarget) return;
     const lang = getLabLang();
     const { kind, entry } = state.activeTarget;
-    const rm = roomById.get(entry.room);
-    if (panelRoomTag && rm) panelRoomTag.textContent = rm.badge[lang];
-
-    // Configure medium-specific physical reading surface + contextual return phrase
-    diegeticSheet.dataset.surface = entry.surface || 'open-book-spread';
-    const retPhrase = entry.returnLabel?.[lang] || (lang === 'zh' ? '放回原处' : 'Put back');
-    if (returnTextEl) {
-      returnTextEl.innerHTML = `${houseIcon('returnBack')} <span>${escapeHtml(retPhrase)} · Esc</span>`;
-    }
-
     const catalogItem = kind === 'object' ? catalogById.get(entry.catalogId) : null;
+    inworldStage.dataset.medium = entry.medium || 'two-page-book';
 
-    renderHousePanel(panelBody, {
+    renderHouseMedium(mediumMount, {
       target: state.activeTarget,
+      entry,
       catalogItem,
       houseData,
       lang,
+      currentMood: state.mood,
       isNewDiscovery: state.activeIsNew,
+      reducedMotion: state.reducedMotion,
       sound,
+      onClose: () => closeFocusedObject({ restoreFocus: true }),
       onMoodChange: (m) => {
         setMood(m);
         setTuanziBubble(
@@ -538,80 +535,45 @@ async function initHouse() {
   }
 
   function renderCollectionBook() {
-    if (!collectionBody) return;
+    if (!collectionMount) return;
     const lang = getLabLang();
-    const zh = lang === 'zh';
     updateProgressCounter();
 
-    const sections = houseData.rooms.map((rm) => {
-      const items = allEntries.filter((x) => x.entry.room === rm.id);
-      const foundInRoom = items.filter((x) => state.discovered.has(x.entry.id)).length;
-      const cards = items.map(({ kind, entry }) => {
-        const isFound = state.discovered.has(entry.id);
-        const iconKey = CONTAINER_ICON_KEYS[entry.container] || 'spark';
-        if (isFound) {
-          const title = kind === 'secret' ? entry.title[lang] : entry.short[lang];
-          const sub = entry.clueLabel ? entry.clueLabel[lang] : '';
-          return `<button type="button" class="hc-card is-found${kind === 'secret' ? ' is-secret' : ''}" data-col-open="${entry.id}">
-            <span class="hc-icon" aria-hidden="true">${houseIcon(kind === 'secret' ? 'spark' : iconKey)}</span>
-            <span class="hc-text">
-              <strong>${escapeHtml(title)}</strong>
-              <small>${escapeHtml(sub)}</small>
-            </span>
-          </button>`;
-        }
-        const clue = entry.clueLabel ? entry.clueLabel[lang] : (zh ? '未打开物件' : 'Unopened object');
-        return `<button type="button" class="hc-card is-locked" data-col-hint="${entry.id}">
-          <span class="hc-icon" aria-hidden="true">${houseIcon(iconKey)}</span>
-          <span class="hc-text">
-            <strong>???</strong>
-            <small>${escapeHtml(clue)}</small>
-          </span>
-        </button>`;
-      }).join('');
-
-      return `<section class="hc-room-group">
-        <h3>${escapeHtml(rm.name[lang])} <span>${foundInRoom}/${items.length}</span></h3>
-        <div class="hc-grid">${cards}</div>
-      </section>`;
-    }).join('');
-
-    collectionBody.innerHTML = `
-      <div class="hc-header">
-        <h2 id="house-collection-title">${zh ? '小屋探索图鉴手账' : 'House Field Collection Journal'}</h2>
-        <p>${zh
-          ? '点已发现的图鉴可直接滑近重温；点「???」卡片会让团子带你去那个房间并点亮线索。'
-          : 'Select any discovered stamp to glide straight to it, or select a “???” card to walk to its room with a gentle glint.'}</p>
-      </div>
-      ${sections}
-    `;
-
-    collectionBody.querySelectorAll('[data-col-open]').forEach((b) => {
-      b.addEventListener('click', () => {
-        const match = entryById.get(b.dataset.colOpen);
+    renderStampedCollectionBook(collectionMount, {
+      houseData,
+      allEntries,
+      discovered: state.discovered,
+      lang,
+      reducedMotion: state.reducedMotion,
+      sound,
+      onClose: () => closeJournal({ restoreFocus: true }),
+      onOpenEntry: (id) => {
+        const match = entryById.get(id);
         closeJournal({ restoreFocus: false });
         if (match) openTarget(match.kind, match.entry);
-      });
-    });
-    collectionBody.querySelectorAll('[data-col-hint]').forEach((b) => {
-      b.addEventListener('click', () => {
-        const match = entryById.get(b.dataset.colHint);
+      },
+      onHintEntry: (id) => {
+        const match = entryById.get(id);
         closeJournal({ restoreFocus: false });
         if (match) triggerHintFor(match);
-      });
+      },
+      onToggleLang: () => {
+        document.getElementById('lab-lang-toggle')?.click();
+      },
     });
   }
 
   function openJournal() {
     markActivity();
     if (state.selectedId) closeFocusedObject({ restoreFocus: false });
-    sound.click();
+    sound.pageTurn();
     renderCollectionBook();
     state.journalOpen = true;
+    document.body.classList.add('is-journal-open');
     collectionStage.hidden = false;
     requestAnimationFrame(() => {
       collectionStage.classList.add('is-open');
-      collectionCloseBtn?.focus({ preventScroll: true });
+      collectionMount?.querySelector('#house-collection-close')?.focus({ preventScroll: true });
     });
   }
 
@@ -856,29 +818,18 @@ async function initHouse() {
     if (state.journalOpen) closeJournal({ restoreFocus: true });
     else openJournal();
   });
-  collectionCloseBtn?.addEventListener('click', () => {
-    sound.click();
-    closeJournal({ restoreFocus: true });
-  });
   collectionStage?.addEventListener('click', (ev) => {
-    if (ev.target === collectionStage) closeJournal({ restoreFocus: true });
-  });
-  document.getElementById('house-collection-lang')?.addEventListener('click', () => {
-    document.getElementById('lab-lang-toggle')?.click();
+    if (ev.target === collectionStage || ev.target === collectionMount || ev.target.classList?.contains('hm-scene')) {
+      sound.bookClose();
+      closeJournal({ restoreFocus: true });
+    }
   });
 
-  panelReturnBtn?.addEventListener('click', () => {
-    sound.click();
-    closeFocusedObject({ restoreFocus: true });
-  });
   inworldStage.addEventListener('click', (ev) => {
-    if (ev.target === inworldStage) {
+    if (ev.target === inworldStage || ev.target === mediumMount || ev.target.classList?.contains('hm-scene')) {
       sound.click();
       closeFocusedObject({ restoreFocus: true });
     }
-  });
-  document.getElementById('house-panel-lang')?.addEventListener('click', () => {
-    document.getElementById('lab-lang-toggle')?.click();
   });
 
   resetCamBtn?.addEventListener('click', () => {
@@ -903,8 +854,29 @@ async function initHouse() {
       }
     }
     const tag = document.activeElement?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || state.journalOpen) return;
-    if (state.selectedId) return;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+    if (state.journalOpen) {
+      if (ev.key === 'ArrowLeft' && collectionMount?.__bookApi) {
+        ev.preventDefault();
+        collectionMount.__bookApi.turnSpread(-1);
+      } else if (ev.key === 'ArrowRight' && collectionMount?.__bookApi) {
+        ev.preventDefault();
+        collectionMount.__bookApi.turnSpread(1);
+      }
+      return;
+    }
+
+    if (state.selectedId) {
+      if (ev.key === 'ArrowLeft' && mediumMount?.__bookApi) {
+        ev.preventDefault();
+        mediumMount.__bookApi.turnSpread(-1);
+      } else if (ev.key === 'ArrowRight' && mediumMount?.__bookApi) {
+        ev.preventDefault();
+        mediumMount.__bookApi.turnSpread(1);
+      }
+      return;
+    }
 
     if (ev.key === '0') enterRoom('overview', true);
     else if (ev.key === '1') enterRoom('study', true);
@@ -932,7 +904,7 @@ async function initHouse() {
     updateProgressCounter();
     updateMoodControl();
     renderDock();
-    if (state.selectedId) renderCurrentPanel();
+    if (state.selectedId) renderCurrentMedium();
     if (state.journalOpen) renderCollectionBook();
   });
 

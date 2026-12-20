@@ -1,9 +1,14 @@
+// Medium-True Illustrated Object Engine (Core Foley + Page-Curl Books + Photo Album + Stamped Collection Book)
+// Zero UI panels, cards, or overlay boxes — every opened object IS its own illustrated physical medium.
 import { escapeHtml } from './lab-common.js';
-import { houseIcon, renderGardenStageSvg } from './house-icons.js';
+import { houseIcon } from './house-icons.js';
+import { renderDeviceMedium } from './house-media-devices.js';
+import { renderTactileMedium } from './house-media-tactile.js';
 
 export function createSoundFx() {
   let enabled = false;
   let audioCtx = null;
+  let vinylLoopNodes = null;
 
   function ensureCtx() {
     if (!enabled) return null;
@@ -17,7 +22,7 @@ export function createSoundFx() {
     return audioCtx;
   }
 
-  function tone(freq, dur, type = 'sine', gainVal = 0.06, delay = 0) {
+  function tone(freq, dur, type = 'sine', gainVal = 0.055, delay = 0, slideTo = null) {
     const ac = ensureCtx();
     if (!ac) return;
     const now = ac.currentTime + delay;
@@ -25,8 +30,9 @@ export function createSoundFx() {
     const g = ac.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(freq, now);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(24, slideTo), now + dur);
     g.gain.setValueAtTime(0.0001, now);
-    g.gain.exponentialRampToValueAtTime(gainVal, now + 0.015);
+    g.gain.exponentialRampToValueAtTime(gainVal, now + 0.014);
     g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     osc.connect(g);
     g.connect(ac.destination);
@@ -34,1200 +40,932 @@ export function createSoundFx() {
     osc.stop(now + dur + 0.02);
   }
 
+  function noiseBurst(dur = 0.08, centerHz = 1200, q = 1.6, gainVal = 0.05, delay = 0) {
+    const ac = ensureCtx();
+    if (!ac) return;
+    const now = ac.currentTime + delay;
+    const len = Math.max(128, Math.floor(ac.sampleRate * dur));
+    const buf = ac.createBuffer(1, len, ac.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * Math.sin((i / len) * Math.PI);
+    const src = ac.createBufferSource();
+    src.buffer = buf;
+    const filt = ac.createBiquadFilter();
+    filt.type = 'bandpass';
+    filt.frequency.setValueAtTime(centerHz, now);
+    filt.Q.setValueAtTime(q, now);
+    const g = ac.createGain();
+    g.gain.setValueAtTime(gainVal, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    src.connect(filt);
+    filt.connect(g);
+    g.connect(ac.destination);
+    src.start(now);
+  }
+
+  function stopVinylLoop() {
+    if (!vinylLoopNodes) return;
+    try {
+      vinylLoopNodes.oscs.forEach((o) => o.stop());
+      vinylLoopNodes.master.disconnect();
+    } catch {
+      // ignore stopped nodes
+    }
+    vinylLoopNodes = null;
+  }
+
+  function startVinylLoop(trackIdx = 0) {
+    stopVinylLoop();
+    const ac = ensureCtx();
+    if (!ac) return;
+    const chords = [
+      [220.0, 277.18, 329.63, 415.30], // A maj7 warm slow vinyl chord
+      [196.0, 246.94, 293.66, 369.99], // G maj7
+      [174.61, 220.0, 261.63, 329.63], // F maj7
+    ];
+    const freqs = chords[trackIdx % chords.length];
+    const master = ac.createGain();
+    master.gain.setValueAtTime(0.0001, ac.currentTime);
+    master.gain.exponentialRampToValueAtTime(0.026, ac.currentTime + 0.35);
+    const lp = ac.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(680, ac.currentTime);
+    master.connect(lp);
+    lp.connect(ac.destination);
+    const oscs = freqs.map((f, i) => {
+      const o = ac.createOscillator();
+      o.type = i % 2 === 0 ? 'sine' : 'triangle';
+      o.frequency.setValueAtTime(f, ac.currentTime);
+      o.detune.setValueAtTime((i - 1.5) * 4, ac.currentTime); // subtle analog wow/flutter warmth
+      o.connect(master);
+      o.start();
+      return o;
+    });
+    vinylLoopNodes = { oscs, master };
+  }
+
   return {
     isEnabled: () => enabled,
     setEnabled(val) {
       enabled = Boolean(val);
-      if (enabled) tone(523.25, 0.12, 'triangle', 0.05);
+      if (!enabled) stopVinylLoop();
+      if (enabled) tone(523.25, 0.11, 'triangle', 0.045);
     },
-    click: () => tone(380, 0.06, 'triangle', 0.045),
+    stopAmbient: () => stopVinylLoop(),
+    click: () => tone(390, 0.05, 'triangle', 0.04),
+    pageTurn: () => {
+      noiseBurst(0.11, 1350, 1.3, 0.055, 0);
+      tone(280, 0.06, 'sine', 0.02, 0.02, 420);
+    },
+    bookClose: () => {
+      tone(135, 0.11, 'triangle', 0.06, 0, 64);
+      noiseBurst(0.06, 480, 1.2, 0.04, 0.01);
+    },
     openBox: () => {
-      tone(310, 0.07, 'triangle', 0.05, 0);
-      tone(465, 0.11, 'sine', 0.055, 0.06);
+      noiseBurst(0.07, 920, 1.4, 0.04, 0);
+      tone(320, 0.08, 'triangle', 0.045, 0.03, 470);
     },
     drawer: () => {
-      tone(195, 0.12, 'sawtooth', 0.028, 0);
-      tone(290, 0.09, 'triangle', 0.04, 0.07);
+      noiseBurst(0.13, 520, 1.1, 0.045, 0);
+      tone(210, 0.09, 'triangle', 0.038, 0.05, 290);
     },
     tvOn: () => {
-      tone(160, 0.08, 'sine', 0.045, 0);
-      tone(620, 0.16, 'sine', 0.05, 0.05);
+      tone(140, 0.05, 'square', 0.03, 0, 95);
+      tone(540, 0.22, 'sine', 0.045, 0.04, 880);
+    },
+    tvOff: () => {
+      tone(760, 0.16, 'sine', 0.04, 0, 110);
+    },
+    cassetteClunk: () => {
+      tone(165, 0.06, 'square', 0.035, 0, 92);
+      tone(285, 0.05, 'triangle', 0.04, 0.05);
+    },
+    needleDrop: (trackIdx = 0) => {
+      noiseBurst(0.05, 1900, 2.0, 0.045, 0);
+      tone(240, 0.05, 'triangle', 0.03, 0.01);
+      startVinylLoop(trackIdx);
+    },
+    needleLift: () => {
+      stopVinylLoop();
+      tone(310, 0.05, 'triangle', 0.03, 0, 210);
+    },
+    waxCrack: () => {
+      noiseBurst(0.05, 2200, 2.2, 0.05, 0);
+      noiseBurst(0.11, 1150, 1.2, 0.045, 0.05);
+    },
+    rubberStamp: () => {
+      tone(128, 0.09, 'triangle', 0.07, 0, 58);
+      noiseBurst(0.05, 650, 1.5, 0.045, 0.01);
+    },
+    lockerClank: () => {
+      tone(265, 0.07, 'triangle', 0.05, 0, 170);
+      tone(420, 0.06, 'sine', 0.03, 0.03);
+    },
+    crankRatchet: () => {
+      for (let i = 0; i < 4; i++) tone(460 + i * 35, 0.035, 'triangle', 0.036, i * 0.065);
+    },
+    capsulePop: () => {
+      tone(340, 0.08, 'sine', 0.06, 0, 740);
+    },
+    whistleChirp: () => {
+      tone(1480, 0.09, 'sine', 0.045, 0, 1760);
+      tone(1680, 0.12, 'sine', 0.045, 0.09, 1520);
+    },
+    waterPour: () => {
+      tone(587.33, 0.09, 'sine', 0.04, 0);
+      tone(783.99, 0.11, 'sine', 0.04, 0.08);
     },
     door: () => {
-      tone(240, 0.09, 'triangle', 0.05, 0);
-      tone(320, 0.11, 'triangle', 0.045, 0.07);
+      tone(240, 0.08, 'triangle', 0.045, 0);
+      tone(320, 0.10, 'triangle', 0.04, 0.06);
     },
     secret: () => {
-      tone(523.25, 0.14, 'sine', 0.06, 0);
-      tone(659.25, 0.14, 'sine', 0.06, 0.09);
-      tone(783.99, 0.24, 'sine', 0.07, 0.18);
+      tone(523.25, 0.13, 'sine', 0.055, 0);
+      tone(659.25, 0.13, 'sine', 0.055, 0.08);
+      tone(783.99, 0.22, 'sine', 0.06, 0.16);
     },
     timeShift: () => {
-      tone(293.66, 0.14, 'sine', 0.05, 0);
-      tone(440, 0.18, 'triangle', 0.05, 0.08);
+      tone(293.66, 0.12, 'sine', 0.045, 0);
+      tone(440, 0.16, 'triangle', 0.045, 0.07);
     },
   };
 }
 
-function buildInteractiveWidget(playMode, lang, houseData, callbacks) {
+// Shared helper: renders archival paper link slips & neighbor jump cues printed organically on physical objects
+export function renderPrintedLinks(catalogItem, houseData, lang) {
+  if (!catalogItem) return '';
   const zh = lang === 'zh';
+  const links = (catalogItem.links || []).map((lk, idx) => {
+    const ext = lk.external ? ' target="_blank" rel="noopener"' : '';
+    return `<a class="hm-ink-link${idx === 0 ? ' is-main' : ''}" href="${escapeHtml(lk.url)}"${ext}>${escapeHtml(lk.label[lang])}${lk.external ? ' ↗' : ' →'}</a>`;
+  }).join('');
 
-  if (playMode === 'mind-imprint') {
-    return `
-      <div class="hw-box" data-widget="mind-imprint">
-        <p class="hw-kicker">${zh ? '试玩 · 先写我的想法，再解锁 AI 提示' : 'PLAYABLE · MY NOTE FIRST → AI HINT SECOND'}</p>
-        <blockquote class="hw-quote">${zh
-          ? '“当工具帮我们快速生成结论时，真正稀缺的不是答案，而是提问与判断的痕迹。”'
-          : '“When tools generate conclusions faster than we can read, the scarce resource is our own visible judgment.”'}</blockquote>
-        <label class="hw-label" for="hw-mi-input">${zh ? '写一句你自己的直觉（或点快捷示例）：' : 'Jot your own hunch first (or tap a starter):'}</label>
-        <div class="hw-chip-row">
-          <button type="button" class="hw-chip" data-fill="${zh ? '如果跳过了自己动笔，我很容易把流畅当成正确。' : 'If I skip writing my own draft, fluency tricks me into agreeing.'}">${zh ? '填入示例直觉' : 'Fill sample hunch'}</button>
-        </div>
-        <textarea id="hw-mi-input" class="hw-textarea" rows="2" placeholder="${zh ? '先写 1 句话，再解锁 AI 思维卡…' : 'Type 1 line to unlock the AI thinking card…'}"></textarea>
-        <button type="button" class="hw-btn" data-action="mi-unlock">${zh ? '保存我的笔记并解锁 AI 追问' : 'Save my note & unlock AI prompt'}</button>
-        <div class="hw-result" id="hw-mi-out" hidden></div>
-      </div>`;
-  }
+  const neighbors = (catalogItem.connections || [])
+    .map((cid) => houseData.objects.find((o) => o.catalogId === cid))
+    .filter(Boolean)
+    .slice(0, 3);
 
-  if (playMode === 'eink-reader') {
-    return `
-      <div class="hw-box hw-eink" data-widget="eink-reader">
-        <div class="hw-toolbar">
-          <span class="hw-kicker">${zh ? '可玩墨水屏 · 点句子划线' : 'PLAYABLE E-INK · TAP A LINE TO HIGHLIGHT'}</span>
-          <div class="hw-chip-row">
-            <button type="button" class="hw-chip is-on" data-eink-theme="paper">${zh ? '暖纸' : 'Paper'}</button>
-            <button type="button" class="hw-chip" data-eink-theme="night">${zh ? '夜间墨水' : 'Night'}</button>
-            <button type="button" class="hw-chip" data-eink-font="serif">${zh ? '衬线/无衬线' : 'Serif / Sans'}</button>
-          </div>
-        </div>
-        <div class="hw-eink-page" id="hw-eink-page">
-          <button type="button" class="hw-eink-line" data-line="0">${zh ? '好阅读器应当安静得像一本纸书，不打断视线。' : 'A good reader should feel as quiet as paper—never shouting over the text.'}</button>
-          <button type="button" class="hw-eink-line is-hl" data-line="1">${zh ? '高亮与 Markdown 笔记按书沉淀，AI 伴侣只在你轻敲边栏时出现。' : 'Highlights and Markdown notes stay per-book; the AI companion appears only when invited.'}</button>
-          <button type="button" class="hw-eink-line" data-line="2">${zh ? '（注：Booky Lab 公开范围待侯煜欣确认，此展示基于开源 epub-reader-tauri。）' : '(Note: Booky Lab public scope awaits Yuxin’s confirmation; shown as an evolution of open-source epub-reader-tauri.)'}</button>
-        </div>
-        <p class="hw-hint-small" id="hw-eink-status">${zh ? '已高亮 1 句 · 点击任意句子切换划线' : '1 line highlighted · Tap any sentence to toggle'}</p>
-      </div>`;
-  }
-
-  if (playMode === 'newspaper') {
-    return `
-      <div class="hw-box hw-paper" data-widget="newspaper">
-        <p class="hw-paper-mast">THE DAILYNUTS GAZETTE · ${zh ? '每日清晨自动投递' : 'AUTOMATED MORNING EDITION'}</p>
-        <div class="hw-chip-row">
-          <button type="button" class="hw-chip is-on" data-news="0">arXiv Agents</button>
-          <button type="button" class="hw-chip" data-news="1">GitHub Releases</button>
-          <button type="button" class="hw-chip" data-news="2">RSS Synthesis</button>
-        </div>
-        <div class="hw-paper-body" id="hw-news-body">
-          <strong>${zh ? '多智能体协作轨迹如何真正沉淀为模型能力？' : 'When do multi-agent trajectories actually distill into stronger base models?'}</strong>
-          <p>${zh ? 'DailyNuts 每日由 GitHub Actions 自动抓取 RSS、arXiv 与 GitHub 发布，按研究主题聚合成双语早餐简报，帮学习者过滤噪音。' : 'Curated unattended every morning via GitHub Actions—pulling RSS, arXiv, and GitHub releases into a bilingual digest so fast learning never becomes noisy scrolling.'}</p>
-        </div>
-      </div>`;
-  }
-
-  if (playMode === 'flashcards') {
-    return `
-      <div class="hw-box" data-widget="flashcards">
-        <p class="hw-kicker">${zh ? '可玩 FSRS 词卡盒 · 点击翻面' : 'PLAYABLE FSRS DRAWER · TAP TO FLIP'}</p>
-        <div class="hw-chip-row">
-          <button type="button" class="hw-chip is-on" data-fc-idx="0"><span class="hw-lang-pill">JP</span> ${zh ? '日语 · 越野' : 'Japanese · Trail'}</button>
-          <button type="button" class="hw-chip" data-fc-idx="1"><span class="hw-lang-pill">ES</span> ${zh ? '西语 · 餐桌' : 'Spanish · Café'}</button>
-          <button type="button" class="hw-chip" data-fc-idx="2"><span class="hw-lang-pill">FR</span> ${zh ? '法语 · 漫游' : 'French · Stroll'}</button>
-        </div>
-        <button type="button" class="hw-flashcard" id="hw-fc-card" aria-live="polite">
-          <span class="hw-fc-front">尾根 (おね · one)</span>
-          <span class="hw-fc-sub">${zh ? '点击翻转查看兴趣语境与口诀' : 'Click to flip for curiosity context & mnemonic'}</span>
-        </button>
-        <div class="hw-chip-row">
-          <button type="button" class="hw-btn-sm" data-fc-rate="again">${zh ? '再记一次 (10m)' : 'Again (10m)'}</button>
-          <button type="button" class="hw-btn-sm is-good" data-fc-rate="good">${zh ? '记住了 (4d)' : 'Good (4d)'}</button>
-          <button type="button" class="hw-btn-sm" data-fc-rate="easy">${zh ? '很轻松 (11d)' : 'Easy (11d)'}</button>
-        </div>
-        <p class="hw-hint-small" id="hw-fc-status"></p>
-      </div>`;
-  }
-
-  if (playMode === 'vocab-cloze') {
-    return `
-      <div class="hw-box" data-widget="vocab-cloze">
-        <p class="hw-kicker">${zh ? '语境选词小练 · 轻量日常循环' : 'PLAYABLE CONTEXT CLOZE'}</p>
-        <p class="hw-quote">${zh
-          ? '“不要死背孤立释义；把生词放回真实句子里，才能留住它的 ____。”'
-          : '“Real retention sticks when a new word keeps its original ____ rather than floating in a bare list.”'}</p>
-        <div class="hw-chip-row">
-          <button type="button" class="hw-chip" data-cloze="wrong">${zh ? '字母表顺序' : 'alphabetical rank'}</button>
-          <button type="button" class="hw-chip" data-cloze="right">${zh ? '语境与直觉' : 'context & nuance'}</button>
-          <button type="button" class="hw-chip" data-cloze="wrong">${zh ? '字数长度' : 'syllable count'}</button>
-        </div>
-        <p class="hw-hint-small" id="hw-cloze-out"></p>
-      </div>`;
-  }
-
-  if (playMode === 'socratic-console') {
-    return `
-      <div class="hw-box hw-term" data-widget="socratic-console">
-        <p class="hw-kicker">${zh ? '苏格拉底编程终端 · 不直接剧透答案' : 'PLAYABLE SOCRATIC CONSOLE · NO SPOILERS'}</p>
-        <pre class="hw-code">def mean_non_empty(xs):\n    return sum(xs) / len(xs)  # ZeroDivisionError on []</pre>
-        <button type="button" class="hw-btn" data-action="socratic-ask">${zh ? '向 Knoweia 提问：“帮我直接修好”' : 'Ask Knoweia: “Just fix it for me”'}</button>
-        <div class="hw-result" id="hw-socratic-out" hidden></div>
-      </div>`;
-  }
-
-  if (playMode === 'lit-tree') {
-    return `
-      <div class="hw-box" data-widget="lit-tree">
-        <p class="hw-kicker">${zh ? '软木板溯源树 · 点亮便签生成带出处综述' : 'INTERACTIVE PROVENANCE TREE · PICK NOTES'}</p>
-        <div class="hw-chip-row">
-          <button type="button" class="hw-chip is-on" data-lit="0">${zh ? '① 调查代表性样本' : '① Representative surveys'}</button>
-          <button type="button" class="hw-chip" data-lit="1">${zh ? '② 社媒自我选择偏差' : '② Social-media self-selection'}</button>
-          <button type="button" class="hw-chip" data-lit="2">${zh ? '③ 模型对齐语境' : '③ LLM context alignment'}</button>
-        </div>
-        <div class="hw-result" id="hw-lit-out">${zh ? '已选 1 条笔记 → 综述草稿保留原始出处标记：[Source ①]。再点其他便签试试合成！' : '1 note active → Synthesis draft preserves citation provenance [Source ①]. Toggle more sticky notes!'}</div>
-      </div>`;
-  }
-
-  if (playMode === 'habit-log') {
-    return `
-      <div class="hw-box" data-widget="habit-log">
-        <p class="hw-kicker">${zh ? '协作痕迹复盘 · 勾选要采纳的 Skill' : 'TRACE REFLECTION · TOGGLE SUGGESTED SKILLS'}</p>
-        <label class="hw-check"><input type="checkbox" checked> ${zh ? '改代码前先写 3 行验收标准（来自 6 次返工记录）' : 'Write 3 acceptance bullets before editing (seen in 6 rework traces)'}</label>
-        <label class="hw-check"><input type="checkbox"> ${zh ? '把重复跑验证的命令封装成独立检查脚本' : 'Wrap repeated verify steps into one deterministic check script'}</label>
-      </div>`;
-  }
-
-  if (playMode === 'opinion-guess') {
-    return `
-      <div class="hw-box" data-widget="opinion-guess">
-        <p class="hw-kicker">${zh ? '可玩研究实验 · 先猜再揭晓' : 'PLAYABLE RESEARCH LAB · GUESS FIRST'}</p>
-        <p class="hw-quote">${zh
-          ? '比较美国、欧洲与中国九类政策意见的相关结构：在哪种数据里，三个社会看起来更相似？'
-          : 'Comparing how nine policy opinions correlate across the US, Europe, and China: where do societies look MORE similar?'}</p>
-        <div class="hw-chip-row">
-          <button type="button" class="hw-btn-sm" data-op="survey">${zh ? '代表性纸质调查里更像' : 'More alike in Surveys'}</button>
-          <button type="button" class="hw-btn-sm" data-op="social">${zh ? '社交媒体上更像' : 'More alike on Social Media'}</button>
-        </div>
-        <div class="hw-result" id="hw-op-out" hidden></div>
-      </div>`;
-  }
-
-  if (playMode === 'reviewer-stamp') {
-    return `
-      <div class="hw-box" data-widget="reviewer-stamp">
-        <p class="hw-kicker">${zh ? '评判者 vs 生成器 · 盖下评审印章' : 'PLAYABLE · JUDGE VS. GENERATOR'}</p>
-        <p class="hw-hint-small">${zh ? '在 SSDataBench (GSS 2018) 零人类数据生成条件下，点两种模式对比：' : 'Compare two zero-human-data strategies on GSS 2018-style synthetic attitudes:'}</p>
-        <div class="hw-chip-row">
-          <button type="button" class="hw-chip is-on" data-rev="gen">${zh ? '直接生成答案' : 'Direct Generation'}</button>
-          <button type="button" class="hw-chip" data-rev="judge">${zh ? 'LLM-as-Reviewer 评审' : 'LLM-as-Reviewer Judge'}</button>
-        </div>
-        <div class="hw-result" id="hw-rev-out">${zh ? '直接生成往往过度集中于“模范中庸回答”，低估真实民意里的方差与长尾分化。' : 'Direct generation often collapses toward polite modal answers, under-representing real survey variance.'}</div>
-      </div>`;
-  }
-
-  if (playMode === 'imputation-grid') {
-    return `
-      <div class="hw-box" data-widget="imputation-grid">
-        <p class="hw-kicker">${zh ? 'CFPS 缺失格放大镜 · 点击空缺项插补' : 'INTERACTIVE MATRIX · TAP [MISSING] CELLS'}</p>
-        <div class="hw-grid-mini">
-          <div class="hw-cell">CFPS #104</div>
-          <button type="button" class="hw-cell is-missing" data-imp="0">[MISSING]</button>
-          <div class="hw-cell">CFPS #218</div>
-          <button type="button" class="hw-cell is-missing" data-imp="1">[MISSING]</button>
-        </div>
-        <div class="hw-result" id="hw-imp-out">${zh ? '点击上方缺失格，查看非随机缺失（MNAR）下的插补发现。' : 'Tap a missing cell above to inspect MNAR imputation fidelity and local-context differences.'}</div>
-      </div>`;
-  }
-
-  if (playMode === 'nlp-map') {
-    return `
-      <div class="hw-box" data-widget="nlp-map">
-        <p class="hw-kicker">${zh ? '社科 NLP 方法演进图谱' : 'INTERACTIVE METHODS ATLAS'}</p>
-        <div class="hw-chip-row">
-          <button type="button" class="hw-chip is-on" data-era="0">${zh ? '词典与主题模型' : 'Dictionaries & Topics'}</button>
-          <button type="button" class="hw-chip" data-era="1">${zh ? '词向量与微调' : 'Embeddings & BERT'}</button>
-          <button type="button" class="hw-chip" data-era="2">${zh ? '大语言模型审计' : 'LLM Validation'}</button>
-        </div>
-        <div class="hw-result" id="hw-era-out">${zh ? '高可解释、低算力，适合大语料初筛，但对语境反讽与隐含态度敏感度有限。' : 'Highly interpretable and cheap for large corpora, but brittle on irony and contextual nuance.'}</div>
-      </div>`;
-  }
-
-  if (playMode === 'network-bias') {
-    return `
-      <div class="hw-box" data-widget="network-bias">
-        <p class="hw-kicker">${zh ? '网络视角切换 · 为什么朋友显得更极化？' : 'INTERACTIVE TOPOLOGY TOGGLE'}</p>
-        <div class="hw-chip-row">
-          <button type="button" class="hw-chip is-on" data-net="avg">${zh ? '随机抽一位普通用户' : 'Random Individual'}</button>
-          <button type="button" class="hw-chip" data-net="hub">${zh ? '看你关注流里的邻居' : 'Your Follow Feed (Hubs)'}</button>
-        </div>
-        <div class="hw-result" id="hw-net-out">${zh ? '普通用户分布相对温和；但无标度网络里高连接度的中心账号更容易进入每个人的视野。' : 'Random individuals cluster closer to the middle—yet in scale-free networks, high-degree hubs dominate everyone’s feed.'}</div>
-      </div>`;
-  }
-
-  if (playMode === 'policy-scroll') {
-    return `
-      <div class="hw-box" data-widget="policy-scroll">
-        <p class="hw-kicker">${zh ? '展开 2002–2021 政策扩散卷轴' : 'UNROLL 2002–2021 POLICY DIFFUSION'}</p>
-        <div class="hw-chip-row">
-          <button type="button" class="hw-chip is-on" data-pol="0">2002–2008</button>
-          <button type="button" class="hw-chip" data-pol="1">2009–2015</button>
-          <button type="button" class="hw-chip" data-pol="2">2016–2021</button>
-        </div>
-        <div class="hw-result" id="hw-pol-out">${zh ? '2002–2008：战略顶层信号形成，部委与先行省市开始围绕人才强国发布配套文本。' : '2002–2008: Early national framing of talent & education strategies begins diffusing across ministries and pioneer provinces.'}</div>
-      </div>`;
-  }
-
-  if (playMode === 'review-checklist') {
-    return `
-      <div class="hw-box" data-widget="review-checklist">
-        <p class="hw-kicker">${zh ? '红笔审阅四道关 · 逐项勾选盖章' : 'PLAYABLE 4-PILLAR REVIEW STAMP'}</p>
-        <label class="hw-check"><input type="checkbox" data-rc> ${zh ? '1. 明确专家判断标准（而非泛泛打分）' : '1. Explicit expert judgment rubric'}</label>
-        <label class="hw-check"><input type="checkbox" data-rc> ${zh ? '2. 证据逐句回链原文出处' : '2. Evidence verification linked to source spans'}</label>
-        <label class="hw-check"><input type="checkbox" data-rc> ${zh ? '3. 文档内联交互定位修改处' : '3. Inline document interaction'}</label>
-        <label class="hw-check"><input type="checkbox" data-rc> ${zh ? '4. 沉淀历史反馈用于下一轮审阅' : '4. Feedback learning loop'}</label>
-        <p class="hw-hint-small" id="hw-rc-out">${zh ? '勾选全部 4 项即可盖下“人机协同通过”红章！' : 'Check all 4 pillars to stamp “Human-AI Review Ready”!'}</p>
-      </div>`;
-  }
-
-  if (playMode === 'labor-scale') {
-    return `
-      <div class="hw-box" data-widget="labor-scale">
-        <p class="hw-kicker">${zh ? '证据天平 · 称一称每条流行结论' : 'PLAYABLE EVIDENCE SCALE'}</p>
-        <div class="hw-chip-row">
-          <button type="button" class="hw-chip is-on" data-lb="0">${zh ? '初级岗位缩减 = AI 导致？' : 'Fewer junior ads = AI caused it?'}</button>
-          <button type="button" class="hw-chip" data-lb="1">${zh ? '技能需求重组' : 'Reallocated skill demand'}</button>
-        </div>
-        <div class="hw-result" id="hw-lb-out">${zh ? '天平提示：招聘计数呈现相关性，但要下因果断言仍缺真实任务替代与人员流动证据。' : 'Scale verdict: Descriptive hiring shifts are visible, but causal AI claims still require task-level and mobility evidence.'}</div>
-      </div>`;
-  }
-
-  if (playMode === 'mass-audit') {
-    return `
-      <div class="hw-box" data-widget="mass-audit">
-        <p class="hw-kicker">${zh ? '方格笔记拆解 · 两轮迭代核对' : 'INTERACTIVE 2-ROUND TRAJECTORY AUDIT'}</p>
-        <div class="hw-chip-row">
-          <button type="button" class="hw-chip is-on" data-ms="0">${zh ? '第 1 轮 · 轨迹筛选' : 'Round 1 · Trajectory Filter'}</button>
-          <button type="button" class="hw-chip" data-ms="1">${zh ? '第 2 轮 · 边际收益与局限' : 'Round 2 · Gains & Limits'}</button>
-        </div>
-        <div class="hw-result" id="hw-ms-out">${zh ? '第一轮通过多智能体工作流搜索与筛选高质量轨迹做 SFT，收获最明显的能力跃升。' : 'Round 1 captures the largest jump by searching workflows and filtering verified trajectories for SFT.'}</div>
-      </div>`;
-  }
-
-  if (playMode === 'benchmark-splits') {
-    return `
-      <div class="hw-box" data-widget="benchmark-splits">
-        <p class="hw-kicker">${zh ? '个人配速秒表 · 别盲信通用榜单' : 'PLAYABLE SPLIT-TIME CALIBRATOR'}</p>
-        <p class="hw-hint-small">${zh ? '选一个你自己的真实任务，看“公共榜第一”和“你自己的配速”有何不同：' : 'Pick a real personal task to compare public leaderboards vs. your own micro-benchmark:'}</p>
-        <div class="hw-chip-row">
-          <button type="button" class="hw-chip is-on" data-sp="0">${zh ? '中文长文逻辑拆解' : 'Bilingual essay critique'}</button>
-          <button type="button" class="hw-chip" data-sp="1">${zh ? '社科问卷清洗脚本' : 'Survey cleaning script'}</button>
-        </div>
-        <div class="hw-result" id="hw-sp-out">${zh ? '公共榜 #1 模型有时过于啰嗦；按个人偏好校准的 5 题小基准，3 分钟就能测出哪款更趁手。' : 'Leaderboard #1 can still be verbose on your style—a 5-prompt personal split reveals what actually fits in 3 minutes.'}</div>
-      </div>`;
-  }
-
-  if (playMode === 'muscle-sorter') {
-    return `
-      <div class="hw-box" data-widget="muscle-sorter">
-        <p class="hw-kicker">${zh ? '思考肌肉训练板 · 交给 AI 还是留给自己？' : 'PLAYABLE · DELEGATE OR TRAIN YOURSELF?'}</p>
-        <p class="hw-quote" id="hw-ms-prompt">${zh ? '任务 1/3：批量整理 200 篇文献的 BibTeX 格式' : 'Task 1/3: Reformatting 200 BibTeX citations consistently'}</p>
-        <div class="hw-chip-row">
-          <button type="button" class="hw-btn-sm" data-ms-pick="ai">${zh ? '交给 AI 执行' : 'Delegate to AI'}</button>
-          <button type="button" class="hw-btn-sm is-good" data-ms-pick="human">${zh ? '留给自己练肌肉' : 'Keep & Train Muscle'}</button>
-        </div>
-        <div class="hw-result" id="hw-ms-res" hidden></div>
-      </div>`;
-  }
-
-  if (playMode === 'edadreams-case') {
-    return `
-      <div class="hw-box hw-arcade" data-widget="edadreams-case">
-        <p class="hw-kicker">${zh ? 'EDADREAMS 探案街机 · 10 格上下文预算' : 'PLAYABLE ARCADE · 10-TOKEN CONTEXT BUDGET'}</p>
-        <p class="hw-arcade-bar">${zh ? '剩余预算：' : 'Budget left: '}<strong id="hw-eda-budget">10</strong> / 10 tokens</p>
-        <div class="hw-eda-clues">
-          <button type="button" class="hw-clue-btn" data-cost="3" data-key="true">${houseIcon('doc')} ${zh ? '门禁时间戳日志 (3 tok)' : 'Door-badge timestamp log (3 tok)'}</button>
-          <button type="button" class="hw-clue-btn" data-cost="4" data-key="false">${houseIcon('chat')} ${zh ? '200 条无关闲聊记录 (4 tok)' : '200 noisy group-chat messages (4 tok)'}</button>
-          <button type="button" class="hw-clue-btn" data-cost="4" data-key="true">${houseIcon('receipt')} ${zh ? '服务器导出凭证 (4 tok)' : 'Server export receipt (4 tok)'}</button>
-          <button type="button" class="hw-clue-btn" data-cost="3" data-key="true">${houseIcon('key')} ${zh ? '委托权限变更单 (3 tok)' : 'Delegation permission diff (3 tok)'}</button>
-        </div>
-        <div class="hw-result" id="hw-eda-out">${zh ? '选出 3 条核心证据且不超预算，体验上下文管理就是核心玩法！' : 'Select the 3 critical pieces of evidence within 10 tokens—context budgeting is the gameplay!'}</div>
-      </div>`;
-  }
-
-  if (playMode === 'podcast-deck') {
-    return `
-      <div class="hw-box" data-widget="podcast-deck">
-        <p class="hw-kicker">${zh ? '涌现FM 波形剪辑台 · 人工复核 AI 剪辑点' : 'PLAYABLE WAVEFORM DECK · 涌现FM'}</p>
-        <p class="hw-hint-small">${zh ? '点亮橙色片段批准删除口癖与长停顿，再交由确定性脚本执行：' : 'Click orange AI-proposed cuts to approve trimming filler & pauses before deterministic audio scripts run:'}</p>
-        <div class="hw-wave-row">
-          <span class="hw-wave-seg is-keep">${zh ? '00:00 开场' : '00:00 Intro'}</span>
-          <button type="button" class="hw-wave-seg is-cut" data-sec="14">${houseIcon('scissors')} ${zh ? '14s 嗯…停顿' : '14s pause'}</button>
-          <span class="hw-wave-seg is-keep">${zh ? '核心讨论' : 'Core chat'}</span>
-          <button type="button" class="hw-wave-seg is-cut" data-sec="22">${houseIcon('scissors')} ${zh ? '22s 重复口癖' : '22s repeat'}</button>
-          <span class="hw-wave-seg is-keep">${zh ? '结尾彩蛋' : 'Outro'}</span>
-        </div>
-        <p class="hw-hint-small" id="hw-pod-out">${zh ? '已批准剪掉 0 秒 · 点击橙色段复核（小猴monkey 共同主持《涌现FM》）' : '0s trimmed · Tap orange cuts to approve (Yuxin cohosts 涌现FM as 小猴monkey)'}</p>
-      </div>`;
-  }
-
-  if (playMode === 'garden-terrarium') {
-    return `
-      <div class="hw-box" data-widget="garden-terrarium">
-        <p class="hw-kicker">${zh ? '玻璃罩微花园 · 给念头浇水' : 'INTERACTIVE TERRARIUM · WATER A THOUGHT'}</p>
-        <div class="hw-garden-stage" id="hw-garden-stage" data-stage="0">${renderGardenStageSvg(0)}</div>
-        <button type="button" class="hw-btn" data-action="water-garden">${houseIcon('drop')} ${zh ? '给小芽浇一次水' : 'Water the seedling'}</button>
-        <p class="hw-quote" id="hw-garden-quote">${zh ? '“不只是静态简历，而是一座可以写作、摄影、发呆、让念头自由漫游的花园。”' : '“Not a static résumé, but a living garden for writing, photography, daydreaming, and letting thoughts wander.”'}</p>
-      </div>`;
-  }
-
-  if (playMode === 'hourglass') {
-    return `
-      <div class="hw-box" data-widget="hourglass">
-        <p class="hw-kicker">${zh ? '黄铜流沙漏 · 翻转读一句时间随笔' : 'INTERACTIVE HOURGLASS · FLIP FOR A LINE'}</p>
-        <button type="button" class="hw-btn" data-action="flip-sand">${houseIcon('hourglass')} ${zh ? '翻转沙漏' : 'Flip the hourglass'}</button>
-        <p class="hw-quote" id="hw-sand-quote">${zh ? '在飞速演进的技术工作旁边，诚实与缓慢的人类节奏同样重要。' : 'Beside fast technological work, honest and unhurried human cadence still matters.'}</p>
-      </div>`;
-  }
-
-  // === 8 DISCOVERABLE SECRETS ===
-  if (playMode === 'photo-album') {
-    const photos = houseData.photoPlaceholders;
-    const first = photos[0];
-    return `
-      <div class="hw-box hw-album" data-widget="photo-album">
-        <p class="hw-kicker">✦ ${zh ? '隐藏入口 · 窗台皮面相册（可翻页）' : 'SECRET · FLIPPABLE PHOTO ALBUM'}</p>
-        <div class="hw-polaroid" id="hw-polaroid">
-          <img class="hw-photo-img" src="${escapeHtml(first.src)}" alt="${escapeHtml(first.caption[lang])}">
-          <p class="hw-photo-date">${escapeHtml(first.date[lang])}</p>
-          <p class="hw-photo-cap">${escapeHtml(first.caption[lang])}</p>
-        </div>
-        <div class="hw-album-nav">
-          <button type="button" class="hw-btn-sm" data-photo-step="-1">← ${zh ? '上一张' : 'Prev'}</button>
-          <span id="hw-photo-idx">1 / ${photos.length}</span>
-          <button type="button" class="hw-btn-sm" data-photo-step="1">${zh ? '下一张' : 'Next'} →</button>
-        </div>
-        <p class="hw-placeholder-note">${zh
-          ? '说明：第 1 张为真实肖像，其余 5 张为明确标注的占位框——欢迎侯煜欣提供 5–10 张真实照片与配文替换！'
-          : 'Note: Photo 1 is real; slots 2–6 are clearly marked placeholders waiting for 5–10 personal photos + captions from Yuxin.'}</p>
-      </div>`;
-  }
-
-  if (playMode === 'time-machine') {
-    const eras = houseData.timelineEras;
-    const shortEraLabel = (e) => {
-      const map = {
-        tsinghua: zh ? '2015 清华机械' : '2015 Tsinghua',
-        'oxford-summer': zh ? '2016 牛津交流' : '2016 Oxford',
-        startup: zh ? '2016 悉之 CTO' : '2016 Higgz CTO',
-        'summer-teaching': zh ? '2016 贵州支教' : '2016 Guizhou',
-        peer: zh ? '2020 PEER' : '2020 PEER',
-        'tsinghua-education': zh ? '2021 清华教研院' : '2021 Tsinghua Ed',
-        shiguang: zh ? '2022 是光诗歌' : '2022 Shiguang',
-        unicef: zh ? '2023 UNICEF' : '2023 UNICEF',
-        pku: zh ? '2024 北大读博' : '2024 PKU PhD',
-        consulting: zh ? '2025 AI 顾问' : '2025 AI Advisor',
-        princeton: zh ? '2026 普林斯顿' : '2026 Princeton',
-        'manufacturing-implementation': zh ? '2026 制造转型' : '2026 Mfg AI',
-        'education-advisor': zh ? '2026 教育顾问' : '2026 Ed Advisor',
-        'manufacturing-advisor': zh ? '2026 AI+制造' : '2026 AI+Mfg',
-      };
-      return map[e.id] || String(e.start);
-    };
-    const princetonIdx = eras.findIndex((e) => e.id === 'princeton');
-    const activeIdx = princetonIdx >= 0 ? princetonIdx : eras.length - 1;
-    const cur = eras[activeIdx];
-    const buttons = eras.map((e, i) =>
-      `<button type="button" class="hw-chip${i === activeIdx ? ' is-on' : ''}" data-tm-idx="${i}">${escapeHtml(shortEraLabel(e))}</button>`
-    ).join('');
-    return `
-      <div class="hw-box hw-tm" data-widget="time-machine">
-        <p class="hw-kicker">✦ ${zh ? '隐藏入口 · 黄铜时光机（2015 → 2027）' : 'SECRET · BRASS TIME MACHINE (2015 → 2027)'}</p>
-        <div class="hw-nixie" id="hw-tm-year">${escapeHtml(cur.period[lang])}</div>
-        <div class="hw-chip-row hw-tm-dial">${buttons}</div>
-        <div class="hw-result" id="hw-tm-card">
-          <strong>${escapeHtml(cur.title[lang])}</strong>
-          <p>${escapeHtml(cur.description[lang])}</p>
-        </div>
-      </div>`;
-  }
-
-  if (playMode === 'bookshelf') {
-    const books = houseData.bookPlaceholders;
-    const spines = books.map((b, i) => `
-      <button type="button" class="hw-book-row${b.isPlaceholder ? ' is-ph' : ''}" data-book-idx="${i}">
-        <span class="hw-spine" style="background:${b.spineColor}" aria-hidden="true"></span>
-        <span>
-          <strong>${escapeHtml(b.title[lang])}</strong>
-          <small>${escapeHtml(b.author[lang])}</small>
-        </span>
-      </button>`).join('');
-    return `
-      <div class="hw-box" data-widget="bookshelf">
-        <p class="hw-kicker">✦ ${zh ? '隐藏入口 · 书架暗格与阅读书单' : 'SECRET · HIDDEN BOOKSHELF & READING LIST'}</p>
-        <div class="hw-book-list">${spines}</div>
-        <div class="hw-result" id="hw-book-note">${escapeHtml(books[0].note[lang])}</div>
-        <p class="hw-placeholder-note">${zh
-          ? '待补充素材：欢迎侯煜欣提供 10–20 本读过的书（书名 + 一句话感想），替换带 [待补充] 标记的书脊。'
-          : 'Needed from Yuxin: 10–20 real books read (title + 1 personal line each) to replace the marked [PLACEHOLDER] spines.'}</p>
-      </div>`;
-  }
-
-  if (playMode === 'desk-tea') {
-    return `
-      <div class="hw-box" data-widget="desk-tea">
-        <p class="hw-kicker">✦ ${zh ? '隐藏入口 · 书桌热茶与窗外天色' : 'SECRET · STEAMING TEA & WINDOW MOOD'}</p>
-        <p>${zh ? '点一下切换窗外天气，陪团子喝口热茶：' : 'Switch the window weather while Tuanzi takes a warm sip:'}</p>
-        <div class="hw-chip-row">
-          <button type="button" class="hw-btn-sm" data-set-mood="sunlit">${houseIcon('sun')} ${zh ? '晴光书房' : 'Sunlit Study'}</button>
-          <button type="button" class="hw-btn-sm" data-set-mood="rainy">${houseIcon('rain')} ${zh ? '窗外听雨' : 'Rainy Window'}</button>
-          <button type="button" class="hw-btn-sm" data-set-mood="lamp">${houseIcon('lamp')} ${zh ? '深夜台灯' : 'Warm Lamp'}</button>
-        </div>
-        <div class="hw-placeholder-note">
-          <strong>${zh ? '[待补充 · 真实书桌小物]' : '[PLACEHOLDER · Real Desk Objects]'}</strong>
-          <p>${zh ? '待侯煜欣告诉我们真实书桌上最爱的 3–5 件小物（杯子、键盘、耳机、玩偶或绿植），把它们画进 3D 书桌里！' : 'Waiting for 3–5 signature objects from Yuxin’s real desk (favorite mug, keyboard, headphones, plushie, plant) to draw right onto this desk!'}</p>
-        </div>
-      </div>`;
-  }
-
-  if (playMode === 'aid-station') {
-    const totalKm = houseData.races.reduce((acc, r) => acc + (r.km || 0), 0);
-    const listHtml = houseData.races.map((r) => `
-      <li>
-        <code>${escapeHtml(r.date)}</code> ·
-        ${r.url ? `<a href="${escapeHtml(r.url)}" target="_blank" rel="noopener">${escapeHtml(r.name[lang])} ↗</a>` : `<strong>${escapeHtml(r.name[lang])}</strong>`}
-        <span class="hw-km">${escapeHtml(r.distance[lang])}</span>
-        ${r.linkNote ? `<small class="hw-ph-inline">${escapeHtml(r.linkNote[lang])}</small>` : ''}
-      </li>`).join('');
-    return `
-      <div class="hw-box" data-widget="aid-station">
-        <p class="hw-kicker">✦ ${zh ? '隐藏入口 · 越野补给站与 9 场真实赛事' : 'SECRET · AID STATION & ALL 9 REAL RACES'}</p>
-        <div class="hw-chip-row">
-          <button type="button" class="hw-btn-sm is-good" data-refuel="orange">${houseIcon('orange')} ${zh ? '递给团子一片甜橙' : 'Give Tuanzi an orange slice'}</button>
-          <button type="button" class="hw-btn-sm" data-refuel="water">${houseIcon('cup')} ${zh ? '补一杯电解质水' : 'Electrolyte cup'}</button>
-        </div>
-        <p class="hw-hint-small" id="hw-refuel-out">${zh ? `2025–2026 已记录 ${houseData.races.length} 场真实比赛，累计 ${totalKm}+ km（含铁人三项标铁）` : `${houseData.races.length} real races logged in 2025–2026 (${totalKm}+ trail km + Standard Triathlon)`}</p>
-        <ul class="hw-race-list">${listHtml}</ul>
-        <p class="hw-placeholder-note">${zh
-          ? '[待补充] 完赛用时、爬升数据、东北 100 DNF 故事与最爱的补给站零食。'
-          : '[PLACEHOLDER] Waiting for Yuxin’s finish times, elevation gain, Northeast 100 DNF reflection, and favorite aid-station snack.'}</p>
-      </div>`;
-  }
-
-  if (playMode === 'trail-map') {
-    const pins = houseData.races.map((r, i) =>
-      `<button type="button" class="hw-chip${i === 3 ? ' is-on' : ''}" data-race-idx="${i}">${escapeHtml(r.distance[lang])} · ${escapeHtml(r.name[lang].slice(0, 14))}</button>`
-    ).join('');
-    const focus = houseData.races[3] || houseData.races[0];
-    return `
-      <div class="hw-box" data-widget="trail-map">
-        <p class="hw-kicker">✦ ${zh ? '隐藏入口 · 山野路线金钉地图' : 'SECRET · CHINA TRAIL MAP PINS'}</p>
-        <div class="hw-chip-row">${pins}</div>
-        <div class="hw-result" id="hw-map-out">
-          <strong>${escapeHtml(focus.name[lang])}</strong> (${escapeHtml(focus.date)} · ${escapeHtml(focus.distance[lang])})
-          <p>${zh ? '[待补充：该赛段的爬升曲线、GPX 轨迹与一句现场回忆]' : '[PLACEHOLDER: Elevation profile, GPX track, and 1-line race memory from Yuxin]'}</p>
-        </div>
-      </div>`;
-  }
-
-  if (playMode === 'gashapon') {
-    return `
-      <div class="hw-box" data-widget="gashapon">
-        <p class="hw-kicker">✦ ${zh ? '隐藏入口 · 团子故事扭蛋机' : 'SECRET · TUANZI STORY GASHAPON'}</p>
-        <button type="button" class="hw-btn" data-action="spin-gashapon">${houseIcon('gashapon')} ${zh ? '拧动旋钮 · 掉出一颗真实故事扭蛋' : 'Turn crank · Drop a real story capsule'}</button>
-        <div class="hw-result" id="hw-gasha-out">${zh ? '每次转动都会随机掉出一颗来自侯煜欣真实经历（创业 CTO、公益、研究、AI 产品）的彩色胶囊！' : 'Every crank drops a colorful capsule from Yuxin’s real journey (CTO years, nonprofits, research, AI tools)!'}</div>
-      </div>`;
-  }
-
-  if (playMode === 'poetry-magnets') {
-    const words = zh
-      ? ['荒原', '种下', '一盏灯', '山风', '翻过', '五十公里', '代码', '像诗', '慢慢生长', '窗外下雨', '留住', '好奇心']
-      : ['garden', 'under', 'rainy glass', 'fifty km', 'of ridge', 'soft lamp', 'quiet code', 'grows', 'like moss', 'keep', 'your own', 'wonder'];
-    return `
-      <div class="hw-box" data-widget="poetry-magnets">
-        <p class="hw-kicker">✦ ${zh ? '隐藏入口 · 是光诗歌磁贴板 (2022–2024 公益致敬)' : 'SECRET · SHIGUANG POETRY MAGNETS (2022–2024)'}</p>
-        <p class="hw-hint-small">${zh ? '点击下方词块磁贴，在黑板上拼出你的三行小诗：' : 'Tap magnetic word tiles to assemble your own tiny poem:'}</p>
-        <div class="hw-magnet-tray">${words.map((w) => `<button type="button" class="hw-magnet" data-mag="${escapeHtml(w)}">${escapeHtml(w)}</button>`).join('')}</div>
-        <div class="hw-poem-canvas" id="hw-poem-out">${zh ? '（点击词块开始拼诗，或点随机组合）' : '(Tap tiles to start your poem, or hit Shuffle)'}</div>
-        <div class="hw-chip-row">
-          <button type="button" class="hw-btn-sm" data-poem-act="shuffle">${zh ? '随机拼一首' : 'Shuffle 3 lines'}</button>
-          <button type="button" class="hw-btn-sm" data-poem-act="clear">${zh ? '清空' : 'Clear'}</button>
-        </div>
-      </div>`;
-  }
-
-  return '';
-}
-
-export function renderHousePanel(container, { target, catalogItem, houseData, lang, isNewDiscovery, onMoodChange, onJumpObject, onTuanziSpeak, sound }) {
-  const zh = lang === 'zh';
-  const isSecret = target.kind === 'secret';
-  const entry = target.entry;
-
-  const title = isSecret ? entry.title[lang] : catalogItem.title[lang];
-  const whyLine = isSecret
-    ? entry.tuanziReaction[lang]
-    : entry.whyObject[lang];
-  const containerCue = entry.clueLabel ? entry.clueLabel[lang] : '';
-  const revealBanner = isNewDiscovery
-    ? `<div class="house-reveal-banner" role="status">
-        <span>✦ ${zh ? '新发现！' : 'NEW DISCOVERY!'}</span>
-        <small>${escapeHtml(containerCue)} → ${escapeHtml(title)}</small>
+  const neighborHtml = neighbors.length
+    ? `<div class="hm-ink-trail">
+        <span>${zh ? '关联线索：' : 'See also:'}</span>
+        ${neighbors.map((n) => `<button type="button" class="hm-trail-tag" data-jump-obj="${escapeHtml(n.id)}">${escapeHtml(n.short[lang])} →</button>`).join('')}
       </div>`
     : '';
 
-  const widgetHtml = buildInteractiveWidget(entry.playMode, lang, houseData, { onMoodChange, onTuanziSpeak, sound });
-
-  let detailsHtml = '';
-  if (!isSecret && catalogItem) {
-    const actionsHtml = catalogItem.links.map((lk, idx) => {
-      const cls = idx === 0 ? 'house-link-btn is-primary' : 'house-link-btn';
-      const ext = lk.external ? ' target="_blank" rel="noopener"' : '';
-      return `<a class="${cls}" href="${escapeHtml(lk.url)}"${ext}>${escapeHtml(lk.label[lang])}${lk.external ? ' ↗' : ' →'}</a>`;
-    }).join('');
-
-    const neighbors = (catalogItem.connections || [])
-      .map((cid) => houseData.objects.find((o) => o.catalogId === cid))
-      .filter(Boolean);
-
-    const neighborsHtml = neighbors.length
-      ? `<div class="house-neighbors">
-          <p>${zh ? '顺着线索逛逛相关物件' : 'Walk over to related objects'}</p>
-          <div class="hw-chip-row">
-            ${neighbors.map((n) => `<button type="button" class="hw-chip" data-jump-obj="${n.id}">${escapeHtml(n.clueLabel ? n.clueLabel[lang] : n.short[lang])}</button>`).join('')}
-          </div>
-        </div>`
-      : '';
-
-    detailsHtml = `
-      ${revealBanner}
-      <div class="house-badges">
-        <span class="house-badge house-badge-${entry.room}">${escapeHtml(entry.label[lang])}</span>
-        <span class="house-lang-badge">${escapeHtml(catalogItem.langBadge[lang])}</span>
-        <span class="house-lang-badge">${escapeHtml(catalogItem.status[lang])}</span>
-      </div>
-      <h2 id="house-panel-title">${escapeHtml(title)}</h2>
-      <p class="house-why-pill">${escapeHtml(whyLine)}</p>
-      ${widgetHtml}
-      <p class="house-q-box">${escapeHtml(catalogItem.question[lang])}</p>
-      <p class="house-summary">${escapeHtml(catalogItem.summary[lang])}</p>
-      <p class="house-date">${escapeHtml(catalogItem.dateLabel[lang])}</p>
-      <div class="house-actions">${actionsHtml}</div>
-      ${neighborsHtml}
-    `;
-  } else {
-    detailsHtml = `
-      ${revealBanner}
-      <div class="house-badges">
-        <span class="house-badge house-badge-secret">✦ ${zh ? '隐藏彩蛋' : 'Hidden Secret'}</span>
-        <span class="house-lang-badge">${escapeHtml(entry.room.toUpperCase())}</span>
-      </div>
-      <h2 id="house-panel-title">${escapeHtml(title)}</h2>
-      <p class="house-why-pill">${escapeHtml(whyLine)}</p>
-      ${widgetHtml}
-    `;
-  }
-
-  container.innerHTML = detailsHtml;
-
-  // Wire up interactive widget handlers!
-  wireWidgetHandlers(container, { entry, houseData, lang, onMoodChange, onJumpObject, onTuanziSpeak, sound });
+  return `<div class="hm-colophon-links">${links}</div>${neighborHtml}`;
 }
 
-function wireWidgetHandlers(root, { houseData, lang, onMoodChange, onJumpObject, onTuanziSpeak, sound }) {
+export function renderDiscoveryStampBadge(isNewDiscovery, lang) {
+  if (!isNewDiscovery) return '';
+  const zh = lang === 'zh';
+  return `<div class="hm-stamp-seal is-fresh" role="status" aria-label="${zh ? '已盖章收录至图鉴' : 'Stamped into Collection Book'}">
+    <span>${zh ? '已收录' : 'FOUND'}</span>
+    <small>${zh ? '小屋图鉴' : 'STAMPED'}</small>
+  </div>`;
+}
+
+// Shared top-margin whispered tabletop controls (Language switch + In-world physical return action)
+export function renderTabletopControls(entry, lang) {
+  const zh = lang === 'zh';
+  const retText = entry?.returnLabel?.[lang] || (zh ? '放回原处' : 'Put back');
+  return `
+    <div class="hm-tabletop-hud">
+      <button type="button" class="hm-ink-tab" data-hm-lang>${zh ? 'EN' : '中文'}</button>
+      <button type="button" class="hm-ink-return" id="house-panel-return" data-hm-close>
+        ${houseIcon('returnBack')}
+        <span>${escapeHtml(retText)} · Esc</span>
+      </button>
+    </div>
+  `;
+}
+
+/**
+ * Interactive Two-Page Book Engine with Draggable & Clickable Page-Curl Corners
+ * Used by clothbound books, ledgers, spiral notebooks, reading folios, photo album, and the Collection Book.
+ */
+export function mountInteractiveBook(root, {
+  bookId,
+  coverTheme = 'teal', // 'teal' | 'green' | 'leather' | 'linen' | 'spiral' | 'journal'
+  titleForA11y,
+  spreads, // Array of { leftHtml, rightHtml }
+  initialSpread = 0,
+  lang,
+  isNewDiscovery = false,
+  returnLabel,
+  reducedMotion = false,
+  sound,
+  onClose,
+  onSpreadRendered,
+}) {
+  const zh = lang === 'zh';
+  let curIdx = Math.max(0, Math.min(spreads.length - 1, initialSpread));
+  let curlingDir = 0; // 1 = turning forward, -1 = turning back
+
+  root.innerHTML = `
+    <div class="hm-scene hm-book-scene" data-cover="${escapeHtml(coverTheme)}">
+      <h2 id="${escapeHtml(bookId)}" class="lab-sr-only">${escapeHtml(titleForA11y)}</h2>
+      <div class="hm-tabletop-hud">
+        <button type="button" class="hm-ink-tab" data-hm-lang>${zh ? 'EN' : '中文'}</button>
+        <button type="button" class="hm-ink-return" id="${bookId === 'house-collection-title' ? 'house-collection-close' : 'house-panel-return'}" data-hm-close>
+          ${houseIcon('returnBack')}
+          <span>${escapeHtml(returnLabel)} · Esc</span>
+        </button>
+      </div>
+
+      <div class="hm-book-cover" id="hm-book-object">
+        <button type="button" class="hm-ribbon-close" data-hm-close title="${escapeHtml(returnLabel)}">
+          <span>${zh ? '合上' : 'Close'}</span>
+        </button>
+        ${renderDiscoveryStampBadge(isNewDiscovery, lang)}
+
+        <div class="hm-book-pages" id="hm-book-pages">
+          <article class="hm-page hm-page-left" id="hm-page-left"></article>
+          <div class="hm-book-gutter" aria-hidden="true">
+            ${coverTheme === 'spiral' ? '<div class="hm-spiral-rings"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>' : ''}
+          </div>
+          <article class="hm-page hm-page-right" id="hm-page-right"></article>
+
+          <div class="hm-curl-flap" id="hm-curl-flap" aria-hidden="true"></div>
+
+          <button type="button" class="hm-corner-curl is-prev" id="hm-prev-corner" title="${zh ? '向前翻页' : 'Turn to previous page'}">
+            <span class="hm-dogear" aria-hidden="true"></span>
+            <span class="hm-corner-hint">← ${zh ? '上页' : 'Prev'}</span>
+          </button>
+          <button type="button" class="hm-corner-curl is-next" id="hm-next-corner" title="${zh ? '向后翻页（可点击或拖动书角）' : 'Turn to next page (click or drag corner)'}">
+            <span class="hm-dogear" aria-hidden="true"></span>
+            <span class="hm-corner-hint">${zh ? '翻页' : 'Turn'} →</span>
+          </button>
+        </div>
+        <div class="hm-book-ribbon-tail" aria-hidden="true"></div>
+      </div>
+    </div>
+  `;
+
+  const leftEl = root.querySelector('#hm-page-left');
+  const rightEl = root.querySelector('#hm-page-right');
+  const prevBtn = root.querySelector('#hm-prev-corner');
+  const nextBtn = root.querySelector('#hm-next-corner');
+  const pagesEl = root.querySelector('#hm-book-pages');
+  const curlFlap = root.querySelector('#hm-curl-flap');
+
+  function paintSpread() {
+    const sp = spreads[curIdx];
+    const totalPages = spreads.length * 2;
+    leftEl.innerHTML = `<div class="hm-page-inner">${sp.leftHtml}</div><footer class="hm-folio-num">${curIdx * 2 + 1} / ${totalPages}</footer>`;
+    rightEl.innerHTML = `<div class="hm-page-inner">${sp.rightHtml}</div><footer class="hm-folio-num">${curIdx * 2 + 2} / ${totalPages}</footer>`;
+    prevBtn.hidden = curIdx <= 0;
+    nextBtn.hidden = curIdx >= spreads.length - 1;
+    if (onSpreadRendered) onSpreadRendered(pagesEl, curIdx, paintSpread);
+  }
+
+  function turnSpread(delta) {
+    const target = curIdx + delta;
+    if (target < 0 || target >= spreads.length || curlingDir !== 0) return;
+    sound.pageTurn();
+    if (reducedMotion) {
+      curIdx = target;
+      paintSpread();
+      return;
+    }
+    curlingDir = delta;
+    pagesEl.classList.remove('is-curling-next', 'is-curling-prev');
+    pagesEl.style.setProperty('--curl-p', '0');
+    void pagesEl.offsetWidth;
+    pagesEl.classList.add(delta > 0 ? 'is-curling-next' : 'is-curling-prev');
+    setTimeout(() => {
+      curIdx = target;
+      paintSpread();
+    }, 170);
+    setTimeout(() => {
+      pagesEl.classList.remove('is-curling-next', 'is-curling-prev');
+      pagesEl.style.removeProperty('--curl-p');
+      curlFlap.style.removeProperty('--drag-curl');
+      curlingDir = 0;
+    }, 340);
+  }
+
+  // Click OR real pointer-drag page-curl on the right/left page corners!
+  function bindCornerDrag(btn, dir) {
+    let dragging = false;
+    let startX = 0;
+    let dragged = false;
+
+    btn.addEventListener('pointerdown', (ev) => {
+      if (ev.button !== 0) return;
+      dragging = true;
+      dragged = false;
+      startX = ev.clientX;
+      btn.setPointerCapture?.(ev.pointerId);
+    });
+
+    btn.addEventListener('pointermove', (ev) => {
+      if (!dragging || reducedMotion) return;
+      const dx = dir > 0 ? (startX - ev.clientX) : (ev.clientX - startX);
+      if (Math.abs(dx) > 8) {
+        dragged = true;
+        const rect = pagesEl.getBoundingClientRect();
+        const prog = Math.max(0.05, Math.min(0.95, dx / Math.max(140, rect.width * 0.45)));
+        curlFlap.dataset.side = dir > 0 ? 'right' : 'left';
+        curlFlap.style.setProperty('--drag-curl', prog.toFixed(3));
+      }
+    });
+
+    btn.addEventListener('pointerup', (ev) => {
+      if (!dragging) return;
+      dragging = false;
+      const dx = dir > 0 ? (startX - ev.clientX) : (ev.clientX - startX);
+      curlFlap.style.removeProperty('--drag-curl');
+      delete curlFlap.dataset.side;
+      if (!dragged || dx > 34) {
+        turnSpread(dir);
+      }
+    });
+
+    btn.addEventListener('click', (ev) => {
+      // Keyboard Enter / Space triggers click with detail === 0
+      if (ev.detail === 0) turnSpread(dir);
+    });
+  }
+
+  bindCornerDrag(nextBtn, 1);
+  bindCornerDrag(prevBtn, -1);
+
+  root.querySelectorAll('[data-hm-close]').forEach((b) => {
+    b.addEventListener('click', () => {
+      sound.bookClose();
+      onClose();
+    });
+  });
+
+  paintSpread();
+  const api = { turnSpread, getSpread: () => curIdx };
+  root.__bookApi = api;
+  return api;
+}
+
+// ============================================================================
+// BOOK & ALBUM MEDIA IMPLEMENTATIONS (6 House Objects/Secrets + Collection Book)
+// ============================================================================
+
+function renderNlpAtlasBook(root, ctx) {
+  const { entry, catalogItem, houseData, lang, isNewDiscovery, reducedMotion, sound, onClose } = ctx;
+  const zh = lang === 'zh';
+  let activeEra = 0;
+  const eras = [
+    {
+      name: zh ? 'Ⅰ. 词典与主题模型' : 'I. Dictionaries & Topic Models',
+      note: zh
+        ? '高可解释、低算力，适合大语料初筛；但面对语境反讽、隐喻与跨群体语义漂移时较为脆弱。'
+        : 'Highly interpretable and economical for large-scale screening, yet brittle on irony, framing shifts, and implicit attitudes.',
+    },
+    {
+      name: zh ? 'Ⅱ. 词向量与微调表示' : 'II. Embeddings & Fine-Tuned Encoders',
+      note: zh
+        ? '捕获稠密语义关系并显著提升监督分类精度，但依赖高质量本土标注样本与领域迁移检验。'
+        : 'Captures dense semantic similarity and sharpens supervised classification, requiring careful domain-shift checks and labeled anchors.',
+    },
+    {
+      name: zh ? 'Ⅲ. 大语言模型测量与验证' : 'III. Generative LLMs & Audit Protocols',
+      note: zh
+        ? '零样本与复杂构念测量能力突出，但必须配以人类基准校准、提示稳健性检验与偏见审计（CJS 2025 核心框架）。'
+        : 'Unlocks flexible zero-shot construct measurement, but demands human-benchmark calibration, prompt stability tests, and bias audits (CJS 2025).',
+    },
+  ];
+
+  const spreads = [
+    {
+      leftHtml: `
+        <p class="hm-book-kicker">${escapeHtml(catalogItem.dateLabel[lang])} · ${escapeHtml(catalogItem.langBadge[lang])}</p>
+        <h3 class="hm-book-title">${escapeHtml(catalogItem.title[lang])}</h3>
+        <p class="hm-book-ornament" aria-hidden="true">― ❖ ―</p>
+        <p class="hm-book-prose">${escapeHtml(catalogItem.summary[lang])}</p>
+      `,
+      rightHtml: `
+        <p class="hm-book-kicker">${zh ? '核心问题与方法脉络' : 'CORE QUESTION & METHODS MAP'}</p>
+        <blockquote class="hm-book-epigraph">${escapeHtml(catalogItem.question[lang])}</blockquote>
+        <p class="hm-book-prose">${escapeHtml(entry.whyObject[lang])}</p>
+        <p class="hm-book-caption">${zh ? '翻至下一页点按印刷谱系节点 →' : 'Curl the page corner to inspect the printed methods tree →'}</p>
+      `,
+    },
+    {
+      leftHtml: `
+        <p class="hm-book-kicker">${zh ? '图谱插页 · 三代社科文本方法' : 'PLATE II · THREE GENERATIONS OF TEXT ANALYSIS'}</p>
+        <div class="hm-ink-diagram">
+          ${eras.map((e, i) => `
+            <button type="button" class="hm-diagram-node${i === activeEra ? ' is-inked' : ''}" data-atlas-era="${i}">
+              <span class="hm-node-dot"></span>
+              <span>${escapeHtml(e.name)}</span>
+            </button>
+          `).join('')}
+        </div>
+      `,
+      rightHtml: `
+        <p class="hm-book-kicker">${zh ? '页边铅笔批注' : 'MARGINALIA & AUDIT NOTE'}</p>
+        <div class="hm-margin-note" id="hm-atlas-note">
+          <strong>${escapeHtml(eras[activeEra].name)}</strong>
+          <p>${escapeHtml(eras[activeEra].note)}</p>
+        </div>
+        ${renderPrintedLinks(catalogItem, houseData, lang)}
+      `,
+    },
+  ];
+
+  mountInteractiveBook(root, {
+    bookId: 'house-panel-title',
+    coverTheme: 'teal',
+    titleForA11y: catalogItem.title[lang],
+    spreads,
+    lang,
+    isNewDiscovery,
+    returnLabel: entry.returnLabel[lang],
+    reducedMotion,
+    sound,
+    onClose,
+    onSpreadRendered(pagesEl, idx, repaint) {
+      pagesEl.querySelectorAll('[data-atlas-era]').forEach((b) => {
+        b.addEventListener('click', () => {
+          sound.click();
+          activeEra = Number(b.dataset.atlasEra);
+          repaint();
+        });
+      });
+      wireJumpLinks(pagesEl, ctx);
+    },
+  });
+}
+
+function renderSurveyLedgerBook(root, ctx) {
+  const { entry, catalogItem, houseData, lang, isNewDiscovery, reducedMotion, sound, onClose } = ctx;
+  const zh = lang === 'zh';
+  const imputed = { 0: false, 1: false };
+  let lastNote = zh
+    ? '将黄铜放大镜移到右侧台账的 [空缺] 格上点按，检视非随机缺失下的插补表现。'
+    : 'Tap either [MISSING] cell under the brass loupe on the right ledger page to inspect MNAR imputation.';
+
+  const makeSpreads = () => [
+    {
+      leftHtml: `
+        <p class="hm-book-kicker">${escapeHtml(catalogItem.dateLabel[lang])}</p>
+        <h3 class="hm-book-title">${escapeHtml(catalogItem.title[lang])}</h3>
+        <blockquote class="hm-book-epigraph">${escapeHtml(catalogItem.question[lang])}</blockquote>
+        <p class="hm-book-prose">${escapeHtml(catalogItem.summary[lang])}</p>
+      `,
+      rightHtml: `
+        <p class="hm-book-kicker">${zh ? 'CFPS 纵贯调查台账 · 放大镜检视' : 'CFPS LONGITUDINAL LEDGER · BRASS LOUPE'}</p>
+        <table class="hm-ledger-table">
+          <thead><tr><th>ID</th><th>${zh ? '波次' : 'Wave'}</th><th>${zh ? '国际信任项' : 'Trust Score'}</th></tr></thead>
+          <tbody>
+            <tr><td>#104</td><td>2018</td><td>4.0 / 5</td></tr>
+            <tr><td>#104</td><td>2020</td><td>
+              <button type="button" class="hm-ledger-cell${imputed[0] ? ' is-imputed' : ''}" data-imp-cell="0">
+                ${imputed[0] ? '3.8 / 5 (MNAR)' : (zh ? '[缺失 · 点放大镜]' : '[MISSING · LOUPE]')}
+              </button>
+            </td></tr>
+            <tr><td>#218</td><td>2018</td><td>3.0 / 5</td></tr>
+            <tr><td>#218</td><td>2020</td><td>
+              <button type="button" class="hm-ledger-cell${imputed[1] ? ' is-imputed' : ''}" data-imp-cell="1">
+                ${imputed[1] ? '2.9 / 5 (Local)' : (zh ? '[缺失 · 点放大镜]' : '[MISSING · LOUPE]')}
+              </button>
+            </td></tr>
+          </tbody>
+        </table>
+        <p class="hm-margin-note">${escapeHtml(lastNote)}</p>
+        ${renderPrintedLinks(catalogItem, houseData, lang)}
+      `,
+    },
+  ];
+
+  let spreadsRef = makeSpreads();
+  mountInteractiveBook(root, {
+    bookId: 'house-panel-title',
+    coverTheme: 'green',
+    titleForA11y: catalogItem.title[lang],
+    spreads: spreadsRef,
+    lang,
+    isNewDiscovery,
+    returnLabel: entry.returnLabel[lang],
+    reducedMotion,
+    sound,
+    onClose,
+    onSpreadRendered(pagesEl, _idx, repaint) {
+      pagesEl.querySelectorAll('[data-imp-cell]').forEach((b) => {
+        b.addEventListener('click', () => {
+          sound.click();
+          const k = Number(b.dataset.impCell);
+          imputed[k] = true;
+          lastNote = k === 0
+            ? (zh ? '放大镜检视：即便在非随机缺失（MNAR）条件下，生成式插补对主观信任分布仍保持稳健保真度。' : 'Loupe finding: Generative imputation retains strong distribution fidelity even under missing-not-at-random (MNAR) conditions.')
+            : (zh ? '本土语境对比：本土模型在本地社会政治语境题项上显著优于国际通用模型——揭示模型编码了谁的语境。' : 'Context contrast: Domestic LLMs outperform international models on local socio-political items—revealing whose context a model encodes.');
+          spreadsRef[0] = makeSpreads()[0];
+          repaint();
+        });
+      });
+      wireJumpLinks(pagesEl, ctx);
+    },
+  });
+}
+
+function renderSpiralNotebook(root, ctx) {
+  const { entry, catalogItem, houseData, lang, isNewDiscovery, reducedMotion, sound, onClose } = ctx;
   const zh = lang === 'zh';
 
-  root.querySelectorAll('[data-jump-obj]').forEach((btn) => {
-    btn.addEventListener('click', () => onJumpObject(btn.dataset.jumpObj));
+  const spreads = [
+    {
+      leftHtml: `
+        <p class="hm-book-kicker">${zh ? '实验笔记 · 第 1 页' : 'LAB NOTEBOOK · FOLIO 01'}</p>
+        <h3 class="hm-book-title">${escapeHtml(catalogItem.title[lang])}</h3>
+        <p class="hm-book-prose">${escapeHtml(catalogItem.summary[lang])}</p>
+        <p class="hm-book-caption">${escapeHtml(catalogItem.dateLabel[lang])}</p>
+      `,
+      rightHtml: `
+        <p class="hm-book-kicker">${zh ? '第 1 轮拆解 · 多智能体轨迹蒸馏' : 'ROUND 1 · WORKFLOW SEARCH & SFT'}</p>
+        <div class="hm-graph-sketch">
+          <span>Multi-Agent Rollouts</span>
+          <span aria-hidden="true">↓</span>
+          <span>Verifier Filter → Base SFT</span>
+        </div>
+        <p class="hm-book-prose">${zh
+          ? '第一轮通过搜索多智能体工作流并筛选经检验的高质量轨迹回灌基座模型，获得最显著的能力跃升。翻页查看第 2 轮边际边界 →'
+          : 'Round 1 captures the steepest gain by searching multi-agent topologies and distilling verified trajectories back into the base model. Turn corner for Round 2 →'}</p>
+      `,
+    },
+    {
+      leftHtml: `
+        <p class="hm-book-kicker">${zh ? '第 2 轮拆解 · 收益收敛与边界' : 'ROUND 2 · MARGINAL GAINS & LIMITS'}</p>
+        <p class="hm-book-prose">${zh
+          ? '第二轮继续自监督迭代时边际收益明显收窄：跨任务迁移高度受制于验证器信号质量与轨迹多样性，不能把多智能体当成无限永动机。'
+          : 'In Round 2, marginal gains narrow sharply: cross-task transfer hinges on verifier fidelity and trajectory diversity rather than endless self-play.'}</p>
+      `,
+      rightHtml: `
+        <p class="hm-book-kicker">${zh ? '原始学习笔记索引' : 'NOTEBOOK SOURCE & LINKS'}</p>
+        <blockquote class="hm-book-epigraph">${escapeHtml(catalogItem.question[lang])}</blockquote>
+        ${renderPrintedLinks(catalogItem, houseData, lang)}
+      `,
+    },
+  ];
+
+  mountInteractiveBook(root, {
+    bookId: 'house-panel-title',
+    coverTheme: 'spiral',
+    titleForA11y: catalogItem.title[lang],
+    spreads,
+    lang,
+    isNewDiscovery,
+    returnLabel: entry.returnLabel[lang],
+    reducedMotion,
+    sound,
+    onClose,
+    onSpreadRendered(pagesEl) {
+      wireJumpLinks(pagesEl, ctx);
+    },
   });
+}
 
-  // Mind Imprint
-  const miBtn = root.querySelector('[data-action="mi-unlock"]');
-  if (miBtn) {
-    const input = root.querySelector('#hw-mi-input');
-    const out = root.querySelector('#hw-mi-out');
-    root.querySelector('[data-fill]')?.addEventListener('click', (e) => {
-      input.value = e.currentTarget.dataset.fill;
-      sound.click();
-    });
-    miBtn.addEventListener('click', () => {
-      const val = input.value.trim();
-      out.hidden = false;
-      sound.click();
-      if (!val) {
-        out.textContent = zh ? '先写哪怕半句话吧——把判断权留在自己手里是思维印记的第一原则！' : 'Write even 3 words first—keeping your own hunch first is Mind Imprint’s core rule!';
-      } else {
-        out.innerHTML = zh
-          ? `<strong>AI 思维追问卡已解锁：</strong>你提到了「${escapeHtml(val.slice(0, 48))}」。试着反问一步：在什么反例下，这条直觉会失效？`
-          : `<strong>AI Scaffolding Card Unlocked:</strong> Building on “${escapeHtml(val.slice(0, 64))}”—what counter-example would challenge your hunch?`;
-        onTuanziSpeak(zh ? '棒！先写自己的判断，再看 AI 的追问。' : 'Nice! Your own judgment came first, AI prompt second.');
-      }
-    });
-  }
+function renderEinkFolioBook(root, ctx) {
+  const { entry, catalogItem, houseData, lang, isNewDiscovery, reducedMotion, sound, onClose } = ctx;
+  const zh = lang === 'zh';
+  const highlighted = new Set([1]);
+  let nightInk = false;
 
-  // E-ink reader
-  const einkPage = root.querySelector('#hw-eink-page');
-  if (einkPage) {
-    const box = root.querySelector('[data-widget="eink-reader"]');
-    const status = root.querySelector('#hw-eink-status');
-    root.querySelectorAll('[data-eink-theme]').forEach((b) => {
-      b.addEventListener('click', () => {
-        sound.click();
-        root.querySelectorAll('[data-eink-theme]').forEach((x) => x.classList.toggle('is-on', x === b));
-        box.classList.toggle('is-night', b.dataset.einkTheme === 'night');
-      });
-    });
-    root.querySelector('[data-eink-font]')?.addEventListener('click', (e) => {
-      sound.click();
-      e.currentTarget.classList.toggle('is-on');
-      einkPage.classList.toggle('is-serif');
-    });
-    einkPage.querySelectorAll('.hw-eink-line').forEach((ln) => {
-      ln.addEventListener('click', () => {
-        sound.click();
-        ln.classList.toggle('is-hl');
-        const count = einkPage.querySelectorAll('.is-hl').length;
-        status.textContent = zh ? `已高亮 ${count} 句 · 笔记已安静保存在本地书页` : `${count} line(s) highlighted · Saved quietly in the book margin`;
-      });
-    });
-  }
-
-  // Newspaper
-  const newsBody = root.querySelector('#hw-news-body');
-  if (newsBody) {
-    const editions = [
-      {
-        t: zh ? '多智能体协作轨迹如何真正沉淀为模型能力？' : 'When do multi-agent trajectories distill into base models?',
-        p: zh ? '每日清晨 GitHub Actions 抓取 arXiv 与 RSS，生成双语摘要卡片，让持续学习有节奏而不焦虑。' : 'Unattended morning arXiv + RSS synthesis into bilingual topic cards, keeping AI learning calm and steady.',
-      },
-      {
-        t: zh ? '开源 Agent 工具链版本追踪' : 'Open-source Agent release radar',
-        p: zh ? '追踪值得动手试用的工具更新，只保留有真实工程变化的版本说明。' : 'Tracks real engineering releases across agent frameworks and local tooling without hype noise.',
-      },
-      {
-        t: zh ? '跨主题联系：从研究问题到动手原型' : 'Cross-topic links: from papers to prototypes',
-        p: zh ? '把研究笔记直接连向本周要写的代码实验——正是“通过实现来学习”的每日入口。' : 'Connects morning reading directly to weekend code experiments—the daily feed for learning by building.',
-      },
+  const lines = zh
+    ? [
+      '好阅读器应当安静得像一本纸书，绝不喧宾夺主。',
+      '手指划过书页即可留下水彩批注，Markdown 笔记按书沉淀在本地。',
+      'AI 阅读伴侣只在你轻敲书页边栏提问时才轻声回应。',
+    ]
+    : [
+      'A good book reader should feel as quiet as paper—never shouting over the author.',
+      'Brush any printed sentence to leave a warm highlight; Markdown notes stay local per book.',
+      'The AI companion speaks only when invited in the margin, keeping your own reading rhythm intact.',
     ];
-    root.querySelectorAll('[data-news]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        sound.click();
-        root.querySelectorAll('[data-news]').forEach((x) => x.classList.toggle('is-on', x === btn));
-        const ed = editions[Number(btn.dataset.news)] || editions[0];
-        newsBody.innerHTML = `<strong>${escapeHtml(ed.t)}</strong><p>${escapeHtml(ed.p)}</p>`;
-      });
-    });
-  }
 
-  // Flashcards (Lingloom)
-  const fcCard = root.querySelector('#hw-fc-card');
-  if (fcCard) {
-    const deck = [
-      { front: '尾根 (おね · one)', back: zh ? '山脊线（越野跑常用词！口诀：顺着山尾一根脊线跑上去）' : 'Mountain ridge (trail-running word! Mnemonic: follow one ridge spine to the peak)' },
-      { front: 'sobremesa (ES)', back: zh ? '饭后围坐桌边慢聊的时光（兴趣场景：跑完长距离后的聚餐）' : 'Lingering conversation around the table after a meal (context: post-run dinner)' },
-      { front: 'flâner (FR)', back: zh ? '毫无目的地悠闲漫步（口诀：像在荒原花园里自由发呆）' : 'To stroll aimlessly and observe (context: wandering a personal web garden)' },
-    ];
-    let idx = 0;
-    let flipped = false;
-    const renderCard = () => {
-      const c = deck[idx];
-      fcCard.innerHTML = flipped
-        ? `<span class="hw-fc-back">${escapeHtml(c.back)}</span>`
-        : `<span class="hw-fc-front">${escapeHtml(c.front)}</span><span class="hw-fc-sub">${zh ? '点击翻面' : 'Click to flip'}</span>`;
-    };
-    fcCard.addEventListener('click', () => {
-      sound.click();
-      flipped = !flipped;
-      renderCard();
-    });
-    root.querySelectorAll('[data-fc-idx]').forEach((b) => {
-      b.addEventListener('click', () => {
-        sound.click();
-        idx = Number(b.dataset.fcIdx);
-        flipped = false;
-        root.querySelectorAll('[data-fc-idx]').forEach((x) => x.classList.toggle('is-on', x === b));
-        renderCard();
-      });
-    });
-    root.querySelectorAll('[data-fc-rate]').forEach((b) => {
-      b.addEventListener('click', () => {
-        sound.click();
-        const st = root.querySelector('#hw-fc-status');
-        st.textContent = zh ? `FSRS 已记录评分「${b.textContent}」，下次复习间隔已更新！` : `FSRS recorded “${b.textContent}”—next review interval scheduled!`;
-      });
-    });
-  }
-
-  // Vocab Cloze
-  root.querySelectorAll('[data-cloze]').forEach((b) => {
-    b.addEventListener('click', () => {
-      sound.click();
-      const ok = b.dataset.cloze === 'right';
-      const out = root.querySelector('#hw-cloze-out');
-      out.textContent = ok
-        ? (zh ? '✓ 答对啦！真实语境与细微差别才是记忆锚点。' : '✓ Spot on! Real context & nuance anchor memory far better than bare word lists.')
-        : (zh ? '再想想——孤立顺序很难帮你在对话里唤起一个词。' : 'Try again—mechanical order rarely helps you recall a word mid-conversation.');
-    });
-  });
-
-  // Socratic console (Knoweia)
-  root.querySelector('[data-action="socratic-ask"]')?.addEventListener('click', () => {
-    sound.click();
-    const out = root.querySelector('#hw-socratic-out');
-    out.hidden = false;
-    out.textContent = zh
-      ? 'Knoweia 导师：“先不急着改写——如果 xs 是空列表，len(xs) 是多少？你希望空输入返回 None 还是抛出明确提示？”'
-      : 'Knoweia Tutor: “Before I touch the code—when xs is empty, what does len(xs) return, and what contract should your caller expect?”';
-  });
-
-  // LitFlow tree
-  const litOut = root.querySelector('#hw-lit-out');
-  if (litOut) {
-    root.querySelectorAll('[data-lit]').forEach((b) => {
-      b.addEventListener('click', () => {
-        sound.click();
-        b.classList.toggle('is-on');
-        const active = [...root.querySelectorAll('[data-lit].is-on')].map((x) => x.textContent);
-        litOut.textContent = active.length
-          ? (zh ? `已串联 ${active.length} 条来源：${active.join(' + ')} → 综述段落自动保留原始出处链。` : `Linked ${active.length} source(s): ${active.join(' + ')} → Synthesis keeps full citation provenance.`)
-          : (zh ? '点选任意便签重新建立文献脉络。' : 'Toggle any sticky note to rebuild the synthesis chain.');
-      });
-    });
-  }
-
-  // Opinion Structures guess
-  root.querySelectorAll('[data-op]').forEach((b) => {
-    b.addEventListener('click', () => {
-      sound.click();
-      const out = root.querySelector('#hw-op-out');
-      out.hidden = false;
-      const isSocial = b.dataset.op === 'social';
-      out.innerHTML = isSocial
-        ? (zh
-          ? '<strong>✓ 猜中核心发现！</strong>工作论文比较美欧中九类政策意见：不同社会在代表性调查中结构差异显著，但在社交媒体上反而更趋同（详见研究页面与开源代码，机制解读以论文为准）。'
-          : '<strong>✓ You nailed the core puzzle!</strong> Across the US, Europe, and China, nine policy opinions look distinct in representative surveys yet surprisingly aligned on social media. (Illustrative summary—see the paper & code for full caveats.)')
-        : (zh
-          ? '<strong>反直觉的揭晓：</strong>研究发现恰恰相反——美欧中在代表性调查里分化更明显，而在社交媒体上呈现更相似的相关结构！点下方链接查看论文与分析代码。'
-          : '<strong>Surprising reveal:</strong> The working paper finds the opposite—societies diverge more in representative surveys yet look surprisingly similar on social media! Open the paper & code below.');
-    });
-  });
-
-  // LLM-as-Reviewer
-  const revOut = root.querySelector('#hw-rev-out');
-  if (revOut) {
-    root.querySelectorAll('[data-rev]').forEach((b) => {
-      b.addEventListener('click', () => {
-        sound.click();
-        root.querySelectorAll('[data-rev]').forEach((x) => x.classList.toggle('is-on', x === b));
-        revOut.textContent = b.dataset.rev === 'judge'
-          ? (zh ? '✓ LLM-as-Reviewer：让大模型陈述分布或评审候选响应，在零人类数据条件下更能还原真实社会调查分布。' : '✓ LLM-as-Reviewer: Asking an LLM to state distributions or judge candidate responses recovers more realistic survey data than direct generation.')
-          : (zh ? '直接生成往往过度集中于“模范中庸回答”，低估真实民意里的方差与长尾分化。' : 'Direct generation often collapses toward polite modal answers, under-representing real survey variance.');
-      });
-    });
-  }
-
-  // Trust Imputation
-  const impOut = root.querySelector('#hw-imp-out');
-  if (impOut) {
-    root.querySelectorAll('[data-imp]').forEach((b) => {
-      b.addEventListener('click', () => {
-        sound.click();
-        b.classList.remove('is-missing');
-        b.classList.add('is-filled');
-        b.textContent = b.dataset.imp === '0' ? '3.8 / 5 (MNAR)' : '2.9 / 5 (Local)';
-        impOut.textContent = b.dataset.imp === '0'
-          ? (zh ? '已插补：在非随机缺失（MNAR）条件下，生成式大模型对主观国际信任仍展现稳健保真度。' : 'Imputed: Generative LLM imputation shows strong fidelity even under missing-not-at-random (MNAR) survey conditions.')
-          : (zh ? '关键对比：本土模型在本地社会政治语境上的表现优于国际通用模型——模型编码着谁的语境值得审视。' : 'Key contrast: Domestic models outperformed international models on local political context—revealing whose context LLMs encode.');
-      });
-    });
-  }
-
-  // NLP Map
-  const eraOut = root.querySelector('#hw-era-out');
-  if (eraOut) {
-    const texts = [
-      zh ? '高可解释、低算力，适合大语料初筛，但对语境反讽与隐含态度敏感度有限。' : 'Highly interpretable and cheap for large corpora, but brittle on irony and contextual nuance.',
-      zh ? '语义表示跃升，微调分类精度高，但需要标注样本并小心领域漂移。' : 'Strong semantic representations and fine-tuned accuracy, requiring labeled data and domain-shift checks.',
-      zh ? '零样本与开放测量能力极强，但必须配以系统验证、偏见审计与可复现协议（CJS 2025 综述核心）。' : 'Powerful zero-shot measurement, demanding systematic validation, bias audits, and reproducible protocols (CJS 2025).',
-    ];
-    root.querySelectorAll('[data-era]').forEach((b) => {
-      b.addEventListener('click', () => {
-        sound.click();
-        root.querySelectorAll('[data-era]').forEach((x) => x.classList.toggle('is-on', x === b));
-        eraOut.textContent = texts[Number(b.dataset.era)];
-      });
-    });
-  }
-
-  // Network Bias
-  const netOut = root.querySelector('#hw-net-out');
-  if (netOut) {
-    root.querySelectorAll('[data-net]').forEach((b) => {
-      b.addEventListener('click', () => {
-        sound.click();
-        root.querySelectorAll('[data-net]').forEach((x) => x.classList.toggle('is-on', x === b));
-        netOut.textContent = b.dataset.net === 'hub'
-          ? (zh ? '[注意] 中心节点效应：因为大 V 拥有远高于平均的连接度，你的关注流里“朋友”显得比你和整体人口更极化！' : '[Note] Hub-bias illusion: Because high-degree hubs appear in far more neighborhoods, your friends look more polarized than the true population!')
-          : (zh ? '普通用户分布相对温和；但无标度网络里高连接度的中心账号更容易进入每个人的视野。' : 'Random individuals cluster closer to the middle—yet in scale-free networks, high-degree hubs dominate everyone’s feed.');
-      });
-    });
-  }
-
-  // Policy Scroll
-  const polOut = root.querySelector('#hw-pol-out');
-  if (polOut) {
-    const waves = [
-      zh ? '2002–2008：战略顶层信号形成，部委与先行省市开始围绕人才强国发布配套文本。' : '2002–2008: Early national framing of talent & education strategies begins diffusing across pioneer provinces.',
-      zh ? '2009–2015：跨省横向模仿与制度学习加速，政策文本网络密度显著抬升。' : '2009–2015: Horizontal inter-provincial diffusion accelerates across 14,500+ policy texts.',
-      zh ? '2016–2021：教育强国与学科-专业二元治理交织，完成从工科、教育迈向计算社会科学的学术起点。' : '2016–2021: Education-nation and dual-governance networks mature—bridging Tsinghua engineering/education into computational sociology.',
-    ];
-    root.querySelectorAll('[data-pol]').forEach((b) => {
-      b.addEventListener('click', () => {
-        sound.click();
-        root.querySelectorAll('[data-pol]').forEach((x) => x.classList.toggle('is-on', x === b));
-        polOut.textContent = waves[Number(b.dataset.pol)];
-      });
-    });
-  }
-
-  // Review checklist
-  const rcChecks = root.querySelectorAll('[data-rc]');
-  if (rcChecks.length) {
-    const out = root.querySelector('#hw-rc-out');
-    rcChecks.forEach((c) => {
-      c.addEventListener('change', () => {
-        sound.click();
-        const done = [...rcChecks].filter((x) => x.checked).length;
-        out.textContent = done === rcChecks.length
-          ? (zh ? '[已盖红章] 人机协同审阅就绪！' : '[STAMPED] Human-AI Review Ready!')
-          : (zh ? `已完成 ${done}/4 项审阅核对…` : `${done}/4 review checks verified…`);
-      });
-    });
-  }
-
-  // Labor scale
-  const lbOut = root.querySelector('#hw-lb-out');
-  if (lbOut) {
-    root.querySelectorAll('[data-lb]').forEach((b) => {
-      b.addEventListener('click', () => {
-        sound.click();
-        root.querySelectorAll('[data-lb]').forEach((x) => x.classList.toggle('is-on', x === b));
-        lbOut.textContent = b.dataset.lb === '1'
-          ? (zh ? '天平提示：招聘描述中确实可见技能组合的重组，但更需结合岗位内任务拆分与从业者流向做实证验证。' : 'Scale verdict: Skill-mix reallocation is observable in listings, yet real labor impact hinges on within-job task and mobility data.')
-          : (zh ? '天平提示：招聘计数呈现相关性，但要下因果断言仍缺真实任务替代与人员流动证据。' : 'Scale verdict: Descriptive hiring shifts are visible, but causal AI claims still require task-level and mobility evidence.');
-      });
-    });
-  }
-
-  // MASS notes
-  const msOut = root.querySelector('#hw-ms-out');
-  if (msOut) {
-    root.querySelectorAll('[data-ms]').forEach((b) => {
-      b.addEventListener('click', () => {
-        sound.click();
-        root.querySelectorAll('[data-ms]').forEach((x) => x.classList.toggle('is-on', x === b));
-        msOut.textContent = b.dataset.ms === '1'
-          ? (zh ? '第二轮核对：继续迭代边际收益收窄，跨任务泛化高度依赖筛选标准与高质量验真信号。' : 'Round 2 audit: Marginal gains narrow; cross-task transfer depends sharply on verifier quality and trajectory diversity.')
-          : (zh ? '第一轮通过多智能体工作流搜索与筛选高质量轨迹做 SFT，收获最明显的能力跃升。' : 'Round 1 captures the largest jump by searching workflows and filtering verified trajectories for SFT.');
-      });
-    });
-  }
-
-  // Benchmark splits
-  const spOut = root.querySelector('#hw-sp-out');
-  if (spOut) {
-    root.querySelectorAll('[data-sp]').forEach((b) => {
-      b.addEventListener('click', () => {
-        sound.click();
-        root.querySelectorAll('[data-sp]').forEach((x) => x.classList.toggle('is-on', x === b));
-        spOut.textContent = b.dataset.sp === '1'
-          ? (zh ? '在社科清洗脚本任务上，边界缺失值处理和可复现日志往往比“跑分高 2%”重要得多。' : 'On real survey-cleaning scripts, faithful edge-case handling beats a +2% generic benchmark score every time.')
-          : (zh ? '公共榜 #1 模型有时过于啰嗦；按个人偏好校准的 5 题小基准，3 分钟就能测出哪款更趁手。' : 'Leaderboard #1 can still be verbose on your style—a 5-prompt personal split reveals what actually fits in 3 minutes.');
-      });
-    });
-  }
-
-  // Muscle sorter (protect-brain)
-  const msPrompt = root.querySelector('#hw-ms-prompt');
-  if (msPrompt) {
-    const tasks = [
-      {
-        t: zh ? '任务 1/3：批量整理 200 篇文献的 BibTeX 格式' : 'Task 1/3: Reformatting 200 BibTeX citations consistently',
-        best: 'ai',
-        why: zh ? '简单 + 已知 + 次要：放心交给 AI 与确定性脚本！' : 'Simple + known + secondary: delegate cleanly to AI & scripts!',
-      },
-      {
-        t: zh ? '任务 2/3：定义一篇研究论文的核心问题与证据边界' : 'Task 2/3: Framing a research paper’s core question & evidence boundary',
-        best: 'human',
-        why: zh ? '复杂 + 未知 + 核心：这块思考肌肉绝不能外包！' : 'Complex + unknown + core: never outsource this thinking muscle!',
-      },
-      {
-        t: zh ? '任务 3/3：把 3 小时录音初筛成带时间戳的草稿段落' : 'Task 3/3: Drafting timestamped markers on a 3-hour audio file',
-        best: 'ai',
-        why: zh ? 'AI 先提议、人类再复核品味，正是高效人机分工！' : 'AI drafts markers, human reviews taste—the sweet spot of collaboration!',
-      },
-    ];
-    let step = 0;
-    const res = root.querySelector('#hw-ms-res');
-    root.querySelectorAll('[data-ms-pick]').forEach((b) => {
-      b.addEventListener('click', () => {
-        sound.click();
-        const cur = tasks[step];
-        const ok = b.dataset.msPick === cur.best;
-        res.hidden = false;
-        res.textContent = (ok ? '✓ ' : '→ ') + cur.why;
-        step = (step + 1) % tasks.length;
-        msPrompt.textContent = tasks[step].t;
-      });
-    });
-  }
-
-  // EdaDreams arcade
-  const edaBudgetEl = root.querySelector('#hw-eda-budget');
-  if (edaBudgetEl) {
-    let budget = 10;
-    const out = root.querySelector('#hw-eda-out');
-    root.querySelectorAll('.hw-clue-btn').forEach((b) => {
-      b.addEventListener('click', () => {
-        sound.click();
-        const cost = Number(b.dataset.cost);
-        if (b.classList.contains('is-picked')) {
-          b.classList.remove('is-picked');
-          budget += cost;
-        } else {
-          if (budget < cost) {
-            out.textContent = zh ? '[预算已满] 上下文窗口已满！先卸载一条噪音线索再试。' : '[Window Full] Context window full! Drop a noisy clue first.';
-            return;
-          }
-          b.classList.add('is-picked');
-          budget -= cost;
-        }
-        edaBudgetEl.textContent = String(budget);
-        const picked = [...root.querySelectorAll('.hw-clue-btn.is-picked')];
-        const allKey = picked.length === 3 && picked.every((x) => x.dataset.key === 'true');
-        if (allKey) {
-          sound.secret();
-          out.textContent = zh ? '★ 破案成功！3 条关键证据刚好装进 10 格上下文，零噪音干扰！' : '★ Case cracked! All 3 true clues fit cleanly inside 10 tokens with zero noise!';
-          onTuanziSpeak(zh ? '太机智了！上下文预算刚好卡满破案！' : 'Brilliant detective work—10 tokens spent with zero noise!');
-        } else {
-          out.textContent = zh ? `已载入 ${picked.length} 条线索（剩余 ${budget} tokens）。` : `${picked.length} clue(s) loaded (${budget} tokens remaining).`;
-        }
-      });
-    });
-  }
-
-  // Podcast cutter deck
-  const podOut = root.querySelector('#hw-pod-out');
-  if (podOut) {
-    root.querySelectorAll('.hw-wave-seg.is-cut').forEach((b) => {
-      b.addEventListener('click', () => {
-        sound.click();
-        b.classList.toggle('is-approved');
-        const saved = [...root.querySelectorAll('.hw-wave-seg.is-approved')]
-          .reduce((acc, el) => acc + Number(el.dataset.sec || 0), 0);
-        podOut.textContent = zh
-          ? `✓ 已批准剪掉 ${saved} 秒停顿/口癖，准备交由确定性音频脚本执行！（小猴monkey · 涌现FM）`
-          : `✓ Approved trimming ${saved}s of pauses/fillers—ready for deterministic audio export! (涌现FM)`;
-      });
-    });
-  }
-
-  // Garden terrarium
-  root.querySelector('[data-action="water-garden"]')?.addEventListener('click', () => {
-    sound.click();
-    const quotes = zh
-      ? [
-        '“不只是静态简历，而是一座可以写作、摄影、发呆、让念头自由漫游的花园。”',
-        '“在算法的荒原里亲手照料一小块土地，让好奇心按自己的季节发芽。”',
-        '“慢一点没关系，花园本来就不是为了 KPI 而建的。”',
-        '“每一次回来浇水，都是在替未来的自己留一盏温和的灯。”',
-      ]
-      : [
-        '“Not a static résumé, but a living garden for writing, photography, daydreaming, and letting thoughts wander.”',
-        '“Tending a small living corner of the internet so curiosity blooms on its own season.”',
-        '“A garden isn’t optimized for clicks—it stays alive because someone keeps returning to water it.”',
-        '“Each quiet return adds one more leaf to a place that grows at human speed.”',
-      ];
-    const st = root.querySelector('#hw-garden-stage');
-    const q = root.querySelector('#hw-garden-quote');
-    const next = (Number(st.dataset.stage || 0) + 1) % 4;
-    st.dataset.stage = String(next);
-    st.innerHTML = renderGardenStageSvg(next);
-    q.textContent = quotes[next % quotes.length];
-  });
-
-  // Hourglass
-  root.querySelector('[data-action="flip-sand"]')?.addEventListener('click', () => {
-    sound.click();
-    const lines = zh
-      ? [
-        '“在飞速演进的技术工作旁边，诚实与缓慢的人类节奏同样重要。”',
-        '“有些悲伤不会被效率消解，我们只是在时间的流沙里学会带着它继续前行。”',
-        '“停下来听一听沙子落下的声音，也是生活的一部分。”',
-      ]
-      : [
-        '“Beside fast technological work, honest and unhurried human cadence still matters.”',
-        '“Time doesn’t erase every weight—we learn how to carry on at a quieter rhythm.”',
-        '“Flipping the glass is a reminder that not everything good happens at millisecond speed.”',
-      ];
-    const q = root.querySelector('#hw-sand-quote');
-    const idx = (lines.indexOf(q.textContent) + 1) % lines.length;
-    q.textContent = lines[idx];
-  });
-
-  // Secret 1: Photo album
-  const polaroid = root.querySelector('#hw-polaroid');
-  if (polaroid) {
-    let idx = 0;
-    const photos = houseData.photoPlaceholders;
-    const idxEl = root.querySelector('#hw-photo-idx');
-    const drawPhoto = () => {
-      const p = photos[idx];
-      idxEl.textContent = `${idx + 1} / ${photos.length}`;
-      if (!p.isPlaceholder) {
-        polaroid.innerHTML = `
-          <img class="hw-photo-img" src="${escapeHtml(p.src)}" alt="${escapeHtml(p.caption[lang])}">
-          <p class="hw-photo-date">${escapeHtml(p.date[lang])}</p>
-          <p class="hw-photo-cap">${escapeHtml(p.caption[lang])}</p>`;
-      } else {
-        polaroid.innerHTML = `
-          <div class="hw-photo-ph" style="background:linear-gradient(135deg,${p.palette[0]},${p.palette[1]})">
-            <span class="hw-ph-icon" aria-hidden="true">${houseIcon(p.icon || 'mountain', 'hw-ph-svg')}</span>
-            <span class="hw-ph-tag">${zh ? '占位照片 · 待作者替换' : 'PLACEHOLDER · OWNER PHOTO NEEDED'}</span>
+  const makeSpreads = () => [
+    {
+      leftHtml: `
+        <p class="hm-book-kicker">${zh ? '亚麻封套内袋 · 藏书票' : 'LINEN FOLIO POCKET · EX LIBRIS'}</p>
+        <h3 class="hm-book-title">${escapeHtml(catalogItem.title[lang])}</h3>
+        <p class="hm-book-prose">${escapeHtml(catalogItem.summary[lang])}</p>
+        <p class="hm-book-caption">${zh ? '注：Booky Lab 公开范围待作者确认，此处展示开源 epub-reader-tauri 演进。' : 'Note: Booky Lab public scope awaits Yuxin’s confirmation; shown via open-source epub-reader-tauri.'}</p>
+        ${renderPrintedLinks(catalogItem, houseData, lang)}
+      `,
+      rightHtml: `
+        <div class="hm-eink-bezel${nightInk ? ' is-night' : ''}">
+          <div class="hm-eink-top">
+            <span>BOOKY E-INK · 300 PPI</span>
+            <button type="button" class="hm-eink-stud" data-toggle-eink>${nightInk ? (zh ? '暖纸光' : 'Warm Paper') : (zh ? '夜读墨水' : 'Night Ink')}</button>
           </div>
-          <p class="hw-photo-date">${escapeHtml(p.date[lang])}</p>
-          <p class="hw-photo-cap">${escapeHtml(p.caption[lang])}</p>`;
-      }
-    };
-    root.querySelectorAll('[data-photo-step]').forEach((b) => {
-      b.addEventListener('click', () => {
+          <div class="hm-eink-sheet">
+            ${lines.map((ln, i) => `
+              <button type="button" class="hm-eink-sentence${highlighted.has(i) ? ' is-hl' : ''}" data-hl-idx="${i}">
+                ${escapeHtml(ln)}
+              </button>
+            `).join('')}
+          </div>
+          <p class="hm-eink-foot">${zh ? `已划线 ${highlighted.size} 处 · 点按任意书句涂抹高亮` : `${highlighted.size} passage(s) highlighted · Tap any printed line`}</p>
+        </div>
+      `,
+    },
+  ];
+
+  const spreadsRef = makeSpreads();
+  mountInteractiveBook(root, {
+    bookId: 'house-panel-title',
+    coverTheme: 'linen',
+    titleForA11y: catalogItem.title[lang],
+    spreads: spreadsRef,
+    lang,
+    isNewDiscovery,
+    returnLabel: entry.returnLabel[lang],
+    reducedMotion,
+    sound,
+    onClose,
+    onSpreadRendered(pagesEl, _idx, repaint) {
+      pagesEl.querySelector('[data-toggle-eink]')?.addEventListener('click', () => {
         sound.click();
-        idx = (idx + Number(b.dataset.photoStep) + photos.length) % photos.length;
-        drawPhoto();
+        nightInk = !nightInk;
+        spreadsRef[0] = makeSpreads()[0];
+        repaint();
       });
+      pagesEl.querySelectorAll('[data-hl-idx]').forEach((b) => {
+        b.addEventListener('click', () => {
+          sound.pageTurn();
+          const idx = Number(b.dataset.hlIdx);
+          if (highlighted.has(idx)) highlighted.delete(idx);
+          else highlighted.add(idx);
+          spreadsRef[0] = makeSpreads()[0];
+          repaint();
+        });
+      });
+      wireJumpLinks(pagesEl, ctx);
+    },
+  });
+}
+
+function renderPhotoAlbumBook(root, ctx) {
+  const { entry, houseData, lang, isNewDiscovery, reducedMotion, sound, onClose } = ctx;
+  const zh = lang === 'zh';
+  const photos = houseData.photoPlaceholders;
+
+  function renderMountedPhoto(p) {
+    const media = !p.isPlaceholder
+      ? `<img class="hm-album-img" src="${escapeHtml(p.src)}" alt="${escapeHtml(p.caption[lang])}">`
+      : `<div class="hm-album-sketch" style="background:linear-gradient(145deg,${p.palette[0]},${p.palette[1]})">
+          <span class="hm-album-ico">${houseIcon(p.icon || 'mountain', 'hm-sketch-svg')}</span>
+          <span class="hm-album-phtag">${zh ? '待放照片 · PLACEHOLDER' : 'PHOTO PLACEHOLDER'}</span>
+        </div>`;
+
+    return `
+      <figure class="hm-mounted-photo">
+        <div class="hm-photo-frame">
+          <i class="hm-pcorner tl" aria-hidden="true"></i>
+          <i class="hm-pcorner tr" aria-hidden="true"></i>
+          <i class="hm-pcorner bl" aria-hidden="true"></i>
+          <i class="hm-pcorner br" aria-hidden="true"></i>
+          ${media}
+        </div>
+        <figcaption class="hm-handwritten-cap">
+          <span class="hm-cap-date">${escapeHtml(p.date[lang])}</span>
+          <span class="hm-cap-text">${escapeHtml(p.caption[lang])}</span>
+        </figcaption>
+      </figure>
+    `;
+  }
+
+  const spreads = [];
+  for (let i = 0; i < photos.length; i += 2) {
+    spreads.push({
+      leftHtml: renderMountedPhoto(photos[i]),
+      rightHtml: photos[i + 1] ? renderMountedPhoto(photos[i + 1]) : '',
     });
   }
 
-  // Secret 2: Time machine
-  const tmYear = root.querySelector('#hw-tm-year');
-  if (tmYear) {
-    const tmCard = root.querySelector('#hw-tm-card');
-    root.querySelectorAll('[data-tm-idx]').forEach((b) => {
+  mountInteractiveBook(root, {
+    bookId: 'house-panel-title',
+    coverTheme: 'leather',
+    titleForA11y: entry.title[lang],
+    spreads,
+    lang,
+    isNewDiscovery,
+    returnLabel: entry.returnLabel[lang],
+    reducedMotion,
+    sound,
+    onClose,
+  });
+}
+
+function renderSecretBookshelfNook(root, ctx) {
+  const { entry, houseData, lang, isNewDiscovery, sound, onClose } = ctx;
+  const zh = lang === 'zh';
+  const books = houseData.bookPlaceholders;
+  let picked = 0;
+
+  function draw() {
+    const cur = books[picked];
+    root.innerHTML = `
+      <div class="hm-scene hm-nook-scene">
+        <h2 id="house-panel-title" class="lab-sr-only">${escapeHtml(entry.title[lang])}</h2>
+        ${renderTabletopControls(entry, lang)}
+        <div class="hm-wood-nook">
+          ${renderDiscoveryStampBadge(isNewDiscovery, lang)}
+          <div class="hm-nook-shelf" role="group" aria-label="${zh ? '暗格藏书书脊' : 'Secret compartment book spines'}">
+            ${books.map((b, i) => `
+              <button type="button" class="hm-painted-spine${i === picked ? ' is-pulled' : ''}${b.isPlaceholder ? ' is-ph' : ''}"
+                style="--spine-col:${b.spineColor}" data-spine-idx="${i}">
+                <span class="hm-spine-band"></span>
+                <span class="hm-spine-title">${escapeHtml(b.title[lang])}</span>
+                <span class="hm-spine-band"></span>
+              </button>
+            `).join('')}
+          </div>
+          <div class="hm-open-bookplate">
+            <p class="hm-book-kicker">${cur.isPlaceholder ? (zh ? '藏书票占位 · 待作者题写' : 'EX LIBRIS PLACEHOLDER') : (zh ? '书架自著锚点' : 'SHELF ANCHOR')}</p>
+            <h3>${escapeHtml(cur.title[lang])}</h3>
+            <p class="hm-bookplate-author">${escapeHtml(cur.author[lang])}</p>
+            <p class="hm-book-prose">${escapeHtml(cur.note[lang])}</p>
+          </div>
+        </div>
+      </div>
+    `;
+
+    root.querySelectorAll('[data-spine-idx]').forEach((b) => {
       b.addEventListener('click', () => {
-        sound.timeShift();
-        const era = houseData.timelineEras[Number(b.dataset.tmIdx)];
-        if (!era) return;
-        root.querySelectorAll('[data-tm-idx]').forEach((x) => x.classList.toggle('is-on', x === b));
-        tmYear.textContent = era.period[lang];
-        const linksHtml = (era.links || []).map((l) => `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener">${escapeHtml(l.label[lang])} ↗</a>`).join(' · ');
-        tmCard.innerHTML = `
-          <strong>${escapeHtml(era.title[lang])}</strong>
-          <p>${escapeHtml(era.description[lang])}</p>
-          ${linksHtml ? `<p class="hw-tm-links">${linksHtml}</p>` : ''}`;
-        onTuanziSpeak(zh ? `时光机抵达 ${era.period.zh} · ${era.title.zh}` : `Time-traveled to ${era.period.en} · ${era.title.en}`);
+        sound.pageTurn();
+        picked = Number(b.dataset.spineIdx);
+        draw();
       });
     });
+    wireCommonControls(root, ctx);
   }
 
-  // Secret 3: Bookshelf
-  const bookNote = root.querySelector('#hw-book-note');
-  if (bookNote) {
-    root.querySelectorAll('[data-book-idx]').forEach((b) => {
-      b.addEventListener('click', () => {
-        sound.click();
-        const bk = houseData.bookPlaceholders[Number(b.dataset.bookIdx)];
-        if (bk) bookNote.textContent = bk.note[lang];
+  draw();
+}
+
+// ============================================================================
+// TWO-PAGE STAMPED FIELD COLLECTION BOOK (Replaces scrolling collection modal!)
+// ============================================================================
+export function renderStampedCollectionBook(root, {
+  houseData,
+  allEntries,
+  discovered,
+  lang,
+  reducedMotion,
+  sound,
+  onClose,
+  onOpenEntry,
+  onHintEntry,
+  onToggleLang,
+}) {
+  const zh = lang === 'zh';
+  const studyItems = allEntries.filter((x) => x.entry.room === 'study');
+  const sportsItems = allEntries.filter((x) => x.entry.room === 'sports');
+  const funItems = allEntries.filter((x) => x.entry.room === 'fun');
+
+  function renderStampGrid(items) {
+    return `<div class="hm-stamp-grid">
+      ${items.map(({ kind, entry }) => {
+        const isFound = discovered.has(entry.id);
+        const iconKey = entry.container === 'vinyl' ? 'vinyl' : (entry.container || 'spark');
+        if (isFound) {
+          const title = kind === 'secret' ? entry.title[lang] : entry.short[lang];
+          return `<button type="button" class="hm-stamp-slot is-stamped${kind === 'secret' ? ' is-secret' : ''}" data-col-open="${escapeHtml(entry.id)}">
+            <span class="hm-cinnabar-seal" aria-hidden="true">${houseIcon(kind === 'secret' ? 'spark' : iconKey)}</span>
+            <span class="hm-slot-meta">
+              <strong>${escapeHtml(title)}</strong>
+              <small>${zh ? '已盖章 · 点按前往' : 'Stamped · Visit'}</small>
+            </span>
+          </button>`;
+        }
+        const clue = entry.clueLabel ? entry.clueLabel[lang] : (zh ? '未探索物件' : 'Unopened');
+        return `<button type="button" class="hm-stamp-slot is-blank" data-col-hint="${escapeHtml(entry.id)}">
+          <span class="hm-pencil-sketch" aria-hidden="true">${houseIcon(iconKey)}</span>
+          <span class="hm-slot-meta">
+            <strong>???</strong>
+            <small>${escapeHtml(clue)}</small>
+          </span>
+        </button>`;
+      }).join('')}
+    </div>`;
+  }
+
+  const foundTotal = discovered.size;
+  const foundSecrets = houseData.secrets.filter((s) => discovered.has(s.id)).length;
+
+  const spreads = [
+    {
+      leftHtml: `
+        <p class="hm-book-kicker">${zh ? '小屋手绘收集册 · 卷一' : 'HOUSE FIELD STAMP ALBUM · VOL. I'}</p>
+        <h3 class="hm-book-title">${zh ? '已盖章收录' : 'Field Stamps'} ${foundTotal} / ${allEntries.length}</h3>
+        <p class="hm-book-caption">${zh ? `含隐藏彩蛋 ${foundSecrets}/${houseData.secrets.length} · 点红章重温，点铅笔格寻访线索` : `${foundSecrets}/${houseData.secrets.length} secrets stamped · Tap a red seal to revisit, or a penciled slot for a hint`}</p>
+        <h4 class="hm-journal-sec">${zh ? '书房 · 上篇 (1–10)' : 'The Study · Part I (1–10)'}</h4>
+        ${renderStampGrid(studyItems.slice(0, 10))}
+      `,
+      rightHtml: `
+        <h4 class="hm-journal-sec">${zh ? '书房 · 下篇 (11–21)' : 'The Study · Part II (11–21)'}</h4>
+        ${renderStampGrid(studyItems.slice(10))}
+      `,
+    },
+    {
+      leftHtml: `
+        <h4 class="hm-journal-sec">${zh ? '运动房与补给站 (4)' : 'Sports & Aid Station (4)'}</h4>
+        ${renderStampGrid(sportsItems)}
+      `,
+      rightHtml: `
+        <h4 class="hm-journal-sec">${zh ? '游乐房与小游乐园 (6)' : 'Fun Room & Mini Park (6)'}</h4>
+        ${renderStampGrid(funItems)}
+      `,
+    },
+  ];
+
+  mountInteractiveBook(root, {
+    bookId: 'house-collection-title',
+    coverTheme: 'journal',
+    titleForA11y: zh ? '小屋探索图鉴手账' : 'House Field Collection Journal',
+    spreads,
+    lang,
+    isNewDiscovery: false,
+    returnLabel: zh ? '合上图鉴手账' : 'Close stamp album',
+    reducedMotion,
+    sound,
+    onClose,
+    onSpreadRendered(pagesEl) {
+      pagesEl.querySelectorAll('[data-col-open]').forEach((b) => {
+        b.addEventListener('click', () => onOpenEntry(b.dataset.colOpen));
       });
-    });
-  }
-
-  // Secret 4: Desk tea mood switch
-  root.querySelectorAll('[data-set-mood]').forEach((b) => {
-    b.addEventListener('click', () => {
-      sound.click();
-      onMoodChange(b.dataset.setMood);
-    });
+      pagesEl.querySelectorAll('[data-col-hint]').forEach((b) => {
+        b.addEventListener('click', () => onHintEntry(b.dataset.colHint));
+      });
+    },
   });
 
-  // Secret 5: Aid station refuel
-  root.querySelectorAll('[data-refuel]').forEach((b) => {
+  root.querySelector('[data-hm-lang]')?.addEventListener('click', () => onToggleLang());
+}
+
+export function wireJumpLinks(scopeEl, ctx) {
+  scopeEl.querySelectorAll('[data-jump-obj]').forEach((b) => {
     b.addEventListener('click', () => {
-      sound.click();
-      const out = root.querySelector('#hw-refuel-out');
-      const isOrange = b.dataset.refuel === 'orange';
-      out.textContent = isOrange
-        ? (zh ? '团子啃了一大口甜橙，体力槽瞬间回满！准备继续翻山！' : 'Tuanzi chomped a bright orange slice—energy bar refilled for the next ridge!')
-        : (zh ? '干杯！电解质水下肚，腿不抽筋啦！' : 'Cheers! Electrolytes topped up—ready for kilometer 50!');
-      onTuanziSpeak(out.textContent);
+      ctx.sound.click();
+      ctx.onJumpObject(b.dataset.jumpObj);
     });
   });
+}
 
-  // Secret 6: Trail map pins
-  const mapOut = root.querySelector('#hw-map-out');
-  if (mapOut) {
-    root.querySelectorAll('[data-race-idx]').forEach((b) => {
-      b.addEventListener('click', () => {
-        sound.click();
-        const r = houseData.races[Number(b.dataset.raceIdx)];
-        if (!r) return;
-        root.querySelectorAll('[data-race-idx]').forEach((x) => x.classList.toggle('is-on', x === b));
-        mapOut.innerHTML = `
-          <strong>${escapeHtml(r.name[lang])}</strong> (${escapeHtml(r.date)} · ${escapeHtml(r.distance[lang])})
-          <p>${r.dnf
-            ? (zh ? '一场诚实记录的 50 km DNF——山野教会跑者敬畏与调整。[待补充：当时的现场故事]' : 'An honest 50 km DNF—trails teach humility and pacing. [PLACEHOLDER: Yuxin’s story from Songhua Lake]')
-            : (zh ? '[待补充：该赛段的爬升、完赛用时与一句难忘记忆]' : '[PLACEHOLDER: Elevation gain, finish time, and 1-line race memory from Yuxin]')}</p>`;
-      });
+export function wireCommonControls(root, ctx) {
+  root.querySelectorAll('[data-hm-close]').forEach((b) => {
+    b.addEventListener('click', () => ctx.onClose());
+  });
+  root.querySelectorAll('[data-hm-lang]').forEach((b) => {
+    b.addEventListener('click', () => {
+      ctx.sound.click();
+      document.getElementById('lab-lang-toggle')?.click();
     });
-  }
+  });
+  wireJumpLinks(root, ctx);
+}
 
-  // Secret 7: Gashapon crank
-  const gashaOut = root.querySelector('#hw-gasha-out');
-  if (gashaOut) {
-    let lastIdx = -1;
-    root.querySelector('[data-action="spin-gashapon"]')?.addEventListener('click', () => {
-      sound.secret();
-      const caps = houseData.capsules;
-      let next = Math.floor(Math.random() * caps.length);
-      if (next === lastIdx) next = (next + 1) % caps.length;
-      lastIdx = next;
-      const c = caps[next];
-      gashaOut.innerHTML = `
-        <strong>✦ #${c.face} · ${escapeHtml(c.title[lang])}</strong>
-        <p>${escapeHtml(c.text[lang])}</p>
-        <p><a href="${escapeHtml(c.url)}">${zh ? '顺着线索去看看 →' : 'Follow this thread →'}</a></p>`;
-      onTuanziSpeak(zh ? `叮咚！掉出第 ${c.face} 号故事扭蛋「${c.title.zh}」！` : `Clunk! Capsule #${c.face}: “${c.title.en}”!`);
-    });
-  }
+// Master Dispatcher for all 31 physical media
+export function renderHouseMedium(container, ctx) {
+  delete container.__bookApi;
+  const entry = ctx.entry || ctx.target?.entry;
+  const fullCtx = { ...ctx, entry };
+  const medium = entry?.medium || 'two-page-book';
 
-  // Secret 8: Poetry magnets
-  const poemOut = root.querySelector('#hw-poem-out');
-  if (poemOut) {
-    let lines = [];
-    const renderPoem = () => {
-      poemOut.textContent = lines.length
-        ? lines.join(zh ? ' · ' : ' ')
-        : (zh ? '（点击词块开始拼诗，或点随机组合）' : '(Tap tiles to start your poem, or hit Shuffle)');
-    };
-    root.querySelectorAll('[data-mag]').forEach((b) => {
-      b.addEventListener('click', () => {
-        sound.click();
-        lines.push(b.dataset.mag);
-        if (lines.length > 9) lines.shift();
-        renderPoem();
-      });
-    });
-    root.querySelector('[data-poem-act="shuffle"]')?.addEventListener('click', () => {
-      sound.click();
-      const all = [...root.querySelectorAll('[data-mag]')].map((x) => x.dataset.mag);
-      const pick = [];
-      while (pick.length < 5 && all.length) {
-        pick.push(all.splice(Math.floor(Math.random() * all.length), 1)[0]);
+  // Stop any previous vinyl ambient loop before mounting a new medium
+  fullCtx.sound.stopAmbient?.();
+
+  switch (medium) {
+    case 'two-page-book':
+      renderNlpAtlasBook(container, fullCtx);
+      break;
+    case 'two-page-ledger':
+      renderSurveyLedgerBook(container, fullCtx);
+      break;
+    case 'spiral-graph-notebook':
+      renderSpiralNotebook(container, fullCtx);
+      break;
+    case 'eink-folio-book':
+      renderEinkFolioBook(container, fullCtx);
+      break;
+    case 'photo-album-book':
+      renderPhotoAlbumBook(container, fullCtx);
+      break;
+    case 'secret-book-nook':
+      renderSecretBookshelfNook(container, fullCtx);
+      break;
+    default:
+      if (!renderDeviceMedium(container, medium, fullCtx)) {
+        renderTactileMedium(container, medium, fullCtx);
       }
-      lines = pick;
-      renderPoem();
-      onTuanziSpeak(zh ? '哇，好温柔的一首三行小诗！' : 'Ooh, what a cozy miniature poem!');
-    });
-    root.querySelector('[data-poem-act="clear"]')?.addEventListener('click', () => {
-      sound.click();
-      lines = [];
-      renderPoem();
-    });
+      break;
   }
+
+  // Ensure language switch button is always wired on books too
+  container.querySelectorAll('[data-hm-lang]').forEach((b) => {
+    if (!b.dataset.wiredLang) {
+      b.dataset.wiredLang = '1';
+      b.addEventListener('click', () => {
+        fullCtx.sound.click();
+        document.getElementById('lab-lang-toggle')?.click();
+      });
+    }
+  });
 }

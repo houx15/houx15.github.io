@@ -171,13 +171,9 @@ export function createHouseRenderer(canvas) {
     const fitH = isOverview ? 1680 : (portrait ? 820 : 815);
     const baseScale = Math.min(w / fitW, h / fitH) * state.zoom;
 
-    // When an object is opened in-world, shift camera frame smoothly so the opened container
-    // remains prominently visible beside (desktop) or above (mobile) its diegetic reading sheet!
-    const focusShiftX = w > 820 ? -state.focusOpen * Math.min(235, w * 0.19) : 0;
-    const focusShiftY = w <= 820 ? -state.focusOpen * Math.min(185, h * 0.21) : 0;
-
-    const cx = w * 0.5 + focusShiftX;
-    const cy = h * (portrait ? 0.48 : 0.51) + focusShiftY;
+    // Dive straight into the centered physical object when opening its medium
+    const cx = w * 0.5;
+    const cy = h * (portrait ? 0.48 : 0.51);
 
     return {
       scale: baseScale,
@@ -759,7 +755,11 @@ export function createHouseRenderer(canvas) {
       ctx.fillRect(0, 0, w, h);
     }
 
-    drawLabels(w, h, state, mood);
+    if (!state.selectedId) {
+      drawLabels(w, h, state, mood);
+    } else {
+      state.labelTargets = [];
+    }
   }
 
   return { resize, render };

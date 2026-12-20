@@ -51,32 +51,12 @@ protoJs: /assets/lab/house.js
 
   <div class="house-dock" id="house-dock" aria-label="Keyboard accessible objects and doorways in this room (Tab to reveal)"></div>
 
-  <div id="house-inworld-stage" class="house-inworld-stage" role="region" aria-labelledby="house-panel-title" hidden>
-    <div class="house-diegetic-sheet" id="house-diegetic-sheet" data-surface="open-book-spread">
-      <div class="house-panel-bar">
-        <div class="house-panel-bar-left">
-          <button type="button" id="house-panel-lang" data-i18n-en="中文" data-i18n-zh="EN">中文</button>
-          <span class="house-panel-room-tag" id="house-panel-room-tag"></span>
-        </div>
-        <button type="button" id="house-panel-return" class="house-return-pill">
-          <span id="house-return-text" data-i18n-en="Put back · Esc" data-i18n-zh="放回原处 · Esc">Put back · Esc</span>
-        </button>
-      </div>
-      <div class="house-panel-body" id="house-panel-body"></div>
-    </div>
+  <div id="house-inworld-stage" class="house-medium-stage" role="region" aria-labelledby="house-panel-title" hidden>
+    <div id="house-medium-mount" class="house-medium-mount"></div>
   </div>
 
   <div id="house-collection" class="house-journal-stage" role="region" aria-labelledby="house-collection-title" hidden>
-    <div class="house-journal-book">
-      <div class="house-panel-bar">
-        <div class="house-panel-bar-left">
-          <button type="button" id="house-collection-lang" data-i18n-en="中文" data-i18n-zh="EN">中文</button>
-          <span class="house-panel-room-tag" id="house-collection-stats">0 / 31</span>
-        </div>
-        <button type="button" id="house-collection-close" class="house-return-pill" data-i18n-en="Close journal · Esc" data-i18n-zh="合上图鉴手账 · Esc">Close journal · Esc</button>
-      </div>
-      <div class="house-collection-body" id="house-collection-body"></div>
-    </div>
+    <div id="house-collection-mount" class="house-journal-book"></div>
   </div>
 </section>
 

@@ -30,6 +30,8 @@ const PATHS = {
   mug: '<path d="M4.5 7.5h8.5v6a3.5 3.5 0 0 1-3.5 3.5H8a3.5 3.5 0 0 1-3.5-3.5z"/><path d="M13 8.8h1.8a1.8 1.8 0 0 1 0 3.6H13"/><path d="M7 3.2c0 1.2 1 1.4 1 2.5M10.2 3.2c0 1.2 1 1.4 1 2.5"/>',
   monitor: '<rect x="2.8" y="3.8" width="14.4" height="9.8" rx="1.5"/><path d="M7 16.5h6M10 13.6v2.9"/>',
   mobile: '<path d="M10 2.5v3.2"/><path d="M4.5 8.5c3.5-2 7.5-2 11 0"/><circle cx="4.5" cy="11.2" r="1.7"/><circle cx="15.5" cy="11.8" r="1.7"/><circle cx="10" cy="14.5" r="2.1"/><path d="M4.5 8.5v1M15.5 8.5v1.6M10 5.7v6.7"/>',
+  vinyl: '<circle cx="9.2" cy="10.4" r="6.2"/><circle cx="9.2" cy="10.4" r="2.1"/><circle cx="9.2" cy="10.4" r="0.6" fill="currentColor"/><path d="M16.2 4.2v5.4l-2.6 2.1"/><circle cx="16.2" cy="4.2" r="1"/>',
+  stamp: '<path d="M7.5 4.5a2.5 2.5 0 1 1 5 0c0 1.8-1 2.5-1 4.2h-3c0-1.7-1-2.4-1-4.2z"/><rect x="4.5" y="10.5" width="11" height="2.8" rx="1"/><path d="M5.5 15.8h9"/>',
 
   // Widget & placeholder line-art icons
   doc: '<path d="M5.5 3h6.2l3.3 3.3V17H5.5z"/><path d="M11.5 3v3.5H15M7.8 9.5h4.8M7.8 12.5h4.8"/>',
