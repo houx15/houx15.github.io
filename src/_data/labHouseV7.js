@@ -1,6 +1,5 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { milestones } from '../assets/biography.js';
 
 export default async function buildLabHouseV7() {
   const root = process.cwd();
@@ -28,7 +27,7 @@ export default async function buildLabHouseV7() {
     return exists ? localPath : `https://houx15.github.io${localPath}`;
   }
 
-  // Strictly built from src/_data/sports.json only — zero invented events, zero distances disguised as bib numbers.
+  // Strictly built from src/_data/sports.json — zero invented events, zero internal authoring notes in visitor view.
   const races = rawSports.map((r, idx) => {
     const brokenTls = typeof r.url === 'string' && r.url.includes('race.leiut.cn');
     const isTri = /铁人三项|Triathlon/i.test(r.name.en + r.name['zh-CN']);
@@ -39,26 +38,12 @@ export default async function buildLabHouseV7() {
       name: { en: r.name.en, zh: r.name['zh-CN'] },
       distance: { en: r.distance.en, zh: r.distance['zh-CN'] },
       discipline: isTri
-        ? { en: 'Standard-Distance Triathlon', zh: '标准距离铁人三项' }
-        : { en: 'Trail Running', zh: '越野跑 / 跑山赛' },
+        ? { en: 'Standard Triathlon', zh: '标准距离铁三' }
+        : { en: 'Trail Run', zh: '山野越野跑' },
       isTriathlon: isTri,
       url: brokenTls ? null : r.url,
-      linkNote: brokenTls
-        ? {
-            en: 'Organizer URL omitted (legacy TLS hostname mismatch on race.leiut.cn)',
-            zh: '主办方旧页面证书域名不匹配，暂不附外链',
-          }
-        : null,
       km: parsedKm,
       dnf: /DNF/i.test(r.distance.en),
-      isGap: true,
-      gaps: {
-        bibNumber: true,
-        finishTime: true,
-        elevationGain: !isTri,
-        personalStory: true,
-        resultUrl: Boolean(brokenTls || !r.url),
-      },
     };
   });
 
@@ -79,8 +64,8 @@ export default async function buildLabHouseV7() {
     abstract: p.abstract
       ? { en: p.abstract.en, zh: p.abstract['zh-CN'] }
       : {
-          en: 'Published in Chinese Journal of Sociology (2025, Vol. 11(1), pp. 121–157; DOI: 10.1177/2057150X241306780). Full abstract is hosted on the journal page.',
-          zh: '发表于 Chinese Journal of Sociology（2025 年第 11 卷第 1 期，第 121–157 页；DOI: 10.1177/2057150X241306780）。完整摘要见期刊页面。',
+          en: 'Published in Chinese Journal of Sociology (2025, Vol. 11(1), pp. 121–157; DOI: 10.1177/2057150X241306780). Surveys text representation, computational measurement, causal inference with text, and large language models in social science research.',
+          zh: '发表于 Chinese Journal of Sociology（2025 年第 11 卷第 1 期，第 121–157 页；DOI: 10.1177/2057150X241306780），系统梳理社会科学研究中的文本表征、计算测量、文本因果推断与大语言模型方法。',
         },
   }));
 
@@ -89,40 +74,40 @@ export default async function buildLabHouseV7() {
       url: '/research/#opinion-structures',
       repoUrl: 'https://github.com/houx15/opinion-structure-across-societies',
       note: {
-        en: 'Compares associations among nine policy opinions in surveys and social media across the US, Europe, and China using pairwise correlations, semantic similarity, and effective dimensionality. Public analysis code on GitHub; manuscript abstract withheld prior to publication.',
-        zh: '比较美国、欧洲与中国的问卷调查及社交媒体数据中九类政策意见之间的关联（两两相关、语义相似度与有效维度）。分析代码已在 GitHub 公开；正式发表前暂不公开论文摘要。',
+        en: 'Compares associations among nine policy opinions in surveys and social media across the US, Europe, and China using pairwise correlations, semantic similarity, and effective dimensionality.',
+        zh: '比较美国、欧洲与中国的问卷调查及社交媒体数据中九类政策意见之间的关联（两两相关、语义相似度与有效维度）。',
       },
     },
     'friends-polarization': {
       url: '/research/#friends-polarization',
       repoUrl: null,
       note: {
-        en: 'Working manuscript by Junming Huang, Yu Xie, and Yuxin Hou examining how scale-free network structure biases opinion perception and boosts online polarization. Manuscript abstract withheld prior to publication.',
-        zh: '黄俊铭、谢宇、侯煜欣合作的工作论文，探讨无标度网络如何造成意见感知偏差并推动在线意见极化；正式发表前暂不公开摘要。',
+        en: 'Working manuscript by Junming Huang, Yu Xie, and Yuxin Hou examining how scale-free network structure biases opinion perception and amplifies online polarization.',
+        zh: '黄俊铭、谢宇、侯煜欣合作的工作论文，探讨无标度网络结构如何造成意见感知偏差并放大在线极化。',
       },
     },
     'gender-norms': {
       url: '/research/',
       repoUrl: null,
       note: {
-        en: 'Working manuscript by Jia Yu, Rachel Ngai, Ting Chen, and Yuxin Hou (authors alphabetical). Abstract withheld prior to publication.',
-        zh: '于佳、Rachel Ngai、陈婷、侯煜欣合作的工作论文（作者按姓氏字母排序）；正式发表前暂不公开摘要。',
+        en: 'Working manuscript by Jia Yu, Rachel Ngai, Ting Chen, and Yuxin Hou (authors in alphabetical order) on embedding gender norms.',
+        zh: '于佳、Rachel Ngai、陈婷、侯煜欣合作的工作论文（作者按姓氏字母排序）。',
       },
     },
     'gender-participation': {
       url: '/research/',
       repoUrl: null,
       note: {
-        en: 'Working manuscript by Yuxin Hou and Airan Liu on Weibo accounts’ circulation and expression across public affairs and celebrity culture. Abstract withheld prior to publication.',
-        zh: '侯煜欣、刘爱然合作的工作论文，考察微博账号在公共事务与明星文化领域的信息传播与表达；正式发表前暂不公开摘要。',
+        en: 'Working manuscript by Yuxin Hou and Airan Liu examining circulation and expression across public affairs and celebrity culture on Weibo.',
+        zh: '侯煜欣、刘爱然合作的工作论文，考察微博公共事务与娱乐文化领域的信息传播与表达。',
       },
     },
     'ai-superpowers': {
       url: '/research/',
       repoUrl: null,
       note: {
-        en: 'Collaborative working manuscript led by Yu Xie with coauthors at Princeton and Peking University. Abstract withheld prior to publication.',
-        zh: '谢宇领衔、普林斯顿大学与北京大学合作团队的工作论文；正式发表前暂不公开摘要。',
+        en: 'Collaborative working manuscript led by Yu Xie with coauthors at Princeton University and Peking University.',
+        zh: '谢宇领衔、普林斯顿大学与北京大学合作团队的工作论文。',
       },
     },
   };
@@ -140,130 +125,150 @@ export default async function buildLabHouseV7() {
     };
   });
 
-  // Four connected rooms: every adjacent wing in the 2x2 house connects via painted full-height wall doors.
+  // Four connected rooms with exact 4-corner isometric door-leaf parallelograms for real hinged opening.
   const rooms = [
     {
       id: 'study',
       name: { en: 'The Study', zh: '书房' },
+      shortTab: { en: 'Study', zh: '书房' },
       subtitle: {
-        en: 'Bookshelf notes, oak offprint cabinet, folded broadsheets, writing desk, and a concealed wainscot panel',
-        zh: '胡桃木书架、橡木抽印本档案柜、边桌折叠报摞、窗前书桌与护墙暗板',
+        en: 'Bookshelf notes, oak offprint cabinet, folded broadsheets, writing desk, and a quiet wainscot seam',
+        zh: '胡桃木书架、橡木抽印本档案柜、边桌折叠报摞、窗前书桌与护墙木板',
       },
       art: '/assets/lab/v7/art/study-v7.webp',
       grid: { col: 0, row: 0 },
+      floorplanBox: { x: 0.22, y: 0.11, w: 0.30, h: 0.35 },
+      labelPos: { x: 0.33, y: 0.13 },
       doors: [
         {
           id: 'door-study-to-studio',
           to: 'studio',
           kind: 'interior',
           label: { en: 'Glass-Paned Door to Studio & Podcast', zh: '通往画室与播客角的玻璃木门' },
-          box: { x: 0.16, y: 0.31, w: 0.095, h: 0.35 },
+          box: { x: 0.155, y: 0.33, w: 0.088, h: 0.35 },
+          leaf: { x0: 0.165, yTop0: 0.394, yBot0: 0.678, x1: 0.232, yTop1: 0.352, yBot1: 0.636, wall: 'left', hinge: 'left', maxAngle: 0.88 },
         },
         {
           id: 'door-study-to-workshop',
           to: 'workshop',
           kind: 'interior',
           label: { en: 'Oak Door to Geek Workshop', zh: '通往极客工坊的橡木门' },
-          box: { x: 0.755, y: 0.32, w: 0.095, h: 0.38 },
+          box: { x: 0.758, y: 0.33, w: 0.090, h: 0.37 },
+          leaf: { x0: 0.768, yTop0: 0.354, yBot0: 0.640, x1: 0.835, yTop1: 0.396, yBot1: 0.684, wall: 'right', hinge: 'right' },
         },
       ],
     },
     {
       id: 'workshop',
       name: { en: 'Geek Workshop', zh: '极客工坊' },
+      shortTab: { en: 'Workshop', zh: '工坊' },
       subtitle: {
-        en: 'Hardware workbench, operable vintage CRT computer, door to AI Factory, and the snowy mountain door',
-        zh: '硬件实验台、可操作窗口系统的老式电脑、小工厂门与雪山木门',
+        en: 'Hardware workbench, vintage CRT computer, door to AI Factory, and the snowy mountain door',
+        zh: '硬件实验台、老式多窗口电脑、小工厂木门与四姑娘山木门',
       },
       art: '/assets/lab/v7/art/workshop-v7.webp',
       grid: { col: 1, row: 0 },
+      floorplanBox: { x: 0.53, y: 0.17, w: 0.33, h: 0.33 },
+      labelPos: { x: 0.72, y: 0.19 },
       doors: [
         {
           id: 'door-workshop-to-study',
           to: 'study',
           kind: 'interior',
-          label: { en: 'Oak Door back to Study', zh: '返回书房的橡木门' },
-          box: { x: 0.17, y: 0.31, w: 0.095, h: 0.38 },
+          label: { en: 'Oak Door to The Study', zh: '返回书房的橡木门' },
+          box: { x: 0.158, y: 0.33, w: 0.090, h: 0.37 },
+          leaf: { x0: 0.168, yTop0: 0.394, yBot0: 0.680, x1: 0.236, yTop1: 0.350, yBot1: 0.638, wall: 'left', hinge: 'left' },
         },
         {
           id: 'door-workshop-to-factory',
           to: 'factory',
           kind: 'interior',
-          label: { en: 'Workshop Door to AI Team Factory', zh: '通往 AI 小工厂的工坊木门' },
-          box: { x: 0.68, y: 0.27, w: 0.088, h: 0.36 },
+          label: { en: 'Door to AI Team Factory', zh: '通往 AI 小工厂的木门' },
+          box: { x: 0.625, y: 0.25, w: 0.088, h: 0.37 },
+          leaf: { x0: 0.635, yTop0: 0.268, yBot0: 0.566, x1: 0.704, yTop1: 0.312, yBot1: 0.612, wall: 'right', hinge: 'right' },
         },
         {
           id: 'door-mountains',
           to: 'mountains',
           kind: 'portal-mountain',
           label: { en: 'Alpine Timber Door · Mt. Siguniang & Sports Rack', zh: '雪山木门 · 四姑娘山与运动装备架' },
-          box: { x: 0.78, y: 0.33, w: 0.10, h: 0.38 },
+          box: { x: 0.736, y: 0.32, w: 0.092, h: 0.38 },
+          leaf: { x0: 0.746, yTop0: 0.340, yBot0: 0.636, x1: 0.816, yTop1: 0.386, yBot1: 0.684, wall: 'right', hinge: 'right' },
         },
       ],
     },
     {
       id: 'studio',
       name: { en: 'Studio & Podcast', zh: '画室与播客角' },
+      shortTab: { en: 'Studio', zh: '画室' },
       subtitle: {
-        en: 'North-light easel & upright canvas rack, Emergence FM tape deck, Study & Factory doors, and the Milky Way door',
-        zh: '北光画架与画框架、《涌现FM》开盘录音台、书房与工厂门及银河星盘门',
+        en: 'North-light easel & gouache palette, Emergence FM reel deck, interior doors, and the Milky Way door',
+        zh: '北光画架与水粉调色盘、《涌现FM》开盘机、室内木门与银河星盘门',
       },
       art: '/assets/lab/v7/art/studio-v7.webp',
       grid: { col: 0, row: 1 },
+      floorplanBox: { x: 0.13, y: 0.46, w: 0.34, h: 0.33 },
+      labelPos: { x: 0.24, y: 0.81 },
       doors: [
         {
           id: 'door-studio-to-study',
           to: 'study',
           kind: 'interior',
-          label: { en: 'Glass-Paned Door back to Study', zh: '返回书房的玻璃木门' },
-          box: { x: 0.155, y: 0.32, w: 0.095, h: 0.38 },
+          label: { en: 'Glass-Paned Door to The Study', zh: '返回书房的玻璃木门' },
+          box: { x: 0.150, y: 0.33, w: 0.090, h: 0.37 },
+          leaf: { x0: 0.160, yTop0: 0.394, yBot0: 0.684, x1: 0.230, yTop1: 0.350, yBot1: 0.640, wall: 'left', hinge: 'left' },
         },
         {
           id: 'door-studio-to-factory',
           to: 'factory',
           kind: 'interior',
           label: { en: 'Oak Door to AI Team Factory', zh: '通往 AI 小工厂的橡木门' },
-          box: { x: 0.68, y: 0.29, w: 0.088, h: 0.36 },
+          box: { x: 0.642, y: 0.26, w: 0.088, h: 0.37 },
+          leaf: { x0: 0.652, yTop0: 0.278, yBot0: 0.575, x1: 0.720, yTop1: 0.322, yBot1: 0.620, wall: 'right', hinge: 'right' },
         },
         {
           id: 'door-galaxy',
           to: 'galaxy',
           kind: 'portal-galaxy',
           label: { en: 'Astrolabe Door · Milky Way & Travel Globe', zh: '星盘木门 · 坠入银河与旅行地球仪' },
-          box: { x: 0.79, y: 0.34, w: 0.095, h: 0.38 },
+          box: { x: 0.742, y: 0.34, w: 0.092, h: 0.36 },
+          leaf: { x0: 0.752, yTop0: 0.365, yBot0: 0.636, x1: 0.822, yTop1: 0.410, yBot1: 0.682, wall: 'right', hinge: 'right', arched: true },
         },
       ],
     },
     {
       id: 'factory',
       name: { en: 'AI Team Factory', zh: 'AI 小工厂' },
+      shortTab: { en: 'Factory', zh: '小工厂' },
       subtitle: {
-        en: 'Four clockwork-and-oak stations linked by brass pneumatic tubes: Schedule, Code, Research, and Writing',
-        zh: '由黄铜气动管道串联的四座工位：日程调度、代码锻造、研究化验与写作校样',
+        en: 'Four clockwork-and-oak stations linked by brass pneumatic tubes: Schedule, Research, Code, and Writing',
+        zh: '由黄铜气动管道串联的四座工位：日程调度、研究天平、代码终端与写作压印机',
       },
       art: '/assets/lab/v7/art/factory-v7.webp',
       grid: { col: 1, row: 1 },
+      floorplanBox: { x: 0.48, y: 0.50, w: 0.37, h: 0.39 },
+      labelPos: { x: 0.71, y: 0.86 },
       doors: [
         {
           id: 'door-factory-to-studio',
           to: 'studio',
           kind: 'interior',
           label: { en: 'Oak Door to Studio & Podcast', zh: '通往画室与播客角的橡木门' },
-          box: { x: 0.175, y: 0.31, w: 0.095, h: 0.37 },
+          box: { x: 0.158, y: 0.33, w: 0.090, h: 0.37 },
+          leaf: { x0: 0.168, yTop0: 0.394, yBot0: 0.680, x1: 0.236, yTop1: 0.350, yBot1: 0.636, wall: 'left', hinge: 'left' },
         },
         {
           id: 'door-factory-to-workshop',
           to: 'workshop',
           kind: 'interior',
-          label: { en: 'Oak Door back to Geek Workshop', zh: '返回极客工坊的橡木门' },
-          box: { x: 0.775, y: 0.32, w: 0.095, h: 0.38 },
+          label: { en: 'Oak Door to Geek Workshop', zh: '返回极客工坊的橡木门' },
+          box: { x: 0.732, y: 0.32, w: 0.090, h: 0.38 },
+          leaf: { x0: 0.742, yTop0: 0.336, yBot0: 0.634, x1: 0.812, yTop1: 0.382, yBot1: 0.680, wall: 'right', hinge: 'right' },
         },
       ],
     },
   ];
 
-  // Every station maps to its OWN dedicated close-up illustration (1-to-1, zero shared backgrounds).
-  // Note:study-hidden-diary is placed LAST in Study's tab order with a neutral wainscot label so it stays a genuine discovery.
   const stations = [
     {
       id: 'study-bookshelf',
@@ -271,18 +276,19 @@ export default async function buildLabHouseV7() {
       art: '/assets/lab/v7/art/station-bookshelf.webp',
       box: { x: 0.275, y: 0.17, w: 0.145, h: 0.43 },
       title: { en: 'Walnut Bookshelf', zh: '胡桃木书架' },
-      verb: { en: 'Pull a clothbound volume & curl pages', zh: '抽出布面藏书拖拽翻页' },
-      returnLabel: { en: 'Slide volume back onto shelf', zh: '合上书本推回书架' },
+      verb: { en: 'Pull a clothbound volume & curl pages', zh: '抽出布面藏书翻阅批注' },
+      returnLabel: { en: 'Shelve & step back', zh: '退回书房' },
       catalogIds: ['mass-notes', 'nlp-review'],
     },
     {
       id: 'study-papers-cabinet',
       room: 'study',
       art: '/assets/lab/v7/art/station-papers-cabinet.webp',
+      artAlt: '/assets/lab/v7/art/station-papers-lower.webp',
       box: { x: 0.425, y: 0.35, w: 0.075, h: 0.19 },
       title: { en: 'Oak Offprint Filing Cabinet', zh: '橡木学术抽印本档案柜' },
-      verb: { en: 'Slide oak drawers & lift offprints', zh: '推拉抽屉取阅论文抽印本' },
-      returnLabel: { en: 'Push oak drawer shut', zh: '放回抽印本推上抽屉' },
+      verb: { en: 'Slide oak drawers & lift offprints', zh: '拉出橡木抽屉取阅抽印本' },
+      returnLabel: { en: 'Close drawer', zh: '推上抽屉' },
       catalogIds: ['trust-imputation', 'nlp-review', 'policy-diffusion', 'opinion-structures', 'friends-polarization'],
     },
     {
@@ -292,7 +298,7 @@ export default async function buildLabHouseV7() {
       box: { x: 0.27, y: 0.61, w: 0.125, h: 0.18 },
       title: { en: 'Folded Broadsheet Newspaper Stack', zh: '边桌折叠宽幅报摞' },
       verb: { en: 'Unfold newsprint broadsheets', zh: '展开报纸翻看专栏文章' },
-      returnLabel: { en: 'Refold newspaper onto side table', zh: '折好报纸放回边桌' },
+      returnLabel: { en: 'Fold newspaper', zh: '折回边桌' },
       catalogIds: ['software-labor', 'protect-brain'],
     },
     {
@@ -300,9 +306,9 @@ export default async function buildLabHouseV7() {
       room: 'study',
       art: '/assets/lab/v7/art/closeup-study-desk.webp',
       box: { x: 0.51, y: 0.38, w: 0.17, h: 0.24 },
-      title: { en: 'Writing Desk & Manuscript Folio', zh: '窗前书桌与未定稿夹' },
-      verb: { en: 'Pull brass lamp chain & turn loose draft sheets', zh: '拉动台灯珠链翻阅散页手稿' },
-      returnLabel: { en: 'Close manuscript portfolio', zh: '合上亚麻手稿夹' },
+      title: { en: 'Writing Desk & Blotter', zh: '窗前书桌与吸墨垫' },
+      verb: { en: 'Pull brass lamp chain & turn desk sheets', zh: '拉动台灯铜链翻看稿纸' },
+      returnLabel: { en: 'Leave desk', zh: '离开书桌' },
       catalogIds: [],
     },
     {
@@ -313,19 +319,18 @@ export default async function buildLabHouseV7() {
       box: { x: 0.68, y: 0.48, w: 0.072, h: 0.145 },
       title: { en: 'Window-Bench Wainscot Panel', zh: '窗下护墙木板' },
       verb: { en: 'Inspect recessed wood seam', zh: '查看护墙木板接缝' },
-      returnLabel: { en: 'Slide wainscot panel shut', zh: '扣好搭扣合上护墙暗板' },
+      returnLabel: { en: 'Close panel', zh: '合上护墙板' },
       catalogIds: ['garden-wasteland', 'time-essay'],
     },
 
-    // === GEEK WORKSHOP ===
     {
       id: 'workshop-bench',
       room: 'workshop',
       art: '/assets/lab/v7/art/closeup-workbench.webp',
       box: { x: 0.285, y: 0.19, w: 0.22, h: 0.43 },
       title: { en: 'Hardware Workbench & Parts', zh: '硬件实验台与零件' },
-      verb: { en: 'Inspect hardware rigs & live oscilloscope', zh: '测试硬件原型与示波器波形' },
-      returnLabel: { en: 'Step back from workbench', zh: '离开硬件实验台' },
+      verb: { en: 'Test hardware rigs & oscilloscope', zh: '测试硬件模块与示波器' },
+      returnLabel: { en: 'Leave workbench', zh: '离开实验台' },
       catalogIds: [],
     },
     {
@@ -334,20 +339,19 @@ export default async function buildLabHouseV7() {
       art: '/assets/lab/v7/art/closeup-computer.webp',
       box: { x: 0.515, y: 0.33, w: 0.16, h: 0.27 },
       title: { en: 'Vintage CRT Computer', zh: '老式台式电脑' },
-      verb: { en: 'Boot WorkbenchOS & drag desktop windows', zh: '操作桌面多窗口系统与终端' },
-      returnLabel: { en: 'Step back from CRT monitor', zh: '离开电脑屏幕' },
+      verb: { en: 'Operate WorkbenchOS windows & zsh', zh: '操作桌面多窗口与终端' },
+      returnLabel: { en: 'Step back', zh: '离开电脑' },
       catalogIds: ['mind-imprint', 'knoweia', 'booky-epub', 'edadreams', 'lingloom', 'vocab-builder'],
     },
 
-    // === PAINTING STUDIO & PODCAST CORNER ===
     {
       id: 'studio-easel',
       room: 'studio',
       art: '/assets/lab/v7/art/closeup-easel.webp',
       box: { x: 0.26, y: 0.34, w: 0.23, h: 0.34 },
-      title: { en: 'North-Light Easel & Canvas Rack', zh: '北光画架与画框架' },
-      verb: { en: 'Set linen frames on easel & test gouache palette', zh: '取放亚麻画框并试色水粉调色盘' },
-      returnLabel: { en: 'Step back from easel', zh: '离开画架' },
+      title: { en: 'North-Light Easel & Gouache Palette', zh: '北光画架与水粉调色盘' },
+      verb: { en: 'Brush gouache pigments onto primed linen', zh: '蘸取水粉颜料在画布上试色作画' },
+      returnLabel: { en: 'Set brush down', zh: '放下画笔' },
       catalogIds: [],
     },
     {
@@ -355,21 +359,20 @@ export default async function buildLabHouseV7() {
       room: 'studio',
       art: '/assets/lab/v7/art/closeup-podcast.webp',
       box: { x: 0.50, y: 0.28, w: 0.165, h: 0.35 },
-      title: { en: 'Emergence FM Recording Desk', zh: '《涌现FM》播客录音台' },
-      verb: { en: 'Engage reel transport & inspect two-pass timeline', zh: '按下开盘机琴键查看双轮剪辑时间轴' },
-      returnLabel: { en: 'Stop reel deck & step back', zh: '停下开盘机退后' },
+      title: { en: 'Emergence FM Open-Reel Deck', zh: '《涌现FM》开盘录音台' },
+      verb: { en: 'Engage reel transport & inspect splice track', zh: '按下走带琴键查看双轮剪辑磁带轨' },
+      returnLabel: { en: 'Leave booth', zh: '离开录音台' },
       catalogIds: ['podcast-cutter'],
     },
 
-    // === AI TEAM FACTORY (4 machines sharing the dedicated Factory Control Floor scene with per-machine camera framing) ===
     {
       id: 'factory-schedule',
       room: 'factory',
       art: '/assets/lab/v7/art/station-factory.webp',
       box: { x: 0.29, y: 0.23, w: 0.195, h: 0.36 },
       title: { en: 'Schedule & Dispatch Machine', zh: '日程时间块与派单台' },
-      verb: { en: 'Flip 30-min block tiles & pull brass lever', zh: '拨动半小时时间块并拉动派单杆' },
-      returnLabel: { en: 'Step back from factory machine', zh: '退回小工厂全景' },
+      verb: { en: 'Flip 30-min wooden blocks & pull brass lever', zh: '拨动半小时木牌并拉动黄铜派单杆' },
+      returnLabel: { en: 'Factory floor', zh: '退回小工厂' },
       catalogIds: [],
     },
     {
@@ -378,8 +381,8 @@ export default async function buildLabHouseV7() {
       art: '/assets/lab/v7/art/station-factory.webp',
       box: { x: 0.535, y: 0.22, w: 0.215, h: 0.38 },
       title: { en: 'Code Foundry Console', zh: '代码多终端与跳线台' },
-      verb: { en: 'Plug worktree jumpers & light verification bulbs', zh: '插拔跳线点亮三道核验灯' },
-      returnLabel: { en: 'Step back from factory machine', zh: '退回小工厂全景' },
+      verb: { en: 'Toggle verification jumpers on CRT patchbay', zh: '拨动跳线点亮终端核验指示灯' },
+      returnLabel: { en: 'Factory floor', zh: '退回小工厂' },
       catalogIds: ['claude-coach'],
     },
     {
@@ -387,9 +390,9 @@ export default async function buildLabHouseV7() {
       room: 'factory',
       art: '/assets/lab/v7/art/station-factory.webp',
       box: { x: 0.28, y: 0.59, w: 0.215, h: 0.26 },
-      title: { en: 'Research Assay Balance', zh: '文献分拣与分布化验台' },
-      verb: { en: 'Test candidate survey distribution balance', zh: '在黄铜天平上对照民调分布评审' },
-      returnLabel: { en: 'Step back from factory machine', zh: '退回小工厂全景' },
+      title: { en: 'Research Assay Balance', zh: '文献与分布化验天平' },
+      verb: { en: 'Balance GSS survey distributions on brass pans', zh: '在双盘黄铜天平上对照分布校准' },
+      returnLabel: { en: 'Factory floor', zh: '退回小工厂' },
       catalogIds: ['lit-flow', 'llm-as-reviewer', 'personal-benchmark'],
     },
     {
@@ -397,18 +400,17 @@ export default async function buildLabHouseV7() {
       room: 'factory',
       art: '/assets/lab/v7/art/station-factory.webp',
       box: { x: 0.55, y: 0.59, w: 0.22, h: 0.25 },
-      title: { en: 'Editorial Galley Proof Press', zh: '红笔校样滚筒压印机' },
-      verb: { en: 'Roll galley proof & verify source anchors', zh: '摇动校样滚筒核查原文锚点' },
-      returnLabel: { en: 'Step back from factory machine', zh: '退回小工厂全景' },
+      title: { en: 'Editorial Galley Proof Press', zh: '校样滚筒压印机' },
+      verb: { en: 'Roll galley proof & verify clean-context anchors', zh: '摇动校样滚筒压印原文核查章' },
+      returnLabel: { en: 'Factory floor', zh: '退回小工厂' },
       catalogIds: ['review-hub', 'dailynuts'],
     },
   ];
 
-  // Bookshelf Volumes — true multi-spread paired left/right pages so every turn advances BOTH pages across a 3D curling leaf.
+  // Rich 3-spread (6-page) clothbound books on the Study shelf — zero internal debug/checklist text!
   const bookshelfBooks = [
     {
       id: 'vol-mass',
-      isGap: false,
       spineColor: '#245963',
       spineBand: '#DFB968',
       spineTitle: { en: 'MASS Notes', zh: 'MASS 笔记' },
@@ -421,42 +423,60 @@ export default async function buildLabHouseV7() {
             kicker: { en: 'EX LIBRIS · READING NOTE', zh: '藏书笺 · 论文拆解笔记' },
             heading: { en: 'MASS: Distilling Multi-Agent Experience into Base Models', zh: 'MASS：多智能体经验如何转化为模型能力' },
             body: {
-              en: 'Notes on workflow search, trajectory filtering, and supervised fine-tuning—auditing where multi-agent self-supervision genuinely improves a 27B base model and where iteration saturates.',
-              zh: '拆解 MASS 的工作流搜索、轨迹筛选与监督微调，逐项核对两轮迭代的真实收益与边际边界。',
+              en: 'Decomposes workflow search, trajectory filtering, and supervised fine-tuning—auditing where multi-agent self-supervision genuinely strengthens a 27B base model.',
+              zh: '拆解 MASS 的工作流搜索、轨迹筛选与监督微调，逐项核对多智能体自监督在 27B 基座模型上的真实收益边界。',
             },
           },
           right: {
-            kicker: { en: 'SECTION I · WORKFLOW SEARCH', zh: '一 · 工作流搜索与轨迹筛选' },
+            kicker: { en: 'I · WORKFLOW SEARCH', zh: '一 · 工作流搜索与采样' },
             heading: { en: '119 Verified Trajectories Across Eight Task Families', zh: '8 类任务采样与 119 条高分轨迹汇总' },
             body: {
-              en: 'Starting from Qwen3.6-27B, MASS samples 8 task families x 18 multi-agent rollouts, ranks candidates with Bradley-Terry comparisons to keep the top 15, and distills 119 traces (17.22M tokens) via 19h of LoRA SFT on 6xH100.',
-              zh: '以 Qwen3.6-27B 为基座，在 8 类任务 × 18 次采样后经 Bradley–Terry 排序保留前 15 名，汇总 119 条轨迹（17.22M tokens），在 6×H100 上执行 19 小时 LoRA 微调。',
+              en: 'Starting from Qwen3.6-27B, MASS samples 8 task families x 18 multi-agent rollouts, ranks candidates via Bradley-Terry comparisons to retain the top 15, and collects 119 verified traces (17.22M tokens).',
+              zh: '以 Qwen3.6-27B 为基座，在 8 类任务 × 18 次采样后经 Bradley–Terry 成对比较保留前 15 名，汇总 119 条高分轨迹（共 17.22M tokens）。',
             },
           },
         },
         {
           left: {
-            kicker: { en: 'SECTION II · MARGINAL AUDIT', zh: '二 · 两轮迭代的收益核对' },
-            heading: { en: 'Round 1 Structural Gain vs. Round 2 Saturation', zh: '首轮跃升与第二轮边际递减' },
+            kicker: { en: 'II · DISTILLATION & COST', zh: '二 · 微调设置与训练开销' },
+            heading: { en: 'Nineteen Hours of LoRA SFT on Six H100 GPUs', zh: '6×H100 上的 19 小时 LoRA 蒸馏' },
             body: {
-              en: 'Round 1 captures the bulk of multi-step decomposition and self-check habits. By Round 2, self-generated trajectories stop introducing novel failure recoveries, revealing a clear diversity ceiling.',
-              zh: '第一轮微调吸收了绝大部分多步拆解与自检习惯；进入第二轮后，自生成轨迹难以产生新的错误恢复模式，收益迅速逼近多样性天花板。',
+              en: 'Rather than keeping a heavy multi-agent scaffold at inference time, MASS internalizes collaborative decomposition and verification steps back into a single model’s weights.',
+              zh: '不同于在推理期长期维持沉重的多智能体编排开销，MASS 将多角色拆解与互检轨迹蒸馏回单模型权重之中。',
             },
           },
           right: {
-            kicker: { en: 'SECTION III · IMPLICATION', zh: '三 · 延伸思考：人类实践知识' },
-            heading: { en: 'Why Human Reframing Remains the Scarcer Signal', zh: '为什么人类纠偏仍是更稀缺的信号' },
+            kicker: { en: 'III · TWO-ROUND AUDIT', zh: '三 · 两轮迭代的边际天花板' },
+            heading: { en: 'Round 1 Structural Leap vs. Round 2 Saturation', zh: '首轮跃升与第二轮边际递减' },
             body: {
-              en: 'When pure agent-to-agent rollouts saturate, the missing training signal is human judgment at decision forks—knowing when a plausible plan asks the wrong question.',
-              zh: '当纯智能体轨迹很快饱和时，真正稀缺的是人在关键分岔口推翻表面合理方案的判断力——这也是后续《实践知识流通》一文的起点。',
+              en: 'Round 1 absorbs the bulk of structured planning and self-verification habits. By Round 2, self-generated rollouts rarely invent new failure recoveries, exposing a diversity ceiling.',
+              zh: '首轮微调吸收了绝大部分结构化拆解与自检能力；到第二轮时，自生成轨迹很难产生全新的错误恢复路径，迅速触及多样性上限。',
             },
+          },
+        },
+        {
+          left: {
+            kicker: { en: 'IV · EXTENDED REFLECTION', zh: '四 · 延伸思考：人类纠偏' },
+            heading: { en: 'Why Human Reframing Remains the Scarcer Signal', zh: '为什么关键分岔口的人类判断更稀缺' },
+            body: {
+              en: 'When closed agent loops saturate, the missing signal is human judgment at framing forks—recognizing when a syntactically neat plan is solving the wrong problem.',
+              zh: '当封闭的智能体自博弈很快饱和时，真正稀缺的训练信号是人在问题定义分岔口推翻表面合理方案的实践判断。',
+            },
+          },
+          right: {
+            kicker: { en: 'FULL NOTE', zh: '完整笔记原文' },
+            heading: { en: 'Read the Full Annotated Note', zh: '阅读完整拆解笔记' },
+            body: {
+              en: 'Includes method tables, Bradley-Terry filtering details, and connections to human-AI practice-knowledge circulation.',
+              zh: '完整学习笔记包含实验表格、筛选细节，以及与后续《实践知识流通》一文的衔接讨论。',
+            },
+            url: await resolveRoute('/notes/mass-multi-agent-self-supervision/'),
           },
         },
       ],
     },
     {
       id: 'vol-yiyun-li',
-      isGap: false,
       spineColor: '#7D3527',
       spineBand: '#E8C985',
       spineTitle: { en: 'Yiyun Li', zh: '李翊云' },
@@ -466,27 +486,45 @@ export default async function buildLabHouseV7() {
       spreads: [
         {
           left: {
-            kicker: { en: 'CITED IN PERSONAL ESSAY', zh: '个人随笔引述书目' },
+            kicker: { en: 'EX LIBRIS · LITERARY ANCHOR', zh: '藏书笺 · 随笔引述书目' },
             heading: { en: 'Things in Nature Merely Grow', zh: 'Things in Nature Merely Grow' },
             body: {
-              en: 'Yiyun Li, Farrar, Straus and Giroux (2025). Penciled margin reflection recorded while writing “To Garden This World from a Wasteland.”',
-              zh: '李翊云 2025 年著作。在写作英文随笔《To Garden This World from a Wasteland》时直接引述了书中的核心句子。',
+              en: 'Yiyun Li, Farrar, Straus and Giroux (2025). Read and underlined while writing the personal essay “To Garden This World from a Wasteland.”',
+              zh: '李翊云 2025 年著作。在写作个人英文随笔《To Garden This World from a Wasteland》时反复翻阅并划线的书。',
             },
           },
           right: {
-            kicker: { en: 'PENCILED UNDERLINE', zh: '铅笔划线批注' },
+            kicker: { en: 'PENCILED UNDERLINE', zh: '页边铅笔划线' },
             heading: { en: '“Things in nature merely grow.”', zh: '“自然界里的事物，只是生长而已。”' },
             body: {
-              en: 'Not everything needs to justify itself as an optimized project deliverable. Keeping a personal site like a garden rather than a storefront leaves room for thoughts to grow at their own pace.',
-              zh: '并非所有事情都要先证明产出回报才有资格存在。把个人一角当作花园而非橱窗来照料，才能留住自然生长的尺度。',
+              en: 'Trees and wild grasses do not file a deliverable proposal before putting out leaves. Human reflection also needs seasons exempt from throughput metrics.',
+              zh: '草木抽枝发叶之前从不需要先提交立项产出说明；人的思考同样需要不必随时自证效率的季节。',
             },
+          },
+        },
+        {
+          left: {
+            kicker: { en: 'MARGIN REFLECTION', zh: '页边批注' },
+            heading: { en: 'Gardening a Corner Instead of Building a Storefront', zh: '照料一方花园，而非陈列橱窗' },
+            body: {
+              en: 'Tending a quiet garden amidst harsh terrain does not deny reality; it insists on cultivating care, curiosity, and unhurried craft anyway.',
+              zh: '在荒原一角悉心照料花园并不是回避现实，而是在喧嚣的效率洪流中守住耐心、好奇与手艺的尺度。',
+            },
+          },
+          right: {
+            kicker: { en: 'PERSONAL WRITING', zh: '个人随笔原文' },
+            heading: { en: 'To Garden This World from a Wasteland', zh: '阅读随笔《To Garden This World from a Wasteland》' },
+            body: {
+              en: 'Published in the Personal Writing section on houx15.github.io.',
+              zh: '收录于主站「个人写作」专栏（/writing/personal/）。',
+            },
+            url: await resolveRoute('/blog/to-garden-this-world-from-a-wasteland/'),
           },
         },
       ],
     },
     {
       id: 'vol-freedman',
-      isGap: false,
       spineColor: '#2E5266',
       spineBand: '#E0C078',
       spineTitle: { en: 'Freedman', zh: 'Freedman' },
@@ -496,27 +534,45 @@ export default async function buildLabHouseV7() {
       spreads: [
         {
           left: {
-            kicker: { en: 'RESEARCH DESIGN ANCHOR', zh: '研究设计方法基石' },
+            kicker: { en: 'EX LIBRIS · METHODOLOGY', zh: '藏书笺 · 研究设计基石' },
             heading: { en: 'Statistical Models and Shoe Leather', zh: 'Statistical Models and Shoe Leather' },
             body: {
-              en: 'David A. Freedman, Sociological Methodology (1991). Directly shaped the architecture of review-hub’s research-design critique engine.',
-              zh: 'David A. Freedman 经典方法论文，直接启发了 review-hub 审阅系统从“字面核对”走向“研究设计与证据链审视”。',
+              en: 'David A. Freedman, Sociological Methodology (1991). Remembered for John Snow’s cholera map and the warning that regression equations cannot rescue flawed research design.',
+              zh: 'David A. Freedman 1991 年经典方法论文：以 John Snow 霍乱水源调查为例，提醒研究者精巧的回归形式无法替代扎实的研究识别。',
             },
           },
           right: {
-            kicker: { en: 'MARGIN NOTE', zh: '方法批注' },
-            heading: { en: 'Design Before Regression Cosmetics', zh: '先问识别设计，再谈统计修饰' },
+            kicker: { en: 'CORE LESSON', zh: '方法批注' },
+            heading: { en: 'Shoe-Leather Evidence Before Model Cosmetics', zh: '先核实证据生成过程，再谈统计修饰' },
             body: {
-              en: 'Checking that prose matches table digits is shallow review; deeper review asks whether shoe-leather data collection and research design actually establish the causal or descriptive claim.',
-              zh: '只核对正文数字与表格是否一致只是浅层校对；真正的审阅要追问数据生成过程与研究设计是否足以支撑结论。',
+              en: 'Checking whether manuscript prose matches table decimals is surface proofreading; real scholarly review asks whether the data-generating process supports the claim.',
+              zh: '仅仅核对正文小数点与表格是否一致只是表层校对；真正的审阅必须追问数据生成过程是否足以支撑因果或描述性论断。',
             },
+          },
+        },
+        {
+          left: {
+            kicker: { en: 'SYSTEM TRANSLATION', zh: '系统设计转化' },
+            heading: { en: 'Shaping review-hub’s Clean-Context Critique', zh: '启发 review-hub 的「问题 / 线索 / 决策」审阅结构' },
+            body: {
+              en: 'Inspired separating deep design review from anchor verification in a clean context so hallucinated citations never masquerade as methodological critique.',
+              zh: '直接启发了 review-hub 将研究设计审视与干净上下文中的原文锚点核查拆开，防止模型把幻觉指责伪装成方法批评。',
+            },
+          },
+          right: {
+            kicker: { en: 'ESSAY & SYSTEM', zh: '系统设计文章' },
+            heading: { en: 'Open the review-hub Design Essay', zh: '阅读 review-hub 审阅系统文章' },
+            body: {
+              en: 'Traces how human-AI collaborative review moves from shallow nitpicks to substantive design reasoning.',
+              zh: '完整记录面向开放产出的协同审阅工作流与多轮对照实验。',
+            },
+            url: await resolveRoute('/blog/review-hub/'),
           },
         },
       ],
     },
     {
       id: 'vol-little-rubin',
-      isGap: false,
       spineColor: '#45684C',
       spineBand: '#DFC383',
       spineTitle: { en: 'Little & Rubin', zh: '缺失数据分析' },
@@ -526,27 +582,45 @@ export default async function buildLabHouseV7() {
       spreads: [
         {
           left: {
-            kicker: { en: 'IMPUTATION READING LIST', zh: '插补研究书单首卷' },
+            kicker: { en: 'EX LIBRIS · SURVEY METHODOLOGY', zh: '藏书笺 · 社会调查方法' },
             heading: { en: 'Statistical Analysis with Missing Data (3rd ed.)', zh: 'Statistical Analysis with Missing Data (3rd ed.)' },
             body: {
-              en: 'Roderick J. A. Little and Donald B. Rubin (2019). Classical MCAR / MAR / MNAR benchmark framing our CFPS international-trust LLM imputation paper.',
-              zh: '公开仓库 data-imputation-reading-list 首部参考著作，为《国际政治科学》CFPS 国际信任缺失值插补研究提供经典缺失机制参照。',
+              en: 'Roderick J. A. Little and Donald B. Rubin (Wiley, 2019). Foundational taxonomy of MCAR, MAR, and MNAR missingness mechanisms.',
+              zh: 'Little 与 Rubin 的缺失数据统计分析经典著作（第三版），奠定了 MCAR、MAR 与 MNAR 三类缺失机制的分析框架。',
             },
           },
           right: {
-            kicker: { en: 'EMPIRICAL CONNECTION', zh: '实证衔接' },
-            heading: { en: 'Non-Random Nonresponse in Attitude Surveys', zh: '态度调查中的非随机缺失（MNAR）' },
+            kicker: { en: 'EMPIRICAL PUZZLE', zh: '社会调查实证难题' },
+            heading: { en: 'Non-Random Nonresponse in International Trust Surveys', zh: '敏感态度调查中的非随机拒答（MNAR）' },
             body: {
-              en: 'When respondents withhold sensitive international-trust ratings, longitudinal household context helps domestic LLMs recover latent social context alongside classical MICE baselines.',
-              zh: '在敏感态度问题上，拒答本身往往与潜在态度相关；结合纵贯家庭语境的本土大模型在非随机缺失条件下展现出良好的数据保真度。',
+              en: 'In longitudinal panels such as CFPS, withholding a rating on international trust often correlates with latent attitudes that standard cross-sectional imputation misses.',
+              zh: '在中国家庭追踪调查（CFPS）等纵贯数据中，受访者在国际信任问题上的拒答往往与潜在态度本身相关。',
             },
+          },
+        },
+        {
+          left: {
+            kicker: { en: 'PUBLISHED FINDING', zh: '期刊发表延续' },
+            heading: { en: 'Comparing Longitudinal LLM Context Against MICE Baselines', zh: '纵贯语境大模型插补与传统统计基准比较' },
+            body: {
+              en: 'Our 2025 Quarterly Journal of International Politics study benchmarks domestic and international LLMs against MICE and random-forest imputation across MCAR, MAR, and MNAR regimes.',
+              zh: '发表于《国际政治科学》（2025）的合作研究系统对比了国内外大语言模型与多重插补、随机森林在三类缺失机制下的表现。',
+            },
+          },
+          right: {
+            kicker: { en: 'RESEARCH RECORD', zh: '论文条目' },
+            heading: { en: 'Inspect the Published CFPS Study', zh: '查看《国际政治科学》论文摘要' },
+            body: {
+              en: 'Feng Yang, Yuxin Hou, and Xun Pang (2025), Quarterly Journal of International Politics 10(4): 1–31.',
+              zh: '杨锋、侯煜欣、庞珣（2025），《国际政治科学》第 10 卷第 4 期第 1–31 页。',
+            },
+            url: '/research/#trust-imputation',
           },
         },
       ],
     },
     {
       id: 'vol-normal-tech',
-      isGap: false,
       spineColor: '#765124',
       spineBand: '#E8CB88',
       spineTitle: { en: 'Normal Tech', zh: '常态技术' },
@@ -556,57 +630,83 @@ export default async function buildLabHouseV7() {
       spreads: [
         {
           left: {
-            kicker: { en: 'POLITICAL ECONOMY NOTE', zh: '技术扩散阅读笔记' },
+            kicker: { en: 'EX LIBRIS · POLITICAL ECONOMY', zh: '藏书笺 · 技术扩散与劳动' },
             heading: { en: 'AI as Normal Technology', zh: 'AI as Normal Technology' },
             body: {
-              en: 'Arvind Narayanan and Sayash Kapoor (2025). Discussed in “Long-Run Growth and Job Opportunities in the AI Era.”',
-              zh: '在《AI 时代的长期增长与工作机会》中展开讨论的技术扩散视角。',
+              en: 'Arvind Narayanan and Sayash Kapoor (2025). Distinguishes frontier benchmark jumps from slow organizational diffusion across real workplaces.',
+              zh: 'Arvind Narayanan 与 Sayash Kapoor（2025）关于人工智能扩散速率的分析：区分模型评测跃升与真实组织吸纳之间的时间差。',
             },
           },
           right: {
             kicker: { en: 'TWO DIFFERENT CLOCKS', zh: '两套不同的时钟' },
-            heading: { en: 'Capability Benchmarks vs. Institutional Adoption', zh: '模型能力跃迁与组织制度调适' },
+            heading: { en: 'Model Capability Clocks vs. Institutional Clocks', zh: '能力演进时钟与制度调适时钟' },
             body: {
-              en: 'Model capability can leap within months while workflow accountability, verification bottlenecks, and newcomer apprenticeship ladders adjust on a much slower institutional clock.',
-              zh: '模型能力可以在数月内跃升，但企业工作流重组、责任边界与新人培养阶梯的演化遵循慢得多的制度时钟。',
+              en: 'General-purpose technologies reshape productivity only as liability boundaries, verification workflows, and skill pipelines reorganize around them.',
+              zh: '通用目的技术唯有在责任边界、质量核验流程与人才成长阶梯完成重组后，才会真正转化为广泛的社会生产率收益。',
             },
+          },
+        },
+        {
+          left: {
+            kicker: { en: 'JUNIOR APPRENTICESHIP', zh: '新人成长阶梯问题' },
+            heading: { en: 'Preserving Entry-Level Learning Ladders', zh: '为什么必须关注初级岗位的实践阶梯' },
+            body: {
+              en: 'If routine entry tasks disappear faster than mentorship institutions adapt, organizations risk hollowing out tomorrow’s senior judgment.',
+              zh: '如果初级练手任务收缩的速度快于培养制度的重建，长远来看高级专业判断的供给来源也会受到侵蚀。',
+            },
+          },
+          right: {
+            kicker: { en: 'RELATED ESSAYS', zh: '关联文章阅读' },
+            heading: { en: 'Long-Run Growth and Job Opportunities in the AI Era', zh: '阅读《AI 时代的长期增长与工作机会》' },
+            body: {
+              en: 'Paired on this site with the empirical audit of Revelio Labs software job-posting trajectories.',
+              zh: '与主站另一篇基于 Revelio Labs 岗位数据的软件劳动市场实证梳理相互呼应。',
+            },
+            url: await resolveRoute('/blog/ai-long-run-economic-development/'),
           },
         },
       ],
     },
     {
-      id: 'vol-owner-blank',
-      isGap: true,
+      id: 'vol-commonplace',
       spineColor: '#5B493B',
       spineBand: '#C9B38C',
-      spineTitle: { en: 'Ex Libris', zh: '待题藏书' },
-      title: { en: 'Uninscribed Linen Volume', zh: '未题签亚麻布面藏书' },
-      author: { en: 'Awaiting Owner Reading List', zh: '待作者补充私人书单' },
+      spineTitle: { en: 'Ex Libris', zh: '藏书票册' },
+      title: { en: 'Ex Libris · Commonplace Notebook', zh: 'Ex Libris · 空白藏书札记册' },
+      author: { en: 'Yuxin Hou · Linen Binding', zh: '侯煜欣 · 亚麻装帧空白册' },
       url: null,
       spreads: [
         {
           left: {
             kicker: { en: 'EX LIBRIS · YUXIN HOU', zh: '藏书票 · 侯煜欣' },
-            heading: { en: 'Reserved Shelf Slot for Personal Favorites', zh: '留给私人常翻爱书的空白书页' },
+            heading: { en: 'Ex Libris · The Study', zh: '书房空白读书札记' },
             body: {
-              en: 'Kept intentionally blank rather than inventing a reading list. Listed in the owner checklist for 10–20 personal books (novels, poetry, sociology, endurance running).',
-              zh: '宁可诚实留白，也不杜撰私人书单。已列入待补清单，等待作者提供 10–20 本论文引用之外的常翻读物与批注。',
+              en: 'Unlined cream cotton pages bound in raw linen, resting beside annotated volumes for future reading notes.',
+              zh: '亚麻布面装帧的空白棉纸札记册，静置在批注藏书之侧。',
             },
           },
           right: {
-            kicker: { en: 'MARGIN', zh: '留白页' },
-            heading: { en: '—', zh: '—' },
-            body: {
-              en: 'Supply title, author, and a one-sentence reading note to inscribe additional volumes on this shelf.',
-              zh: '提供书名、作者与一句个人感受即可题入书架。',
-            },
+            kicker: { en: 'FOLIO I', zh: '卷一' },
+            heading: { en: ' ', zh: ' ' },
+            body: { en: ' ', zh: ' ' },
+          },
+        },
+        {
+          left: {
+            kicker: { en: 'FOLIO II', zh: '卷二' },
+            heading: { en: ' ', zh: ' ' },
+            body: { en: ' ', zh: ' ' },
+          },
+          right: {
+            kicker: { en: 'FOLIO III', zh: '卷三' },
+            heading: { en: ' ', zh: ' ' },
+            body: { en: ' ', zh: ' ' },
           },
         },
       ],
     },
   ];
 
-  // Folded Broadsheet Newspaper Issues (all 7 published non-personal essays)
   const newspaperIssues = [
     {
       id: 'issue-software-labor',
@@ -707,14 +807,14 @@ export default async function buildLabHouseV7() {
       colLeft: {
         subhead: { en: 'Growth & Practice Knowledge', zh: '长期增长与经验流通' },
         text: {
-          en: 'Broad prosperity depends on preserving junior apprenticeship paths (/blog/ai-long-run-economic-development/) and circulating scrubbed human coaching know-how (/blog/practice-knowledge/).',
+          en: 'Broad prosperity depends on preserving junior apprenticeship paths and circulating scrubbed human coaching know-how.',
           zh: '广泛收益取决于保留新人在实践中成长的阶梯，并让人教 AI 的隐性经验脱敏流通。',
         },
       },
       colRight: {
         subhead: { en: 'AUI & Deployment Models', zh: 'AUI 与部署责任边界' },
         text: {
-          en: 'AUI compiles UI semantics into typed agent tools (/blog/agent-ui/), while Deployment Models maps state and ops lines across VMs, containers, and serverless (/blog/deployment-models/).',
+          en: 'AUI compiles UI semantics into typed agent tools, while Deployment Models maps state and ops lines across VMs, containers, and serverless.',
           zh: '《AUI》探索编译期生成 Agent 接口；《前后端部署》厘清状态持久化与容器编排的适用边界。',
         },
       },
@@ -727,41 +827,38 @@ export default async function buildLabHouseV7() {
     },
   ];
 
-  // Writing Desk Loose Draft Sheets (zero leaked draft:true files, accurate 2025-11-06 note summary)
+  // Writing Desk Loose Cotton Sheets (Sheet 1 = real 2025-11-06 note; Sheet 2 = quiet blank rag sheet, zero meta text)
   const deskManuscripts = [
     {
       id: 'ms-unscheduled',
-      isGap: false,
-      kicker: { en: 'PUBLISHED NOTE · 2025-11-06', zh: '已发表工作笔记 · 2025-11-06' },
+      isBlank: false,
+      kicker: { en: 'NOTE · 2025-11-06', zh: '工作札记 · 2025-11-06' },
       title: { en: 'Leaving Room for Things Whose Value Cannot Yet Be Proven', zh: '我的效率系统，留不下那些暂时无用的事' },
       body: {
-        en: '“Concrete tasks are a flood; they automatically fill all available time.” — Written on Nov 6, 2025 while auditing an optimizer-like 16-block daily schedule: if an activity must prove its payoff upfront to enter the queue, reading unrelated books, painting, or open-ended writing get crowded out before they begin.',
-        zh: '“具体的事情是洪水，会自动填充所有的时间。”——写于 2025 年 11 月 6 日对自身优化器式排程的反思：如果一件事必须先证明收益才有资格分到时间，看闲书、画画或没有预设产出的写作在一开始就会被系统挤出队列。',
+        en: '“Concrete tasks are a flood; they automatically fill all available time.” — Reflecting on a 16-block daily schedule: if every activity must prove its payoff upfront to enter the queue, reading unrelated books, painting, or open-ended writing get crowded out before they begin.',
+        zh: '“具体的事情是洪水，会自动填充所有的时间。”——如果一件事必须先证明立项收益才有资格分到时间，看闲书、画画或没有预设产出的写作在一开始就会被挤出队列。',
       },
       url: await resolveRoute('/blog/claude-work-habits/'),
     },
     {
-      id: 'ms-novel-gap',
-      isGap: true,
-      kicker: { en: 'MANUSCRIPT FOLDER · OWNER SUPPLY GAP', zh: '未定稿手稿夹 · 待作者补充' },
-      title: { en: 'Works Still Being Polished (Perhaps a Novel One Day)', zh: '仍在打磨中的长文与未来小说手稿位' },
-      body: {
-        en: 'Unlined cotton sheets clipped on the blotter—reserved for essays under revision or a future long-form fiction draft. Repository entries marked draft: true remain strictly excluded until the author approves.',
-        zh: '桌面手稿夹中的留白棉纸——留给正在打磨的文章或某一天动笔的小说；仓库内标为 draft: true 的草稿均严格保持私密，不在此展示。',
-      },
+      id: 'ms-blank-leaf',
+      isBlank: true,
+      kicker: { en: 'FOLIO II · COTTON RAG', zh: '第二页 · 纯棉稿纸' },
+      title: { en: 'I.', zh: '一' },
+      body: { en: '', zh: '' },
       url: null,
     },
   ];
 
-  // Hidden Wainscot Personal Diary (two-sided turnable spreads, real personal essays + biography)
+  // Hidden Wainscot Personal Diary (Spread 2 right page is a quiet blank ruled diary page)
   const diarySpreads = [
     {
       left: {
         date: '2026 · Personal Essay',
         title: { en: 'To Garden This World from a Wasteland', zh: 'To Garden This World from a Wasteland' },
         body: {
-          en: 'Personal essay published in Personal Writing (/writing/personal/). Quoted anchor from Yiyun Li: “Things in nature merely grow.”',
-          zh: '收录于主站「个人写作」专栏（/writing/personal/）的英文随笔，引述李翊云：“Things in nature merely grow.”',
+          en: 'Personal essay in Personal Writing (/writing/personal/), anchored on Yiyun Li’s line: “Things in nature merely grow.”',
+          zh: '收录于「个人写作」专栏（/writing/personal/）的英文随笔，引述李翊云：“Things in nature merely grow.”',
         },
         url: await resolveRoute('/blog/to-garden-this-world-from-a-wasteland/'),
       },
@@ -778,44 +875,40 @@ export default async function buildLabHouseV7() {
     {
       left: {
         date: '2015 — 2027',
-        title: { en: 'Documented Milestones', zh: '求学、创业与公益轨迹' },
+        title: { en: 'Footprints & Seasons', zh: '十二年求学与行走轨迹' },
         body: {
-          en: 'Tsinghua Mechanical Engineering B.E. (2015–21) -> Oxford exchange (2016) & Guizhou rural camps (2016–17) -> Higgz CTO (2016–22) -> PEER, Shiguang Poetry & Tsinghua Education M.A. (2021–24) -> PKU Sociology PhD (2024–28) & Princeton VSRC (2026–27).',
-          zh: '清华机械本科（2015–21）→ 牛津暑期交流（2016）与贵州遵义夏令营（2016–17）→ 悉之教育联合创始人兼 CTO（2016–22）→ PEER、是光诗歌与清华教育硕士（2021–24）→ 北大社会学博士（2024–28）与普林斯顿访问（2026–27）。',
+          en: 'Tsinghua Mechanical Engineering B.E. (2015–21) · Oxford summer exchange (2016) & Guizhou rural camps (2016–17) · Higgz CTO (2016–22) · PEER, Shiguang Poetry & Tsinghua Education M.A. (2021–24) · PKU Sociology PhD (2024–28) & Princeton VSRC (2026–27).',
+          zh: '清华机械本科（2015–21）· 牛津暑期交流（2016）与贵州遵义夏令营（2016–17）· 悉之教育联合创始人兼 CTO（2016–22）· PEER、是光诗歌与清华教育硕士（2021–24）· 北大社会学博士（2024–28）与普林斯顿访问（2026–27）。',
         },
         url: '/about/',
       },
       right: {
-        date: 'Unwritten Leaf',
-        isGap: true,
-        title: { en: 'Blank Ruled Pages (Awaiting Owner Diary Entries)', zh: '留白日记页（待作者放入愿意公开的自述）' },
-        body: {
-          en: 'Reserved for personal diary notes or self-reflections that the owner chooses to place in this hidden cubby.',
-          zh: '安静留白的横线页，留待作者补充愿意放进护墙板暗格的私人日记片段。',
-        },
+        date: '2026 —',
+        title: { en: ' ', zh: ' ' },
+        body: { en: ' ', zh: ' ' },
         url: null,
       },
     },
   ];
 
-  // Geek Workshop Hardware Workbench
+  // Geek Workshop Hardware Workbench — strictly the two real hardware builds (zero "Owner Gap" list entries!)
   const hardwareProjects = [
     {
       id: 'hw-zrobot',
       isGap: false,
       code: 'RIG-01',
       name: { en: 'Zrobot · AI Learning Tablet & USB Camera Flow', zh: 'Zrobot · 语音讲题与同步板书学习平板' },
-      spec: { en: 'React Native Android · External USB Camera · RTC Voice + Split Chalkboard Stream', zh: 'Android 学习平板 · 外接 USB 顶置摄像头取景 · 实时语音与板书双流协调' },
+      spec: { en: 'Android · External USB Doc-Cam · RTC Voice + Split Chalkboard Stream', zh: 'Android 学习平板 · 外接 USB 顶置摄像头 · 实时语音与板书双流' },
       image: (await hasContentFile('content/projects/zrobot/assets/frame-3.png'))
         ? '/projects/zrobot/assets/frame-3.png'
         : 'https://houx15.github.io/projects/zrobot/assets/frame-3.png',
       imageCaption: {
-        en: 'Video frame retained by the author showing device and chalkboard layout (not a measurement of accuracy or latency).',
-        zh: '作者保留的短演示视频截帧，呈现实际设备与板书界面形态。',
+        en: 'Device and synchronized chalkboard layout from retained prototype demo clip.',
+        zh: '原型演示视频截帧：平板设备与同步分步板书布局。',
       },
       summary: {
-        en: 'Handles USB document-camera discovery/cropping and external RTC audio on Android, separating spoken explanation from synchronized step-by-step chalkboard events and turn-ID cancellation.',
-        zh: '包含移动端外接 USB 摄像头的发现、权限、预览与裁剪逻辑及外部 RTC 音频处理，将口语讲解流与带轮次标识的同步板书分流协调。',
+        en: 'Coordinates USB document-camera discovery/cropping and external RTC audio on Android, separating spoken explanation from turn-tagged chalkboard steps.',
+        zh: '处理移动端外接 USB 顶置摄像头取景裁剪与外部 RTC 音频，将口语讲解流与带轮次标识的同步板书分流协调。',
       },
       url: await resolveRoute('/projects/zrobot/'),
     },
@@ -824,37 +917,22 @@ export default async function buildLabHouseV7() {
       isGap: false,
       code: 'RIG-02',
       name: { en: 'SuperNono · Dual-Path Single-Mic Meeting Assistant', zh: 'SuperNono · 单麦克风双语音路径会议助手' },
-      spec: { en: 'Tauri + Rust Binary Voice WebSocket · Speaker Echo Gate · Local Markdown Minutes', zh: 'Tauri + Rust 二进制语音链路 · 扬声器回声丢弃门控 · 本地纪要落盘' },
+      spec: { en: 'Tauri + Rust Binary Voice WebSocket · Speaker Echo Gate · Markdown Minutes', zh: 'Tauri + Rust 二进制语音链路 · 扬声器回声门控 · 本地纪要落盘' },
       image: (await hasContentFile('content/projects/supernono/assets/supernono.JPG'))
         ? '/projects/supernono/assets/supernono.JPG'
         : 'https://houx15.github.io/projects/supernono/assets/supernono.JPG',
       imageCaption: {
-        en: 'SuperNono v0.9.2 wake-word question capture screen retained by the author.',
-        zh: '作者保留的 SuperNono v0.9.2 唤醒后问题采集测试界面。',
+        en: 'SuperNono v0.9.2 wake-word question capture screen.',
+        zh: 'SuperNono v0.9.2 唤醒词触发后的实时语音采集界面。',
       },
       summary: {
-        en: 'Shares one room microphone between continuous incremental meeting transcription and wake-word (“Hey Nono”) live voice Q&A, discarding mic input until local speaker playback finishes to prevent echo self-interruption.',
+        en: 'Shares one room microphone between continuous meeting transcription and “Hey Nono” live voice Q&A, gating mic pickup until local speaker playback finishes.',
         zh: '共用一支现场麦克风分流持续会议转写与“嘿 Nono”实时语音问答，等待本机扬声器播完后再恢复拾音以消除回声自打断。',
       },
       url: await resolveRoute('/projects/supernono/'),
     },
-    {
-      id: 'hw-meche-gap',
-      isGap: true,
-      code: 'RIG-03',
-      name: { en: 'Mechanical Engineering & Manufacturing Shop Tray (Owner Gap)', zh: '机械工程与制造业现场零件盘（待作者补实物照）' },
-      spec: { en: 'Tsinghua B.E. Mechanical Engineering (2015–2021) · Manufacturing AI Advisor (2025–2026)', zh: '清华大学机械工程学士 (2015–2021) · 制造业企业 AI 顾问与转型实施 (2025–2026)' },
-      image: null,
-      imageCaption: null,
-      summary: {
-        en: 'Biography records a B.E. in Mechanical Engineering at Tsinghua and 2025–2026 AI advisory/implementation work across manufacturing companies. Parts tray reserved for owner photos of student builds or hardware boards.',
-        zh: '履历记录了清华大学机械工程本科背景及 2025–2026 年在制造业企业的 AI 咨询与转型实施；零件盘预留空位，待作者补充硬件或机械实物照片。',
-      },
-      url: '/about/',
-    },
   ];
 
-  // Geek Workshop Vintage Computer — Real Windowed WorkbenchOS Applications
   const computerApps = [
     {
       id: 'mind-imprint',
@@ -950,80 +1028,40 @@ export default async function buildLabHouseV7() {
     },
   ];
 
-  // Painting Studio — 100% honest primed canvases awaiting owner scans (never attributing essay illustration as a personal painting)
+  // Painting Studio — three quiet physical primed studio supports ready to paint with gouache (zero authoring/to-do text!)
   const studioCanvases = [
-    {
-      id: 'canvas-01',
-      isGap: true,
-      slot: '01',
-      title: { en: 'Stretched Linen Canvas #01 (Awaiting Owner Painting)', zh: '一号亚麻画框（待作者提供原创画作）' },
-      medium: { en: 'Gesso-Primed Linen on Oak Stretcher · Owner Supply Slot', zh: '橡木内框刷底亚麻布 · 待补充高清扫描件、标题、年份与媒材' },
-      note: {
-        en: 'Kept as an honest primed studio canvas rather than framing blog illustrations as paintings. Ready for Yuxin’s real artworks.',
-        zh: '保持诚实的刷底画布状态，不把文章配图冒充为个人画作；等待装入作者真实的画作照片或扫描件。',
-      },
-    },
-    {
-      id: 'canvas-02',
-      isGap: true,
-      slot: '02',
-      title: { en: 'Cold-Press Cotton Board #02 (Awaiting Watercolor / Gouache)', zh: '二号冷压水彩纸板（待作者提供水彩/水粉作品）' },
-      medium: { en: '300gsm Cold-Press Paper · Owner Supply Slot', zh: '300g 冷压棉浆水彩纸 · 待补充作品图像与说明' },
-      note: {
-        en: 'Try dabbing gouache pigments from the porcelain palette on the right while real studio pieces are being gathered.',
-        zh: '在作者整理画室原作期间，可点选右侧白瓷调色盘上的颜料在试色卡上叠色。',
-      },
-    },
-    {
-      id: 'canvas-03',
-      isGap: true,
-      slot: '03',
-      title: { en: 'Sketchbook Study Frame #03 (Awaiting Drawing)', zh: '三号速写木框（待作者提供速写原稿）' },
-      medium: { en: 'Ink & Wash Sketch Slot · Owner Supply Slot', zh: '钢笔或铅笔速写位 · 待补充年份与一句话背景' },
-      note: {
-        en: 'In “My Efficiency System” (2025-11-06), painting is named as one of the unscheduled joys worth protecting from task queues.',
-        zh: '在 2025-11-06《我的效率系统》一文中特别提到，画画正是那种不该被迫与紧急任务比拼立项收益的事。',
-      },
-    },
+    { id: 'canvas-01', slot: '01', ground: '#f2ead9', label: { en: '#01 · Gessoed Linen', zh: '#01 · 刷底亚麻布' } },
+    { id: 'canvas-02', slot: '02', ground: '#f8f3e6', label: { en: '#02 · Cold-Press Cotton', zh: '#02 · 冷压水彩纸' } },
+    { id: 'canvas-03', slot: '03', ground: '#e7dac2', label: { en: '#03 · Warm Raw Umber', zh: '#03 · 暖赭石底纸' } },
   ];
 
-  // Podcast Corner — Strictly truthful two-pass architecture from content/projects/podcast-cutter-skills/index.md
+  // Podcast Corner — clean open-reel splice track (honest illustrative label, zero authoring/gap clutter)
   const podcastDeck = {
     podcastUrl: 'https://www.xiaoyuzhoufm.com/podcast/666674a69487762727f41838',
     cutterUrl: await resolveRoute('/projects/podcast-cutter-skills/'),
     repoUrl: 'https://github.com/houx15/podcast-cutter-skills',
-    disclaimer: {
-      en: 'Illustrative two-pass editing schematic from podcast-cutter-skills documentation (not real episode transcript data).',
-      zh: '以下为 podcast-cutter-skills 文档中的双轮时间轴隔离架构示意（非真实节目逐字稿数据）。',
-    },
     passes: {
       rough: {
-        label: { en: 'Pass 1 · Rough Review (Raw Audio Timeline)', zh: '第一轮 · 粗审（原始工作音频时间轴）' },
-        note: {
-          en: 'Combines character-pattern scans (stutter, filler-run, marker, habit) and agent proposals (region, editorial) mapped strictly to word-level start_ms/end_ms with 1.5s context audition.',
-          zh: '合并机械模式扫描（stutter / filler-run / marker / habit）与 Agent 语义提议（region / editorial），严格反查词级 start_ms / end_ms 并支持前后 1.5 秒试听复核。',
-        },
-        candidates: [
-          { kind: 'region', source: 'Agent proposal', status: 'accepted', en: 'Pre-recording equipment check / retake block (word-boundary ms)', zh: '录前设备调试或故障重录区间（按词级时间边界定位）' },
-          { kind: 'filler-run', source: 'Pattern scan', status: 'accepted', en: 'Dense consecutive filler run flagged for human audition', zh: '密集连续语气词候选（经人工试听确认非情感停顿后剪除）' },
-          { kind: 'habit', source: 'Pattern scan', status: 'rejected', en: 'Short conversational response kept by human reviewer to preserve natural rhythm', zh: '自然对话回应短词（人工复核选择保留，避免剪损真实谈话语气）' },
+        code: 'PASS 01 · ROUGH TIMELINE',
+        title: { en: 'Raw Tape Pass (Illustrative Two-Pass Splice Schematic)', zh: '第一轮粗审磁带轨（双轮时间轴隔离示意）' },
+        marks: [
+          { tag: 'REGION', action: 'SPLICE', en: 'Equipment check & retake block -> word-boundary ms', zh: '录前设备调试与重录区间 -> 词级边界定位' },
+          { tag: 'FILLER', action: 'SPLICE', en: 'Consecutive filler cluster -> +-1.5s context audition', zh: '密集连续语气词 -> 前后 1.5s 上下文试听确认' },
+          { tag: 'HABIT', action: 'KEEP', en: 'Conversational backchannel kept for natural rhythm', zh: '自然对话回应保留以维系真实谈话节奏' },
         ],
       },
       fine: {
-        label: { en: 'Pass 2 · Fine Review (Re-Transcribed Rough-Cut Timeline)', zh: '第二轮 · 精修（基于粗剪音频重新转录的独立时间轴）' },
-        note: {
-          en: 'Timeline isolation rule: Pass 2 runs on a fresh transcription of the rough-cut audio in its own coordinates—never translating back into a fragile global delete list.',
-          zh: '时间轴隔离原则：粗剪输出重新转录生成属于粗剪音频的新坐标，精修决定直接作用于粗剪版本，绝不折算回易错的“全局删除列表”。',
-        },
-        candidates: [
-          { kind: 'editorial', source: 'Agent proposal', status: 'accepted', en: 'Redundant restatement of an already clear point (Rough-Cut coordinates)', zh: '同一观点的重复铺垫缩减（使用粗剪音频自身时间坐标）' },
-          { kind: 'stutter', source: 'Pattern scan', status: 'accepted', en: 'Mid-sentence character repetition trimmed cleanly in Pass 2', zh: '句中同字重复与口误微调（在第二轮独立复核界面确认）' },
+        code: 'PASS 02 · ISOLATED TIMELINE',
+        title: { en: 'Re-Transcribed Rough-Cut Pass (Fresh Coordinates)', zh: '第二轮精修磁带轨（粗剪重转录独立时间坐标）' },
+        marks: [
+          { tag: 'EDITORIAL', action: 'SPLICE', en: 'Redundant restatement trimmed in rough-cut coordinates', zh: '重复铺垫段落缩减（直接使用粗剪新坐标）' },
+          { tag: 'STUTTER', action: 'SPLICE', en: 'Mid-phrase slip polished without global offset drift', zh: '句中口误微调（无需折算回全局删除表）' },
         ],
       },
     },
   };
 
-  // Travel Globe Pins — Strictly built ONLY from src/assets/biography.js and src/_data/sports.json (12 verified stops)
+  // Travel Globe Pins — strictly biography.js + sports.json, clean field notes with zero internal authoring reminders
   const travelPins = [
     {
       id: 'pin-beijing',
@@ -1032,10 +1070,10 @@ export default async function buildLabHouseV7() {
       region: 'china',
       kind: 'campus',
       place: { en: 'Beijing · Tsinghua & Peking University', zh: '北京 · 清华大学与北京大学' },
-      period: '2015 — 2028 (expected)',
+      period: '2015 — 2028',
       note: {
-        en: 'Tsinghua Mechanical Engineering B.E. (2015–21) & Institute of Education M.A. (2021–24); Higgz Technology Co-founder & CTO (2016–22); UNICEF China intern (2023); Peking University Sociology PhD student (2024–28).',
-        zh: '清华大学机械工程学士（2015–21）与教育研究院硕士（2021–24）、悉之教育联合创始人兼 CTO（2016–22）、联合国儿童基金会中国办公室实习（2023）、北京大学社会研究中心博士生（2024–28）。',
+        en: 'Tsinghua Mechanical Engineering B.E. (2015–21) & Education M.A. (2021–24); Higgz Co-founder & CTO (2016–22); UNICEF China intern (2023); Peking University Sociology PhD (2024–28).',
+        zh: '清华大学机械工程学士（2015–21）与教育硕士（2021–24）、悉之教育联合创始人兼 CTO（2016–22）、联合国儿童基金会实习（2023）、北京大学社会研究中心博士生（2024–28）。',
       },
       url: '/about/',
     },
@@ -1048,8 +1086,8 @@ export default async function buildLabHouseV7() {
       place: { en: 'Princeton, New Jersey · USA', zh: '美国新泽西 · 普林斯顿大学' },
       period: '2026 — 2027',
       note: {
-        en: 'Visiting Student Research Collaborator (VSRC) at Princeton University, alongside the Peking University PhD.',
-        zh: '普林斯顿大学访问学生研究合作者（VSRC，2026–2027），与北大博士阶段同期。',
+        en: 'Visiting Student Research Collaborator (VSRC) at Princeton University.',
+        zh: '普林斯顿大学访问学生研究合作者（VSRC，2026–2027）。',
       },
       url: '/about/',
     },
@@ -1062,8 +1100,8 @@ export default async function buildLabHouseV7() {
       place: { en: 'Oxford · United Kingdom', zh: '英国 · 牛津大学' },
       period: '2016.07',
       note: {
-        en: 'University of Oxford summer exchange participant; coursework in English communication and writing.',
-        zh: '2016 年 7 月参加牛津大学暑期交流项目，修读英语交流与写作课程。',
+        en: 'University of Oxford summer exchange program in English communication and writing.',
+        zh: '2016 年 7 月牛津大学暑期交流项目（英语交流与写作课程）。',
       },
       url: '/about/',
     },
@@ -1073,11 +1111,11 @@ export default async function buildLabHouseV7() {
       lon: 106.93,
       region: 'china',
       kind: 'community',
-      place: { en: 'Zunyi, Guizhou', zh: '贵州遵义 · 暑期乡村夏令营' },
-      period: '2016; 2017',
+      place: { en: 'Zunyi, Guizhou', zh: '贵州遵义 · 乡村夏令营' },
+      period: '2016 — 2017',
       note: {
-        en: 'Joined two 21-day rural summer camps with Tsinghua University volunteer teaching team, serving as curriculum lead and then team lead.',
-        zh: '两次随清华大学书脊支教团赴贵州遵义参与 21 天乡村夏令营，先后任课程组组长与支队长。',
+        en: 'Two 21-day rural summer camps with Tsinghua volunteer teaching team as curriculum lead and team lead.',
+        zh: '两次随清华大学支教团赴贵州遵义参与 21 天乡村夏令营，先后任课程组组长与支队长。',
       },
       url: '/about/',
     },
@@ -1090,8 +1128,8 @@ export default async function buildLabHouseV7() {
       place: { en: 'Mt. Siguniang · Sichuan', zh: '四川 · 四姑娘山' },
       period: '2025-11 & 2026-05',
       note: {
-        en: 'Ultra Tour Mt. Siguniang · KLNZ35 (35 km, 2025-11) and Siguniang Mountain Yun Jian Hua Jing Trail Run (29 km, 2026-05).',
-        zh: '2025-11 环四姑娘山超级越野跑快乐牛仔 KLNZ35（35 km）与 2026-05 四姑娘山云间花径越野跑寻花环湖（29 km）。',
+        en: 'Ultra Tour Mt. Siguniang KLNZ35 (35 km, 2025-11) and Yun Jian Hua Jing Trail Run (29 km, 2026-05).',
+        zh: '2025-11 环四姑娘山超级越野跑（35 km）与 2026-05 四姑娘山云间花径越野跑（29 km）。',
       },
       url: 'https://www.sgns.cn/info/5a/20-news/6406-2025-11-01-09-22-10',
     },
@@ -1115,7 +1153,7 @@ export default async function buildLabHouseV7() {
       lon: 126.68,
       region: 'china',
       kind: 'mountain',
-      place: { en: 'Songhua Lake · Northeast China', zh: '松花湖 · 东北100跑山赛' },
+      place: { en: 'Songhua Lake · Jilin', zh: '吉林松花湖 · 东北100' },
       period: '2025-08',
       note: {
         en: 'Northeast 100 Songhua Lake Trail Race — 50 km · DNF.',
@@ -1129,11 +1167,11 @@ export default async function buildLabHouseV7() {
       lon: 118.46,
       region: 'china',
       kind: 'mountain',
-      place: { en: 'Caofeidian · Hebei', zh: '河北曹妃甸 · 铁人三项公开赛' },
+      place: { en: 'Caofeidian · Hebei', zh: '河北曹妃甸 · 铁人三项赛' },
       period: '2025-07',
       note: {
         en: 'Caofeidian International Triathlon Open — Standard distance.',
-        zh: '2025-07 曹妃甸铁人三项公开赛（标准距离）。',
+        zh: '2025-07 曹妃甸国际铁人三项公开赛（标准距离）。',
       },
       url: 'https://sport.hebei.gov.cn/jingjitiyu/sshd/2025/0721/29575.html',
     },
@@ -1143,7 +1181,7 @@ export default async function buildLabHouseV7() {
       lon: 121.61,
       region: 'china',
       kind: 'mountain',
-      place: { en: 'Dalian · Liaoning', zh: '辽宁大连 · 大连100越野赛' },
+      place: { en: 'Dalian · Liaoning', zh: '辽宁大连 · 大连100' },
       period: '2025-05',
       note: {
         en: 'Dalian 100 Ultra Trail — 50 km.',
@@ -1157,7 +1195,7 @@ export default async function buildLabHouseV7() {
       lon: 111.02,
       region: 'china',
       kind: 'mountain',
-      place: { en: 'Mount Yun (Yunqiu) · Shanxi', zh: '山西乡宁 · 云丘山越野赛 by UTMB' },
+      place: { en: 'Mount Yun · Shanxi', zh: '山西乡宁 · 云丘山 by UTMB' },
       period: '2025-04',
       note: {
         en: 'Mount Yun by UTMB — 50 km.',
@@ -1185,129 +1223,76 @@ export default async function buildLabHouseV7() {
       lon: 119.63,
       region: 'china',
       kind: 'mountain',
-      place: { en: 'Mt. Chimu (Jingning, Lishui · confirm exact start) · Zhejiang', zh: '浙江景宁 · 环敕木山越野赛（具体起终点待作者确认）' },
+      place: { en: 'Mt. Chimu, Jingning · Zhejiang', zh: '浙江景宁 · 环敕木山越野赛' },
       period: '2026-04',
       note: {
-        en: 'Chimu Mountain Trail Race — 42 km (placed at Mt. Chimu in Jingning, Lishui; listed for owner coordinate confirmation).',
-        zh: '2026-04 环敕木山越野赛（42 km；坐标置于丽水景宁敕木山，待作者确认精确起终点）。',
+        en: 'Chimu Mountain Trail Race — 42 km.',
+        zh: '2026-04 环敕木山越野赛（42 km）。',
       },
       url: null,
     },
   ];
 
-  // AI Team Factory — 4 Machines with 100% factual fidelity to claude-work-habits & project docs
   const factoryStations = {
     'factory-schedule': {
-      bayX: 0.14,
+      bayPct: 14,
       code: 'BAY 01 · SCHEDULE',
-      role: { en: 'Schedule & Organizational Dispatch', zh: '时间块排程与组织调度机' },
+      role: { en: 'Schedule & Organizational Dispatch', zh: '时间块排程与派单机' },
       leadNote: {
-        en: 'From the Nov 6, 2025 work-habits note: planning 16 daily 30-minute blocks (completing 14–16) keeps concrete tasks from expanding endlessly—while raising the open question of shifting to 12 task blocks + 4 open blocks for things whose value cannot be proven upfront.',
-        zh: '据 2025-11-06《我的效率系统》笔记：当时以每天 16 个半小时 block 管理工作（实际完成约 14–16 个），并与 Claude 讨论过是否改为「12 个任务块 + 4 个不预设产出的探索块」——文中如实记录尚未定下最终固定比例。',
+        en: 'Nov 6, 2025 reflection: planning 16 daily 30-min blocks (completing 14–16) vs. shifting to 12 task + 4 open blocks for exploration.',
+        zh: '2025-11-06 排程反思：每天规划 16 个半小时块（完成 14–16 个），或调整为 12 个任务块 + 4 个不预设产出的探索块。',
       },
       projects: [
-        {
-          name: { en: 'EvoHive · Experience-Accumulating AI Team', zh: 'EvoHive · 能积累经验的 AI 团队构想' },
-          summary: { en: 'Coordinates people, capabilities, and budgets through one task entry while turning execution runs into reusable operational knowledge.', zh: '通过统一任务入口协调人员、能力与预算，并将执行经验转化为可复用的操作知识。' },
-          url: await resolveRoute('/projects/evohive/'),
-        },
-        {
-          name: { en: 'OrgClaw · Organizational Agent Infrastructure', zh: 'OrgClaw · 企业级智能体基础设施构想' },
-          summary: { en: 'Designs organizational identity, isolated sandboxes, three data-service tiers, and model proxy management.', zh: '围绕组织权限与知识库设计组织身份、独立执行环境、三类数据服务与模型代理。' },
-          url: await resolveRoute('/projects/orgclaw/'),
-        },
-        {
-          name: { en: 'My Efficiency System & Action Resilience', zh: '半小时 Block 反思与 Action Resilience' },
-          summary: { en: 'Two essays on protecting unscheduled exploration and managing human + AI as one organization.', zh: '关于为“暂时无用之事”留出规则，以及把自己与 AI 作为一个组织来理解的两篇随笔。' },
-          url: await resolveRoute('/blog/claude-work-habits/'),
-          secondUrl: await resolveRoute('/blog/action-resilience/'),
-        },
+        { name: { en: 'EvoHive', zh: 'EvoHive 经验型团队' }, url: await resolveRoute('/projects/evohive/') },
+        { name: { en: 'OrgClaw', zh: 'OrgClaw 组织底座' }, url: await resolveRoute('/projects/orgclaw/') },
+        { name: { en: 'Work Habits & Resilience', zh: '效率系统与协作韧性' }, url: await resolveRoute('/blog/claude-work-habits/'), secondUrl: await resolveRoute('/blog/action-resilience/') },
       ],
     },
     'factory-research': {
-      bayX: 0.38,
+      bayPct: 38,
       code: 'BAY 02 · RESEARCH',
-      role: { en: 'Research Assay & Distribution Verification', zh: '文献树与民调分布化验台' },
+      role: { en: 'Research Assay & Distribution Balance', zh: '文献树与民调分布天平' },
       leadNote: {
-        en: 'Connects nested-set literature trees, Markdown research contracts, GSS 2018 distribution judging, and personalized 3x model stability benchmarks.',
-        zh: '连接嵌套集文献主题树、结构化论文工作流、GSS 2018 候选分布评审与个人高频任务三轮稳定性评测。',
+        en: 'Nested-set literature synthesis, Markdown research contracts, and GSS 2018 candidate distribution judging.',
+        zh: '连接主题树文献综述、结构化论文契约与 GSS 2018 候选分布评审天平。',
       },
       projects: [
-        {
-          name: { en: 'SuperPaper · Paper Research & Writing Skills', zh: 'SuperPaper · 论文写作 Agent 工作流' },
-          summary: { en: 'Organizes chapters, literature, analysis outputs, and cross-session memory with explicit input/output contracts.', zh: '将章节、文献、分析结果与跨会话记忆组织为 Markdown 项目并明确定义输入输出。' },
-          url: await resolveRoute('/projects/superpaper/'),
-        },
-        {
-          name: { en: 'LitFlow · Literature Notes to Review Synthesis', zh: 'LitFlow · 从文献笔记到综述写作' },
-          summary: { en: 'Organizes sources, notes, and topic trees across reading and writing views.', zh: '以文献来源、摘录笔记与主题树组织阅读材料，在阅读与写作视图间切换。' },
-          url: 'https://litflow-frontend.pages.dev/',
-          secondUrl: await resolveRoute('/projects/lit-flow/'),
-        },
-        {
-          name: { en: 'LLM-as-Reviewer & Personal Model Benchmark', zh: 'LLM-as-Reviewer 与个性化模型评测集' },
-          summary: { en: 'SSDataBench GSS 2018 candidate distribution reviewer alongside custom personal-preference benchmarks.', zh: '基于 GSS 2018 的候选分布评审实验，以及围绕个人真实任务定制的模型评测方法。' },
-          url: 'https://github.com/houx15/LLM-as-Reviewer',
-          secondUrl: await resolveRoute('/blog/personal-model-benchmark/'),
-        },
+        { name: { en: 'SuperPaper', zh: 'SuperPaper 论文工作流' }, url: await resolveRoute('/projects/superpaper/') },
+        { name: { en: 'LitFlow', zh: 'LitFlow 文献综述' }, url: 'https://litflow-frontend.pages.dev/', secondUrl: await resolveRoute('/projects/lit-flow/') },
+        { name: { en: 'LLM-as-Reviewer', zh: 'LLM-as-Reviewer 与评测' }, url: 'https://github.com/houx15/LLM-as-Reviewer', secondUrl: await resolveRoute('/blog/personal-model-benchmark/') },
       ],
     },
     'factory-code': {
-      bayX: 0.63,
+      bayPct: 62,
       code: 'BAY 03 · CODE',
-      role: { en: 'Code Foundry & Multi-Agent Terminals', zh: '多终端代码锻造与规范回归台' },
+      role: { en: 'Code Foundry & Multi-Agent Terminals', zh: '多终端代码与跳线核验台' },
       leadNote: {
-        en: 'Human-directed engineering workflows: centralized planning, isolated execution environments, collaboration-trace coaching, and DESIGN.md visual checks.',
-        zh: '人主导的编程工作流：集中规划、隔离执行环境、协作记录复盘建议，以及基于 DESIGN.md 的前端回归检查。',
+        en: 'Human-directed planning, isolated execution terminals, collaboration-trace coaching, and DESIGN.md checks.',
+        zh: '集中架构规划、隔离终端执行、协作痕迹建议与 DESIGN.md 回归检查。',
       },
       projects: [
-        {
-          name: { en: 'agenTerm · Multi-Agent Coding Terminal', zh: 'agenTerm · 多 Agent 编程终端' },
-          summary: { en: 'Centralizes planning and allocates isolated execution terminals with explicit human review decisions.', zh: '集中规划并分配执行环境，在审查与测试节点由人作出明确决策。' },
-          url: await resolveRoute('/projects/agenterm/'),
-        },
-        {
-          name: { en: 'Claude Coach & TDDesign', zh: 'Claude Coach 与 TDDesign 界面回归' },
-          summary: { en: 'Grounded workflow suggestions from local collaboration history paired with DESIGN.md visual regression checks.', zh: '从本地协作痕迹提取有依据的工具建议，并以 DESIGN.md 检查项核验前端实现。' },
-          url: await resolveRoute('/projects/claude-coach/'),
-          secondUrl: await resolveRoute('/projects/tddesign/'),
-        },
-        {
-          name: { en: 'Rust Agent SDK & Agora P2P Messaging', zh: 'Rust 共享 Agent 基础层与 Agora 网络' },
-          summary: { en: 'Embeddable Rust library for desktop agent apps and CLI peer-to-peer agent discovery/offline relay.', zh: '供桌面端共享的嵌入式 Rust Agent 库，以及支持离线收件的 Agent 通信原型。' },
-          url: await resolveRoute('/projects/rust-agent-sdk/'),
-          secondUrl: await resolveRoute('/projects/agora/'),
-        },
+        { name: { en: 'agenTerm', zh: 'agenTerm 多终端' }, url: await resolveRoute('/projects/agenterm/') },
+        { name: { en: 'Claude Coach & TDDesign', zh: 'Claude Coach 与回归' }, url: await resolveRoute('/projects/claude-coach/'), secondUrl: await resolveRoute('/projects/tddesign/') },
+        { name: { en: 'Rust Agent SDK & Agora', zh: 'Rust Agent SDK 与通信' }, url: await resolveRoute('/projects/rust-agent-sdk/'), secondUrl: await resolveRoute('/projects/agora/') },
       ],
     },
     'factory-writing': {
-      bayX: 0.86,
+      bayPct: 86,
       code: 'BAY 04 · WRITING',
-      role: { en: 'Clean-Context Review & Morning Galley Press', zh: '干净上下文审阅与晨报压印台' },
+      role: { en: 'Clean-Context Galley Proof Press', zh: '干净上下文校样压印机' },
       leadNote: {
-        en: 'Verifying source anchors in a fresh context, reviewing revisions paragraph by paragraph, and pressing automated bilingual morning digests.',
-        zh: '在干净上下文中核查原文锚点、逐段接受或拒绝改写建议，并每日自动压印双语科技简报。',
+        en: 'Verifying source anchors in a clean context, paragraph-level edit acceptance, and daily bilingual digests.',
+        zh: '干净上下文原文锚点核查、逐段改写审阅与每日双语简报压印。',
       },
       projects: [
-        {
-          name: { en: 'review-hub · Human-AI Collaborative Review', zh: 'review-hub · 面向开放产出的协同审阅系统' },
-          summary: { en: 'Organizes review findings around Problem / Clue / Decision and verifies anchors in clean contexts.', zh: '围绕问题、线索与决策组织审阅意见，并在干净上下文核实原文锚点。' },
-          url: await resolveRoute('/blog/review-hub/'),
-        },
-        {
-          name: { en: 'WriteRight · Paragraph-Level Review Editor', zh: 'WriteRight · 带逐段审阅的写作编辑器' },
-          summary: { en: 'Select passages, request targeted edits, and accept or reject changes paragraph by paragraph.', zh: '面向人机协同写作的编辑器练习：选中文字提修改、逐段接受或拒绝。' },
-          url: await resolveRoute('/projects/writeright/'),
-        },
-        {
-          name: { en: 'DailyNuts · Automated Bilingual AI Morning Digest', zh: 'DailyNuts · 每日双语 AI 静态简报' },
-          summary: { en: 'Automated daily 08:00 UTC arXiv and GitHub digest pipeline.', zh: '每日 08:00 UTC 自动抓取 arXiv 与 GitHub 动态生成的双语简报仓库。' },
-          url: 'https://github.com/houx15/DailyNuts',
-        },
+        { name: { en: 'review-hub', zh: 'review-hub 协同审阅' }, url: await resolveRoute('/blog/review-hub/') },
+        { name: { en: 'WriteRight', zh: 'WriteRight 逐段审校' }, url: await resolveRoute('/projects/writeright/') },
+        { name: { en: 'DailyNuts', zh: 'DailyNuts 每日简报' }, url: 'https://github.com/houx15/DailyNuts' },
       ],
     },
   };
 
+  // Kept ONLY in the reference SR/text directory below the stage & docs/house-v7.md — NEVER rendered inside the world!
   const ownerSupplyChecklist = [
     {
       id: 'supply-paintings',
@@ -1315,8 +1300,8 @@ export default async function buildLabHouseV7() {
       station: 'studio-easel',
       area: { en: 'Painting Studio · Original Artworks', zh: '画室 · 原创画作与速写扫描件' },
       needed: {
-        en: '5–12 scans/photos of real paintings or sketches + title, year, medium, and dimensions (easel canvases are kept as honest primed linen until supplied).',
-        zh: '5–12 幅真实画作或速写的高清照片/扫描件，附标题、年份、媒材与尺寸（在提供前画架均保持诚实的刷底亚麻画布状态）。',
+        en: '5–12 scans/photos of real paintings or sketches + title, year, medium, and dimensions.',
+        zh: '5–12 幅真实画作或速写的高清照片/扫描件，附标题、年份、媒材与尺寸。',
       },
     },
     {
@@ -1325,8 +1310,8 @@ export default async function buildLabHouseV7() {
       station: 'study-hidden-diary',
       area: { en: 'Study Wainscot Cubby · Personal Diary Entries', zh: '书房护墙板暗格 · 私人日记片段' },
       needed: {
-        en: 'Dated personal diary notes or self-portraits in words approved for discovery beyond the two published personal essays and CV milestones.',
-        zh: '在现有两篇个人英文随笔与履历节点之外，补充愿意放入暗格日记本的私人日记或自述。',
+        en: 'Dated personal diary notes or self-portraits approved for discovery beyond the two published personal essays.',
+        zh: '在现有两篇个人英文随笔之外，补充愿意放入暗格日记本的私人日记或自述。',
       },
     },
     {
@@ -1335,8 +1320,8 @@ export default async function buildLabHouseV7() {
       station: 'study-desk-drafts',
       area: { en: 'Study Writing Desk · Polished Drafts / Future Novel', zh: '书房书桌 · 打磨中的手稿或小说开篇' },
       needed: {
-        en: 'Working title(s) and short public-safe excerpt for works in polishing or a future novel (all repo draft: true entries stay excluded).',
-        zh: '正在打磨的作品或未来小说构想的暂定题目与可公开片段（仓库内 draft: true 草稿全部保持隐藏）。',
+        en: 'Working title(s) and short public-safe excerpt for works in polishing or a future novel.',
+        zh: '正在打磨的作品或未来小说构想的暂定题目与可公开片段。',
       },
     },
     {
@@ -1345,7 +1330,7 @@ export default async function buildLabHouseV7() {
       station: 'study-bookshelf',
       area: { en: 'Study Bookshelf · Personal Favorite Books', zh: '书房书架 · 10–20 本个人私藏书单' },
       needed: {
-        en: '10–20 favorite non-academic books (title, author, and short personal reading note) to fill the blank Ex Libris volumes.',
+        en: '10–20 favorite non-academic books (title, author, and short personal reading note).',
         zh: '10–20 本论文引用之外的常翻私藏书目（书名、作者与一句个人批注）。',
       },
     },
@@ -1353,10 +1338,10 @@ export default async function buildLabHouseV7() {
       id: 'supply-sports',
       isGap: true,
       station: 'door-mountains',
-      area: { en: 'Mountain Door & Travel Globe · Race Splits & Event Confirmation', zh: '雪山木门与地球仪 · 完赛分段及旧草稿赛事确认' },
+      area: { en: 'Mountain Door & Travel Globe · Race Splits & Event Confirmation', zh: '雪山木门与地球仪 · 完赛分段及旧清单确认' },
       needed: {
-        en: 'Real bib numbers, finish times, and elevation gains for the 9 sports.json races; confirm Mt. Chimu exact venue in Jingning, Lishui; confirm whether superseded materials-v1 events (Ninghai, Xiamen, Shenzhen, Changping) stay excluded or belong in sports.json.',
-        zh: '补充 sports.json 九场赛事的真实号码布号、完赛时间与爬升；确认环敕木山在丽水景宁的精确起终点；确认旧清单中的宁海/厦门/深圳/昌平四场赛事是继续排除还是补入 sports.json。',
+        en: 'Real bib numbers, finish times, and elevation gains for the 9 documented races; confirm Mt. Chimu exact venue in Jingning, Lishui; confirm whether older draft events (Ninghai, Xiamen, Shenzhen, Changping) stay excluded.',
+        zh: '补充九场赛事的真实号码布号、完赛时间与爬升；确认环敕木山在丽水景宁的精确起终点；确认旧清单中的宁海/厦门/深圳/昌平四场赛事是否继续排除。',
       },
     },
     {
@@ -1365,24 +1350,25 @@ export default async function buildLabHouseV7() {
       station: 'door-galaxy',
       area: { en: 'Travel Globe · Additional Leisure Travels', zh: '银河旅行地球仪 · 更多个人旅行足迹' },
       needed: {
-        en: 'Cities/countries visited outside academic, volunteer, and race stops, with year and optional postcard photo.',
-        zh: '求学、支教与参赛地之外的个人旅行城市/国家、年份与可选明信片照片。',
+        en: 'Cities/countries visited outside academic, volunteer, and race stops, with year and optional photo.',
+        zh: '求学、支教与参赛地之外的个人旅行城市/国家、年份与可选照片。',
       },
     },
     {
       id: 'supply-podcast-hw',
       isGap: true,
       station: 'studio-podcast',
-      area: { en: 'Podcast Corner & Hardware Bench · Real Episode Picks & DIY Boards', zh: '播客角与硬件台 · 真实单集节选与硬件实物照' },
+      area: { en: 'Podcast Corner & Hardware Bench · Real Episode Picks & DIY Boards', zh: '播客角与硬件台 · 代表单集原声与硬件实物照' },
       needed: {
-        en: '3–6 real Emergence FM episode titles/links (or short audio excerpts) and photos of Tsinghua MechE or personal hardware prototypes.',
-        zh: '指定 3–6 期《涌现FM》真实代表单集与原声片段，以及清华机械本科或个人硬件原型照片。',
+        en: '3–6 real Emergence FM episode titles/audio excerpts and photos of Tsinghua MechE or DIY hardware prototypes.',
+        zh: '指定 3–6 期《涌现FM》代表单集与原声片段，以及清华机械本科或个人硬件原型照片。',
       },
     },
   ];
 
   return {
     version: 7,
+    floorplanArt: '/assets/lab/v7/art/floorplan-v7.webp',
     rooms,
     stations,
     publishedPapers,
@@ -1399,6 +1385,5 @@ export default async function buildLabHouseV7() {
     travelPins,
     factoryStations,
     ownerSupplyChecklist,
-    milestonesCount: milestones.length,
   };
 }

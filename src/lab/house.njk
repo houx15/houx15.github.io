@@ -15,11 +15,11 @@ protoJs: /assets/lab/v7/house-v7.js
     <div class="v7-rail-left">
       <h1 class="v7-wordmark" data-i18n-en="Yuxin’s House" data-i18n-zh="侯煜欣的小屋">Yuxin’s House</h1>
       <div class="v7-room-switcher" role="group" aria-label="Switch wings or view floor plan">
-        <button type="button" class="v7-room-tab" data-v7-room="floorplan" data-i18n-en="Floor Plan" data-i18n-zh="全屋总览">Floor Plan</button>
+        <button type="button" class="v7-room-tab" data-v7-room="floorplan" aria-pressed="false" data-i18n-en="Map" data-i18n-zh="总览">Map</button>
         <button type="button" class="v7-room-tab is-active" data-v7-room="study" aria-pressed="true" data-i18n-en="Study" data-i18n-zh="书房">Study</button>
-        <button type="button" class="v7-room-tab" data-v7-room="workshop" aria-pressed="false" data-i18n-en="Workshop" data-i18n-zh="极客工坊">Workshop</button>
-        <button type="button" class="v7-room-tab" data-v7-room="studio" aria-pressed="false" data-i18n-en="Studio" data-i18n-zh="画室与播客">Studio</button>
-        <button type="button" class="v7-room-tab" data-v7-room="factory" aria-pressed="false" data-i18n-en="AI Factory" data-i18n-zh="AI 小工厂">AI Factory</button>
+        <button type="button" class="v7-room-tab" data-v7-room="workshop" aria-pressed="false" data-i18n-en="Workshop" data-i18n-zh="工坊">Workshop</button>
+        <button type="button" class="v7-room-tab" data-v7-room="studio" aria-pressed="false" data-i18n-en="Studio" data-i18n-zh="画室">Studio</button>
+        <button type="button" class="v7-room-tab" data-v7-room="factory" aria-pressed="false" data-i18n-en="Factory" data-i18n-zh="小工厂">Factory</button>
       </div>
     </div>
 
@@ -80,17 +80,5 @@ protoJs: /assets/lab/v7/house-v7.js
       {% endif %}
       {% endfor %}
     </div>
-  </section>
-
-  <section class="v7-checklist-box" aria-labelledby="v7-supply-heading">
-    <h2 id="v7-supply-heading" data-i18n-en="Owner Supply &amp; Approval Checklist (Unfilled Slots Kept Clean in World)" data-i18n-zh="待作者补充与拍板的真实素材清单（场景内均作安静留白处理）">Owner Supply &amp; Approval Checklist (Unfilled Slots Kept Clean in World)</h2>
-    <ul>
-      {% for gap in labHouseV7.ownerSupplyChecklist %}
-      <li>
-        <strong data-i18n-en="{{ gap.area.en }}: " data-i18n-zh="{{ gap.area.zh }}：">{{ gap.area.en }}: </strong>
-        <span data-i18n-en="{{ gap.needed.en }}" data-i18n-zh="{{ gap.needed.zh }}">{{ gap.needed.en }}</span>
-      </li>
-      {% endfor %}
-    </ul>
   </section>
 </div>

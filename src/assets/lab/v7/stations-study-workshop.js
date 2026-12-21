@@ -1,12 +1,11 @@
-// In-World Direct-Object Close-Up Stations for Room 1 (The Study) & Room 2 (Geek Workshop)
-// Every station has its OWN 1-to-1 dedicated painting and manipulates the illustrated object directly:
-// - Bookshelf (station-bookshelf.webp): pull clothbound spines off walnut shelves + true 3D two-sided curling paper leaf
-// - Papers Cabinet (station-papers-cabinet.webp): slide upper/lower oak drawers + lift stepped manila offprint folders
-// - Newspaper Stack (station-newspaper.webp): unfold & turn sepia-inked broadsheets directly on the side table
-// - Writing Desk (closeup-study-desk.webp): pull brass lamp chain + slide loose clipped manuscript sheets on green blotter
-// - Hidden Wainscot Diary (station-diary.webp): unfasten brass clasp inside dark walnut cubby + curl 2-sided ruled diary leaves
-// - Vintage CRT Computer (closeup-computer.webp): boot CRT + drag overlapping WorkbenchOS 7.0 desktop windows + full zsh terminal
-// - Hardware Workbench (closeup-workbench.webp): toggle demand-driven phosphor oscilloscope + test PCB rigs on blue ESD mat
+// In-World Direct-Object Close-Up Stations for Room 1 (The Study) & Room 2 (Geek Workshop) — Round 2
+// - Touch-safe 3D two-sided curling leaf (touch-action: none, setPointerCapture, pointercancel/lostpointercapture recovery, deterministic backface switch)
+// - Physically sliding upper & lower painted oak cabinet drawers (station-papers-cabinet.webp <-> station-papers-lower.webp) + angled stitched offprint booklet
+// - Sepia-inked broadsheets directly on side-table newsprint stack
+// - Hanging brass bead-chain + loose rag stationery sheets directly inside painted green leather desk blotter
+// - CRT cathode scanline + ROM boot sequence + overlapping draggable WorkbenchOS windows + expanded zsh
+// - Anodized oscilloscope + masking-taped cyanotype blueprint & Polaroid test print directly on blue ESD cutting mat
+// - Zero internal authoring notes, zero cream web cards.
 
 import { escapeHtml } from '../lab-common.js';
 
@@ -24,7 +23,7 @@ export function mountStudyOrWorkshopStation(mountEl, { station, data, getLang, s
   } else if (station.id === 'study-hidden-diary') {
     mountHiddenDiary(mountEl, { station, data, getLang, sfx, signal, reducedMotion, onExit });
   } else if (station.id === 'workshop-computer') {
-    mountVintageComputer(mountEl, { station, data, getLang, sfx, signal, onExit });
+    mountVintageComputer(mountEl, { station, data, getLang, sfx, signal, reducedMotion, onExit });
   } else if (station.id === 'workshop-bench') {
     const cleanup = mountHardwareBench(mountEl, { station, data, getLang, sfx, signal, reducedMotion, onExit });
     if (cleanup) cleanups.push(cleanup);
@@ -42,75 +41,48 @@ export function mountStudyOrWorkshopStation(mountEl, { station, data, getLang, s
   };
 }
 
+function renderBrassBackButton(station, isZh) {
+  const label = station.returnLabel[isZh ? 'zh' : 'en'];
+  return `
+    <button type="button" class="v7-brass-back" id="v7-station-back" aria-keyshortcuts="Escape">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/><path d="M5.5 8H14"/></svg>
+      <span>${escapeHtml(label)}</span>
+    </button>
+  `;
+}
+
 // ---------------------------------------------------------------------------
-// SHARED TRUE 3D TWO-SIDED CURLING BOOK LEAF RENDERER (Bookshelf & Wainscot Diary)
+// SHARED TOUCH-SAFE 3D TWO-SIDED CURLING BOOK LEAF ENGINE (R2-1, R2-6, R2-7)
 // ---------------------------------------------------------------------------
-function renderPageHalfHtml(pageSpec, { folio, isZh, ruled = false, linkLabel = null, navSide = null, canTurn = false }) {
+function renderPageHalfHtml(pageSpec, { folio, isZh, linkLabel = null, navSide = null, canTurn = false }) {
+  const headingText = ((pageSpec.heading || pageSpec.title)?.[isZh ? 'zh' : 'en'] || '').trim();
+  const bodyText = (pageSpec.body?.[isZh ? 'zh' : 'en'] || '').trim();
   return `
     <div class="v7-page-head">
       <span class="v7-note-kicker">${escapeHtml(pageSpec.kicker ? pageSpec.kicker[isZh ? 'zh' : 'en'] : (pageSpec.date || ''))}</span>
-      <h2 class="v7-page-heading">${escapeHtml((pageSpec.heading || pageSpec.title)[isZh ? 'zh' : 'en'])}</h2>
+      ${headingText ? `<h2 class="v7-page-heading">${escapeHtml(headingText)}</h2>` : ''}
       ${pageSpec.sub ? `<p class="v7-page-sub">${escapeHtml(pageSpec.sub[isZh ? 'zh' : 'en'])}</p>` : ''}
-      <p class="v7-page-body">${escapeHtml(pageSpec.body[isZh ? 'zh' : 'en'])}</p>
-      ${pageSpec.url ? `<p><a class="v7-ink-link" href="${escapeHtml(pageSpec.url)}">${escapeHtml(linkLabel || (isZh ? '打开关联原文 ->' : 'Open full piece ->'))}</a></p>` : ''}
+      ${bodyText ? `<p class="v7-page-body">${escapeHtml(bodyText)}</p>` : ''}
+      ${pageSpec.url ? `<p><a class="v7-ink-link" href="${escapeHtml(pageSpec.url)}">${escapeHtml(linkLabel || (isZh ? '阅读全文' : 'Read full text'))}</a></p>` : ''}
     </div>
     <div class="v7-page-foot">
       ${navSide === 'left' ? `
         <button type="button" class="v7-dogear-btn" data-curl-dir="-1" ${canTurn ? '' : 'disabled'}>
-          ${isZh ? '<- 翻回上页' : '<- Turn back'}
+          <span>${isZh ? '上一页' : 'Prev'}</span>
         </button>
       ` : '<span></span>'}
       <span class="v7-page-folio">${escapeHtml(folio)}</span>
       ${navSide === 'right' ? `
         <button type="button" class="v7-dogear-btn" data-curl-dir="1" ${canTurn ? '' : 'disabled'}>
-          ${isZh ? '掀起书角翻页 ->' : 'Curl page ->'}
+          <span>${isZh ? '翻页' : 'Turn'}</span>
         </button>
       ` : '<span></span>'}
     </div>
   `;
 }
 
-// Ensure every bookshelf volume has at least 2 genuine spreads so visitors can always physically curl pages
-function getNormalizedBookSpreads(book) {
-  if (book.spreads.length >= 2) return book.spreads;
-  const first = book.spreads[0];
-  const colophonSpread = {
-    left: {
-      kicker: { en: 'SHELF CATALOG & PROVENANCE', zh: '馆藏出处与交叉索引' },
-      heading: book.title,
-      sub: book.author,
-      body: book.isGap
-        ? {
-            en: 'Reserved linen volume in The Study. Listed in the owner supply checklist for 10–20 personal favorite books beyond academic citations.',
-            zh: '书房预留布面藏书位。已列入待作者补充清单，用于收录论文引用之外的 10–20 本个人常翻读物。',
-          }
-        : {
-            en: `Cataloged in Yuxin Hou’s Study from published writing on houx15.github.io (${book.url || '/'}). Follow the ink link across the gutter to inspect the full essay or research entry.`,
-            zh: `收录于侯煜欣书房书架，直接源自个人网站已发表文章或研究条目（${book.url || '/'}）。可点击右页链接阅读完整原文。`,
-          },
-    },
-    right: {
-      kicker: { en: book.isGap ? 'OWNER CHECKLIST SLOT' : 'SOURCE RECORD', zh: book.isGap ? '待作者题签' : '原文链接与馆藏印记' },
-      heading: book.isGap
-        ? { en: 'Awaiting Owner Marginalia', zh: '等待作者亲笔批注' }
-        : { en: 'Continue Reading on the Main Site', zh: '前往主站阅读完整文章' },
-      body: book.isGap
-        ? {
-            en: 'No invented titles or quotes are placed on this shelf. Every inscribed volume corresponds to a real cited book or published reading note.',
-            zh: '书架绝不杜撰私人书单或批注；每一本有字藏书均对应真实的引述著作或已发表学习笔记。',
-          }
-        : {
-            en: 'Close this volume with the crimson bookmark ribbon above to pull another clothbound spine off the walnut shelf.',
-            zh: '点击上方暗红书签带可将本书推回书架，继续从胡桃木书架抽出其他布面藏书。',
-          },
-      url: book.url,
-    },
-  };
-  return [first, colophonSpread];
-}
-
-function wireTwoSidedBookInteractions({ bookRoot, spreads, getSpreadIdx, setSpreadIdx, isZh, ruled, sfx, signal, reducedMotion, onReRender }) {
-  if (!bookRoot) return;
+function wireTwoSidedBookInteractions({ bookRoot, spreads, getSpreadIdx, setSpreadIdx, isZh, sfx, signal, reducedMotion, onReRender }) {
+  if (!bookRoot) return null;
   const blockEl = bookRoot.querySelector('.v7-book-block');
   const leafEl = bookRoot.querySelector('.v7-curling-leaf');
   const leafFrontEl = bookRoot.querySelector('.v7-leaf-front');
@@ -118,10 +90,15 @@ function wireTwoSidedBookInteractions({ bookRoot, spreads, getSpreadIdx, setSpre
   const staticLeftEl = bookRoot.querySelector('.v7-static-left');
   const staticRightEl = bookRoot.querySelector('.v7-static-right');
   const castShadowEl = bookRoot.querySelector('.v7-leaf-cast-shadow');
-  if (!blockEl || !leafEl || !leafFrontEl || !leafBackEl || !staticLeftEl || !staticRightEl) return;
+  if (!blockEl || !leafEl || !leafFrontEl || !leafBackEl || !staticLeftEl || !staticRightEl) return null;
 
   let busy = false;
   let dragCtx = null;
+
+  function setLeafAngleDeg(deg) {
+    leafEl.style.setProperty('--leaf-angle', `${deg.toFixed(1)}deg`);
+    leafEl.dataset.pastHalf = deg <= -90 ? '1' : '0';
+  }
 
   function prepareCurlDom(dir) {
     const k = getSpreadIdx();
@@ -131,67 +108,57 @@ function wireTwoSidedBookInteractions({ bookRoot, spreads, getSpreadIdx, setSpre
     const nxt = spreads[target];
 
     if (dir > 0) {
-      // Forward (k -> k+1): right leaf lifts (front = cur.right, back = nxt.left), revealing nxt.right underneath
       staticLeftEl.innerHTML = renderPageHalfHtml(cur.left, {
         folio: `p. ${k * 2 + 1}`,
         isZh,
-        ruled,
         navSide: 'left',
         canTurn: k > 0,
       });
       staticRightEl.innerHTML = renderPageHalfHtml(nxt.right, {
         folio: `p. ${target * 2 + 2}`,
         isZh,
-        ruled,
         navSide: 'right',
         canTurn: target < spreads.length - 1,
       });
       leafFrontEl.innerHTML = renderPageHalfHtml(cur.right, {
         folio: `p. ${k * 2 + 2}`,
         isZh,
-        ruled,
         navSide: 'right',
         canTurn: true,
       });
       leafBackEl.innerHTML = renderPageHalfHtml(nxt.left, {
         folio: `p. ${target * 2 + 1}`,
         isZh,
-        ruled,
         navSide: 'left',
         canTurn: true,
       });
-      leafEl.style.setProperty('--leaf-angle', '0deg');
+      setLeafAngleDeg(0);
     } else {
-      // Backward (k -> k-1): left leaf lifts from -180deg -> 0deg (back = cur.left, front = nxt.right), revealing nxt.left underneath
       staticLeftEl.innerHTML = renderPageHalfHtml(nxt.left, {
         folio: `p. ${target * 2 + 1}`,
         isZh,
-        ruled,
         navSide: 'left',
         canTurn: target > 0,
       });
       staticRightEl.innerHTML = renderPageHalfHtml(cur.right, {
         folio: `p. ${k * 2 + 2}`,
         isZh,
-        ruled,
         navSide: 'right',
         canTurn: k < spreads.length - 1,
       });
       leafBackEl.innerHTML = renderPageHalfHtml(cur.left, {
         folio: `p. ${k * 2 + 1}`,
         isZh,
-        ruled,
         navSide: 'left',
         canTurn: true,
       });
       leafFrontEl.innerHTML = renderPageHalfHtml(nxt.right, {
         folio: `p. ${target * 2 + 2}`,
         isZh,
-        ruled,
         navSide: 'right',
         canTurn: true,
       });
-      leafEl.style.setProperty('--leaf-angle', '-180deg');
+      setLeafAngleDeg(-180);
     }
 
     leafEl.classList.remove('is-animating');
@@ -213,6 +180,7 @@ function wireTwoSidedBookInteractions({ bookRoot, spreads, getSpreadIdx, setSpre
     }
 
     busy = true;
+    const startDeg = fromAngleDeg !== null ? fromAngleDeg : (dir > 0 ? 0 : -180);
     if (fromAngleDeg === null) {
       prepareCurlDom(dir);
     }
@@ -224,20 +192,77 @@ function wireTwoSidedBookInteractions({ bookRoot, spreads, getSpreadIdx, setSpre
     leafEl.style.setProperty('--leaf-angle', `${endDeg}deg`);
     if (castShadowEl) castShadowEl.style.setProperty('--curl-shadow', '0.85');
 
+    // Flip front/back visibility deterministically right as the leaf passes -90deg edge-on
+    const needsCross = (startDeg > -90 && endDeg <= -90) || (startDeg <= -90 && endDeg > -90);
+    if (needsCross) {
+      const ratio = Math.abs((-90 - startDeg) / Math.max(1, Math.abs(endDeg - startDeg)));
+      const crossMs = Math.max(30, Math.min(390, Math.round(ratio * 410)));
+      setTimeout(() => {
+        if (signal?.aborted) return;
+        leafEl.dataset.pastHalf = endDeg <= -90 ? '1' : '0';
+      }, crossMs);
+    } else {
+      leafEl.dataset.pastHalf = endDeg <= -90 ? '1' : '0';
+    }
+
     setTimeout(() => {
       if (signal?.aborted) return;
       if (castShadowEl) castShadowEl.style.setProperty('--curl-shadow', '0');
-    }, 240);
+    }, 230);
 
     setTimeout(() => {
       if (signal?.aborted) return;
       busy = false;
       setSpreadIdx(target);
       onReRender();
-    }, 470);
+    }, 455);
   }
 
-  // Click or real-time pointer-drag curl on dog-ear buttons & outer page margins
+  function springLeafBack(ctxSnap) {
+    busy = true;
+    void leafEl.offsetWidth;
+    leafEl.classList.add('is-animating');
+    const restDeg = ctxSnap.dir > 0 ? 0 : -180;
+    leafEl.style.setProperty('--leaf-angle', `${restDeg}deg`);
+    leafEl.dataset.pastHalf = restDeg <= -90 ? '1' : '0';
+    if (castShadowEl) castShadowEl.style.setProperty('--curl-shadow', '0');
+    setTimeout(() => {
+      if (signal?.aborted) return;
+      busy = false;
+      onReRender();
+    }, 340);
+  }
+
+  function settleDrag(e, isCancel = false) {
+    if (!dragCtx) return;
+    if (e?.pointerId !== undefined && dragCtx.pointerId !== undefined && e.pointerId !== dragCtx.pointerId) {
+      return;
+    }
+    const ctxSnap = dragCtx;
+    dragCtx = null;
+
+    if (ctxSnap.pointerId !== undefined) {
+      try { blockEl.releasePointerCapture(ctxSnap.pointerId); } catch {}
+    }
+
+    if (!ctxSnap.moved) {
+      if (!isCancel && ctxSnap.fromButton) {
+        animateTurn(ctxSnap.dir);
+      } else if (ctxSnap.prepared) {
+        onReRender();
+      }
+      return;
+    }
+
+    // Even if OS fires pointercancel mid-swipe, finish turn if already dragged past 38deg, else spring cleanly back!
+    const committed = ctxSnap.dir > 0 ? ctxSnap.angle <= -38 : ctxSnap.angle >= -142;
+    if (committed) {
+      animateTurn(ctxSnap.dir, ctxSnap.angle);
+    } else {
+      springLeafBack(ctxSnap);
+    }
+  }
+
   blockEl.addEventListener('pointerdown', (e) => {
     if (busy || reducedMotion) return;
     if (e.target.closest('a')) return;
@@ -256,7 +281,10 @@ function wireTwoSidedBookInteractions({ bookRoot, spreads, getSpreadIdx, setSpre
     }
     if (!dir) return;
 
+    try { blockEl.setPointerCapture(e.pointerId); } catch {}
+
     dragCtx = {
+      pointerId: e.pointerId,
       dir,
       startX: e.clientX,
       width: Math.max(180, rect.width),
@@ -269,8 +297,9 @@ function wireTwoSidedBookInteractions({ bookRoot, spreads, getSpreadIdx, setSpre
 
   window.addEventListener('pointermove', (e) => {
     if (!dragCtx || busy) return;
+    if (e.pointerId !== undefined && dragCtx.pointerId !== undefined && e.pointerId !== dragCtx.pointerId) return;
     const dx = e.clientX - dragCtx.startX;
-    if (Math.abs(dx) < 6 && !dragCtx.moved) return;
+    if (Math.abs(dx) < 5 && !dragCtx.moved) return;
 
     if (!dragCtx.prepared) {
       if (!prepareCurlDom(dragCtx.dir)) {
@@ -291,37 +320,13 @@ function wireTwoSidedBookInteractions({ bookRoot, spreads, getSpreadIdx, setSpre
       dragCtx.angle = -180 * (1 - frac);
       if (castShadowEl) castShadowEl.style.setProperty('--curl-shadow', Math.sin(frac * Math.PI).toFixed(3));
     }
-    leafEl.style.setProperty('--leaf-angle', `${dragCtx.angle.toFixed(1)}deg`);
+    setLeafAngleDeg(dragCtx.angle);
   }, { signal });
 
-  window.addEventListener('pointerup', () => {
-    if (!dragCtx) return;
-    const ctxSnap = dragCtx;
-    dragCtx = null;
+  window.addEventListener('pointerup', (e) => settleDrag(e, false), { signal });
+  window.addEventListener('pointercancel', (e) => settleDrag(e, true), { signal });
+  blockEl.addEventListener('lostpointercapture', (e) => settleDrag(e, true), { signal });
 
-    if (!ctxSnap.moved) {
-      if (ctxSnap.fromButton) animateTurn(ctxSnap.dir);
-      return;
-    }
-
-    // Commit turn if dragged past 22% of curl arc, otherwise spring leaf gently back
-    const committed = ctxSnap.dir > 0 ? ctxSnap.angle <= -40 : ctxSnap.angle >= -140;
-    if (committed) {
-      animateTurn(ctxSnap.dir, ctxSnap.angle);
-    } else {
-      busy = true;
-      leafEl.classList.add('is-animating');
-      leafEl.style.setProperty('--leaf-angle', ctxSnap.dir > 0 ? '0deg' : '-180deg');
-      if (castShadowEl) castShadowEl.style.setProperty('--curl-shadow', '0');
-      setTimeout(() => {
-        if (signal?.aborted) return;
-        busy = false;
-        onReRender();
-      }, 320);
-    }
-  }, { signal });
-
-  // Button click fallback for keyboard Enter/Space & reducedMotion
   blockEl.querySelectorAll('[data-curl-dir]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       if (e.detail === 0 || reducedMotion) {
@@ -337,22 +342,20 @@ function wireTwoSidedBookInteractions({ bookRoot, spreads, getSpreadIdx, setSpre
 // 1. STUDY · WALNUT BOOKSHELF (station-bookshelf.webp)
 // ---------------------------------------------------------------------------
 function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedMotion, onExit }) {
-  let pulledBookIdx = 0; // Volume 0 pulled onto the walnut ledge initially; null = browsing bare shelf
+  let pulledBookIdx = 0;
   let spreadIdx = 0;
   let bookController = null;
 
   function render() {
     const isZh = getLang() === 'zh';
     const book = pulledBookIdx !== null ? data.bookshelfBooks[pulledBookIdx] : null;
-    const spreads = book ? getNormalizedBookSpreads(book) : [];
+    const spreads = book ? book.spreads : [];
     if (spreadIdx >= spreads.length) spreadIdx = 0;
     const curSpread = spreads[spreadIdx];
 
     mountEl.innerHTML = `
-      <div class="v7-object-scene" style="background-image:url('${escapeHtml(station.art)}')">
-        <button type="button" class="v7-brass-back" id="v7-station-back">
-          ${escapeHtml(isZh ? `<- ${station.returnLabel.zh} (Esc)` : `<- ${station.returnLabel.en} (Esc)`)}
-        </button>
+      <div class="v7-object-scene" data-station="bookshelf" style="background-image:url('${escapeHtml(station.art)}')">
+        ${renderBrassBackButton(station, isZh)}
 
         <div class="v7-painted-shelf-hotspots" role="group" aria-label="${isZh ? '胡桃木书架上的六册布面藏书' : 'Six clothbound volumes on the walnut bookshelf'}">
           ${data.bookshelfBooks.map((b, idx) => `
@@ -361,7 +364,7 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
               style="--spine-bg:${escapeHtml(b.spineColor)};--spine-band:${escapeHtml(b.spineBand)}"
               data-pull-book="${idx}"
               aria-pressed="${idx === pulledBookIdx ? 'true' : 'false'}"
-              aria-label="${escapeHtml(`${b.spineTitle[isZh ? 'zh' : 'en']} — ${b.title[isZh ? 'zh' : 'en']} (${b.author[isZh ? 'zh' : 'en']})`)}">
+              aria-label="${escapeHtml(`${b.spineTitle[isZh ? 'zh' : 'en']} — ${b.title[isZh ? 'zh' : 'en']}`)}">
               <span class="v7-painted-spine-label">${escapeHtml(b.spineTitle[isZh ? 'zh' : 'en'])}</span>
             </button>
           `).join('')}
@@ -372,13 +375,13 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
             <article class="v7-book-3d" id="v7-active-book" style="--cover-color:${escapeHtml(book.spineColor)}"
               aria-label="${escapeHtml(book.title[isZh ? 'zh' : 'en'])}">
               <button type="button" class="v7-book-ribbon-close" id="v7-shelve-book">
-                ${isZh ? '合上推回书架' : 'Shelve volume'}
+                ${isZh ? '推回书架' : 'Shelve'}
               </button>
 
               <div class="v7-book-block">
                 <div class="v7-static-page v7-static-left">
                   ${renderPageHalfHtml(curSpread.left, {
-                    folio: `p. ${spreadIdx * 2 + 1} · ${spreadIdx + 1}/${spreads.length}`,
+                    folio: `p. ${spreadIdx * 2 + 1}`,
                     isZh,
                     navSide: 'left',
                     canTurn: spreadIdx > 0,
@@ -397,7 +400,7 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
                 <div class="v7-book-spine-shadow" aria-hidden="true"></div>
                 <div class="v7-leaf-cast-shadow" aria-hidden="true"></div>
 
-                <div class="v7-curling-leaf" hidden aria-hidden="true">
+                <div class="v7-curling-leaf" data-past-half="0" hidden aria-hidden="true">
                   <div class="v7-leaf-face v7-leaf-front"></div>
                   <div class="v7-leaf-face v7-leaf-back"></div>
                 </div>
@@ -422,30 +425,26 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
 
     mountEl.querySelectorAll('[data-pull-book]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const idx = Number(btn.dataset.pullBook);
-        pulledBookIdx = idx;
+        pulledBookIdx = Number(btn.dataset.pullBook);
         spreadIdx = 0;
         sfx.playBookCover(true);
         render();
       }, { signal });
     });
 
-    if (book) {
-      bookController = wireTwoSidedBookInteractions({
-        bookRoot: mountEl.querySelector('#v7-active-book'),
-        spreads,
-        getSpreadIdx: () => spreadIdx,
-        setSpreadIdx: (v) => { spreadIdx = v; },
-        isZh,
-        ruled: false,
-        sfx,
-        signal,
-        reducedMotion,
-        onReRender: render,
-      });
-    } else {
-      bookController = null;
-    }
+    bookController = book
+      ? wireTwoSidedBookInteractions({
+          bookRoot: mountEl.querySelector('#v7-active-book'),
+          spreads,
+          getSpreadIdx: () => spreadIdx,
+          setSpreadIdx: (v) => { spreadIdx = v; },
+          isZh,
+          sfx,
+          signal,
+          reducedMotion,
+          onReRender: render,
+        })
+      : null;
   }
 
   window.addEventListener('keydown', (e) => {
@@ -465,57 +464,61 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
 }
 
 // ---------------------------------------------------------------------------
-// 2. STUDY · OAK OFFPRINT FILING CABINET (station-papers-cabinet.webp)
+// 2. STUDY · OAK OFFPRINT FILING CABINET (R2-4: Moving Upper & Lower Drawers!)
 // ---------------------------------------------------------------------------
 function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onExit }) {
-  let drawer = 'published';
+  let drawer = 'published'; // 'published' -> top open (station.art); 'working' -> lower open (station.artAlt)
   let folderIdx = 0;
   let leafIdx = 0;
 
   function render() {
     const isZh = getLang() === 'zh';
-    const list = drawer === 'published' ? data.publishedPapers : data.workingPapers;
+    const topOpen = drawer === 'published';
+    const bgUrl = topOpen ? station.art : (station.artAlt || '/assets/lab/v7/art/station-papers-lower.webp');
+    const list = topOpen ? data.publishedPapers : data.workingPapers;
     const item = list[folderIdx] || list[0];
-    const fullText = drawer === 'published' ? item.abstract[isZh ? 'zh' : 'en'] : item.note[isZh ? 'zh' : 'en'];
-    const hasSecondLeaf = fullText.length > 360;
+    const fullText = topOpen ? item.abstract[isZh ? 'zh' : 'en'] : item.note[isZh ? 'zh' : 'en'];
+    const hasSecondLeaf = fullText.length > 350;
     const displayProse = !hasSecondLeaf
       ? fullText
-      : (leafIdx === 0 ? `${fullText.slice(0, 360)}...` : fullText.slice(320));
+      : (leafIdx === 0 ? `${fullText.slice(0, 350)}...` : fullText.slice(310));
+
+    // Align engraved brass label holders to the actual painted drawer fronts as they slide open and closed!
+    const topPlateStyle = topOpen ? 'left:10.5%;top:53%;' : 'left:20.5%;top:41%;';
+    const botPlateStyle = topOpen ? 'left:20.5%;top:83%;' : 'left:10.5%;top:84%;';
 
     mountEl.innerHTML = `
-      <div class="v7-object-scene" style="background-image:url('${escapeHtml(station.art)}')">
-        <button type="button" class="v7-brass-back" id="v7-station-back">
-          ${escapeHtml(isZh ? `<- ${station.returnLabel.zh} (Esc)` : `<- ${station.returnLabel.en} (Esc)`)}
-        </button>
+      <div class="v7-object-scene" data-station="papers" style="background-image:url('${escapeHtml(bgUrl)}')">
+        ${renderBrassBackButton(station, isZh)}
 
-        <!-- Stepped manila folders sticking directly out of the open painted oak drawer -->
-        <div class="v7-drawer-folder-stack" role="group" aria-label="${isZh ? '抽屉内牛皮纸抽印本档案夹' : 'Manila offprint folders inside open oak drawer'}">
+        <!-- 5 stepped manila folder ears tucked directly inside whichever oak drawer is currently pulled open -->
+        <div class="v7-open-drawer-mouth ${topOpen ? 'is-top-open' : 'is-bot-open'}" role="group"
+          aria-label="${isZh ? '抽屉内牛皮纸抽印本文件夹' : 'Manila folders inside open oak drawer'}">
           ${list.map((p, idx) => `
-            <button type="button" class="v7-painted-folder-tab${idx === folderIdx ? ' is-lifted' : ''}"
+            <button type="button" class="v7-manila-ear${idx === folderIdx ? ' is-pulled' : ''}"
               data-folder="${idx}" aria-pressed="${idx === folderIdx ? 'true' : 'false'}">
-              <span class="v7-exlibris-stamp">${escapeHtml(p.tabCode)}</span>
-              <span>${escapeHtml(p.title[isZh ? 'zh' : 'en'].slice(0, 44))}${p.title[isZh ? 'zh' : 'en'].length > 44 ? '...' : ''}</span>
+              ${escapeHtml(`${p.tabCode} · ${p.title[isZh ? 'zh' : 'en']}`)}
             </button>
           `).join('')}
         </div>
 
-        <!-- Brass cup pulls mounted directly over the upper and lower painted drawer fronts -->
-        <button type="button" class="v7-cabinet-drawer-hit v7-drawer-top-hit${drawer === 'published' ? ' is-open' : ''}"
-          data-drawer="published" aria-pressed="${drawer === 'published' ? 'true' : 'false'}">
-          ${isZh ? '上层铜拉手 · 已发表抽印本 (5)' : 'TOP PULL · PUBLISHED (5)'}
+        <!-- Engraved brass label holders mounted on the upper and lower painted drawer pulls -->
+        <button type="button" class="v7-drawer-brass-plate${topOpen ? ' is-active' : ''}"
+          style="${topPlateStyle}" data-drawer="published" aria-pressed="${topOpen ? 'true' : 'false'}">
+          ${isZh ? '上层抽屉 · 已发表论文 (5)' : 'UPPER DRAWER · PUBLISHED (5)'}
         </button>
 
-        <button type="button" class="v7-cabinet-drawer-hit v7-drawer-bot-hit${drawer === 'working' ? ' is-open' : ''}"
-          data-drawer="working" aria-pressed="${drawer === 'working' ? 'true' : 'false'}">
-          ${isZh ? '下层铜拉手 · 工作论文手稿 (5)' : 'LOWER PULL · WORKING (5)'}
+        <button type="button" class="v7-drawer-brass-plate${!topOpen ? ' is-active' : ''}"
+          style="${botPlateStyle}" data-drawer="working" aria-pressed="${!topOpen ? 'true' : 'false'}">
+          ${isZh ? '下层抽屉 · 工作手稿 (5)' : 'LOWER DRAWER · WORKING (5)'}
         </button>
 
-        <!-- Saddle-stitched ivory offprint booklet lifted into right reading space -->
-        <article class="v7-offprint-sheet-right" aria-label="${escapeHtml(item.title[isZh ? 'zh' : 'en'])}">
+        <!-- Saddle-stitched ivory offprint booklet resting at a slight angle above the oak reading bench -->
+        <article class="v7-stitched-offprint" aria-label="${escapeHtml(item.title[isZh ? 'zh' : 'en'])}">
           <header class="v7-offprint-masthead">
-            <span>${drawer === 'published'
+            <span>${topOpen
               ? escapeHtml(`${item.journal[isZh ? 'zh' : 'en']} · ${item.year} · ${item.volume}`)
-              : (isZh ? 'WORKING MANUSCRIPT · 档案预印手稿' : 'WORKING MANUSCRIPT · PREPRINT FOLDER')}</span>
+              : (isZh ? 'WORKING PAPER · 档案抽印稿' : 'WORKING PAPER · PREPRINT')}</span>
             <span>${escapeHtml(item.tabCode)}</span>
           </header>
 
@@ -526,14 +529,14 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
           <footer class="v7-offprint-foot">
             <div class="v7-offprint-links">
               <a class="v7-ink-link" href="${escapeHtml(item.url)}"${item.url.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}>
-                ${isZh ? '在研究页查看完整条目 ->' : 'Open on Research page ->'}
+                ${isZh ? '研究页详情' : 'Research entry'}
               </a>
               ${item.externalUrl ? `<a class="v7-ink-link" href="${escapeHtml(item.externalUrl)}" target="_blank" rel="noopener">DOI / Journal</a>` : ''}
-              ${item.repoUrl ? `<a class="v7-ink-link" href="${escapeHtml(item.repoUrl)}" target="_blank" rel="noopener">GitHub Code</a>` : ''}
+              ${item.repoUrl ? `<a class="v7-ink-link" href="${escapeHtml(item.repoUrl)}" target="_blank" rel="noopener">GitHub</a>` : ''}
             </div>
             ${hasSecondLeaf ? `
-              <button type="button" class="v7-dogear-btn" id="v7-offprint-flip">
-                ${leafIdx === 0 ? (isZh ? '翻看摘要下页 ->' : 'Turn offprint leaf ->') : (isZh ? '<- 翻回抽印本首页' : '<- First leaf')}
+              <button type="button" class="v7-dogear-btn" data-curl-dir="1" id="v7-offprint-flip">
+                <span>${leafIdx === 0 ? (isZh ? '翻页' : 'Turn leaf') : (isZh ? '首页' : 'Cover leaf')}</span>
               </button>
             ` : ''}
           </footer>
@@ -591,12 +594,9 @@ function mountNewspaperStack(mountEl, { station, data, getLang, sfx, signal, onE
     const issue = data.newspaperIssues[issueIdx];
 
     mountEl.innerHTML = `
-      <div class="v7-object-scene" style="background-image:url('${escapeHtml(station.art)}')">
-        <button type="button" class="v7-brass-back" id="v7-station-back">
-          ${escapeHtml(isZh ? `<- ${station.returnLabel.zh} (Esc)` : `<- ${station.returnLabel.en} (Esc)`)}
-        </button>
+      <div class="v7-object-scene" data-station="newspaper" style="background-image:url('${escapeHtml(station.art)}')">
+        ${renderBrassBackButton(station, isZh)}
 
-        <!-- Typeset directly onto the painted cream newsprint stack on the oak side-table -->
         <article class="v7-newsprint-sheet${unfolded ? ' is-unfolded' : ''}" aria-label="${escapeHtml(issue.headline[isZh ? 'zh' : 'en'])}">
           <header class="v7-broadsheet-banner">
             <span>THE HOU DISPATCH · ${escapeHtml(issue.date)}</span>
@@ -622,19 +622,19 @@ function mountNewspaperStack(mountEl, { station, data, getLang, sfx, signal, onE
 
           <footer class="v7-news-controls">
             <div class="v7-offprint-links">
-              <a class="v7-ink-link" href="${escapeHtml(issue.url)}">${isZh ? '阅读专栏全文 ->' : 'Read full essay ->'}</a>
-              ${(issue.extraLinks || []).map((l) => `<a class="v7-ink-link" href="${escapeHtml(l.url)}">${escapeHtml(l.label[isZh ? 'zh' : 'en'])} -></a>`).join('')}
+              <a class="v7-ink-link" href="${escapeHtml(issue.url)}">${isZh ? '阅读全文' : 'Full article'}</a>
+              ${(issue.extraLinks || []).map((l) => `<a class="v7-ink-link" href="${escapeHtml(l.url)}">${escapeHtml(l.label[isZh ? 'zh' : 'en'])}</a>`).join('')}
             </div>
 
-            <div class="v7-news-actions">
-              <button type="button" class="v7-dogear-btn" id="v7-news-fold" aria-pressed="${unfolded ? 'true' : 'false'}">
-                ${unfolded ? (isZh ? '折回对开版' : 'Fold broadsheet') : (isZh ? '平铺展开全版' : 'Unfold flat')}
+            <div>
+              <button type="button" class="v7-newsprint-ink-btn" id="v7-news-fold" aria-pressed="${unfolded ? 'true' : 'false'}">
+                ${unfolded ? (isZh ? '折回对开' : 'Refold') : (isZh ? '展开全版' : 'Unfold')}
               </button>
-              <button type="button" class="v7-dogear-btn" id="v7-news-prev" ${issueIdx === 0 ? 'disabled' : ''}>
-                ${isZh ? '<- 上期' : '<- Prev'}
+              <button type="button" class="v7-newsprint-ink-btn" id="v7-news-prev" ${issueIdx === 0 ? 'disabled' : ''}>
+                ${isZh ? '上一期' : 'Prev'}
               </button>
-              <button type="button" class="v7-dogear-btn" id="v7-news-next" ${issueIdx >= data.newspaperIssues.length - 1 ? 'disabled' : ''}>
-                ${isZh ? '翻到下份报纸 ->' : 'Next issue ->'}
+              <button type="button" class="v7-newsprint-ink-btn" id="v7-news-next" ${issueIdx >= data.newspaperIssues.length - 1 ? 'disabled' : ''}>
+                ${isZh ? '下一份' : 'Next'}
               </button>
             </div>
           </footer>
@@ -690,7 +690,7 @@ function mountNewspaperStack(mountEl, { station, data, getLang, sfx, signal, onE
 }
 
 // ---------------------------------------------------------------------------
-// 4. STUDY · WRITING DESK & MANUSCRIPT FOLIO (closeup-study-desk.webp)
+// 4. STUDY · WRITING DESK & LOOSE RAG STATIONERY (closeup-study-desk.webp)
 // ---------------------------------------------------------------------------
 function mountDeskDrafts(mountEl, { station, data, getLang, sfx, signal, onExit }) {
   let lampWarm = true;
@@ -701,32 +701,29 @@ function mountDeskDrafts(mountEl, { station, data, getLang, sfx, signal, onExit 
     const sheet = data.deskManuscripts[sheetIdx];
 
     mountEl.innerHTML = `
-      <div class="v7-object-scene${lampWarm ? ' is-lamp-warm' : ' is-lamp-day'}" style="background-image:url('${escapeHtml(station.art)}')">
-        <button type="button" class="v7-brass-back" id="v7-station-back">
-          ${escapeHtml(isZh ? `<- ${station.returnLabel.zh} (Esc)` : `<- ${station.returnLabel.en} (Esc)`)}
+      <div class="v7-object-scene${lampWarm ? ' is-lamp-warm' : ' is-lamp-day'}" data-station="desk" style="background-image:url('${escapeHtml(station.art)}')">
+        ${renderBrassBackButton(station, isZh)}
+
+        <!-- Physical hanging beaded brass pull-chain under the painted upper-left desk lamp -->
+        <button type="button" class="v7-hanging-bead-chain" id="v7-lamp-chain" aria-pressed="${lampWarm ? 'true' : 'false'}">
+          <span class="v7-bead-cord" aria-hidden="true"></span>
+          <span class="v7-bead-acorn" aria-hidden="true"></span>
+          <span class="v7-sr-only">${isZh ? '拉动黄铜台灯开关灯链' : 'Pull brass desk lamp chain'}</span>
         </button>
 
-        <button type="button" class="v7-lamp-pullchain" id="v7-lamp-chain" aria-pressed="${lampWarm ? 'true' : 'false'}">
-          ${isZh ? (lampWarm ? '拉动黄铜灯链（暖光开启）' : '拉动黄铜灯链（日光阅读）') : (lampWarm ? 'Pull Brass Lamp Chain (Warm)' : 'Pull Brass Lamp Chain (Daylight)')}
-        </button>
+        <!-- Peeking underneath cotton rag sheet on the sage-green blotter -->
+        <div class="v7-blotter-under-sheet" id="v7-under-sheet" aria-hidden="true"></div>
 
-        <!-- Loose cotton sheets clipped inside the painted sage-green desk blotter -->
-        <article class="v7-blotter-paper-stack" aria-label="${escapeHtml(sheet.title[isZh ? 'zh' : 'en'])}">
+        <!-- Top ruled cotton rag stationery sheet clipped with a brass wire clip -->
+        <article class="v7-blotter-rag-sheet" aria-label="${escapeHtml(sheet.title[isZh ? 'zh' : 'en'])}">
           <div class="v7-brass-clip-ring" aria-hidden="true"></div>
-          <span class="v7-ms-tag">${escapeHtml(sheet.kicker[isZh ? 'zh' : 'en'])} · SHEET 0${sheetIdx + 1}/0${data.deskManuscripts.length}</span>
+          <span class="v7-ms-tag">${escapeHtml(sheet.kicker[isZh ? 'zh' : 'en'])}</span>
           <h2>${escapeHtml(sheet.title[isZh ? 'zh' : 'en'])}</h2>
-          <p class="v7-ms-note">${escapeHtml(sheet.body[isZh ? 'zh' : 'en'])}</p>
-          <div class="v7-ms-pencil-rule">
-            ${isZh
-              ? '页边钢笔注：仓库内所有标为 draft: true 的未发表草稿均严格保持私密，仅展示已公开笔记与诚实留白夹。'
-              : 'Fountain-pen rule: repository files marked draft: true remain strictly private until the author approves publication.'}
-          </div>
+          ${sheet.body[isZh ? 'zh' : 'en'] ? `<p class="v7-ms-note">${escapeHtml(sheet.body[isZh ? 'zh' : 'en'])}</p>` : ''}
           <footer class="v7-page-foot">
-            ${sheet.url
-              ? `<a class="v7-ink-link" href="${escapeHtml(sheet.url)}">${isZh ? '阅读 2025-11-06 完整笔记 ->' : 'Open Nov 6, 2025 published note ->'}</a>`
-              : `<span class="v7-gap-footnote">${isZh ? '待作者放入打磨中的文章或小说开篇' : 'Awaiting author manuscript excerpt'}</span>`}
-            <button type="button" class="v7-dogear-btn" id="v7-slide-sheet">
-              ${isZh ? '抽看下层夹稿 ->' : 'Slide underneath sheet ->'}
+            ${sheet.url ? `<a class="v7-ink-link" href="${escapeHtml(sheet.url)}">${isZh ? '阅读完整札记' : 'Read full note'}</a>` : '<span></span>'}
+            <button type="button" class="v7-dogear-btn" data-curl-dir="1" id="v7-slide-sheet">
+              <span>${isZh ? '换页' : 'Next sheet'}</span>
             </button>
           </footer>
         </article>
@@ -739,11 +736,13 @@ function mountDeskDrafts(mountEl, { station, data, getLang, sfx, signal, onExit 
       sfx.playLampChain();
       render();
     }, { signal });
-    mountEl.querySelector('#v7-slide-sheet').addEventListener('click', () => {
+    const flipSheet = () => {
       sheetIdx = (sheetIdx + 1) % data.deskManuscripts.length;
       sfx.playPageTurn();
       render();
-    }, { signal });
+    };
+    mountEl.querySelector('#v7-slide-sheet').addEventListener('click', flipSheet, { signal });
+    mountEl.querySelector('#v7-under-sheet').addEventListener('click', flipSheet, { signal });
   }
 
   mountEl.addEventListener('v7:lang', render, { signal });
@@ -765,31 +764,27 @@ function mountHiddenDiary(mountEl, { station, data, getLang, sfx, signal, reduce
     const curSpread = spreads[spreadIdx] || spreads[0];
 
     mountEl.innerHTML = `
-      <div class="v7-object-scene" style="background-image:url('${escapeHtml(station.art)}')">
-        <button type="button" class="v7-brass-back" id="v7-station-back">
-          ${escapeHtml(isZh ? `<- ${station.returnLabel.zh} (Esc)` : `<- ${station.returnLabel.en} (Esc)`)}
-        </button>
+      <div class="v7-object-scene" data-station="diary" style="background-image:url('${escapeHtml(station.art)}')">
+        ${renderBrassBackButton(station, isZh)}
 
         ${clasped ? `
-          <!-- Direct hitbox aligned over the painted leather-and-linen diary & antique brass clasp inside the dark walnut cubby -->
           <button type="button" class="v7-cubby-diary-trigger" id="v7-unclasp-diary">
-            <span class="v7-clasp-prompt">${isZh ? '拨开黄铜搭扣翻开私人日记' : 'Unfasten Brass Clasp to Open Diary'}</span>
+            <span class="v7-clasp-prompt">${isZh ? '拨开黄铜搭扣' : 'Unfasten Brass Clasp'}</span>
           </button>
         ` : `
           <div class="v7-ledge-book-wrap">
             <article class="v7-book-3d" id="v7-diary-book" style="--cover-color:#5a3726"
               aria-label="${isZh ? '护墙板暗格私人日记本' : 'Personal Diary from Wainscot Cubby'}">
               <button type="button" class="v7-book-ribbon-close" id="v7-reclasp-diary">
-                ${isZh ? '扣回黄铜锁扣放回暗格' : 'Fasten brass clasp'}
+                ${isZh ? '扣回搭扣' : 'Fasten clasp'}
               </button>
 
               <div class="v7-book-block">
                 <div class="v7-static-page v7-static-left v7-ruled-surface">
                   ${renderPageHalfHtml(curSpread.left, {
-                    folio: `${curSpread.left.date} · 1/${spreads.length * 2}`,
+                    folio: `p. ${spreadIdx * 2 + 1}`,
                     isZh,
-                    ruled: true,
-                    linkLabel: isZh ? '阅读这篇个人随笔 ->' : 'Read personal writing ->',
+                    linkLabel: isZh ? '阅读随笔' : 'Read essay',
                     navSide: 'left',
                     canTurn: spreadIdx > 0,
                   })}
@@ -797,10 +792,9 @@ function mountHiddenDiary(mountEl, { station, data, getLang, sfx, signal, reduce
 
                 <div class="v7-static-page v7-static-right v7-ruled-surface">
                   ${renderPageHalfHtml(curSpread.right, {
-                    folio: curSpread.right.date,
+                    folio: `p. ${spreadIdx * 2 + 2}`,
                     isZh,
-                    ruled: true,
-                    linkLabel: isZh ? '阅读这篇个人随笔 ->' : 'Read personal writing ->',
+                    linkLabel: isZh ? '阅读随笔' : 'Read essay',
                     navSide: 'right',
                     canTurn: spreadIdx < spreads.length - 1,
                   })}
@@ -809,7 +803,7 @@ function mountHiddenDiary(mountEl, { station, data, getLang, sfx, signal, reduce
                 <div class="v7-book-spine-shadow" aria-hidden="true"></div>
                 <div class="v7-leaf-cast-shadow" aria-hidden="true"></div>
 
-                <div class="v7-curling-leaf" hidden aria-hidden="true">
+                <div class="v7-curling-leaf" data-past-half="0" hidden aria-hidden="true">
                   <div class="v7-leaf-face v7-leaf-front v7-ruled-surface"></div>
                   <div class="v7-leaf-face v7-leaf-back v7-ruled-surface"></div>
                 </div>
@@ -834,22 +828,19 @@ function mountHiddenDiary(mountEl, { station, data, getLang, sfx, signal, reduce
       render();
     }, { signal });
 
-    if (!clasped) {
-      diaryController = wireTwoSidedBookInteractions({
-        bookRoot: mountEl.querySelector('#v7-diary-book'),
-        spreads,
-        getSpreadIdx: () => spreadIdx,
-        setSpreadIdx: (v) => { spreadIdx = v; },
-        isZh,
-        ruled: true,
-        sfx,
-        signal,
-        reducedMotion,
-        onReRender: render,
-      });
-    } else {
-      diaryController = null;
-    }
+    diaryController = !clasped
+      ? wireTwoSidedBookInteractions({
+          bookRoot: mountEl.querySelector('#v7-diary-book'),
+          spreads,
+          getSpreadIdx: () => spreadIdx,
+          setSpreadIdx: (v) => { spreadIdx = v; },
+          isZh,
+          sfx,
+          signal,
+          reducedMotion,
+          onReRender: render,
+        })
+      : null;
   }
 
   window.addEventListener('keydown', (e) => {
@@ -869,11 +860,11 @@ function mountHiddenDiary(mountEl, { station, data, getLang, sfx, signal, reduce
 }
 
 // ---------------------------------------------------------------------------
-// 6. GEEK WORKSHOP · VINTAGE CRT COMPUTER (closeup-computer.webp)
-//    Real Overlapping Draggable Windows + Expanded zsh Terminal
+// 6. GEEK WORKSHOP · VINTAGE CRT COMPUTER (Real CRT Degauss Boot + Multi-Window OS)
 // ---------------------------------------------------------------------------
-function mountVintageComputer(mountEl, { station, data, getLang, sfx, signal, onExit }) {
-  let poweredOn = true;
+function mountVintageComputer(mountEl, { station, data, getLang, sfx, signal, reducedMotion, onExit }) {
+  let powerState = 'desktop'; // 'off' | 'booting' | 'desktop'
+  let bootTimer = 0;
   let selectedAppIdx = 0;
   let hunchText = '';
   let hunchUnlocked = false;
@@ -885,12 +876,11 @@ function mountVintageComputer(mountEl, { station, data, getLang, sfx, signal, on
   const cmdHistory = [];
   let histCursor = -1;
 
-  // Real multi-window desktop manager state (overlapping draggable windows!)
   const windows = {
-    projects: { id: 'projects', open: true, x: 78, y: 8, w: 78, h: 86, z: 13, titleEn: 'Projects.dir', titleZh: '软件作品目录' },
-    terminal: { id: 'terminal', open: false, x: 84, y: 18, w: 76, h: 78, z: 12, titleEn: 'Terminal.zsh', titleZh: 'Terminal.zsh' },
-    edadreams: { id: 'edadreams', open: false, x: 82, y: 12, w: 77, h: 82, z: 11, titleEn: 'EdaDreams.exe', titleZh: 'EdaDreams 探案台' },
-    lingloom: { id: 'lingloom', open: false, x: 86, y: 14, w: 75, h: 80, z: 10, titleEn: 'Lingloom.app', titleZh: 'Lingloom 词卡' },
+    projects: { id: 'projects', open: true, x: 74, y: 8, w: 79, h: 86, z: 13, titleEn: 'Projects.dir', titleZh: '软件作品目录' },
+    terminal: { id: 'terminal', open: false, x: 82, y: 18, w: 76, h: 78, z: 12, titleEn: 'Terminal.zsh', titleZh: 'Terminal.zsh' },
+    edadreams: { id: 'edadreams', open: false, x: 80, y: 12, w: 77, h: 82, z: 11, titleEn: 'EdaDreams.exe', titleZh: 'EdaDreams 探案台' },
+    lingloom: { id: 'lingloom', open: false, x: 84, y: 14, w: 75, h: 80, z: 10, titleEn: 'Lingloom.app', titleZh: 'Lingloom 词卡' },
   };
 
   function openOrFocusWin(id) {
@@ -982,7 +972,7 @@ function mountVintageComputer(mountEl, { station, data, getLang, sfx, signal, on
       if (!arg) {
         termLines.push('usage: cat README.md | cat <project>.md');
       } else if (clean === 'readme' || clean === 'readme.txt') {
-        termLines.push('Yuxin’s Geek Workshop CRT: drag window titlebars, launch EdaDreams (10-token puzzle), or inspect 6 software builds.');
+        termLines.push('Geek Workshop CRT: drag window titlebars, launch EdaDreams (10-token mystery), or inspect 6 software builds.');
       } else {
         const found = data.computerApps.find((a) => a.cmd === clean || a.id === clean || a.cmd.includes(clean));
         if (found) {
@@ -1043,15 +1033,15 @@ function mountVintageComputer(mountEl, { station, data, getLang, sfx, signal, on
                 <label for="v7-hunch-input">${isZh ? '先写下你的第一判断再解锁 AI 追问：' : 'Write your own hunch first to unlock AI Socratic card:'}</label>
                 <div class="v7-os-input-row">
                   <input id="v7-hunch-input" type="text" value="${escapeHtml(hunchText)}" placeholder="${isZh ? '输入一句你的判断...' : 'Type your hunch...'}" />
-                  <button type="button" id="v7-hunch-btn">${isZh ? '提交解锁' : 'Commit'}</button>
+                  <button type="button" id="v7-hunch-btn">${isZh ? '提交' : 'Commit'}</button>
                 </div>
                 ${hunchUnlocked ? `<div>${isZh ? '已解锁追问：「哪一类可观测子群最可能证伪你刚才的初始假设？」' : 'Socratic Card: “Which observable subgroup would most sharply falsify your initial hunch?”'}</div>` : ''}
               </div>
             ` : ''}
-            ${app.playable === 'edadreams' ? `<button type="button" class="v7-os-run-btn" data-open-win="edadreams">${isZh ? '启动 EdaDreams 10-Token 探案窗口' : 'Launch EdaDreams.exe Window'}</button>` : ''}
-            ${app.playable === 'lingloom' ? `<button type="button" class="v7-os-run-btn" data-open-win="lingloom">${isZh ? '启动 Lingloom 词卡与拼读窗口' : 'Launch Lingloom.app Window'}</button>` : ''}
+            ${app.playable === 'edadreams' ? `<button type="button" class="v7-os-run-btn" data-open-win="edadreams">${isZh ? '运行 EdaDreams 10-Token 探案窗口' : 'Launch EdaDreams.exe'}</button>` : ''}
+            ${app.playable === 'lingloom' ? `<button type="button" class="v7-os-run-btn" data-open-win="lingloom">${isZh ? '运行 Lingloom 词卡窗口' : 'Launch Lingloom.app'}</button>` : ''}
             <div class="v7-os-links">
-              <a href="${escapeHtml(app.url)}"${app.url.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}>${isZh ? '打开项目' : 'Open App/Repo'}</a>
+              <a href="${escapeHtml(app.url)}"${app.url.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}>${isZh ? '打开应用' : 'Open App'}</a>
               ${app.articleUrl && app.articleUrl !== app.url ? `<a href="${escapeHtml(app.articleUrl)}">${isZh ? '设计文章' : 'Write-up'}</a>` : ''}
               ${app.repoUrl && app.repoUrl !== app.url ? `<a href="${escapeHtml(app.repoUrl)}" target="_blank" rel="noopener">GitHub</a>` : ''}
             </div>
@@ -1102,11 +1092,11 @@ function mountVintageComputer(mountEl, { station, data, getLang, sfx, signal, on
           </div>
           <div class="v7-eda-status">
             ${used > 10
-              ? (isZh ? '上下文溢出 (>10 TOK)！请卸载重名干扰项。' : 'Context overflow (>10 TOK)! Unload generic web noise.')
+              ? (isZh ? '上下文溢出 (>10 TOK)！请卸载干扰项。' : 'Context overflow (>10 TOK)! Unload noise.')
               : solved
-                ? (isZh ? '破案完成 (10/10 TOK)：三条前置证据解锁手机取证链！ ' : 'CASE SOLVED (10/10 TOK): Phone forensics chain unlocked! ')
-                : (isZh ? `已装入 ${truthCount}/3 条真实线索。 ` : `${truthCount}/3 prerequisite leads in context. `)}
-            <a href="${escapeHtml(data.computerApps.find((a) => a.id === 'edadreams')?.url || '/projects/edadreams/')}">${isZh ? '设计全文 ->' : 'Design doc ->'}</a>
+                ? (isZh ? '破案完成 (10/10 TOK)：三条前置证据解锁取证链！ ' : 'CASE SOLVED (10/10 TOK): Forensics chain unlocked! ')
+                : (isZh ? `已装入 ${truthCount}/3 条真实线索。 ` : `${truthCount}/3 true leads loaded. `)}
+            <a href="${escapeHtml(data.computerApps.find((a) => a.id === 'edadreams')?.url || '/projects/edadreams/')}">${isZh ? '设计文章' : 'Design doc'}</a>
           </div>
         </div>
       `;
@@ -1125,7 +1115,7 @@ function mountVintageComputer(mountEl, { station, data, getLang, sfx, signal, on
         </button>
         <div class="v7-os-phonics-row">
           <span>Unit 1: <code>sh-ee-p</code> vs <code>sh-i-p</code> · <code>c-a-t-s</code></span>
-          <button type="button" id="v7-ling-next">${isZh ? '下一张 ->' : 'Next ->'}</button>
+          <button type="button" id="v7-ling-next">${isZh ? '下一张' : 'Next'}</button>
         </div>
       </div>
     `;
@@ -1138,93 +1128,117 @@ function mountVintageComputer(mountEl, { station, data, getLang, sfx, signal, on
     const focusedId = topWinId();
     const openList = Object.values(windows).filter((w) => w.open).sort((a, b) => a.z - b.z);
 
+    let screenInner = '';
+    if (powerState === 'off') {
+      screenInner = `<div class="v7-crt-sleeping"><span>${isZh ? 'CRT 已断电 · 按右下角开关开机' : 'CRT Off · Press power switch below'}</span></div>`;
+    } else if (powerState === 'booting') {
+      screenInner = `
+        <div class="v7-crt-boot-rom">
+          <div>WORKBENCH ROM BIOS v7.04 (C) HOU LABS</div>
+          <div>DEGAUSS COIL ............. OK</div>
+          <div>640K BASE MEMORY ......... OK</div>
+          <div>MOUNTING /Users/yuxin .... READY</div>
+        </div>
+      `;
+    } else {
+      screenInner = `
+        <div class="v7-crt-desktop-root">
+          <header class="v7-os-menubar">
+            <div class="v7-os-menu-left">
+              <span class="v7-os-brand">WorkbenchOS</span>
+              <button type="button" class="${focusedId === 'projects' ? 'is-active' : ''}" data-open-win="projects">${isZh ? '软件库' : 'Projects'}</button>
+              <button type="button" class="${focusedId === 'terminal' ? 'is-active' : ''}" data-open-win="terminal">Terminal.zsh</button>
+              <button type="button" class="${focusedId === 'edadreams' ? 'is-active' : ''}" data-open-win="edadreams">EdaDreams</button>
+              <button type="button" class="${focusedId === 'lingloom' ? 'is-active' : ''}" data-open-win="lingloom">Lingloom</button>
+            </div>
+            <span>640K OK</span>
+          </header>
+
+          <div class="v7-os-workspace" id="v7-os-workspace">
+            <div class="v7-os-icons">
+              <button type="button" class="v7-os-icon-btn" data-open-win="projects">
+                <span class="v7-os-icon-glyph">DIR</span>
+                <span>Projects</span>
+              </button>
+              <button type="button" class="v7-os-icon-btn" data-open-win="terminal">
+                <span class="v7-os-icon-glyph">&gt;_</span>
+                <span>Terminal</span>
+              </button>
+              <button type="button" class="v7-os-icon-btn" data-open-win="edadreams">
+                <span class="v7-os-icon-glyph">10T</span>
+                <span>EdaDreams</span>
+              </button>
+              <button type="button" class="v7-os-icon-btn" data-open-win="lingloom">
+                <span class="v7-os-icon-glyph">ABC</span>
+                <span>Lingloom</span>
+              </button>
+            </div>
+
+            ${openList.map((w) => `
+              <section class="v7-os-floating-win${w.id === focusedId ? ' is-focused' : ''}"
+                data-win-box="${w.id}"
+                style="left:${w.x}px;top:${w.y}px;width:calc(${w.w}% - 6px);height:${w.h}%;z-index:${w.z}"
+                aria-label="${escapeHtml(isZh ? w.titleZh : w.titleEn)}">
+                <header class="v7-os-titlebar" data-drag-win="${w.id}">
+                  <span class="v7-os-win-title">${escapeHtml(isZh ? w.titleZh : w.titleEn)}</span>
+                  <button type="button" class="v7-os-close-box" data-close-win="${w.id}"
+                    aria-label="${escapeHtml(`Close ${isZh ? w.titleZh : w.titleEn}`)}"><span aria-hidden="true">x</span></button>
+                </header>
+                <div class="v7-os-win-body">
+                  ${buildWinBody(w.id, isZh)}
+                </div>
+              </section>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
     mountEl.innerHTML = `
-      <div class="v7-object-scene" style="background-image:url('${escapeHtml(station.art)}')">
-        <button type="button" class="v7-brass-back" id="v7-station-back">
-          ${escapeHtml(isZh ? `<- ${station.returnLabel.zh} (Esc)` : `<- ${station.returnLabel.en} (Esc)`)}
-        </button>
+      <div class="v7-object-scene" data-station="computer" style="background-image:url('${escapeHtml(station.art)}')">
+        ${renderBrassBackButton(station, isZh)}
 
         <div class="v7-crt-screen-bezel" role="region" aria-label="WorkbenchOS 7.0 CRT Monitor">
-          ${poweredOn ? `
-            <div class="v7-crt-desktop-root">
-              <header class="v7-os-menubar">
-                <div class="v7-os-menu-left">
-                  <span class="v7-os-brand">WorkbenchOS</span>
-                  <button type="button" class="${focusedId === 'projects' ? 'is-active' : ''}" data-open-win="projects">${isZh ? '软件库' : 'Projects'}</button>
-                  <button type="button" class="${focusedId === 'terminal' ? 'is-active' : ''}" data-open-win="terminal">Terminal.zsh</button>
-                  <button type="button" class="${focusedId === 'edadreams' ? 'is-active' : ''}" data-open-win="edadreams">EdaDreams</button>
-                  <button type="button" class="${focusedId === 'lingloom' ? 'is-active' : ''}" data-open-win="lingloom">Lingloom</button>
-                </div>
-                <span>640K OK</span>
-              </header>
-
-              <div class="v7-os-workspace" id="v7-os-workspace">
-                <!-- Desktop Icons -->
-                <div class="v7-os-icons">
-                  <button type="button" class="v7-os-icon-btn" data-open-win="projects">
-                    <span class="v7-os-icon-glyph">DIR</span>
-                    <span>Projects</span>
-                  </button>
-                  <button type="button" class="v7-os-icon-btn" data-open-win="terminal">
-                    <span class="v7-os-icon-glyph">&gt;_</span>
-                    <span>Terminal</span>
-                  </button>
-                  <button type="button" class="v7-os-icon-btn" data-open-win="edadreams">
-                    <span class="v7-os-icon-glyph">10T</span>
-                    <span>EdaDreams</span>
-                  </button>
-                  <button type="button" class="v7-os-icon-btn" data-open-win="lingloom">
-                    <span class="v7-os-icon-glyph">ABC</span>
-                    <span>Lingloom</span>
-                  </button>
-                </div>
-
-                <!-- Overlapping Draggable Retro OS Windows -->
-                ${openList.map((w) => `
-                  <section class="v7-os-floating-win${w.id === focusedId ? ' is-focused' : ''}"
-                    data-win-box="${w.id}"
-                    style="left:${w.x}px;top:${w.y}px;width:calc(${w.w}% - 6px);height:${w.h}%;z-index:${w.z}"
-                    aria-label="${escapeHtml(isZh ? w.titleZh : w.titleEn)}">
-                    <header class="v7-os-titlebar" data-drag-win="${w.id}">
-                      <span class="v7-os-win-title">${escapeHtml(isZh ? w.titleZh : w.titleEn)}</span>
-                      <button type="button" class="v7-os-close-box" data-close-win="${w.id}"
-                        aria-label="${escapeHtml(`Close ${isZh ? w.titleZh : w.titleEn}`)}"><span aria-hidden="true">x</span></button>
-                    </header>
-                    <div class="v7-os-win-body">
-                      ${buildWinBody(w.id, isZh)}
-                    </div>
-                  </section>
-                `).join('')}
-              </div>
-            </div>
-          ` : `
-            <div class="v7-crt-sleeping">
-              <span>${isZh ? 'CRT 显像管已断电 · 点击右下角实体电源键开机' : 'CRT Phosphor Off · Press monitor power switch below to boot'}</span>
-            </div>
-          `}
+          ${screenInner}
           <div class="v7-crt-scanlines" aria-hidden="true"></div>
         </div>
 
-        <!-- Physical CRT Bezel Power Button -->
         <button type="button" class="v7-crt-power-btn" id="v7-crt-power"
-          aria-pressed="${poweredOn ? 'true' : 'false'}"
+          aria-pressed="${powerState !== 'off' ? 'true' : 'false'}"
           aria-label="${isZh ? 'CRT 显示器电源开关' : 'CRT monitor power switch'}"></button>
 
-        <!-- Painted Floppy Disk Box on Right Desk -->
         <button type="button" class="v7-floppy-box-hit" id="v7-insert-floppy"
-          aria-label="${isZh ? '插入右侧磁盘盒中的 3.5 寸软盘启动 EdaDreams' : 'Insert 3.5-inch floppy disk from desk tray to boot EdaDreams'}"></button>
+          aria-label="${isZh ? '插入磁盘盒 3.5 寸软盘启动 EdaDreams' : 'Insert 3.5-inch floppy disk from desk tray to boot EdaDreams'}"></button>
       </div>
     `;
 
     mountEl.querySelector('#v7-station-back').addEventListener('click', () => onExit(), { signal });
     mountEl.querySelector('#v7-crt-power').addEventListener('click', () => {
-      poweredOn = !poweredOn;
-      sfx.playCrtPower(poweredOn);
-      render();
+      clearTimeout(bootTimer);
+      if (powerState !== 'off') {
+        powerState = 'off';
+        sfx.playCrtPower(false);
+        render();
+      } else {
+        sfx.playCrtPower(true);
+        if (reducedMotion) {
+          powerState = 'desktop';
+          render();
+        } else {
+          powerState = 'booting';
+          render();
+          bootTimer = setTimeout(() => {
+            if (signal?.aborted) return;
+            powerState = 'desktop';
+            render();
+          }, 520);
+        }
+      }
     }, { signal });
 
     mountEl.querySelector('#v7-insert-floppy').addEventListener('click', () => {
-      if (!poweredOn) poweredOn = true;
+      clearTimeout(bootTimer);
+      powerState = 'desktop';
       openOrFocusWin('edadreams');
       sfx.playSwitchSnap();
       render();
@@ -1272,6 +1286,7 @@ function mountVintageComputer(mountEl, { station, data, getLang, sfx, signal, on
         const ws = mountEl.querySelector('#v7-os-workspace');
         if (!w || !ws) return;
         w.z = ++zTop;
+        try { bar.setPointerCapture(e.pointerId); } catch {}
         dragWin = {
           id,
           startX: e.clientX,
@@ -1375,21 +1390,21 @@ function mountVintageComputer(mountEl, { station, data, getLang, sfx, signal, on
   }, { signal });
 
   window.addEventListener('pointerup', () => { dragWin = null; }, { signal });
+  window.addEventListener('pointercancel', () => { dragWin = null; }, { signal });
 
+  signal?.addEventListener('abort', () => clearTimeout(bootTimer));
   mountEl.addEventListener('v7:lang', render, { signal });
   sfx.playCrtPower(true);
   render();
 }
 
 // ---------------------------------------------------------------------------
-// 7. GEEK WORKSHOP · HARDWARE WORKBENCH (closeup-workbench.webp)
-//    Demand-driven Phosphor Oscilloscope (0 rAF when BUS POWER OFF) + PCB Rigs
+// 7. GEEK WORKSHOP · HARDWARE WORKBENCH (Anodized Scope + Taped Cyanotype Blueprint)
 // ---------------------------------------------------------------------------
 function mountHardwareBench(mountEl, { station, data, getLang, sfx, signal, reducedMotion, onExit }) {
   let benchOn = true;
   let rigIdx = 0;
   let wakeActive = false;
-  let caliperMm = 42.5;
   let rafId = 0;
   let phase = 0;
 
@@ -1408,7 +1423,7 @@ function mountHardwareBench(mountEl, { station, data, getLang, sfx, signal, redu
       const g = c.getContext('2d');
       const w = c.width;
       const h = c.height;
-      g.fillStyle = '#0e221b';
+      g.fillStyle = '#0b1c16';
       g.fillRect(0, 0, w, h);
       g.strokeStyle = 'rgba(110, 210, 165, 0.16)';
       g.lineWidth = 1;
@@ -1421,7 +1436,7 @@ function mountHardwareBench(mountEl, { station, data, getLang, sfx, signal, redu
         g.beginPath();
         for (let x = 0; x < w; x++) {
           const t = (x / w) * Math.PI * 6 + phase;
-          const amp = rigIdx === 0 ? 18 : rigIdx === 1 ? (wakeActive ? 25 : 9) : 13;
+          const amp = rigIdx === 0 ? 18 : (wakeActive ? 25 : 9);
           const mod = rigIdx === 0 ? Math.sin(t * 2.5) * 6 : (wakeActive ? Math.cos(t * 4.1) * 7 : 0);
           const y = h * 0.5 + Math.sin(t) * amp + mod;
           if (x === 0) g.moveTo(x, y);
@@ -1437,7 +1452,6 @@ function mountHardwareBench(mountEl, { station, data, getLang, sfx, signal, redu
       }
     }
 
-    // Demand-driven: ONLY request next frame while oscilloscope bus power is ON and motion allowed!
     if (benchOn && !reducedMotion && !signal?.aborted) {
       phase += 0.08;
       rafId = requestAnimationFrame(drawScopeFrame);
@@ -1447,15 +1461,14 @@ function mountHardwareBench(mountEl, { station, data, getLang, sfx, signal, redu
   function render() {
     stopScopeLoop();
     const isZh = getLang() === 'zh';
-    const rig = data.hardwareProjects[rigIdx];
+    const rig = data.hardwareProjects[rigIdx] || data.hardwareProjects[0];
 
     mountEl.innerHTML = `
-      <div class="v7-object-scene" style="background-image:url('${escapeHtml(station.art)}')">
-        <button type="button" class="v7-brass-back" id="v7-station-back">
-          ${escapeHtml(isZh ? `<- ${station.returnLabel.zh} (Esc)` : `<- ${station.returnLabel.en} (Esc)`)}
-        </button>
+      <div class="v7-object-scene" data-station="bench" style="background-image:url('${escapeHtml(station.art)}')">
+        ${renderBrassBackButton(station, isZh)}
 
         <div class="v7-mat-workspace">
+          <!-- Anodized aluminum oscilloscope chassis resting on the blue ESD mat -->
           <div class="v7-scope-chassis">
             <div class="v7-scope-header">
               <span>BENCH SCOPE · CH1/CH2</span>
@@ -1463,9 +1476,9 @@ function mountHardwareBench(mountEl, { station, data, getLang, sfx, signal, redu
                 ${benchOn ? (isZh ? '总线电源：开' : 'BUS POWER: ON') : (isZh ? '总线电源：关' : 'BUS POWER: OFF')}
               </button>
             </div>
-            <canvas id="v7-scope-canvas" width="300" height="88"></canvas>
+            <canvas id="v7-scope-canvas" width="280" height="84"></canvas>
 
-            <div class="v7-pcb-cartridges" role="group" aria-label="${isZh ? '实验台硬件测试板' : 'Hardware prototype modules'}">
+            <div class="v7-pcb-cartridges" role="group" aria-label="${isZh ? '实验台硬件原型板' : 'Hardware prototype cartridges'}">
               ${data.hardwareProjects.map((r, i) => `
                 <button type="button" class="v7-pcb-btn${i === rigIdx ? ' is-plugged' : ''}"
                   data-rig="${i}" aria-pressed="${i === rigIdx ? 'true' : 'false'}">
@@ -1475,36 +1488,32 @@ function mountHardwareBench(mountEl, { station, data, getLang, sfx, signal, redu
             </div>
           </div>
 
-          <article class="v7-lab-notebook" aria-label="${escapeHtml(rig.name[isZh ? 'zh' : 'en'])}">
-            <span class="v7-ms-tag">${escapeHtml(`${rig.code} · ${rig.spec[isZh ? 'zh' : 'en']}`)}</span>
+          <!-- Cyanotype engineering schematic & Polaroid test print taped directly onto the blue cutting mat -->
+          <article class="v7-cyanotype-blueprint" aria-label="${escapeHtml(rig.name[isZh ? 'zh' : 'en'])}">
+            <span class="v7-cyanotype-kicker">${escapeHtml(`${rig.code} // ${rig.spec[isZh ? 'zh' : 'en']}`)}</span>
             <h2>${escapeHtml(rig.name[isZh ? 'zh' : 'en'])}</h2>
             <p>${escapeHtml(rig.summary[isZh ? 'zh' : 'en'])}</p>
 
             ${rig.image ? `
-              <figure class="v7-hw-photo">
+              <div class="v7-polaroid-clip">
                 <img src="${escapeHtml(rig.image)}" alt="${escapeHtml(rig.imageCaption[isZh ? 'zh' : 'en'])}" loading="lazy" />
-                <figcaption>${escapeHtml(rig.imageCaption[isZh ? 'zh' : 'en'])}</figcaption>
-              </figure>
-            ` : `
-              <div>
-                <label for="v7-caliper-range">${isZh ? `左侧黄铜游标卡尺读数：${caliperMm.toFixed(1)} mm` : `Left Brass Vernier Caliper Reading: ${caliperMm.toFixed(1)} mm`}</label>
-                <input id="v7-caliper-range" type="range" min="0" max="100" step="0.5" value="${caliperMm}" style="width:100%" />
+                <p>${escapeHtml(rig.imageCaption[isZh ? 'zh' : 'en'])}</p>
               </div>
-            `}
+            ` : ''}
 
             ${rig.id === 'hw-supernono' ? `
               <div>
                 <button type="button" class="v7-brass-lever-btn" id="v7-wake-test" aria-pressed="${wakeActive ? 'true' : 'false'}">
                   ${wakeActive
-                    ? (isZh ? '回声门控已闭合（等待扬声器播完）· 点击恢复持续转写' : 'Speaker Echo-Gate Active · Click to resume transcript')
-                    : (isZh ? '触发唤醒词「嘿 Nono」测试双语音分流' : 'Trigger “Hey Nono” Wake-Word Audio Router')}
+                    ? (isZh ? '回声门控已闭合 · 点击恢复持续转写' : 'Speaker Echo-Gate Engaged · Resume Transcript')
+                    : (isZh ? '触发唤醒词「嘿 Nono」测试双语音链路' : 'Trigger “Hey Nono” Wake-Word Router')}
                 </button>
               </div>
             ` : ''}
 
-            <footer class="v7-page-foot">
-              <a class="v7-ink-link" href="${escapeHtml(rig.url)}">${isZh ? '查看完整硬件与系统记录 ->' : 'Open full engineering note ->'}</a>
-            </footer>
+            <div>
+              <a class="v7-blueprint-link" href="${escapeHtml(rig.url)}">${isZh ? '打开完整架构说明' : 'Open system schematic write-up'}</a>
+            </div>
           </article>
         </div>
       </div>
@@ -1526,11 +1535,6 @@ function mountHardwareBench(mountEl, { station, data, getLang, sfx, signal, redu
     mountEl.querySelector('#v7-wake-test')?.addEventListener('click', () => {
       wakeActive = !wakeActive;
       sfx.playSwitchSnap();
-      render();
-    }, { signal });
-    mountEl.querySelector('#v7-caliper-range')?.addEventListener('input', (e) => {
-      caliperMm = Number(e.target.value);
-      sfx.playGlobeTick(1);
       render();
     }, { signal });
 

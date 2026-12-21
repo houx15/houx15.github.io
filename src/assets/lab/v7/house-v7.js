@@ -1,7 +1,7 @@
 // Homepage v7 Spatial World Engine (/lab/house/)
-// 4-Room Connected Cutaway House + 2 Exterior Portals, Symmetric Continuous Optical Zoom (0.5x <-> 1.0-1.75x <-> 2.5x),
-// Preloaded Object Dolly Transitions, Demand-Driven Idle-Zero Render Loop, Centralized AbortController Lifecycle,
-// Zero Modals, Zero Card Overlays, Zero Bottom Bar.
+// Unified 4-Room Cutaway House Floor Plan (floorplan-v7.webp) + 4 Connected Room Paintings + 2 Exterior Portals,
+// True Isometric Hinged Door Swings Revealing Painted Scenes Beyond, Symmetric Continuous Optical Zoom,
+// Demand-Driven Idle-Zero Render Loop, Centralized AbortController Lifecycle, Full-Width Mobile Switcher & Portrait Fit.
 
 import { getLabLang } from '../lab-common.js';
 import { createHouseV7Sfx } from './sfx.js';
@@ -17,7 +17,6 @@ function lerp(a, b, t) {
   return a + (b - a) * t;
 }
 
-// Softly feather outer parchment rim so 4:3 room cutaways blend seamlessly into #efe4ce cold-press cotton background
 function buildFeatheredCutaway(img) {
   const w = img.naturalWidth || IMG_W;
   const h = img.naturalHeight || IMG_H;
@@ -27,8 +26,8 @@ function buildFeatheredCutaway(img) {
   const g = c.getContext('2d');
   g.drawImage(img, 0, 0, w, h);
 
-  const rx = Math.round(w * 0.085);
-  const ry = Math.round(h * 0.065);
+  const rx = Math.round(w * 0.075);
+  const ry = Math.round(h * 0.058);
   g.globalCompositeOperation = 'destination-out';
 
   const lg = g.createLinearGradient(0, 0, rx, 0);
@@ -72,6 +71,67 @@ function preloadImageAsset(url) {
   return p;
 }
 
+// Cache exact 4-corner isometric door-leaf cutouts so zero wall or floor triangles ever move with the door
+const doorSpriteCache = new Map();
+function getDoorLeafSprite(roomImg, door) {
+  const key = `${roomImg.src}:${door.id}`;
+  if (doorSpriteCache.has(key)) return doorSpriteCache.get(key);
+
+  const iw = roomImg.naturalWidth || IMG_W;
+  const ih = roomImg.naturalHeight || IMG_H;
+  const lf = door.leaf;
+  const px0 = lf.x0 * iw;
+  const px1 = lf.x1 * iw;
+  const pyTop0 = lf.yTop0 * ih;
+  const pyTop1 = lf.yTop1 * ih;
+  const pyBot0 = lf.yBot0 * ih;
+  const pyBot1 = lf.yBot1 * ih;
+  const archPad = lf.arched ? (pyBot0 - pyTop0) * 0.14 : 0;
+
+  const minY = Math.min(pyTop0, pyTop1) - archPad;
+  const maxY = Math.max(pyBot0, pyBot1);
+  const cw = Math.max(16, Math.round(px1 - px0));
+  const ch = Math.max(32, Math.round(maxY - minY));
+
+  const c = document.createElement('canvas');
+  c.width = cw;
+  c.height = ch;
+  const g = c.getContext('2d');
+
+  const lx0 = 0;
+  const lx1 = cw;
+  const lyTop0 = pyTop0 - minY;
+  const lyTop1 = pyTop1 - minY;
+  const lyBot0 = pyBot0 - minY;
+  const lyBot1 = pyBot1 - minY;
+
+  g.beginPath();
+  g.moveTo(lx0, lyTop0);
+  if (lf.arched) {
+    g.quadraticCurveTo(cw * 0.5, Math.min(lyTop0, lyTop1) - archPad * 1.15, lx1, lyTop1);
+  } else {
+    g.lineTo(lx1, lyTop1);
+  }
+  g.lineTo(lx1, lyBot1);
+  g.lineTo(lx0, lyBot0);
+  g.closePath();
+  g.clip();
+  g.drawImage(roomImg, px0, minY, px1 - px0, maxY - minY, 0, 0, cw, ch);
+
+  const sprite = {
+    canvas: c,
+    cw,
+    ch,
+    lyTop0,
+    lyTop1,
+    lyBot0,
+    lyBot1,
+    archPad,
+  };
+  doorSpriteCache.set(key, sprite);
+  return sprite;
+}
+
 async function initHouseV7() {
   const stageEl = document.getElementById('v7-stage');
   const canvas = document.getElementById('v7-canvas');
@@ -86,11 +146,10 @@ async function initHouseV7() {
   const soundLabel = document.getElementById('v7-sound-label');
   if (!stageEl || !canvas || !hotspotLayer || !closeupStage || !closeupMount) return;
 
-  // Dynamically size #v7-stage from the actual .lab-topbar height so portrait mobile has zero unexpected overflow
   const topbarEl = document.querySelector('.lab-topbar');
   function syncHeaderHeight() {
     if (!topbarEl) return;
-    const h = Math.ceil(topbarEl.getBoundingClientRect().height || 46);
+    const h = Math.ceil(topbarEl.getBoundingClientRect().height || 44);
     document.documentElement.style.setProperty('--v7-header-h', `${h}px`);
   }
   syncHeaderHeight();
@@ -110,7 +169,6 @@ async function initHouseV7() {
   const roomsById = new Map(data.rooms.map((r) => [r.id, r]));
   const stationsById = new Map(data.stations.map((s) => [s.id, s]));
 
-  // Demand-driven render scheduler (0 rAF ticks when camera & transitions settle!)
   let rafId = 0;
   function requestRender() {
     if (!rafId) {
@@ -118,12 +176,11 @@ async function initHouseV7() {
     }
   }
 
-  // Lazy-loaded room image cache (only study-v7.webp loads at startup)
+  // Lazy-loaded room & unified floorplan artwork cache (only study-v7.webp loads at startup)
   const roomImages = new Map();
-  function ensureRoomArt(roomId) {
-    const room = roomsById.get(roomId);
-    if (!room) return null;
-    const rec = roomImages.get(roomId);
+  function ensureArtRecord(key, url) {
+    if (!url) return null;
+    const rec = roomImages.get(key);
     if (rec) return rec.ready ? rec : null;
     const img = new Image();
     const entry = { img, feathered: null, ready: false };
@@ -134,12 +191,19 @@ async function initHouseV7() {
       syncHotspots(true);
       requestRender();
     };
-    img.src = room.art;
-    roomImages.set(roomId, entry);
+    img.src = url;
+    roomImages.set(key, entry);
     return null;
   }
 
-  const visitedRooms = new Set();
+  function ensureRoomArt(roomId) {
+    const room = roomsById.get(roomId);
+    return room ? ensureArtRecord(roomId, room.art) : null;
+  }
+
+  function ensureFloorplanArt() {
+    return ensureArtRecord('__floorplan__', data.floorplanArt || '/assets/lab/v7/art/floorplan-v7.webp');
+  }
 
   const state = {
     mode: 'room', // 'floorplan' | 'room' | 'station' | 'portal'
@@ -156,8 +220,7 @@ async function initHouseV7() {
     activePortalId: null,
     lastFocusedHotspotId: null,
     reducedMotion: motionQuery.matches,
-    doorTransition: null, // { door, start, duration, onDone }
-    roomCrossfade: null,  // { prevRoomId, start, duration }
+    doorSwing: null, // { door, destImg, start, duration, onDone }
     mountedView: null,
     overlayAbort: null,
     openSeq: 0,
@@ -172,7 +235,6 @@ async function initHouseV7() {
 
   ensureRoomArt('study');
 
-  // Keep camera pan strictly inside the painted isometric cutaway bounds so edges never drift into empty space
   function clampPanForZoom(px, py, z) {
     if (z <= 1.02) return { x: 0.5, y: 0.5 };
     const maxOffsetX = Math.min(0.24, (z - 1.0) * 0.24);
@@ -200,8 +262,8 @@ async function initHouseV7() {
       const rm = roomsById.get(state.room);
       if (state.mode === 'floorplan') {
         captionPlaque.textContent = isZh
-          ? '全屋剖面总览 (0.5x) · 点击任意房间或双指/滚轮放大进入'
-          : 'Whole-House Cutaway (0.5x) · Click or zoom into any wing to enter';
+          ? '全屋立体剖面 (0.5x) · 点击任意房间或滚轮/双指放大进入'
+          : 'Unified Cutaway House (0.5x) · Tap or zoom into any room to step inside';
       } else if (rm) {
         captionPlaque.textContent = `${rm.name[isZh ? 'zh' : 'en']} — ${rm.subtitle[isZh ? 'zh' : 'en']}`;
       }
@@ -214,69 +276,47 @@ async function initHouseV7() {
     }
   }
 
-  // Compute where the 1152x864 room painting lands on the viewport canvas.
-  // On portrait phones, expand slightly past the outer parchment margins so the isometric room fills the screen width cleanly.
-  function computeRoomDrawRect(vw, vh, zoomVal, px, py) {
+  // On portrait phones, scale the cutaway past its outer parchment margins so the isometric walls span edge-to-edge across 390px!
+  function computeRoomDrawRect(vw, vh, zoomVal, px, py, isFloorplan = false) {
     const isNarrowPortrait = vw < 640 && vh > vw;
-    const fitScale = isNarrowPortrait
-      ? Math.min((vw * 1.18) / IMG_W, (vh * 0.88) / IMG_H)
-      : Math.min((vw * 0.96) / IMG_W, (vh * 0.94) / IMG_H);
+    let fitScale;
+    if (isFloorplan) {
+      fitScale = isNarrowPortrait
+        ? Math.min((vw * 1.16) / IMG_W, (vh * 0.86) / IMG_H)
+        : Math.min((vw * 0.94) / IMG_W, (vh * 0.93) / IMG_H);
+    } else {
+      fitScale = isNarrowPortrait
+        ? Math.min((vw * 1.29) / IMG_W, (vh * 0.88) / IMG_H)
+        : Math.min((vw * 0.96) / IMG_W, (vh * 0.94) / IMG_H);
+    }
     const scale = fitScale * zoomVal;
     const dw = IMG_W * scale;
     const dh = IMG_H * scale;
-    const centerY = isNarrowPortrait ? vh * 0.49 : vh * 0.515;
+    const centerY = isNarrowPortrait ? vh * 0.475 : vh * 0.515;
     const dx = vw * 0.5 - px * dw;
     const dy = centerY - py * dh;
     return { dx, dy, dw, dh, scale };
   }
 
-  // Compute 2x2 Architectural Cutaway Floor Plan without card borders or dashed lines
-  function computeFloorplanRects(vw, vh) {
-    const isPortrait = vw < 700;
-    const topSafe = isPortrait ? 58 : 66;
-    const botSafe = isPortrait ? 38 : 26;
-    const availW = vw - (isPortrait ? 8 : 44);
-    const availH = vh - topSafe - botSafe;
-    // Slight overlap of outer feathered parchment rims makes the 4 wings read as one cohesive multi-wing house
-    const cellW = availW * 0.53;
-    const cellH = availH * 0.53;
-    const scale = Math.min(cellW / IMG_W, cellH / IMG_H);
-    const rw = IMG_W * scale;
-    const rh = IMG_H * scale;
-    const stepX = rw * 0.88;
-    const stepY = rh * 0.90;
-    const totalW = stepX + rw;
-    const totalH = stepY + rh;
-    const startX = (vw - totalW) * 0.5;
-    const startY = topSafe + (availH - totalH) * 0.5;
-
-    return data.rooms.map((r) => ({
-      room: r,
-      x: startX + r.grid.col * stepX,
-      y: startY + r.grid.row * stepY,
-      w: rw,
-      h: rh,
-    }));
-  }
-
-  function triggerFirstVisitSweep(roomId) {
-    if (state.reducedMotion || visitedRooms.has(roomId)) return;
-    visitedRooms.add(roomId);
+  function triggerAffordanceSweep() {
+    if (state.reducedMotion) return;
     requestAnimationFrame(() => {
-      hotspotLayer.classList.remove('is-first-sweep');
+      hotspotLayer.classList.remove('is-affordance-sweep');
       void hotspotLayer.offsetWidth;
-      hotspotLayer.classList.add('is-first-sweep');
+      hotspotLayer.classList.add('is-affordance-sweep');
     });
   }
 
   function enterFloorPlan() {
     closeActiveOverlay(false);
+    ensureFloorplanArt();
     state.mode = 'floorplan';
-    state.targetZoom = 0.52;
+    state.zoom = state.reducedMotion ? 1.0 : Math.max(0.88, Math.min(1.12, state.zoom));
+    state.targetZoom = 1.0;
+    state.panX = 0.5;
+    state.panY = 0.5;
     state.targetPanX = 0.5;
     state.targetPanY = 0.5;
-    if (state.reducedMotion) state.zoom = 0.52;
-    for (const r of data.rooms) ensureRoomArt(r.id);
     updateRoomTabsUI();
     setCaption(null);
     syncHotspots(true);
@@ -285,8 +325,6 @@ async function initHouseV7() {
 
   function enterRoom(roomId, { viaDoor = false } = {}) {
     if (!roomsById.has(roomId)) return;
-    const prevRoom = state.room;
-    const wasRoom = state.mode === 'room';
     closeActiveOverlay(false);
     ensureRoomArt(roomId);
     state.mode = 'room';
@@ -294,43 +332,38 @@ async function initHouseV7() {
     state.targetZoom = 1.0;
     state.targetPanX = 0.5;
     state.targetPanY = 0.5;
-
-    if (viaDoor && wasRoom && prevRoom !== roomId && !state.reducedMotion) {
-      state.roomCrossfade = { prevRoomId: prevRoom, start: performance.now(), duration: 280 };
-      state.zoom = 1.06;
-      state.panX = 0.5;
-      state.panY = 0.5;
-    } else {
-      state.zoom = state.reducedMotion ? 1.0 : Math.min(state.zoom, 0.92);
-      state.panX = 0.5;
-      state.panY = 0.5;
-    }
+    state.zoom = state.reducedMotion ? 1.0 : (viaDoor ? 0.95 : 0.93);
+    state.panX = 0.5;
+    state.panY = 0.5;
 
     updateRoomTabsUI();
     setCaption(null);
     syncHotspots(true);
-    triggerFirstVisitSweep(roomId);
+    triggerAffordanceSweep();
     requestRender();
   }
 
-  // Painted doorway transition: warm threshold illumination + gentle camera approach (zero flat code-drawn rectangles)
-  function activateDoor(door) {
-    if (state.doorTransition) return;
+  // Real Hinged Isometric Wooden Door Opening: swings the painted wooden door leaf on its vertical hinge
+  // to reveal the actual painted destination room or mountain/galaxy vista behind the doorway!
+  async function activateDoor(door) {
+    if (state.doorSwing) return;
     state.lastFocusedHotspotId = door.id;
     sfx.playDoorOpen(door.kind);
 
-    // Preload destination artwork immediately during approach
-    if (door.to === 'mountains') {
-      preloadImageAsset('/assets/lab/v7/art/mountains-v7.webp');
-    } else if (door.to === 'galaxy') {
-      preloadImageAsset('/assets/lab/v7/art/galaxy-bg.webp');
-      preloadImageAsset('/assets/lab/v7/art/galaxy-globe-tex.webp');
-    } else if (roomsById.has(door.to)) {
+    let destUrl = null;
+    if (door.to === 'mountains') destUrl = '/assets/lab/v7/art/mountains-v7.webp';
+    else if (door.to === 'galaxy') destUrl = '/assets/lab/v7/art/galaxy-bg.webp';
+    else if (roomsById.has(door.to)) {
       ensureRoomArt(door.to);
+      destUrl = roomsById.get(door.to).art;
+    }
+
+    if (door.to === 'galaxy') {
+      preloadImageAsset('/assets/lab/v7/art/galaxy-globe-tex.webp');
     }
 
     const finishDoor = () => {
-      state.doorTransition = null;
+      state.doorSwing = null;
       if (door.to === 'mountains' || door.to === 'galaxy') {
         openPortal(door.to);
       } else {
@@ -338,29 +371,177 @@ async function initHouseV7() {
       }
     };
 
-    if (state.reducedMotion) {
+    if (state.reducedMotion || !door.leaf) {
       finishDoor();
       return;
     }
 
+    const destImg = await preloadImageAsset(destUrl);
+    if (state.mode !== 'room') return;
+
     const clamped = clampPanForZoom(
       door.box.x + door.box.w * 0.5,
       door.box.y + door.box.h * 0.5,
-      1.36
+      1.42
     );
     state.targetPanX = clamped.x;
     state.targetPanY = clamped.y;
-    state.targetZoom = 1.36;
-    state.doorTransition = {
+    state.targetZoom = 1.42;
+    state.doorSwing = {
       door,
+      destImg,
       start: performance.now(),
-      duration: 300,
+      duration: 520,
       onDone: finishDoor,
     };
     requestRender();
   }
 
-  // Open an in-world close-up object view at 2.5x optical zoom with centralized AbortController cleanup
+  function drawIsometricHingedDoor(roomImg, dr, door, destImg, progress) {
+    const lf = door.leaf;
+    if (!lf) return;
+    const sprite = getDoorLeafSprite(roomImg, door);
+
+    const ax0 = dr.dx + lf.x0 * dr.dw;
+    const ax1 = dr.dx + lf.x1 * dr.dw;
+    const ayTop0 = dr.dy + lf.yTop0 * dr.dh;
+    const ayTop1 = dr.dy + lf.yTop1 * dr.dh;
+    const ayBot0 = dr.dy + lf.yBot0 * dr.dh;
+    const ayBot1 = dr.dy + lf.yBot1 * dr.dh;
+    const archScreenPad = lf.arched ? (ayBot0 - ayTop0) * 0.14 : 0;
+
+    // 1. Reveal the REAL painted destination room / snowy mountains / Milky Way inside the doorway opening!
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(ax0, ayTop0);
+    if (lf.arched) {
+      ctx.quadraticCurveTo((ax0 + ax1) * 0.5, Math.min(ayTop0, ayTop1) - archScreenPad * 1.15, ax1, ayTop1);
+    } else {
+      ctx.lineTo(ax1, ayTop1);
+    }
+    ctx.lineTo(ax1, ayBot1);
+    ctx.lineTo(ax0, ayBot0);
+    ctx.closePath();
+    ctx.clip();
+
+    const openMinY = Math.min(ayTop0, ayTop1) - archScreenPad;
+    const openMaxY = Math.max(ayBot0, ayBot1);
+    const openW = ax1 - ax0;
+    const openH = openMaxY - openMinY;
+
+    if (destImg) {
+      const iw = destImg.naturalWidth || 1280;
+      const ih = destImg.naturalHeight || 720;
+      // Frame an interior/vista slice of the painted destination (never the cutaway exterior roof border)
+      const DOOR_PEEK_CROPS = {
+        study: { x: 0.29, y: 0.31, w: 0.24, h: 0.43 },
+        workshop: { x: 0.31, y: 0.34, w: 0.24, h: 0.42 },
+        studio: { x: 0.42, y: 0.30, w: 0.20, h: 0.42 },
+        factory: { x: 0.33, y: 0.31, w: 0.24, h: 0.43 },
+        mountains: { x: 0.32, y: 0.14, w: 0.36, h: 0.56 },
+        galaxy: { x: 0.25, y: 0.16, w: 0.50, h: 0.66 },
+      };
+      const crop = DOOR_PEEK_CROPS[door.to] || { x: 0.30, y: 0.30, w: 0.30, h: 0.42 };
+      const sx = iw * crop.x;
+      const sy = ih * crop.y;
+      const sw = iw * crop.w;
+      const sh = ih * crop.h;
+      const cover = Math.max(openW / sw, openH / sh) * 1.06;
+      const bw = sw * cover;
+      const bh = sh * cover;
+      ctx.drawImage(destImg, sx, sy, sw, sh, ax0 + (openW - bw) * 0.5, openMinY + (openH - bh) * 0.48, bw, bh);
+    }
+
+    // Subtle oak jamb thickness & lintel depth shadow inside doorway frame
+    ctx.strokeStyle = 'rgba(43, 25, 13, 0.55)';
+    ctx.lineWidth = Math.max(3, openW * 0.08);
+    ctx.stroke();
+    ctx.restore();
+
+    // 2. Swing the exact cut-out wooden door leaf around its vertical hinge edge!
+    const swingEase = 1 - Math.pow(1 - Math.min(1, progress * 1.15), 2.6);
+    const hingeLeft = lf.hinge === 'left';
+    const hx = hingeLeft ? ax0 : ax1;
+    const hTop = hingeLeft ? ayTop0 : ayTop1;
+    const hBot = hingeLeft ? ayBot0 : ayBot1;
+    const fx0 = hingeLeft ? ax1 : ax0;
+    const fTop0 = hingeLeft ? ayTop1 : ayTop0;
+    const fBot0 = hingeLeft ? ayBot1 : ayBot0;
+
+    const vx0 = fx0 - hx;
+    const vy0 = fTop0 - hTop;
+    const isoScaleY = 0.58;
+    const radius = Math.hypot(vx0, vy0 / isoScaleY);
+    const theta0 = Math.atan2(vy0 / isoScaleY, vx0);
+
+    // Swing inward into the room along the oak floor plane
+    const swingSign = lf.wall === 'left' ? 1 : (hingeLeft ? 1 : -1);
+    const maxAngle = lf.maxAngle || 1.22;
+    const theta = theta0 + swingSign * swingEase * maxAngle;
+    const vx = radius * Math.cos(theta);
+    const vy = radius * Math.sin(theta) * isoScaleY;
+
+    // Soft cast shadow on the floorboards under the swinging door leaf
+    ctx.save();
+    ctx.fillStyle = `rgba(38, 22, 10, ${(0.18 * swingEase).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.moveTo(hx, hBot);
+    ctx.lineTo(fx0, fBot0);
+    ctx.lineTo(hx + vx, hBot + vy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Affine mapping from sprite coordinates -> swung isometric door leaf
+    // Hinge vertical line in sprite: x_s = hingeLeft ? 0 : cw, y_s in [lyHingeTop, lyHingeBot]
+    // Free vertical line in sprite:  x_s = hingeLeft ? cw : 0, y_s in [lyFreeTop, lyFreeBot]
+    const lyHTop = hingeLeft ? sprite.lyTop0 : sprite.lyTop1;
+    const lyHBot = hingeLeft ? sprite.lyBot0 : sprite.lyBot1;
+    const lyFTop = hingeLeft ? sprite.lyTop1 : sprite.lyTop0;
+    const vScale = (hBot - hTop) / Math.max(1, lyHBot - lyHTop);
+
+    // Solve 2D affine transform mapping:
+    // (xH, lyHTop) -> (hx, hTop)
+    // (xH, lyHBot) -> (hx, hBot)  => column 2 = (0, vScale)
+    // (xF, lyFTop) -> (hx + vx, hTop + vy)
+    const dxS = hingeLeft ? sprite.cw : -sprite.cw;
+    const dyS = lyFTop - lyHTop;
+    const m11 = vx / dxS;
+    const m21 = (vy - dyS * vScale) / dxS;
+    const m12 = 0;
+    const m22 = vScale;
+    const xH = hingeLeft ? 0 : sprite.cw;
+    const tx = hx - m11 * xH;
+    const ty = hTop - (m21 * xH + m22 * lyHTop);
+
+    // Draw 3.5px solid walnut wood-stile thickness on the swinging latch edge
+    const edgeShift = hingeLeft ? -3.2 * swingEase : 3.2 * swingEase;
+    ctx.save();
+    ctx.fillStyle = '#56341d';
+    ctx.strokeStyle = '#2b1d14';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(hx + vx, hTop + vy);
+    ctx.lineTo(hx + vx + edgeShift, hTop + vy);
+    ctx.lineTo(hx + vx + edgeShift, hBot + vy);
+    ctx.lineTo(hx + vx, hBot + vy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.transform(m11, m21, m12, m22, tx, ty);
+    ctx.drawImage(sprite.canvas, 0, 0);
+    // Subtle shading as the door panel turns at an angle to the window light
+    if (swingEase > 0.05) {
+      ctx.globalCompositeOperation = 'source-atop';
+      ctx.fillStyle = `rgba(34, 20, 10, ${(0.16 * swingEase).toFixed(3)})`;
+      ctx.fillRect(0, 0, sprite.cw, sprite.ch);
+    }
+    ctx.restore();
+  }
+
   async function openStation(stationId) {
     const station = stationsById.get(stationId);
     if (!station) return;
@@ -391,16 +572,16 @@ async function initHouseV7() {
     syncHotspots(true);
     requestRender();
 
-    // Load close-up artwork & module in parallel while camera dollies into the object
-    const artPromise = preloadImageAsset(station.art);
+    const preloads = [preloadImageAsset(station.art)];
+    if (station.artAlt) preloads.push(preloadImageAsset(station.artAlt));
     const modPromise = (station.room === 'study' || station.room === 'workshop')
       ? import('./stations-study-workshop.js')
       : import('./stations-studio-factory.js');
     const dollyWait = state.reducedMotion
       ? Promise.resolve()
-      : new Promise((r) => setTimeout(r, 220));
+      : new Promise((r) => setTimeout(r, 210));
 
-    const [, mod] = await Promise.all([artPromise, modPromise, dollyWait]);
+    const [, mod] = await Promise.all([Promise.all(preloads), modPromise, dollyWait]);
     if (abortCtrl.signal.aborted || state.openSeq !== seq || state.mode !== 'station') return;
 
     closeupMount.innerHTML = '';
@@ -441,7 +622,6 @@ async function initHouseV7() {
     closeupMount.querySelector('button, [href], input, [tabindex="0"]')?.focus({ preventScroll: true });
   }
 
-  // Open Portal A (Snowy Mountains) or Portal B (Milky Way & Travel Globe)
   async function openPortal(portalId) {
     closeActiveOverlay(false);
 
@@ -528,7 +708,7 @@ async function initHouseV7() {
     closeActiveOverlay(true);
     state.mode = 'room';
     if (wasInOverlay && !state.reducedMotion) {
-      state.zoom = 1.72;
+      state.zoom = 1.68;
     }
     state.targetZoom = 1.0;
     state.targetPanX = 0.5;
@@ -544,7 +724,6 @@ async function initHouseV7() {
     requestRender();
   }
 
-  // Build semantic keyboard/pointer hotspot buttons aligned over the live canvas (enforcing >= 44x44px touch targets!)
   function syncHotspots(rebuildDom = false) {
     const rect = canvas.getBoundingClientRect();
     const vw = rect.width;
@@ -558,15 +737,16 @@ async function initHouseV7() {
       return;
     }
 
+    // Unified 4-Room Cutaway House Floor Plan quadrants
     if (state.mode === 'floorplan') {
-      const cells = computeFloorplanRects(vw, vh);
+      const dr = computeRoomDrawRect(vw, vh, state.zoom, state.panX, state.panY, true);
       const fpSig = `floorplan:${isZh ? 'zh' : 'en'}`;
       if (rebuildDom || hotspotLayer.dataset.mode !== fpSig) {
         hotspotLayer.dataset.mode = fpSig;
-        hotspotLayer.innerHTML = cells.map((c) => `
-          <button type="button" class="v7-hotspot is-floorplan-wing" data-wing-id="${c.room.id}"
-            aria-label="${c.room.name[isZh ? 'zh' : 'en']}: ${c.room.subtitle[isZh ? 'zh' : 'en']}">
-            <span class="v7-wing-plaque">${c.room.name[isZh ? 'zh' : 'en']}</span>
+        hotspotLayer.innerHTML = data.rooms.map((r) => `
+          <button type="button" class="v7-hotspot is-floorplan-wing" data-wing-id="${r.id}"
+            aria-label="${r.name[isZh ? 'zh' : 'en']}: ${r.subtitle[isZh ? 'zh' : 'en']}">
+            <span class="v7-wing-plaque">${r.name[isZh ? 'zh' : 'en']}</span>
           </button>
         `).join('');
         hotspotLayer.querySelectorAll('[data-wing-id]').forEach((btn) => {
@@ -575,22 +755,21 @@ async function initHouseV7() {
           btn.addEventListener('focus', () => setCaption({ label: roomsById.get(btn.dataset.wingId)?.name }));
         });
       }
-      cells.forEach((c) => {
-        const el = hotspotLayer.querySelector(`[data-wing-id="${c.room.id}"]`);
-        if (el) {
-          el.style.left = `${(c.x + c.w * 0.08).toFixed(1)}px`;
-          el.style.top = `${(c.y + c.h * 0.06).toFixed(1)}px`;
-          el.style.width = `${Math.max(44, c.w * 0.84).toFixed(1)}px`;
-          el.style.height = `${Math.max(44, c.h * 0.88).toFixed(1)}px`;
-        }
-      });
+      for (const r of data.rooms) {
+        const el = hotspotLayer.querySelector(`[data-wing-id="${r.id}"]`);
+        if (!el) continue;
+        const fb = r.floorplanBox;
+        el.style.left = `${(dr.dx + fb.x * dr.dw).toFixed(1)}px`;
+        el.style.top = `${(dr.dy + fb.y * dr.dh).toFixed(1)}px`;
+        el.style.width = `${Math.max(44, fb.w * dr.dw).toFixed(1)}px`;
+        el.style.height = `${Math.max(44, fb.h * dr.dh).toFixed(1)}px`;
+      }
       return;
     }
 
     const room = roomsById.get(state.room);
     if (!room) return;
     const roomStations = data.stations.filter((s) => s.room === state.room);
-    // Keep non-secret furniture & doors first, and any secret discovery hotspot last in Tab order!
     const publicStations = roomStations.filter((s) => !s.secret);
     const secretStations = roomStations.filter((s) => s.secret);
     const items = [
@@ -643,14 +822,14 @@ async function initHouseV7() {
           }
         });
         btn.addEventListener('click', () => {
-          if (state.doorTransition) return;
+          if (state.doorSwing) return;
           if (kind === 'station') openStation(id);
           else if (found) activateDoor(found.item);
         });
       });
     }
 
-    const dr = computeRoomDrawRect(vw, vh, state.zoom, state.panX, state.panY);
+    const dr = computeRoomDrawRect(vw, vh, state.zoom, state.panX, state.panY, false);
     for (const it of items) {
       const el = hotspotLayer.querySelector(`[data-hotspot-id="${it.id}"]`);
       if (!el) continue;
@@ -660,16 +839,13 @@ async function initHouseV7() {
       const cy = dr.dy + (it.box.y + it.box.h * 0.5) * dr.dh;
       const lw = Math.max(44, rawW);
       const lh = Math.max(44, rawH);
-      const lx = cx - lw * 0.5;
-      const ly = cy - lh * 0.5;
-      el.style.left = `${lx.toFixed(1)}px`;
-      el.style.top = `${ly.toFixed(1)}px`;
+      el.style.left = `${(cx - lw * 0.5).toFixed(1)}px`;
+      el.style.top = `${(cy - lh * 0.5).toFixed(1)}px`;
       el.style.width = `${lw.toFixed(1)}px`;
       el.style.height = `${lh.toFixed(1)}px`;
     }
   }
 
-  // Find station under normalized room coordinates (u, v), or nearest non-secret station when zooming deeply
   function pickStationForFocalPoint(u, v) {
     const roomStations = data.stations.filter((s) => s.room === state.room);
     const direct = roomStations.find(
@@ -698,9 +874,8 @@ async function initHouseV7() {
     return best;
   }
 
-  // Symmetric Optical Zoom (Wheel, Trackpad Pinch, 2-Finger Touch Pinch, +/- Lens Buttons, Keyboard)
   function setRoomOpticalZoom(nextZoomRaw, clientX = null, clientY = null) {
-    if (state.doorTransition) return;
+    if (state.doorSwing) return;
 
     if (state.mode === 'station' || state.mode === 'portal') {
       if (nextZoomRaw < 2.15) stepBackToRoom();
@@ -711,13 +886,15 @@ async function initHouseV7() {
       if (nextZoomRaw > 0.62) {
         const rect = canvas.getBoundingClientRect();
         let picked = state.room;
-        if (clientX !== null && clientY !== null) {
-          const mx = clientX - rect.left;
-          const my = clientY - rect.top;
-          const hit = computeFloorplanRects(rect.width, rect.height).find(
-            (c) => mx >= c.x && mx <= c.x + c.w && my >= c.y && my <= c.y + c.h
+        if (clientX !== null && clientY !== null && rect.width > 0) {
+          const dr = computeRoomDrawRect(rect.width, rect.height, state.zoom, state.panX, state.panY, true);
+          const u = (clientX - rect.left - dr.dx) / dr.dw;
+          const v = (clientY - rect.top - dr.dy) / dr.dh;
+          const hit = data.rooms.find(
+            (r) => u >= r.floorplanBox.x && u <= r.floorplanBox.x + r.floorplanBox.w
+              && v >= r.floorplanBox.y && v <= r.floorplanBox.y + r.floorplanBox.h
           );
-          if (hit) picked = hit.room.id;
+          if (hit) picked = hit.id;
         }
         enterRoom(picked);
       }
@@ -734,12 +911,11 @@ async function initHouseV7() {
     let u = 0.5;
     let v = 0.5;
     if (clientX !== null && clientY !== null && rect.width > 0) {
-      const dr = computeRoomDrawRect(rect.width, rect.height, state.zoom, state.panX, state.panY);
+      const dr = computeRoomDrawRect(rect.width, rect.height, state.zoom, state.panX, state.panY, false);
       u = clamp((clientX - rect.left - dr.dx) / dr.dw, 0.10, 0.90);
       v = clamp((clientY - rect.top - dr.dy) / dr.dh, 0.10, 0.90);
     }
 
-    // Zooming deeply (>= 1.72x) enters the focal or nearest object station seamlessly!
     if (nextZoom >= 1.72) {
       const targetSt = pickStationForFocalPoint(u, v);
       if (targetSt) {
@@ -750,9 +926,11 @@ async function initHouseV7() {
 
     state.targetZoom = Math.min(1.68, nextZoom);
     const weight = nextZoom > state.zoom ? 0.34 : 0.22;
-    const rawPanX = lerp(state.targetPanX, u, weight);
-    const rawPanY = lerp(state.targetPanY, v, weight);
-    const clamped = clampPanForZoom(rawPanX, rawPanY, state.targetZoom);
+    const clamped = clampPanForZoom(
+      lerp(state.targetPanX, u, weight),
+      lerp(state.targetPanY, v, weight),
+      state.targetZoom
+    );
     state.targetPanX = clamped.x;
     state.targetPanY = clamped.y;
 
@@ -777,7 +955,6 @@ async function initHouseV7() {
     setRoomOpticalZoom(state.targetZoom * deltaFactor, clientX, clientY);
   }
 
-  // Helper: check whether wheel event is scrolling an inner scrollable element inside a station
   function canScrollVertically(target, deltaY) {
     let el = target instanceof Element ? target : null;
     while (el && el !== closeupStage && el !== stageEl) {
@@ -792,7 +969,6 @@ async function initHouseV7() {
     return false;
   }
 
-  // Symmetric wheel & trackpad pinch zoom (works BOTH into stations AND out of stations!)
   let wheelExitAccum = 0;
   let wheelExitTimer = 0;
 
@@ -822,16 +998,14 @@ async function initHouseV7() {
     adjustOpticalZoom(factor, e.clientX, e.clientY);
   }, { passive: false });
 
-  // Continuous 2-finger touch pinch-to-zoom (works in floorplan, room, AND inside stations/portals!)
   let pinchSession = null;
 
   stageEl.addEventListener('touchstart', (e) => {
     if (e.touches.length === 2) {
       const dx = e.touches[0].clientX - e.touches[1].clientX;
       const dy = e.touches[0].clientY - e.touches[1].clientY;
-      const startDist = Math.max(12, Math.hypot(dx, dy));
       pinchSession = {
-        startDist,
+        startDist: Math.max(12, Math.hypot(dx, dy)),
         startMode: state.mode,
         startZoom: state.mode === 'floorplan' ? 0.52 : (state.mode === 'room' ? state.targetZoom : 2.45),
       };
@@ -872,7 +1046,6 @@ async function initHouseV7() {
     if (e.touches.length < 2) pinchSession = null;
   }, { passive: true, capture: true });
 
-  // Drag-pan when zoomed in inside a room
   let panDrag = null;
   canvas.addEventListener('pointerdown', (e) => {
     if (state.mode !== 'room' || state.zoom <= 1.03) return;
@@ -881,7 +1054,7 @@ async function initHouseV7() {
   window.addEventListener('pointermove', (e) => {
     if (!panDrag || state.mode !== 'room') return;
     const rect = canvas.getBoundingClientRect();
-    const dr = computeRoomDrawRect(rect.width, rect.height, state.zoom, state.panX, state.panY);
+    const dr = computeRoomDrawRect(rect.width, rect.height, state.zoom, state.panX, state.panY, false);
     const nx = panDrag.px - (e.clientX - panDrag.x) / dr.dw;
     const ny = panDrag.py - (e.clientY - panDrag.y) / dr.dh;
     const clamped = clampPanForZoom(nx, ny, state.targetZoom);
@@ -890,8 +1063,8 @@ async function initHouseV7() {
     requestRender();
   });
   window.addEventListener('pointerup', () => { panDrag = null; });
+  window.addEventListener('pointercancel', () => { panDrag = null; });
 
-  // Top-bar room switcher, zoom buttons, and accessible sound toggle
   document.querySelectorAll('[data-v7-room]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const target = btn.dataset.v7Room;
@@ -948,7 +1121,6 @@ async function initHouseV7() {
     syncSoundButton();
   });
 
-  // Global keyboard navigation: Escape steps out, +/-/0 zooms, 1-4 switches wings
   window.addEventListener('keydown', (e) => {
     const inField = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '');
     if (e.key === 'Escape') {
@@ -982,11 +1154,9 @@ async function initHouseV7() {
     requestRender();
   });
 
-  // Demand-driven render frame
   function renderFrame(now) {
     rafId = 0;
 
-    // Pause room canvas redraws completely once an in-world close-up station/portal is opaque
     if ((state.mode === 'station' || state.mode === 'portal') && state.stationFullyOpaque) {
       return;
     }
@@ -1045,65 +1215,28 @@ async function initHouseV7() {
     let animActive = false;
 
     if (state.mode === 'floorplan') {
-      const cells = computeFloorplanRects(vw, vh);
-      for (const c of cells) {
-        const rec = ensureRoomArt(c.room.id);
-        if (rec?.feathered) {
-          ctx.drawImage(rec.feathered, c.x, c.y, c.w, c.h);
-        } else {
-          animActive = true;
-        }
+      const fpRec = ensureFloorplanArt();
+      const dr = computeRoomDrawRect(vw, vh, state.zoom, state.panX, state.panY, true);
+      if (fpRec?.feathered) {
+        ctx.drawImage(fpRec.feathered, dr.dx, dr.dy, dr.dw, dr.dh);
+      } else {
+        animActive = true;
       }
     } else {
       const rec = ensureRoomArt(state.room);
-      const dr = computeRoomDrawRect(vw, vh, state.zoom, state.panX, state.panY);
-
-      if (state.roomCrossfade) {
-        const p = clamp((now - state.roomCrossfade.start) / state.roomCrossfade.duration, 0, 1);
-        const prevRec = ensureRoomArt(state.roomCrossfade.prevRoomId);
-        if (prevRec?.feathered && p < 1) {
-          ctx.save();
-          ctx.globalAlpha = 1 - p;
-          ctx.drawImage(prevRec.feathered, dr.dx, dr.dy, dr.dw, dr.dh);
-          ctx.restore();
-        }
-        if (rec?.feathered) {
-          ctx.save();
-          ctx.globalAlpha = p;
-          ctx.drawImage(rec.feathered, dr.dx, dr.dy, dr.dw, dr.dh);
-          ctx.restore();
-        }
-        if (p >= 1) state.roomCrossfade = null;
-        else animActive = true;
-      } else if (rec?.feathered) {
+      const dr = computeRoomDrawRect(vw, vh, state.zoom, state.panX, state.panY, false);
+      if (rec?.feathered) {
         ctx.drawImage(rec.feathered, dr.dx, dr.dy, dr.dw, dr.dh);
       } else {
         animActive = true;
       }
 
-      // Soft warm doorway threshold glow when stepping through a painted door (zero flat geometric blocks)
-      if (state.doorTransition && rec?.feathered) {
-        const prog = clamp((now - state.doorTransition.start) / state.doorTransition.duration, 0, 1);
-        const door = state.doorTransition.door;
-        const cx = dr.dx + (door.box.x + door.box.w * 0.5) * dr.dw;
-        const cy = dr.dy + (door.box.y + door.box.h * 0.5) * dr.dh;
-        const rad = Math.max(door.box.w * dr.dw, door.box.h * dr.dh) * 0.72;
-        const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, rad);
-        const tint = door.kind === 'portal-galaxy'
-          ? `rgba(182, 206, 255, ${(0.42 * Math.sin(prog * Math.PI)).toFixed(3)})`
-          : door.kind === 'portal-mountain'
-            ? `rgba(232, 245, 255, ${(0.46 * Math.sin(prog * Math.PI)).toFixed(3)})`
-            : `rgba(255, 234, 184, ${(0.44 * Math.sin(prog * Math.PI)).toFixed(3)})`;
-        glow.addColorStop(0, tint);
-        glow.addColorStop(1, 'rgba(255, 234, 184, 0)');
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(cx, cy, rad, 0, Math.PI * 2);
-        ctx.fill();
-
+      if (state.doorSwing && rec?.img) {
+        const prog = clamp((now - state.doorSwing.start) / state.doorSwing.duration, 0, 1);
+        drawIsometricHingedDoor(rec.img, dr, state.doorSwing.door, state.doorSwing.destImg, prog);
         if (prog >= 1) {
-          const done = state.doorTransition.onDone;
-          state.doorTransition = null;
+          const done = state.doorSwing.onDone;
+          state.doorSwing = null;
           done();
           return;
         }
@@ -1127,7 +1260,7 @@ async function initHouseV7() {
   updateRoomTabsUI();
   setCaption(null);
   syncHotspots(true);
-  triggerFirstVisitSweep('study');
+  triggerAffordanceSweep();
   requestRender();
 }
 
