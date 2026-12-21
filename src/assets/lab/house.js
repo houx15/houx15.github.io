@@ -83,12 +83,14 @@ async function initHouse() {
   const soundIcon = document.getElementById('house-sound-icon');
   if (!canvas || !inworldStage || !mediumMount) return;
 
-  const [catalog, houseData] = await Promise.all([
+  const studyPreloadPromise = ROOM_LOADERS.study();
+  const [catalog, houseData, initialStudyMod] = await Promise.all([
     loadLabCatalog(),
     fetch('/lab/house-data.json').then((r) => {
       if (!r.ok) throw new Error(`Failed to load house-data (${r.status})`);
       return r.json();
     }),
+    studyPreloadPromise,
   ]);
 
   const catalogById = new Map(catalog.items.map((item) => [item.id, item]));
@@ -159,6 +161,9 @@ async function initHouse() {
   };
 
   function ensureRoomLoaded(roomId) {
+    if (roomId === 'study' && initialStudyMod && !state.roomModules.study) {
+      state.roomModules.study = initialStudyMod;
+    }
     if (roomId === 'overview') {
       return Promise.all(['study', 'sports', 'fun'].map((id) => ensureRoomLoaded(id)));
     }
@@ -558,7 +563,7 @@ async function initHouse() {
         if (match) triggerHintFor(match);
       },
       onToggleLang: () => {
-        document.getElementById('lab-lang-toggle')?.click();
+        (document.getElementById('language-switch') || document.getElementById('lab-lang-toggle'))?.click();
       },
     });
   }

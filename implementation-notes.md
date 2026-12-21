@@ -244,3 +244,18 @@ Opened `https://felixrieseberg.com/?room=1` in headless Chrome with Apple Metal 
   5. **Steaming Tea Mug & 30-Min Block Coaster (`secret-desk-tea`)**: [`house-v6-desktea-1440.png`](docs/lab-previews/house-v6-desktea-1440.png) · [`house-v6-desktea-390.png`](docs/lab-previews/house-v6-desktea-390.png)
   6. **3D-Flipped Tyvek Race Bib (`secret-aid-station`)**: [`house-v6-racebib-1440.png`](docs/lab-previews/house-v6-racebib-1440.png) · [`house-v6-racebib-390.png`](docs/lab-previews/house-v6-racebib-390.png)
   7. **EdaDreams Retro CRT Television (`obj-edadreams`)**: [`house-v6-edadreams-1440.png`](docs/lab-previews/house-v6-edadreams-1440.png) · [`house-v6-edadreams-390.png`](docs/lab-previews/house-v6-edadreams-390.png)
+
+---
+
+## Production Launch · House Promoted to Root Homepage (`/` & `/zh/`)
+
+### Launch Architecture & Preserved Routes
+- **Root homepage (`/` & `/zh/`)**: Promoted the 2.5D Warm Ink & Gouache Storybook House directly to `src/index.njk` using dedicated production layout [`src/_includes/house-home-layout.njk`](src/_includes/house-home-layout.njk).
+- **Quiet, continuous paths to the Classic View (fast scan, no-JS, reduced-motion)**:
+  1. **Top-right HUD pill (`Classic view` / `简洁视图`)** and keyboard first-Tab skip link jump straight to `#classic-view` right below the `100dvh` room stage — containing the complete `.site-header` navigation (`Research`, `Projects`, `Writing`, `About`, `Résumé / 简历`), fast-scan biography & portrait, flagship shortcuts, top 3 published papers, recent updates, all 23 house works, 9 verified 2025–2026 races, and `.site-footer` (`Privacy policy`, `Email`, `GitHub`).
+  2. **Standalone Classic URL (`/classic/` & `/zh/classic/` via [`src/classic.njk`](src/classic.njk))**: Preserves the non-canvas classic profile homepage (plus a printed colophon shortcut inside the House Field Stamp Album and `#classic-view` header), with `.home-update-kind` contrast upgraded to `#53584e` (`7.1:1` WCAG AAA) and `.home-ai-stage` set to `overflow: clip` for zero mobile overflow.
+  3. **No-JS & `prefers-reduced-motion`**: `<noscript>` collapses `.house-stage` to `height: auto` and hides inert canvas chrome so `#classic-view` opens immediately above the fold when JavaScript is disabled; `prefers-reduced-motion: reduce` highlights the `Classic view` control and disables autonomous motion/drift.
+- **Data gaps (`isGap: true`) cleanly hidden on live site**:
+  - Kept `isGap: true` metadata intact in `src/_data/labHouse.js` for owner follow-up while filtering unfilled items out of live UI renderers (`renderPhotoAlbumBook` shows only the 4 real photos across 2 full spreads; `renderSecretBookshelfNook` shows only the 5 real books; `renderFlipRaceBibs` uses real distance-derived bib digits and omits unfilled split placeholders; `booky-epub` summary drops internal review parenthetical).
+- **SEO, Social Preview & 1-Hop Preload**:
+  - Production `<head>` on `/` and `/zh/` omits `noindex`, sets canonical and `hreflang` (`en`, `zh-CN`, `x-default`), Open Graph + Twitter `summary_large_image` card pointing to `https://houx15.github.io/assets/house-social.jpg` (`1200×630`, `94.4 KiB`), and preloads `study-bg.webp`, `catalog.json`, `house-data.json`, `house.js`, and `house-room-study.js` in parallel while keeping Sports and Fun room assets lazy-loaded.

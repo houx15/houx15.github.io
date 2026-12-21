@@ -703,22 +703,18 @@ function renderEinkFolioBook(root, ctx) {
 
 function renderPhotoAlbumBook(root, ctx) {
   const { entry, houseData, lang, isNewDiscovery, reducedMotion, sound, onClose } = ctx;
-  const photos = houseData.photoPlaceholders;
+  // Hide unfilled data-gap mounts on the live homepage so visitors see only real photographs
+  const photos = houseData.photoPlaceholders.filter((p) => !p.isGap && p.src);
 
   function renderMountedPhoto(p) {
-    const isGap = Boolean(p.isGap || !p.src);
-    const media = !isGap
-      ? `<img class="hm-album-img" src="${escapeHtml(p.src)}" alt="${escapeHtml(p.caption[lang])}">`
-      : `<div class="hm-album-empty-mount" aria-hidden="true"></div>`;
-
     return `
-      <figure class="hm-mounted-photo${isGap ? ' is-unmounted' : ''}">
+      <figure class="hm-mounted-photo">
         <div class="hm-photo-frame">
           <i class="hm-pcorner tl" aria-hidden="true"></i>
           <i class="hm-pcorner tr" aria-hidden="true"></i>
           <i class="hm-pcorner bl" aria-hidden="true"></i>
           <i class="hm-pcorner br" aria-hidden="true"></i>
-          ${media}
+          <img class="hm-album-img" src="${escapeHtml(p.src)}" alt="${escapeHtml(p.caption[lang])}">
         </div>
         <figcaption class="hm-handwritten-cap">
           <span class="hm-cap-date">${escapeHtml(p.date[lang])}</span>
@@ -753,12 +749,12 @@ function renderPhotoAlbumBook(root, ctx) {
 function renderSecretBookshelfNook(root, ctx) {
   const { entry, houseData, lang, isNewDiscovery, sound } = ctx;
   const zh = lang === 'zh';
-  const books = houseData.bookPlaceholders;
+  // Hide unfilled data-gap book spines on the live homepage so every spine opens real reading notes
+  const books = houseData.bookPlaceholders.filter((b) => !b.isGap && b.title?.en);
   let picked = 0;
 
   function draw() {
     const cur = books[picked];
-    const curGap = Boolean(cur.isGap);
     root.innerHTML = `
       <div class="hm-scene hm-nook-scene">
         <h2 id="house-panel-title" class="lab-sr-only">${escapeHtml(entry.title[lang])}</h2>
@@ -766,32 +762,20 @@ function renderSecretBookshelfNook(root, ctx) {
         <div class="hm-wood-nook">
           ${renderDiscoveryStampBadge(isNewDiscovery, lang)}
           <div class="hm-nook-shelf" role="group" aria-label="${zh ? '暗格藏书书脊' : 'Secret compartment book spines'}">
-            ${books.map((b, i) => {
-              const bGap = Boolean(b.isGap);
-              return `
-                <button type="button" class="hm-painted-spine${i === picked ? ' is-pulled' : ''}${bGap ? ' is-unlettered' : ''}"
-                  style="--spine-col:${b.spineColor}" data-spine-idx="${i}">
-                  <span class="hm-spine-band"></span>
-                  ${bGap
-                    ? `<span class="lab-sr-only">${zh ? '空白布面藏书册' : 'Uninscribed clothbound volume'}</span>`
-                    : `<span class="hm-spine-title">${escapeHtml(b.title[lang])}</span>`}
-                  <span class="hm-spine-band"></span>
-                </button>
-              `;
-            }).join('')}
+            ${books.map((b, i) => `
+              <button type="button" class="hm-painted-spine${i === picked ? ' is-pulled' : ''}"
+                style="--spine-col:${b.spineColor}" data-spine-idx="${i}">
+                <span class="hm-spine-band"></span>
+                <span class="hm-spine-title">${escapeHtml(b.title[lang])}</span>
+                <span class="hm-spine-band"></span>
+              </button>
+            `).join('')}
           </div>
           <div class="hm-open-bookplate">
-            ${curGap ? `
-              <p class="hm-book-kicker">EX LIBRIS · YUXIN HOU</p>
-              <div class="hm-blank-bookplate-rules" aria-hidden="true">
-                <i></i><i></i><i></i><i></i>
-              </div>
-            ` : `
-              <p class="hm-book-kicker">${zh ? '书架阅读锚点 · EX LIBRIS' : 'READING ANCHOR · EX LIBRIS'}</p>
-              <h3>${escapeHtml(cur.title[lang])}</h3>
-              <p class="hm-bookplate-author">${escapeHtml(cur.author[lang])}</p>
-              <p class="hm-book-prose">${escapeHtml(cur.note[lang])}</p>
-            `}
+            <p class="hm-book-kicker">${zh ? '书架阅读锚点 · EX LIBRIS' : 'READING ANCHOR · EX LIBRIS'}</p>
+            <h3>${escapeHtml(cur.title[lang])}</h3>
+            <p class="hm-bookplate-author">${escapeHtml(cur.author[lang])}</p>
+            <p class="hm-book-prose">${escapeHtml(cur.note[lang])}</p>
           </div>
         </div>
       </div>
@@ -882,6 +866,7 @@ export function renderStampedCollectionBook(root, {
       rightHtml: `
         <h4 class="hm-journal-sec">${zh ? '游乐房与小游乐园 (6)' : 'Fun Room & Mini Park (6)'}</h4>
         ${renderStampGrid(funItems)}
+        <p class="hm-book-caption" style="margin-top:12px"><a class="hm-ink-link" href="${zh ? '/zh/classic/' : '/classic/'}">${zh ? '偏好快速扫读？打开简洁主页与简历 →' : 'Prefer a fast scan? Open the Classic Overview & CV →'}</a></p>
       `,
     },
   ];
@@ -926,7 +911,7 @@ export function wireCommonControls(root, ctx) {
   root.querySelectorAll('[data-hm-lang]').forEach((b) => {
     b.addEventListener('click', () => {
       ctx.sound.click();
-      document.getElementById('lab-lang-toggle')?.click();
+      (document.getElementById('language-switch') || document.getElementById('lab-lang-toggle'))?.click();
     });
   });
   wireJumpLinks(root, ctx);
@@ -974,7 +959,7 @@ export function renderHouseMedium(container, ctx) {
       b.dataset.wiredLang = '1';
       b.addEventListener('click', () => {
         fullCtx.sound.click();
-        document.getElementById('lab-lang-toggle')?.click();
+        (document.getElementById('language-switch') || document.getElementById('lab-lang-toggle'))?.click();
       });
     }
   });

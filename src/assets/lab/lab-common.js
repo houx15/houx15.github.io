@@ -1,10 +1,23 @@
 const STORAGE_KEY = 'houx15_lab_lang';
 
+function isHouseRootPage() {
+  return document.documentElement.dataset.houseRoot === '1';
+}
+
 function detectInitialLang() {
   const params = new URLSearchParams(window.location.search);
   const query = params.get('lang');
   if (query === 'zh' || query === 'zh-CN') return 'zh';
   if (query === 'en') return 'en';
+
+  // On the live root homepage (/ and /zh/), respect the canonical route language
+  if (isHouseRootPage()) {
+    if (window.location.pathname.startsWith('/zh/') || document.documentElement.lang === 'zh-CN') {
+      return 'zh';
+    }
+    return 'en';
+  }
+
   try {
     const saved = window.localStorage.getItem(STORAGE_KEY);
     if (saved === 'zh' || saved === 'en') return saved;
@@ -18,7 +31,7 @@ export function getLabLang() {
   return document.documentElement.dataset.labLang === 'zh' ? 'zh' : 'en';
 }
 
-export function applyLabLang(lang) {
+export function applyLabLang(lang, { syncUrl = false } = {}) {
   const normalized = lang === 'zh' ? 'zh' : 'en';
   document.documentElement.dataset.labLang = normalized;
   document.documentElement.lang = normalized === 'zh' ? 'zh-CN' : 'en';
@@ -42,6 +55,27 @@ export function applyLabLang(lang) {
     const text = normalized === 'zh' ? el.getAttribute('data-aria-zh') : el.getAttribute('data-aria-en');
     if (text !== null) el.setAttribute('aria-label', text);
   });
+
+  document.querySelectorAll('[data-href-en]').forEach((el) => {
+    const href = normalized === 'zh' ? el.getAttribute('data-href-zh') : el.getAttribute('data-href-en');
+    if (href !== null) el.setAttribute('href', href);
+  });
+
+  const langSwitch = document.getElementById('language-switch');
+  if (langSwitch && isHouseRootPage()) {
+    langSwitch.setAttribute('href', normalized === 'zh' ? '/' : '/zh/');
+    langSwitch.setAttribute('hreflang', normalized === 'zh' ? 'en' : 'zh-CN');
+  }
+
+  if (syncUrl && isHouseRootPage()) {
+    const targetPath = normalized === 'zh' ? '/zh/' : '/';
+    if (window.location.pathname !== targetPath) {
+      window.history.replaceState(null, '', targetPath + window.location.search + window.location.hash);
+    }
+    document.title = normalized === 'zh'
+      ? '侯煜欣 · 计算社会学与 AI 产品构建'
+      : 'Yuxin Hou · Computational Sociology & AI Builder';
+  }
 
   window.dispatchEvent(new CustomEvent('lab:langchange', { detail: { lang: normalized } }));
 }
@@ -79,10 +113,11 @@ function initCommon() {
   const initial = detectInitialLang();
   applyLabLang(initial);
 
-  const btn = document.getElementById('lab-lang-toggle');
+  const btn = document.getElementById('language-switch') || document.getElementById('lab-lang-toggle');
   if (btn) {
-    btn.addEventListener('click', () => {
-      applyLabLang(getLabLang() === 'en' ? 'zh' : 'en');
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      applyLabLang(getLabLang() === 'en' ? 'zh' : 'en', { syncUrl: true });
     });
   }
 }

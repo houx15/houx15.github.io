@@ -174,8 +174,8 @@ export default async function buildLabCatalog() {
       langBadge: { en: 'EN code · ZH write-up', zh: '英文代码 · 中文文章' },
       title: { en: 'EPUB Reader → Booky Lab', zh: 'EPUB Reader → Booky Lab 阅读伴侣' },
       summary: {
-        en: 'Distraction-free Rust + Tauri desktop reader for EPUB/PDF/TXT with per-book typography, highlights, and markdown notes—laying the quiet foundation for the Booky Lab AI e-book companion (public scope pending owner confirmation).',
-        zh: '基于 Rust + Tauri 的极简桌面阅读器，沉淀按书排版、高亮与 Markdown 笔记，为 Booky Lab 电子书阅读伴侣打下阅读核心（公开边界待作者确认）。',
+        en: 'Distraction-free Rust + Tauri desktop reader for EPUB/PDF/TXT with per-book typography, highlights, and markdown notes—laying the quiet foundation for an AI e-book reading companion.',
+        zh: '基于 Rust + Tauri 的极简桌面阅读器，沉淀按书排版、高亮与 Markdown 笔记，为安静克制的 AI 电子书阅读伴侣打下核心基础。',
       },
       question: {
         en: 'How do we add an AI reading companion without ruining the quiet feel of a real book?',

@@ -1140,11 +1140,11 @@ function renderFlipRaceBibs(root, ctx) {
   let bibIdx = 0;
   let flipped = false;
 
-  const bibNums = ['050', '070', '100', '025', '042', '030', '051', '021', '035'];
+  const bibNumberFor = (rc) => String(Math.max(1, Math.round(rc.km || 50))).padStart(3, '0');
 
   function draw() {
     const r = races[bibIdx];
-    const numStr = bibNums[bibIdx % bibNums.length];
+    const numStr = bibNumberFor(r);
 
     root.innerHTML = `
       <div class="hm-scene hm-bibs-scene">
@@ -1158,7 +1158,7 @@ function renderFlipRaceBibs(root, ctx) {
           <div class="hm-bib-strip" role="group" aria-label="${zh ? '2025至2026九场真实赛事号码布' : 'All 9 real 2025–2026 race bibs'}">
             ${races.map((rc, i) => `
               <button type="button" class="hm-mini-bib${i === bibIdx ? ' is-picked' : ''}" data-bib-pick="${i}">
-                #${bibNums[i % bibNums.length]} · ${escapeHtml(rc.date.slice(5))}
+                #${bibNumberFor(rc)} · ${escapeHtml(rc.date.slice(5))}
               </button>
             `).join('')}
           </div>
@@ -1178,7 +1178,7 @@ function renderFlipRaceBibs(root, ctx) {
                   <strong class="hm-bib-digits">${escapeHtml(numStr)}</strong>
                   <span class="hm-bib-event">${escapeHtml(r.name[lang])}</span>
                   <span class="hm-bib-dist">${escapeHtml(r.distance[lang])}</span>
-                  <em class="hm-bib-cue">${zh ? '点击翻转号码布背面查看赛事故事 ↻' : 'Click race bib to flip over for race story on back ↻'}</em>
+                  <em class="hm-bib-cue">${zh ? '点击翻转号码布背面查看赛事记录 ↻' : 'Click race bib to flip over for race record on back ↻'}</em>
                 </span>
 
                 <!-- BACK OF RACE BIB (Verified Race Record + Timing Chip Strip) -->
@@ -1190,13 +1190,12 @@ function renderFlipRaceBibs(root, ctx) {
                     <br>
                     ${r.dnf
                       ? (zh
-                        ? '参赛状态：50 km 组别中途退赛（DNF）· 真实记录于个人主页运动档案（2025–2026 累计参赛 9 场：越野跑、铁人三项与日常骑车 / CrossFit）。'
-                        : 'Official status: 50 km DNF · Logged candidly in Yuxin’s 2025–2026 endurance archive alongside 8 completed mountain/coastal trail runs & triathlon.')
+                        ? '参赛记录：50 km 组别中途退赛（DNF）· 收录于 2025–2026 九场真实山野越野跑与标准铁人三项赛历。'
+                        : 'Verified log: 50 km DNF · Recorded candidly alongside 8 completed mountain/coastal trail runs and standard triathlon across 2025–2026.')
                       : (zh
-                        ? `参赛记录：${r.date} 正式参赛（${escapeHtml(r.distance.zh)}）· 属 2025–2026 九场真实越野跑与标准铁三赛历之一（完赛分段时间：—）。`
-                        : `Official log: ${r.date} start (${escapeHtml(r.distance.en)}) · Part of Yuxin’s 9 verified 2025–2026 trail and triathlon events (Finish split: —).`)}
+                        ? `参赛记录：${r.date} 正式完赛（${escapeHtml(r.distance.zh)}）· 收录于 2025–2026 九场真实山野越野跑与标准铁人三项赛历。`
+                        : `Verified log: ${r.date} (${escapeHtml(r.distance.en)}) · Part of Yuxin’s 9 mountain/coastal trail and standard triathlon events across 2025–2026.`)}
                   </span>
-                  ${r.linkNote ? `<small class="hm-bib-ph">${escapeHtml(r.linkNote[lang])}</small>` : ''}
                   <em class="hm-bib-cue">${zh ? '点击翻回号码布正面 ↻' : 'Click to flip back to front of bib ↻'}</em>
                 </span>
               </span>
