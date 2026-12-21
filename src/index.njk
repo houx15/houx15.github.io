@@ -1,34 +1,246 @@
 ---
-layout: base.njk
+layout: house-home-layout.njk
 pagination:
   data: locales
   size: 1
   alias: locale
 permalink: "{{ locale.prefix }}/"
-pageClass: home-page
 eleventyComputed:
   lang: "{{ locale.lang }}"
-  description: "{{ locale.heroText }}"
 ---
 {% set ui = locale %}
-<link rel="stylesheet" href="/assets/home-profile.css?v={{ stylesheetVersion }}">
-{% include 'home-scene.njk' %}
-<div class="home-profile">
-<section class="home-introduction" aria-labelledby="intro-title">
-<div class="home-intro-copy"><h1 id="intro-title">{{ '侯煜欣' if ui.prefix else 'Yuxin Hou' }} <span>{{ 'monkey' if ui.prefix else 'monkey / 侯煜欣' }}</span></h1>
-<p class="home-intro-lead">{{ ui.identity }}</p>
-<p>{{ ui.heroText }}</p>
-<p>{{ ui.aboutMore }}</p>
-<p>{{ ui.approach }}</p>
-<div class="home-intro-links"><a href="{{ ui.prefix }}/about/">{{ '更多关于我' if ui.prefix else 'More about me' }} ↗</a><a href="{{ ui.prefix }}/chat/">{{ '和我的 AI 分身聊聊' if ui.prefix else 'Talk with my AI companion' }} ↗</a></div></div>
-<aside class="home-identity" aria-label="{{ '头像、关键词与链接' if ui.prefix else 'Avatar, interests and links' }}">
-<img class="home-portrait" src="/assets/portrait.jpg" alt="{{ '侯煜欣的 GitHub 头像' if ui.prefix else 'Yuxin Hou’s GitHub avatar' }}" width="180" height="180">
-<ul class="home-keywords"><li>{{ '创业' if ui.prefix else 'Entrepreneurship' }}</li><li>{{ '独立开发者' if ui.prefix else 'Independent developer' }}</li><li>{{ '技术与管理咨询' if ui.prefix else 'Technology & management consulting' }}</li><li>Computational Social Science</li></ul>
-<div class="home-socials"><a href="{{ site.github }}">{% include 'icons/github.njk' %}<span>GitHub</span></a><a href="https://scholar.google.com/citations?user=NX7qkNAAAAAJ">{% include 'icons/scholar.njk' %}<span>Google Scholar</span></a><a href="https://www.xiaoyuzhoufm.com/podcast/69c0cc5b52e635e0091de4fe">{% include 'icons/podcast.njk' %}<span>{{ '涌现FM · 小宇宙' if ui.prefix else 'Podcast · 涌现FM' }}</span></a><a href="mailto:{{ site.email }}">{% include 'icons/mail.njk' %}<span>{{ '邮箱' if ui.prefix else 'Email' }}</span></a></div>
-</aside></section>
-<section class="home-research" aria-labelledby="recent-research"><div class="home-section-heading"><h2 id="recent-research">{{ '近期研究' if ui.prefix else 'Recent research' }}</h2><a href="{{ ui.prefix }}/research/">{{ '全部研究' if ui.prefix else 'All research' }} ↗</a></div>{% from 'papers.njk' import paperList %}{{ paperList(papers.published.slice(0,3),ui,false,{},false,true) }}</section>
-<section class="home-updates" aria-labelledby="recent-updates"><div class="home-section-heading"><h2 id="recent-updates">{{ '最近动态' if ui.prefix else 'Recent updates' }}</h2><div><a href="{{ ui.prefix }}/projects/">{{ ui.projects }}</a> · <a href="{{ ui.prefix }}/writing/">{{ ui.writing }}</a></div></div>
-<ul class="home-update-grid">
-{% for slug in ['mind-imprint','cybersiliconvalley'] %}{% set item = entries | projectBySlug(slug) %}{% if item %}<li><a class="home-update-link" href="{{ item.url }}"><img src="{{ projectCovers[slug].url }}" alt="{{ item.title }} · 概念封面" width="600" height="375" loading="lazy"><div><p class="home-update-kind">{{ '项目' if ui.prefix else 'Project' }}</p><h3>{{ item.title }}</h3></div></a></li>{% endif %}{% endfor %}
-{% for item in homeUpdates %}<li><a class="home-update-link home-update-writing" href="{{ item.url }}"><div><p class="home-update-kind">{{ '文章' if ui.prefix else 'Writing' }} · <time datetime="{{ item.date }}">{{ item.date }}</time></p><h3>{{ item.title }}</h3><p>{{ item.summary }}</p><span class="home-update-arrow" aria-hidden="true">↗</span></div></a></li>{% endfor %}
-</ul></section></div>
+{% set isZh = true if ui.prefix else false %}
+{% set pageName = ui.name %}
+{% from 'papers.njk' import paperList %}
+
+<section class="house-stage" id="house-top" aria-label="{{ '侯煜欣的手绘三维剖面小屋' if isZh else 'Interactive 3D cutaway house of Yuxin Hou' }}">
+  <noscript>
+    <style>
+      .house-stage { height: auto !important; min-height: 0 !important; padding: 14px var(--left) 0; }
+      #house-canvas, .house-left-hud, .house-right-hud, .house-tuanzi-bubble, .house-dock, .lab-topbar { display: none !important; }
+    </style>
+    <div class="house-noscript-banner">
+      <p>{{ '当前未启用 JavaScript —— 下方已直接展开完整文字与简洁概览，也可访问独立简洁主页。' if isZh else 'JavaScript is disabled — the complete plain-text overview and directory are open right below, or visit the standalone Classic Overview.' }}</p>
+      <a href="{{ ui.prefix }}/classic/">{{ '打开独立简洁页 →' if isZh else 'Open standalone Classic page →' }}</a>
+    </div>
+  </noscript>
+
+  <canvas id="house-canvas" width="1200" height="760" tabindex="-1" role="img" aria-label="{{ '手绘三维剖面小屋，包含书房、运动房与游乐房。拖动可微调视角，点击家具器物或房门即可原地打开真实作品、论文与隐藏角落。' if isZh else 'Interactive 2.5D cutaway storybook house with three rooms: Study, Sports and Aid Station, and Fun Room. Drag to tilt, click furniture or doorways to inspect real projects, papers, and hidden corners in place.' }}" data-aria-en="Interactive 2.5D cutaway storybook house with three rooms: Study, Sports and Aid Station, and Fun Room. Drag to tilt, click furniture or doorways to inspect real projects, papers, and hidden corners in place." data-aria-zh="手绘三维剖面小屋，包含书房、运动房与游乐房。拖动可微调视角，点击家具器物或房门即可原地打开真实作品、论文与隐藏角落。"></canvas>
+
+  <div class="house-left-hud">
+    <h1 class="house-wordmark" data-i18n-en="Yuxin’s House" data-i18n-zh="侯煜欣的小屋">{{ '侯煜欣的小屋' if isZh else 'Yuxin’s House' }}</h1>
+    <div class="house-floorplan" role="group" aria-label="{{ '切换房间' if isZh else 'Switch rooms' }}" data-aria-en="Switch rooms" data-aria-zh="切换房间">
+      <button type="button" class="house-room-btn" data-room="overview" data-i18n-en="House" data-i18n-zh="全屋">{{ '全屋' if isZh else 'House' }}</button>
+      <button type="button" class="house-room-btn is-active" data-room="study" data-i18n-en="Study" data-i18n-zh="书房">{{ '书房' if isZh else 'Study' }}</button>
+      <button type="button" class="house-room-btn" data-room="sports" data-i18n-en="Sports" data-i18n-zh="运动房">{{ '运动房' if isZh else 'Sports' }}</button>
+      <button type="button" class="house-room-btn" data-room="fun" data-i18n-en="Fun" data-i18n-zh="游乐房">{{ '游乐房' if isZh else 'Fun' }}</button>
+    </div>
+  </div>
+
+  <div class="house-right-hud" role="group" aria-label="{{ '收集册、线索、光线与音效' if isZh else 'Journal, hint, lighting, and sound' }}" data-aria-en="Journal, hint, lighting, and sound" data-aria-zh="收集册、线索、光线与音效">
+    <button type="button" id="house-collection-btn" class="house-collection-trigger" title="{{ '打开小屋盖章收集册' if isZh else 'Open House Field Collection Journal' }}">
+      <span class="house-secret-star" aria-hidden="true">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="house-svg-ico"><path d="M3.5 4.5c2.2-.8 4.5-.6 6.5.6 2-1.2 4.3-1.4 6.5-.6v11c-2.2-.7-4.5-.5-6.5.7-2-1.2-4.3-1.4-6.5-.7z"/><path d="M10 5.2v10.9"/><path d="M5.5 8h2.5M5.5 10.8h2.5M12 8h2.5M12 10.8h2.5"/></svg>
+      </span>
+      <span class="lab-sr-only" data-i18n-en="Collection journal " data-i18n-zh="探索图鉴 ">{{ '探索图鉴 ' if isZh else 'Collection journal ' }}</span>
+      <span id="house-secret-count" aria-live="polite">0/31</span>
+    </button>
+    <button type="button" id="house-hint-btn" class="house-util-btn" data-i18n-en="Hint" data-i18n-zh="线索">{{ '线索' if isZh else 'Hint' }}</button>
+    <button type="button" id="house-mood-cycle" class="house-util-btn" data-mood-current="sunlit" title="{{ '切换房间天光与天气' if isZh else 'Cycle room lighting and weather' }}">
+      <span id="house-mood-icon" class="house-ico-wrap" aria-hidden="true"></span>
+      <span class="lab-sr-only" data-i18n-en="Lighting: " data-i18n-zh="光线：">{{ '光线：' if isZh else 'Lighting: ' }}</span>
+      <span id="house-mood-label">{{ '晴昼' if isZh else 'Sunlit' }}</span>
+    </button>
+    <button type="button" id="house-sound-btn" class="house-sound-btn" aria-pressed="false" aria-label="{{ '切换环境音效（当前关闭）' if isZh else 'Toggle cozy sound effects (currently off)' }}" data-aria-en="Toggle cozy sound effects (currently off)" data-aria-zh="切换环境音效（当前关闭）">
+      <span aria-hidden="true" id="house-sound-icon" class="house-ico-wrap">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="house-svg-ico"><path d="M3.5 7.8h3l4.2-3.4v11.2L6.5 12.2h-3z"/><path d="M13.5 7.8l3.6 4.4M17.1 7.8l-3.6 4.4"/></svg>
+      </span>
+    </button>
+  </div>
+
+  <div class="house-tuanzi-bubble is-quiet" id="house-tuanzi-bubble" aria-live="polite">
+    <span class="house-bubble-avatar" id="house-bubble-avatar">{% include 'dumpling.njk' %}</span>
+    <span id="house-tuanzi-text"></span>
+  </div>
+
+  <button type="button" id="house-reset-cam" class="house-reset-floating" hidden data-i18n-en="Reset view" data-i18n-zh="重置视角">{{ '重置视角' if isZh else 'Reset view' }}</button>
+
+  <div class="house-dock" id="house-dock" aria-label="{{ '当前房间无障碍器物与房门导航（按 Tab 显现）' if isZh else 'Keyboard accessible objects and doorways in this room (Tab to reveal)' }}"></div>
+
+  <div id="house-inworld-stage" class="house-medium-stage" role="region" aria-labelledby="house-panel-title" hidden>
+    <div id="house-medium-mount" class="house-medium-mount"></div>
+  </div>
+
+  <div id="house-collection" class="house-journal-stage" role="region" aria-labelledby="house-collection-title" hidden>
+    <div id="house-collection-mount" class="house-journal-book"></div>
+  </div>
+</section>
+
+<div class="house-directory-shell" id="classic-view" tabindex="-1">
+  <span id="house-text-fallback" class="lab-sr-only"></span>
+
+  <header class="site-header house-classic-header">
+    <div class="house-classic-brand">
+      <a class="site-name" href="{{ ui.prefix }}/" data-href-en="/" data-href-zh="/zh/" data-i18n-en="Yuxin Hou" data-i18n-zh="侯煜欣">{{ pageName }}</a>
+      <a class="house-back-link" href="#house-top" data-i18n-en="↑ Back inside the House" data-i18n-zh="↑ 返回 3D 小屋">{{ '↑ 返回 3D 小屋' if isZh else '↑ Back inside the House' }}</a>
+    </div>
+    <nav aria-label="{{ '主导航' if isZh else 'Main navigation' }}" data-aria-en="Main navigation" data-aria-zh="主导航">
+      <a href="{{ ui.prefix }}/research/" data-href-en="/research/" data-href-zh="/zh/research/" data-i18n-en="Research" data-i18n-zh="研究">{{ ui.research }}</a>
+      <a href="{{ ui.prefix }}/projects/" data-href-en="/projects/" data-href-zh="/zh/projects/" data-i18n-en="Projects" data-i18n-zh="项目">{{ ui.projects }}</a>
+      <a href="{{ ui.prefix }}/writing/" data-href-en="/writing/" data-href-zh="/zh/writing/" data-i18n-en="Writing" data-i18n-zh="文章">{{ ui.writing }}</a>
+      <a href="{{ ui.prefix }}/about/" data-href-en="/about/" data-href-zh="/zh/about/" data-i18n-en="About" data-i18n-zh="关于">{{ ui.about }}</a>
+      <a class="nav-resume" href="/assets/resumes/{{ 'Hou_Yuxin_Resume_CN.pdf' if isZh else 'Yuxin_Hou_Resume_EN.pdf' }}" data-href-en="/assets/resumes/Yuxin_Hou_Resume_EN.pdf" data-href-zh="/assets/resumes/Hou_Yuxin_Resume_CN.pdf" data-i18n-en="Résumé" data-i18n-zh="简历">{{ '简历' if isZh else 'Résumé' }}</a>
+    </nav>
+    <a class="house-standalone-link" href="{{ ui.prefix }}/classic/" data-href-en="/classic/" data-href-zh="/zh/classic/" data-i18n-en="Standalone classic page ↗" data-i18n-zh="独立简洁页 ↗">{{ '独立简洁页 ↗' if isZh else 'Standalone classic page ↗' }}</a>
+  </header>
+
+  <section class="home-introduction house-intro-card" aria-labelledby="intro-title">
+    <div class="house-intro-main">
+      <p class="house-kicker" data-i18n-en="PEKING UNIVERSITY SOCIOLOGY PHD · PRINCETON VSRC (2026–2027) · AI BUILDER &amp; LEARNER" data-i18n-zh="北京大学社会学博士生 · 普林斯顿大学访问研究合作者 (2026–2027) · AI 构建者与学习者">{{ '北京大学社会学博士生 · 普林斯顿大学访问研究合作者 (2026–2027) · AI 构建者与学习者' if isZh else 'PEKING UNIVERSITY SOCIOLOGY PHD · PRINCETON VSRC (2026–2027) · AI BUILDER & LEARNER' }}</p>
+      <h2 id="intro-title">
+        <span data-i18n-en="Yuxin Hou" data-i18n-zh="侯煜欣">{{ '侯煜欣' if isZh else 'Yuxin Hou' }}</span>
+        <span class="house-intro-alias" data-i18n-en="monkey / 侯煜欣" data-i18n-zh="monkey">{{ 'monkey' if isZh else 'monkey / 侯煜欣' }}</span>
+      </h2>
+      <p class="house-thesis" data-i18n-en="{{ locales[0].heroText }}" data-i18n-zh="{{ locales[1].heroText }}">{{ ui.heroText }}</p>
+      <p class="house-about-more" data-i18n-en="{{ locales[0].aboutMore }}" data-i18n-zh="{{ locales[1].aboutMore }}">{{ ui.aboutMore }}</p>
+      <p class="house-approach" data-i18n-en="{{ locales[0].approach }}" data-i18n-zh="{{ locales[1].approach }}">{{ ui.approach }}</p>
+
+      <div class="house-fast-links" aria-label="{{ '常用与学术入口' if isZh else 'Direct academic and builder shortcuts' }}">
+        <a href="{{ ui.prefix }}/about/" data-href-en="/about/" data-href-zh="/zh/about/" data-i18n-en="Full biography &amp; CV →" data-i18n-zh="完整履历与关于 →">{{ '完整履历与关于 →' if isZh else 'Full biography & CV →' }}</a>
+        <a class="companion-portal" href="{{ ui.prefix }}/chat/" data-href-en="/chat/" data-href-zh="/zh/chat/" data-i18n-en="Talk with AI companion →" data-i18n-zh="与 AI 分身对话 →">{{ '与 AI 分身对话 →' if isZh else 'Talk with AI companion →' }}</a>
+        <a href="/assets/resumes/Yuxin_Hou_Resume_EN.pdf" target="_blank" rel="noopener" data-i18n-en="CV (EN PDF) ↗" data-i18n-zh="英文简历 PDF ↗">{{ '英文简历 PDF ↗' if isZh else 'CV (EN PDF) ↗' }}</a>
+        <a href="/assets/resumes/Hou_Yuxin_Resume_CN.pdf" target="_blank" rel="noopener" data-i18n-en="CV (ZH PDF) ↗" data-i18n-zh="中文简历 PDF ↗">{{ '中文简历 PDF ↗' if isZh else 'CV (ZH PDF) ↗' }}</a>
+        <a href="{{ labCatalog.identity.links.scholar }}" target="_blank" rel="noopener">Google Scholar ↗</a>
+        <a href="{{ site.github }}" target="_blank" rel="noopener">GitHub ↗</a>
+        <a href="{{ labCatalog.identity.links.podcast }}" target="_blank" rel="noopener" data-i18n-en="Podcast · 涌现FM ↗" data-i18n-zh="播客 · 涌现FM ↗">{{ '播客 · 涌现FM ↗' if isZh else 'Podcast · 涌现FM ↗' }}</a>
+        <a href="mailto:{{ site.email }}" data-i18n-en="Email ↗" data-i18n-zh="邮件联系 ↗">{{ '邮件联系 ↗' if isZh else 'Email ↗' }}</a>
+      </div>
+    </div>
+
+    <aside class="house-intro-side" aria-label="{{ '头像与核心作品' if isZh else 'Portrait and flagship links' }}">
+      <img class="house-classic-portrait" src="/assets/portrait.jpg" alt="{{ '侯煜欣个人头像' if isZh else 'Portrait of Yuxin Hou' }}" width="144" height="144" loading="lazy">
+      <div class="house-flagship-row">
+        <a class="house-flagship-btn is-accent" href="https://mind-web.uni-robot.cn/" target="_blank" rel="noopener">
+          <span data-i18n-en="Flagship AI App" data-i18n-zh="代表 AI 应用">{{ '代表 AI 应用' if isZh else 'Flagship AI App' }}</span>
+          <strong>Mind Imprint ↗</strong>
+        </a>
+        <a class="house-flagship-btn" href="{{ ui.prefix }}/research/#opinion-structures" data-href-en="/research/#opinion-structures" data-href-zh="/zh/research/#opinion-structures">
+          <span data-i18n-en="Working Paper" data-i18n-zh="代表工作论文">{{ '代表工作论文' if isZh else 'Working Paper' }}</span>
+          <strong data-i18n-en="Opinion Structures →" data-i18n-zh="跨社会意见结构 →">{{ '跨社会意见结构 →' if isZh else 'Opinion Structures →' }}</strong>
+        </a>
+      </div>
+    </aside>
+  </section>
+
+  <section class="home-research house-dir-section" aria-labelledby="recent-research">
+    <div class="house-section-head">
+      <h2 id="recent-research" data-i18n-en="Selected Publications" data-i18n-zh="近期发表论文">{{ '近期发表论文' if isZh else 'Selected Publications' }}</h2>
+      <a href="{{ ui.prefix }}/research/" data-href-en="/research/" data-href-zh="/zh/research/" data-i18n-en="All research &amp; working papers →" data-i18n-zh="全部研究与工作论文 →">{{ '全部研究与工作论文 →' if isZh else 'All research & working papers →' }}</a>
+    </div>
+    {{ paperList(papers.published.slice(0, 3), ui, false, {}, false, true) }}
+  </section>
+
+  <section class="home-updates house-dir-section" aria-labelledby="recent-updates">
+    <div class="house-section-head">
+      <h2 id="recent-updates" data-i18n-en="Featured Projects &amp; Recent Writing" data-i18n-zh="代表项目与最近文章">{{ '代表项目与最近文章' if isZh else 'Featured Projects & Recent Writing' }}</h2>
+      <div class="house-section-links">
+        <a href="{{ ui.prefix }}/projects/" data-href-en="/projects/" data-href-zh="/zh/projects/" data-i18n-en="All projects →" data-i18n-zh="全部项目 →">{{ '全部项目 →' if isZh else 'All projects →' }}</a>
+        <a href="{{ ui.prefix }}/writing/" data-href-en="/writing/" data-href-zh="/zh/writing/" data-i18n-en="All writing →" data-i18n-zh="全部文章 →">{{ '全部文章 →' if isZh else 'All writing →' }}</a>
+        <a href="{{ ui.prefix }}/writing/personal/" data-href-en="/writing/personal/" data-href-zh="/zh/writing/personal/" data-i18n-en="Personal essays →" data-i18n-zh="个人随笔 →">{{ '个人随笔 →' if isZh else 'Personal essays →' }}</a>
+      </div>
+    </div>
+    <ul class="home-update-grid house-update-grid">
+      {% for slug in ['mind-imprint', 'cybersiliconvalley'] %}
+        {% set item = entries | projectBySlug(slug) %}
+        {% if item %}
+        <li>
+          <a class="home-update-link house-update-card" href="{{ item.url }}">
+            <img src="{{ projectCovers[slug].url }}" alt="{{ item.title }} · {{ '概念封面' if isZh else 'project cover' }}" width="600" height="375" loading="lazy">
+            <div class="house-update-body">
+              <p class="home-update-kind" data-i18n-en="Project" data-i18n-zh="项目">{{ '项目' if isZh else 'Project' }}</p>
+              <h3>{{ item.title }}</h3>
+            </div>
+          </a>
+        </li>
+        {% endif %}
+      {% endfor %}
+      {% for item in homeUpdates %}
+        <li>
+          <a class="home-update-link home-update-writing house-update-card" href="{{ item.url }}">
+            <div class="house-update-body">
+              <p class="home-update-kind"><span data-i18n-en="Writing" data-i18n-zh="文章">{{ '文章' if isZh else 'Writing' }}</span> · <time datetime="{{ item.date }}">{{ item.date }}</time></p>
+              <h3>{{ item.title }}</h3>
+              <p>{{ item.summary }}</p>
+            </div>
+          </a>
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  <section class="house-dir-section" aria-labelledby="dir-catalog-heading">
+    <div class="house-section-head">
+      <h2 id="dir-catalog-heading" data-i18n-en="Complete House Object Index ({{ labCatalog.items.length }} Works)" data-i18n-zh="小屋器物完整索引（全部 {{ labCatalog.items.length }} 项作品）">{{ ('小屋器物完整索引（全部 ' + labCatalog.items.length + ' 项作品）') if isZh else ('Complete House Object Index (' + labCatalog.items.length + ' Works)') }}</h2>
+    </div>
+    <div class="house-dir-grid">
+      {% for obj in labHouse.objects %}
+        {% set matched = null %}
+        {% for item in labCatalog.items %}
+          {% if item.id == obj.catalogId %}{% set matched = item %}{% endif %}
+        {% endfor %}
+        {% if matched %}
+        <article class="house-dir-card">
+          <div class="house-dir-meta">
+            <span class="house-badge house-badge-{{ obj.room }}" data-i18n-en="{{ obj.room | capitalize }} · {{ obj.label.en }}" data-i18n-zh="{% if obj.room == 'study' %}书房{% elseif obj.room == 'sports' %}运动房{% else %}游乐房{% endif %} · {{ obj.label.zh }}">{% if isZh %}{% if obj.room == 'study' %}书房{% elseif obj.room == 'sports' %}运动房{% else %}游乐房{% endif %} · {{ obj.label.zh }}{% else %}{{ obj.room | capitalize }} · {{ obj.label.en }}{% endif %}</span>
+            <span class="house-lang-badge" data-i18n-en="{{ matched.langBadge.en }}" data-i18n-zh="{{ matched.langBadge.zh }}">{{ matched.langBadge.zh if isZh else matched.langBadge.en }}</span>
+          </div>
+          <h3><a href="{{ matched.primaryLink.url }}"{% if matched.primaryLink.external %} target="_blank" rel="noopener"{% endif %} data-i18n-en="{{ matched.title.en }}" data-i18n-zh="{{ matched.title.zh }}">{{ matched.title.zh if isZh else matched.title.en }}</a></h3>
+          <p class="house-dir-why" data-i18n-en="{{ obj.whyObject.en }}" data-i18n-zh="{{ obj.whyObject.zh }}">{{ obj.whyObject.zh if isZh else obj.whyObject.en }}</p>
+          <p data-i18n-en="{{ matched.summary.en }}" data-i18n-zh="{{ matched.summary.zh }}">{{ matched.summary.zh if isZh else matched.summary.en }}</p>
+          <p class="house-dir-date" data-i18n-en="{{ matched.dateLabel.en }}" data-i18n-zh="{{ matched.dateLabel.zh }}">{{ matched.dateLabel.zh if isZh else matched.dateLabel.en }}</p>
+        </article>
+        {% endif %}
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="house-dir-section house-two-col" aria-label="{{ '隐藏角落与耐力赛记录' if isZh else 'Hidden corners and endurance race log' }}">
+    <div class="house-subcard">
+      <h2 data-i18n-en="8 Hidden Corners Inside the House" data-i18n-zh="小屋内的 8 处隐藏角落">{{ '小屋内的 8 处隐藏角落' if isZh else '8 Hidden Corners Inside the House' }}</h2>
+      <ul class="house-plain-list">
+        {% for sec in labHouse.secrets %}
+        <li>
+          <strong data-i18n-en="{{ sec.title.en }}" data-i18n-zh="{{ sec.title.zh }}">{{ sec.title.zh if isZh else sec.title.en }}</strong>
+          <span class="house-muted" data-i18n-en=" — {{ sec.hint.en }}" data-i18n-zh=" — {{ sec.hint.zh }}"> — {{ sec.hint.zh if isZh else sec.hint.en }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+
+    <div class="house-subcard">
+      <h2 data-i18n-en="Sports Room · 2025–2026 Trail &amp; Triathlon Log" data-i18n-zh="运动房 · 2025–2026 越野跑与铁三记录">{{ '运动房 · 2025–2026 越野跑与铁三记录' if isZh else 'Sports Room · 2025–2026 Trail & Triathlon Log' }}</h2>
+      <ul class="house-plain-list">
+        {% for race in labHouse.races %}
+        <li>
+          <code>{{ race.date }}</code> ·
+          {% if race.url %}
+          <a href="{{ race.url }}" target="_blank" rel="noopener" data-i18n-en="{{ race.name.en }}" data-i18n-zh="{{ race.name.zh }}">{{ race.name.zh if isZh else race.name.en }}</a>
+          {% else %}
+          <strong data-i18n-en="{{ race.name.en }}" data-i18n-zh="{{ race.name.zh }}">{{ race.name.zh if isZh else race.name.en }}</strong>
+          {% endif %}
+          (<span data-i18n-en="{{ race.distance.en }}" data-i18n-zh="{{ race.distance.zh }}">{{ race.distance.zh if isZh else race.distance.en }}</span>)
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+  </section>
+
+  <footer class="site-footer house-classic-footer">
+    <span>© {{ year }} <span data-i18n-en="Yuxin Hou" data-i18n-zh="侯煜欣">{{ pageName }}</span></span>
+    <div class="house-footer-links">
+      <a class="privacy-link" href="{{ ui.prefix }}/privacy/" data-href-en="/privacy/" data-href-zh="/zh/privacy/" data-privacy-open data-i18n-en="Privacy policy" data-i18n-zh="隐私条款">{{ '隐私条款' if isZh else 'Privacy policy' }}</a>
+      <a href="mailto:{{ site.email }}"><span data-i18n-en="Email" data-i18n-zh="邮箱">{{ ui.email }}</span></a>
+      <a href="{{ site.github }}" target="_blank" rel="noopener"><span>GitHub</span></a>
+    </div>
+  </footer>
+</div>

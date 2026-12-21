@@ -1,0 +1,69 @@
+{% set ui = locale if locale else (locales[1] if (page.url | isChinese) else locales[0]) %}
+{% set isZh = true if ui.prefix else false %}
+{% set pageName = ui.name %}
+{% set homeTitle = '侯煜欣 · 计算社会学与 AI 产品构建' if isZh else 'Yuxin Hou · Computational Sociology & AI Builder' %}
+{% set homeDesc = '探索侯煜欣的手绘三维剖面小屋、计算社会学研究（北京大学博士生、普林斯顿大学访问研究合作者）、AI 产品与写作笔记，也可一键切换至简洁概览与简历。' if isZh else 'Explore Yuxin Hou’s interactive storybook house, computational social science research (Peking University PhD & Princeton VSRC), AI tools, and essays — or jump straight to the classic overview and CV.' %}
+{% set socialImg = site.url + '/assets/house-social.jpg' %}
+{% set socialAlt = '侯煜欣的手绘剖面小屋主页：书房、运动房与游乐房' if isZh else 'Yuxin Hou’s hand-illustrated 2.5D cutaway house homepage featuring the Study, Sports Room, and Fun Room' %}
+<!doctype html>
+<html lang="{{ 'zh-CN' if isZh else 'en' }}" data-lab-lang="{{ 'zh' if isZh else 'en' }}" data-house-root="1">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{{ homeTitle }}</title>
+  <meta name="description" content="{{ homeDesc }}">
+  {% if preview %}<meta name="robots" content="noindex, nofollow">{% endif %}
+  <link rel="canonical" href="{{ site.url }}{{ page.url }}">
+  <link rel="alternate" hreflang="en" href="{{ site.url }}/">
+  <link rel="alternate" hreflang="zh-CN" href="{{ site.url }}/zh/">
+  <link rel="alternate" hreflang="x-default" href="{{ site.url }}/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="{{ pageName }}">
+  <meta property="og:title" content="{{ homeTitle }}">
+  <meta property="og:description" content="{{ homeDesc }}">
+  <meta property="og:url" content="{{ site.url }}{{ page.url }}">
+  <meta property="og:image" content="{{ socialImg }}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="{{ socialAlt }}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{ homeTitle }}">
+  <meta name="twitter:description" content="{{ homeDesc }}">
+  <meta name="twitter:image" content="{{ socialImg }}">
+  <meta name="twitter:image:alt" content="{{ socialAlt }}">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cellipse cx='32' cy='34' rx='26' ry='22' fill='%23fff' stroke='%23271d16' stroke-width='4'/%3E%3Ccircle cx='24' cy='33' r='3' fill='%23271d16'/%3E%3Ccircle cx='40' cy='33' r='3' fill='%23271d16'/%3E%3C/svg%3E">
+  <link rel="preload" href="/assets/lab/art/study-bg.webp" as="image" type="image/webp" fetchpriority="high">
+  <link rel="preload" href="/lab/catalog.json" as="fetch" crossorigin>
+  <link rel="preload" href="/lab/house-data.json" as="fetch" crossorigin>
+  <link rel="modulepreload" href="/assets/lab/house.js">
+  <link rel="modulepreload" href="/assets/lab/house-room-study.js">
+  <link rel="stylesheet" href="/assets/lab/lab-common.css">
+  <link rel="stylesheet" href="/assets/lab/house.css">
+</head>
+<body class="lab-body house-body">
+  <a class="lab-skip" href="#classic-view" data-i18n-en="Skip 3D room to classic overview &amp; CV" data-i18n-zh="跳过 3D 房间，直达简洁主页与简历">{{ '跳过 3D 房间，直达简洁主页与简历' if isZh else 'Skip 3D room to classic overview & CV' }}</a>
+
+  <header class="lab-topbar" aria-label="{{ '视图与语言' if isZh else 'View and language' }}">
+    <div class="lab-topbar-inner">
+      <div class="lab-topbar-actions">
+        <a class="house-skip" href="#classic-view">
+          <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" class="house-skip-ico" aria-hidden="true"><rect x="2.8" y="2.4" width="12.4" height="13.2" rx="2"/><path d="M5.8 6.2h6.4M5.8 9.2h6.4M5.8 12.2h4.2"/></svg>
+          <span data-i18n-en="Classic view" data-i18n-zh="简洁视图">{{ '简洁视图' if isZh else 'Classic view' }}</span>
+        </a>
+        <a class="lab-lang-btn" id="language-switch" href="{{ '/' if isZh else '/zh/' }}" hreflang="{{ 'en' if isZh else 'zh-CN' }}" aria-label="EN / 中文 · Switch language between English and Chinese">
+          <span class="lang-pill-en">EN</span>
+          <span aria-hidden="true">/</span>
+          <span class="lang-pill-zh">中文</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    {{ content | safe }}
+  </main>
+
+  <script type="module" src="/assets/lab/lab-common.js"></script>
+  <script type="module" src="/assets/lab/house.js"></script>
+</body>
+</html>

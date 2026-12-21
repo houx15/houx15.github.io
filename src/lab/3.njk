@@ -1,0 +1,176 @@
+---
+layout: lab-layout.njk
+permalink: /lab/3/
+title: "Prototype 3: The Living Workbench (Interactive Lab Notebook)"
+description: Explore Yuxin Hou's AI tools and sociology research through three runnable micro-demos on a graph-paper lab workbench and an honest Selected vs. Latest ledger.
+bodyClass: p3-body
+activeProto: 3
+protoCss: /assets/lab/p3-workbench.css
+protoJs: /assets/lab/p3-workbench.js
+---
+<div class="p3-shell">
+  <section class="p3-masthead" aria-labelledby="p3-title">
+    <div class="p3-masthead-left">
+      <div class="p3-stamp-row">
+        <span class="p3-stamp">BENCH-LOG // 2026.12</span>
+        <span class="p3-stamp p3-stamp-teal" data-i18n-en="3 RUNNABLE INSTRUMENTS" data-i18n-zh="3 件可运行微装置">3 RUNNABLE INSTRUMENTS</span>
+      </div>
+      <h1 id="p3-title" data-i18n-en="Yuxin Hou’s Living Workbench" data-i18n-zh="侯煜欣的活实验工作台">Yuxin Hou’s Living Workbench</h1>
+      <p class="p3-thesis" data-i18n-en="{{ labCatalog.identity.thesis.en }}" data-i18n-zh="{{ labCatalog.identity.thesis.zh }}">{{ labCatalog.identity.thesis.en }}</p>
+      <p class="p3-motto" data-i18n-en="“I learn new methods through implementation and use prototypes to test ideas.”" data-i18n-zh="「我通过实现来学习新方法，并用原型来检验想法。」">“I learn new methods through implementation and use prototypes to test ideas.”</p>
+    </div>
+
+    <aside class="p3-sticky-note" aria-label="Tuanzi margin note">
+      <div class="p3-sticky-top">
+        <span class="p3-sticky-tuanzi">{% include 'dumpling.njk' %}</span>
+        <strong data-i18n-en="Tuanzi’s Bench Guide" data-i18n-zh="团子的实验台便签">Tuanzi’s Bench Guide</strong>
+      </div>
+      <p data-i18n-en="Don’t just read about the tools—poke them! Every instrument below runs locally in your browser and links straight to the real paper or GitHub repo." data-i18n-zh="别只看介绍，直接上手试！下方三件微装置都在浏览器本地运行，每一件都直连真实论文或 GitHub 仓库。">Don’t just read about the tools—poke them! Every instrument below runs locally in your browser and links straight to the real paper or GitHub repo.</p>
+      <div class="p3-sticky-links">
+        <a href="#inst-reader" data-i18n-en="A. Reading" data-i18n-zh="A. 阅读器">A. Reading</a>
+        <a href="#inst-opinion" data-i18n-en="B. Opinion Matrix" data-i18n-zh="B. 意见矩阵">B. Opinion Matrix</a>
+        <a href="#inst-loop" data-i18n-en="C. Digest &amp; Cards" data-i18n-zh="C. 日报与词卡">C. Digest &amp; Cards</a>
+        <a href="#p3-ledger" data-i18n-en="Ledger ↓" data-i18n-zh="完整台账 ↓">Ledger ↓</a>
+      </div>
+    </aside>
+  </section>
+
+  <section class="p3-bench-grid" aria-label="Three interactive micro-demos">
+    <!-- Instrument A: My Note First, AI Hint Second -->
+    <article class="p3-instrument p3-inst-wide" id="inst-reader" aria-labelledby="inst-a-title">
+      <div class="p3-inst-head">
+        <div>
+          <span class="p3-inst-code">INSTRUMENT A · MIND IMPRINT × BOOKY LAB</span>
+          <h2 id="inst-a-title" data-i18n-en="“My Note First, AI Hint Second” Reader" data-i18n-zh="「先写我的想法，再解锁 AI 提示」阅读器">“My Note First, AI Hint Second” Reader</h2>
+        </div>
+        <div class="p3-inst-links">
+          <a href="https://mind-web.uni-robot.cn/" target="_blank" rel="noopener">Mind Imprint ↗</a>
+          <a href="https://github.com/houx15/epub-reader-tauri" target="_blank" rel="noopener">EPUB Reader ↗</a>
+        </div>
+      </div>
+
+      <div class="p3-reader-split">
+        <div class="p3-passage-col">
+          <div class="p3-tab-row" role="group" aria-label="Choose reading passage">
+            <button type="button" class="p3-mini-tab is-active" data-passage="garden" data-i18n-en="Passage 1 · Garden Essay" data-i18n-zh="选段 1 · 荒原花园随笔">Passage 1 · Garden Essay</button>
+            <button type="button" class="p3-mini-tab" data-passage="delegate" data-i18n-en="Passage 2 · Human-AI Split" data-i18n-zh="选段 2 · 人机分工随笔">Passage 2 · Human-AI Split</button>
+          </div>
+          <p class="p3-hint-line" data-i18n-en="Tap any sentence to highlight it before writing your own thought:" data-i18n-zh="先点选一句高亮，再写下你自己的第一反应：">Tap any sentence to highlight it before writing your own thought:</p>
+          <div class="p3-passage-box" id="p3-passage-box">
+            <p>A personal website does not have to behave like a static brochure. It can be a quiet garden where half-formed ideas, experiments, and daily readings grow side by side.</p>
+          </div>
+        </div>
+
+        <div class="p3-note-col">
+          <label class="p3-field-label" for="p3-user-note" data-i18n-en="Step 1 · Write your own 1-line take (unlocks AI hint)" data-i18n-zh="第 1 步 · 先写一句你自己的想法（满 4 字解锁 AI 提示）">Step 1 · Write your own 1-line take (unlocks AI hint)</label>
+          <textarea id="p3-user-note" rows="3" data-placeholder-en="e.g., A living lab feels more honest than a polished résumé…" data-placeholder-zh="例如：活的实验记录比完美简历更能看出一个人的思考方式……" placeholder="e.g., A living lab feels more honest than a polished résumé…"></textarea>
+          <div class="p3-note-actions">
+            <button type="button" class="p3-btn-copper" id="p3-unlock-hint" disabled data-i18n-en="Locked · Write your note first" data-i18n-zh="已锁定 · 请先写下你的想法">Locked · Write your note first</button>
+            <button type="button" class="p3-btn-ghost" id="p3-sample-note" data-i18n-en="Try sample note" data-i18n-zh="填入示例笔记">Try sample note</button>
+          </div>
+          <div class="p3-thinking-card" id="p3-thinking-card" aria-live="polite">
+            <p class="p3-card-muted" data-i18n-en="Tuanzi’s Thinking Card stays sealed until you put your own thought on paper first." data-i18n-zh="在你写下自己的第一反应之前，团子的思维提示卡保持封存。">Tuanzi’s Thinking Card stays sealed until you put your own thought on paper first.</p>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <!-- Instrument B: Opinion Lens -->
+    <article class="p3-instrument" id="inst-opinion" aria-labelledby="inst-b-title">
+      <div class="p3-inst-head">
+        <div>
+          <span class="p3-inst-code">INSTRUMENT B · OPINION STRUCTURES × LLM-AS-REVIEWER</span>
+          <h2 id="inst-b-title" data-i18n-en="Opinion Correlation Lens" data-i18n-zh="跨社会意见相关矩阵镜">Opinion Correlation Lens</h2>
+        </div>
+        <div class="p3-inst-links">
+          <a href="/research/#opinion-structures" data-i18n-en="Paper →" data-i18n-zh="论文 →">Paper →</a>
+          <a href="https://github.com/houx15/LLM-as-Reviewer" target="_blank" rel="noopener">GitHub ↗</a>
+        </div>
+      </div>
+
+      <div class="p3-tab-row" role="group" aria-label="Switch measurement lens">
+        <button type="button" class="p3-mini-tab is-active" data-lens="survey" data-i18n-en="National Surveys" data-i18n-zh="代表性调查">National Surveys</button>
+        <button type="button" class="p3-mini-tab" data-lens="social" data-i18n-en="Social Media" data-i18n-zh="社交媒体">Social Media</button>
+        <button type="button" class="p3-mini-tab" data-lens="llmgen" data-i18n-en="LLM Generator" data-i18n-zh="LLM 直接生成">LLM Generator</button>
+        <button type="button" class="p3-mini-tab" data-lens="llmrev" data-i18n-en="LLM Reviewer" data-i18n-zh="LLM 评审分布">LLM Reviewer</button>
+      </div>
+
+      <div class="p3-matrix-area" id="p3-matrix-area"></div>
+      <div class="p3-matrix-readout" id="p3-matrix-readout" aria-live="polite"></div>
+      <p class="p3-caveat" data-i18n-en="Illustrative teaching model showing the mechanism investigated across US/EU/China surveys, social media, and SSDataBench (GSS 2018); consult the linked code for empirical results." data-i18n-zh="机制教学示意：用于直观呈现跨社会调查、社媒与 SSDataBench (GSS 2018) 实验的核心差异，正式实证数值请见上方研究与代码仓库。">Illustrative teaching model showing the mechanism investigated across US/EU/China surveys, social media, and SSDataBench (GSS 2018); consult the linked code for empirical results.</p>
+    </article>
+
+    <!-- Instrument C: DailyNuts x Lingloom -->
+    <article class="p3-instrument" id="inst-loop" aria-labelledby="inst-c-title">
+      <div class="p3-inst-head">
+        <div>
+          <span class="p3-inst-code">INSTRUMENT C · DAILYNUTS × LINGLOOM (DEC 2026)</span>
+          <h2 id="inst-c-title" data-i18n-en="Daily AI Digest &amp; Spaced-Repetition Deck" data-i18n-zh="每日 AI 消化与兴趣语言卡片">Daily AI Digest &amp; Spaced-Repetition Deck</h2>
+        </div>
+        <div class="p3-inst-links">
+          <a href="https://github.com/houx15/DailyNuts" target="_blank" rel="noopener">DailyNuts ↗</a>
+          <a href="https://github.com/houx15/lingloom" target="_blank" rel="noopener">Lingloom ↗</a>
+        </div>
+      </div>
+
+      <div class="p3-tab-row" role="group" aria-label="Switch learning tool">
+        <button type="button" class="p3-mini-tab is-active" data-tool="lingloom" data-i18n-en="Lingloom · Interest Card" data-i18n-zh="Lingloom · 兴趣语言卡">Lingloom · Interest Card</button>
+        <button type="button" class="p3-mini-tab" data-tool="dailynuts" data-i18n-en="DailyNuts · Digest Feed" data-i18n-zh="DailyNuts · AI 日报流">DailyNuts · Digest Feed</button>
+      </div>
+
+      <div id="p3-loop-stage" class="p3-loop-stage" aria-live="polite"></div>
+    </article>
+  </section>
+
+  <!-- Honest Selected vs Latest Lab Ledger -->
+  <section class="p3-ledger" id="p3-ledger" aria-labelledby="p3-ledger-heading">
+    <div class="p3-ledger-head">
+      <div>
+        <h2 id="p3-ledger-heading" data-i18n-en="Honest Lab Ledger · Selected vs. Latest" data-i18n-zh="诚实实验台账 · 精选 vs. 最新">Honest Lab Ledger · Selected vs. Latest</h2>
+        <p data-i18n-en="Editorial picks (“Selected”) stay separated from dated milestones (“Latest”), with explicit Started / Updated / GitHub push labels and source language badges." data-i18n-zh="精选代表作与按日期排列的最新进展严格区分，每条均写明开始/更新/仓库推送日期与原文语言。">Editorial picks (“Selected”) stay separated from dated milestones (“Latest”), with explicit Started / Updated / GitHub push labels and source language badges.</p>
+      </div>
+      <div class="p3-filter-pills" role="group" aria-label="Filter ledger by domain">
+        <button type="button" class="p3-filter-btn is-active" data-domain="all" data-i18n-en="All" data-i18n-zh="全部">All</button>
+        <button type="button" class="p3-filter-btn" data-domain="tools" data-i18n-en="Tools" data-i18n-zh="工具">Tools</button>
+        <button type="button" class="p3-filter-btn" data-domain="research" data-i18n-en="Research" data-i18n-zh="研究">Research</button>
+        <button type="button" class="p3-filter-btn" data-domain="writing" data-i18n-en="Writing" data-i18n-zh="写作">Writing</button>
+        <button type="button" class="p3-filter-btn" data-domain="garden" data-i18n-en="Garden" data-i18n-zh="花园">Garden</button>
+      </div>
+    </div>
+
+    <div class="p3-ledger-grid">
+      <div class="p3-ledger-pane">
+        <h3 data-i18n-en="Selected · Curated Flagships" data-i18n-zh="精选 · 代表作品">Selected · Curated Flagships</h3>
+        <ul class="p3-ledger-list" id="p3-selected-list">
+          {% for item in labCatalog.selectedItems %}
+          <li data-domain="{{ item.domain }}">
+            <div class="p3-row-top">
+              <span class="p3-status-chip p3-chip-{{ item.domain }}" data-i18n-en="{{ item.status.en }}" data-i18n-zh="{{ item.status.zh }}">{{ item.status.en }}</span>
+              <span class="p3-lang-chip" data-i18n-en="{{ item.langBadge.en }}" data-i18n-zh="{{ item.langBadge.zh }}">{{ item.langBadge.en }}</span>
+            </div>
+            <h4><a href="{{ item.primaryLink.url }}"{% if item.primaryLink.external %} target="_blank" rel="noopener"{% endif %} data-i18n-en="{{ item.title.en }}" data-i18n-zh="{{ item.title.zh }}">{{ item.title.en }}</a></h4>
+            <p data-i18n-en="{{ item.summary.en }}" data-i18n-zh="{{ item.summary.zh }}">{{ item.summary.en }}</p>
+            <div class="p3-row-date" data-i18n-en="{{ item.dateLabel.en }}" data-i18n-zh="{{ item.dateLabel.zh }}">{{ item.dateLabel.en }}</div>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+
+      <div class="p3-ledger-pane">
+        <h3 data-i18n-en="Latest · Dated Activity Log" data-i18n-zh="最新 · 按时间记录的动态">Latest · Dated Activity Log</h3>
+        <ul class="p3-ledger-list" id="p3-latest-list">
+          {% for item in labCatalog.latestItems %}
+          <li data-domain="{{ item.domain }}">
+            <div class="p3-row-top">
+              <span class="p3-date-chip" data-i18n-en="{{ item.dateLabel.en }}" data-i18n-zh="{{ item.dateLabel.zh }}">{{ item.dateLabel.en }}</span>
+              <span class="p3-lang-chip" data-i18n-en="{{ item.langBadge.en }}" data-i18n-zh="{{ item.langBadge.zh }}">{{ item.langBadge.en }}</span>
+            </div>
+            <h4><a href="{{ item.primaryLink.url }}"{% if item.primaryLink.external %} target="_blank" rel="noopener"{% endif %} data-i18n-en="{{ item.title.en }}" data-i18n-zh="{{ item.title.zh }}">{{ item.title.en }}</a></h4>
+            <p data-i18n-en="{{ item.summary.en }}" data-i18n-zh="{{ item.summary.zh }}">{{ item.summary.en }}</p>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </section>
+</div>

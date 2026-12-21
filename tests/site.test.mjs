@@ -30,23 +30,26 @@ async function writeEntry(dir, type, slug, { draft = false, title = 'A technical
 
 test('empty site has all routes and no fabricated entries', async t => {
   const dir = await workspace(t); build(dir);
-  assert.equal((await checkSite(path.join(dir, '_site'))).pages, 24);
+  assert.equal((await checkSite(path.join(dir, '_site'))).pages, 32);
   const $ = load(await fs.readFile(path.join(dir, '_site/index.html'), 'utf8'));
-  assert.equal($('.home-ai-stage').length,1);
-  assert.equal($('.home-introduction').length,1);
+  assert.equal($('.house-stage canvas#house-canvas').length,1);
+  assert.equal($('dialog').length,0);
+  assert.equal($('#classic-view .home-introduction').length,1);
   assert.equal($('.home-research .publication-list>li').length,3);
   assert.equal($('.home-updates').length,1);
   assert.equal($('.home-updates .home-update-grid>li').length,0);
-  assert.equal($('[data-companion-open]').length,1);
-  assert.equal($('#companion-dialog').length,1);
   assert.equal($('section.screen,#radar,.biography-row').length,0);
+  const classic = load(await fs.readFile(path.join(dir, '_site/classic/index.html'), 'utf8'));
+  assert.equal(classic('.home-ai-stage').length,1);
+  assert.equal(classic('[data-companion-open]').length,1);
+  assert.equal(classic('#companion-dialog').length,1);
 });
 
 test('assistant updates invalidate the entry script and all imported modules', async t => {
   const dir = await workspace(t);
   async function versionAfterBuild() {
     build(dir);
-    const $ = load(await fs.readFile(path.join(dir, '_site/index.html'), 'utf8'));
+    const $ = load(await fs.readFile(path.join(dir, '_site/classic/index.html'), 'utf8'));
     const entry = $('script[type="module"][src^="/assets/portfolio.js"]').attr('src');
     assert.match(entry, /^\/assets\/portfolio\.js\?v=[a-f0-9]{12}$/);
     const version = entry.split('?v=')[1];
@@ -76,7 +79,7 @@ test('reports and products render and are discoverable; drafts and their files s
   const draft = await writeEntry(dir, 'reports', 'unpublished-report', { draft: true });
   await fs.writeFile(path.join(draft, 'attachment.pdf'), 'draft-only attachment');
   build(dir);
-  assert.equal((await checkSite(path.join(dir, '_site'))).pages, 26);
+  assert.equal((await checkSite(path.join(dir, '_site'))).pages, 34);
   const $ = load(await fs.readFile(path.join(dir, '_site/reports/test-report/index.html'), 'utf8'));
   assert.equal($('h1').text(), 'Methods & Results <2026>');
   assert.equal($('html').attr('lang'), 'zh-CN');
@@ -96,7 +99,7 @@ test('reports and products render and are discoverable; drafts and their files s
   assert.equal(projects('.product-tile').length,1);
   assert.equal(load(await fs.readFile(path.join(dir, '_site/projects/test-product/index.html'), 'utf8'))('.project-links a').attr('href'), 'https://github.com/houx15');
   build(dir, true);
-  assert.equal((await checkSite(path.join(dir, '_preview'), { preview: true })).pages, 27);
+  assert.equal((await checkSite(path.join(dir, '_preview'), { preview: true })).pages, 35);
   await fs.access(path.join(dir, '_preview/reports/unpublished-report/attachment.pdf'));
   const preview = load(await fs.readFile(path.join(dir, '_preview/reports/unpublished-report/index.html'), 'utf8'));
   assert.equal(preview('meta[name="robots"]').attr('content'), 'noindex, nofollow');
@@ -203,7 +206,7 @@ test('locale routes preserve original article language without duplicating listi
   assert.equal(home('section.screen').length,0);
   const projectListing=load(await fs.readFile(path.join(dir,'_site/zh/projects/index.html'),'utf8'));
   assert.match(projectListing('.product-copy h2').text(),/English project/);
-  assert.equal((await checkSite(path.join(dir,'_site'))).pages, 26);
+  assert.equal((await checkSite(path.join(dir,'_site'))).pages, 34);
   const chat=load(await fs.readFile(path.join(dir,'_site/zh/chat/index.html'),'utf8'));
   assert.equal(chat('[data-companion-form]').length,1);
   assert.equal(chat('[data-opening]').length,1);
@@ -412,6 +415,11 @@ test('homepage keeps Mind Imprint and CyberSiliconValley plus only two latest no
   const $=load(await fs.readFile(path.join(dir,'_site',route),'utf8'));
   assert.equal($('.home-update-grid>li').length,4);
   assert.deepEqual($('.home-update-link').toArray().map(el=>$(el).attr('href')),['/projects/mind-imprint/','/projects/cybersiliconvalley/','/notes/newest/','/blog/second/']);
+  assert.equal($('.house-stage canvas#house-canvas').length,1);assert.equal($('dialog').length,0);
+ }
+ for(const route of ['classic/index.html','zh/classic/index.html']){
+  const $=load(await fs.readFile(path.join(dir,'_site',route),'utf8'));
+  assert.equal($('.home-update-grid>li').length,4);
   assert.equal($('.home-ai-stage').length,1);assert.equal($('[data-companion-open]').length,1);
  }
 });

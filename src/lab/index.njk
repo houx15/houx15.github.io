@@ -1,0 +1,91 @@
+---
+layout: lab-layout.njk
+permalink: /lab/
+title: 2027 Homepage Prototypes
+description: Four distinct, interactive homepage prototypes for Yuxin Hou built on one shared content model.
+bodyClass: lab-hub-body
+activeProto: 0
+---
+<div class="lab-hub-wrap">
+  <section class="lab-hub-hero" aria-labelledby="lab-hub-title">
+    <div>
+      <span class="lab-eyebrow" data-i18n-en="Phase 1 · 4 Directions to React To" data-i18n-zh="第一阶段 · 四个迥异方向原型">Phase 1 · 4 Directions to React To</span>
+      <h1 id="lab-hub-title" data-i18n-en="Four imaginative ways to experience Yuxin Hou’s work" data-i18n-zh="四种完全不同的方式，走进侯煜欣的 AI 与社会科学世界">Four imaginative ways to experience Yuxin Hou’s work</h1>
+      <p class="lab-hub-lead" data-i18n-en="Built on one shared bilingual catalog of real projects, papers, writing, and Tuanzi—folding in high-impact fixes (work above the fold, honest Selected vs. Latest dates, clear English/Chinese language signposting) while keeping the live homepage untouched." data-i18n-zh="四套原型共享同一份中英双语真实内容目录（项目、论文、写作与团子向导），同时融入关键体检改进（首屏直见代表作、诚实区分“精选”与“最新”、清晰标注中英文），且完全不影响当前线上首页。">Built on one shared bilingual catalog of real projects, papers, writing, and Tuanzi—folding in high-impact fixes (work above the fold, honest Selected vs. Latest dates, clear English/Chinese language signposting) while keeping the live homepage untouched.</p>
+    </div>
+
+    <aside class="lab-hub-tuanzi-card" aria-label="Prototype scope and assumptions">
+      <div class="lab-tuanzi-row">
+        <div class="lab-tuanzi-svg">{% include 'dumpling.njk' %}</div>
+        <div>
+          <strong data-i18n-en="Tuanzi’s Lab Notes" data-i18n-zh="团子的实验备忘">Tuanzi’s Lab Notes</strong>
+          <div style="font-size:13px;color:#525854" data-i18n-en="Shared catalog: {{ labCatalog.items.length }} public works · 0 drafts leaked" data-i18n-zh="共享目录：{{ labCatalog.items.length }} 项公开内容 · 0 草稿泄漏">Shared catalog: {{ labCatalog.items.length }} public works · 0 drafts leaked</div>
+        </div>
+      </div>
+      <ul class="lab-hub-assumptions">
+        {% for note in labCatalog.blindSpotNotes.en %}
+        <li data-i18n-en="{{ note }}" data-i18n-zh="{{ labCatalog.blindSpotNotes.zh[loop.index0] }}">{{ note }}</li>
+        {% endfor %}
+      </ul>
+    </aside>
+  </section>
+
+  <section class="lab-proto-card" style="margin-bottom:24px;border-color:#8c4936;background:#fffaf2" aria-labelledby="lab-house-feature">
+    <div class="lab-proto-top">
+      <span class="lab-proto-pill pill-3" data-i18n-en="New · Playable 3D House" data-i18n-zh="新方向 · 可探索 3D 小屋">New · Playable 3D House</span>
+      <span style="font-family:var(--lab-font-mono);font-size:12px;color:#5a605c">/lab/house/</span>
+    </div>
+    <h2 id="lab-house-feature" data-i18n-en="Yuxin’s House: Study · Sports &amp; Aid Station · Fun Room" data-i18n-zh="侯煜欣的小屋：书房 · 运动补给站 · 游乐房">Yuxin’s House: Study · Sports &amp; Aid Station · Fun Room</h2>
+    <p class="lab-proto-concept" data-i18n-en="A warm, hand-crafted 3D cutaway house where every piece of furniture opens a real playable or readable piece of Yuxin’s work (all 23 catalog entries + 8 hidden secrets: photo album, 2015–2027 time machine, trail aid station, gashapon, poetry magnets, and more)." data-i18n-zh="一座温暖手绘感的 3D 剖面小屋：每件家具都对应侯煜欣的真实作品与可玩微面板（全部 23 项内容 + 8 个隐藏彩蛋：相册、2015–2027 时光机、越野补给站、团子扭蛋机、是光诗歌磁贴等）。">A warm, hand-crafted 3D cutaway house where every piece of furniture opens a real playable or readable piece of Yuxin’s work (all 23 catalog entries + 8 hidden secrets: photo album, 2015–2027 time machine, trail aid station, gashapon, poetry magnets, and more).</p>
+    <div class="lab-proto-launch">
+      <a class="lab-btn-primary" href="/lab/house/" data-i18n-en="Step Inside the House →" data-i18n-zh="推门走进小屋 →">Step Inside the House →</a>
+    </div>
+  </section>
+
+  <section class="lab-proto-grid" aria-label="Four homepage prototypes">
+    {% for p in labCatalog.prototypes %}
+    <article class="lab-proto-card">
+      <div class="lab-proto-top">
+        <span class="lab-proto-pill pill-{{ p.id }}" data-i18n-en="{{ p.tag.en }}" data-i18n-zh="{{ p.tag.zh }}">{{ p.tag.en }}</span>
+        <span style="font-family:var(--lab-font-mono);font-size:12px;color:#5a605c">{{ p.path }}</span>
+      </div>
+      <h2 data-i18n-en="{{ p.title.en }}" data-i18n-zh="{{ p.title.zh }}">{{ p.title.en }}</h2>
+      <p class="lab-proto-metaphor" data-i18n-en="{{ p.metaphor.en }}" data-i18n-zh="{{ p.metaphor.zh }}">{{ p.metaphor.en }}</p>
+      <p class="lab-proto-concept" data-i18n-en="{{ p.concept.en }}" data-i18n-zh="{{ p.concept.zh }}">{{ p.concept.en }}</p>
+      <div class="lab-proto-meta">
+        <p><strong data-i18n-en="Why it fits: " data-i18n-zh="契合点：">Why it fits: </strong><span data-i18n-en="{{ p.whyFits.en }}" data-i18n-zh="{{ p.whyFits.zh }}">{{ p.whyFits.en }}</span></p>
+        <p><strong data-i18n-en="Make it real: " data-i18n-zh="落地投入：">Make it real: </strong><span data-i18n-en="{{ p.makeItReal.effort.en }}" data-i18n-zh="{{ p.makeItReal.effort.zh }}">{{ p.makeItReal.effort.en }}</span></p>
+      </div>
+      <div class="lab-proto-launch">
+        <a class="lab-btn-primary" href="{{ p.path }}" data-i18n-en="Launch Prototype {{ p.id }} →" data-i18n-zh="打开原型 {{ p.id }} →">Launch Prototype {{ p.id }} →</a>
+      </div>
+    </article>
+    {% endfor %}
+  </section>
+
+  <section class="lab-matrix-section" aria-labelledby="compare-heading">
+    <h2 id="compare-heading" data-i18n-en="Side-by-side comparison" data-i18n-zh="四套方案横向对比">Side-by-side comparison</h2>
+    <div class="lab-table-wrap">
+      <table class="lab-table">
+        <thead>
+          <tr>
+            <th data-i18n-en="Prototype" data-i18n-zh="原型">Prototype</th>
+            <th data-i18n-en="Core interaction" data-i18n-zh="核心交互">Core interaction</th>
+            <th data-i18n-en="Upkeep" data-i18n-zh="长期维护">Upkeep</th>
+            <th data-i18n-en="Key risk &amp; fallback" data-i18n-zh="核心风险与文本降级">Key risk &amp; fallback</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in labCatalog.prototypes %}
+          <tr>
+            <td><a href="{{ p.path }}"><strong data-i18n-en="{{ p.title.en }}" data-i18n-zh="{{ p.title.zh }}">{{ p.title.en }}</strong></a></td>
+            <td data-i18n-en="{{ p.metaphor.en }}" data-i18n-zh="{{ p.metaphor.zh }}">{{ p.metaphor.en }}</td>
+            <td data-i18n-en="{{ p.makeItReal.upkeep.en }}" data-i18n-zh="{{ p.makeItReal.upkeep.zh }}">{{ p.makeItReal.upkeep.en }}</td>
+            <td data-i18n-en="{{ p.makeItReal.fallback.en }}" data-i18n-zh="{{ p.makeItReal.fallback.zh }}">{{ p.makeItReal.fallback.en }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>

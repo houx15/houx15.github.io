@@ -1,0 +1,124 @@
+---
+layout: lab-layout.njk
+permalink: /lab/2/
+title: "Prototype 2: Judgment Lab (Playable AI Game)"
+description: Play a 4-round interactive AI-literacy game hosted by Tuanzi to explore Yuxin Hou's research on AI, public opinion, and human judgment.
+bodyClass: p2-body
+activeProto: 2
+protoCss: /assets/lab/p2-game.css
+protoJs: /assets/lab/p2-game.js
+---
+<div class="p2-shell">
+  <section class="p2-header" aria-labelledby="p2-title">
+    <div class="p2-header-main">
+      <span class="p2-badge" data-i18n-en="YUXIN HOU · PLAYABLE PORTFOLIO · 4 ROUNDS · 90 SEC" data-i18n-zh="侯煜欣 · 可玩交互主页 · 4 回合 · 90 秒">YUXIN HOU · PLAYABLE PORTFOLIO · 4 ROUNDS · 90 SEC</span>
+      <h1 id="p2-title" data-i18n-en="Judgment Lab: Don’t Let the Model Think For You" data-i18n-zh="判断力实验室：别让模型替你做判断">Judgment Lab: Don’t Let the Model Think For You</h1>
+      <p class="p2-subtitle" data-i18n-en="{{ labCatalog.identity.thesis.en }}" data-i18n-zh="{{ labCatalog.identity.thesis.zh }}">{{ labCatalog.identity.thesis.en }}</p>
+    </div>
+    <div class="p2-header-side">
+      <div class="p2-scorebox" aria-live="polite">
+        <div class="p2-score-label" data-i18n-en="JUDGMENT SCORE" data-i18n-zh="判断力得分">JUDGMENT SCORE</div>
+        <div class="p2-score-val"><span id="p2-score">0</span><small>/100</small></div>
+        <div class="p2-progress-track" aria-hidden="true"><div class="p2-progress-fill" id="p2-progress-fill" style="width:25%"></div></div>
+      </div>
+      <a class="p2-skip-game" href="#p2-direct-index" data-i18n-en="Skip game → Selected &amp; Latest ↓" data-i18n-zh="跳过游戏 → 直看精选与最新 ↓">Skip game → Selected &amp; Latest ↓</a>
+    </div>
+  </section>
+
+  <nav class="p2-round-bar" aria-label="Game rounds">
+    <button type="button" class="p2-round-tab is-active" data-round="1">
+      <span class="p2-rt-num">01</span>
+      <span data-i18n-en="Survey Illusion" data-i18n-zh="民意错觉">Survey Illusion</span>
+    </button>
+    <button type="button" class="p2-round-tab" data-round="2">
+      <span class="p2-rt-num">02</span>
+      <span data-i18n-en="Delegation Matrix" data-i18n-zh="人机分工">Delegation Matrix</span>
+    </button>
+    <button type="button" class="p2-round-tab" data-round="3">
+      <span class="p2-rt-num">03</span>
+      <span data-i18n-en="Context Detective" data-i18n-zh="上下文侦探">Context Detective</span>
+    </button>
+    <button type="button" class="p2-round-tab" data-round="4">
+      <span class="p2-rt-num">04</span>
+      <span data-i18n-en="Your Field Card" data-i18n-zh="专属探索卡">Your Field Card</span>
+    </button>
+  </nav>
+
+  <section class="p2-arena" aria-label="Interactive game board">
+    <div class="p2-board" id="p2-board" aria-live="polite">
+      <p data-i18n-en="Loading interactive round…" data-i18n-zh="正在载入互动关卡……">Loading interactive round…</p>
+    </div>
+
+    <aside class="p2-referee-card" aria-label="Tuanzi game host and unlocked works">
+      <div class="p2-referee-head">
+        <div id="p2-tuanzi-face" class="p2-tuanzi-face">{% include 'dumpling.njk' %}</div>
+        <div>
+          <strong data-i18n-en="Tuanzi · Lab Referee" data-i18n-zh="团子 · 实验室裁判">Tuanzi · Lab Referee</strong>
+          <p id="p2-tuanzi-say" data-i18n-en="Make your call first—then I’ll reveal the real paper or tool behind it." data-i18n-zh="先凭你的直觉作答，我再为你揭晓背后的真实论文与工具。">Make your call first—then I’ll reveal the real paper or tool behind it.</p>
+        </div>
+      </div>
+
+      <div class="p2-unlocked-box">
+        <h2 data-i18n-en="Unlocked from Yuxin’s Work" data-i18n-zh="已解锁的真实作品">Unlocked from Yuxin’s Work</h2>
+        <ul class="p2-unlocked-list" id="p2-unlocked-list">
+          <li class="p2-unlocked-hint" data-i18n-en="Play any round to unlock linked papers, repos, and live apps—or browse everything below." data-i18n-zh="完成任意回合即可解锁对应论文、仓库与线上应用，也可以直接在下方浏览全部内容。">Play any round to unlock linked papers, repos, and live apps—or browse everything below.</li>
+        </ul>
+      </div>
+
+      <div class="p2-quick-flagships">
+        <h2 data-i18n-en="Direct Flagship Links" data-i18n-zh="代表作直达">Direct Flagship Links</h2>
+        <a href="https://mind-web.uni-robot.cn/" target="_blank" rel="noopener">Mind Imprint · Live App ↗</a>
+        <a href="/research/#opinion-structures" data-i18n-en="Opinion Structures · Working Paper →" data-i18n-zh="跨社会意见结构 · 工作论文 →">Opinion Structures · Working Paper →</a>
+        <a href="https://github.com/houx15/DailyNuts" target="_blank" rel="noopener" data-i18n-en="DailyNuts · Dec 2026 Repo ↗" data-i18n-zh="DailyNuts · 2026-12 仓库 ↗">DailyNuts · Dec 2026 Repo ↗</a>
+      </div>
+    </aside>
+  </section>
+
+  <section class="p2-index" id="p2-direct-index" aria-labelledby="p2-index-heading">
+    <div class="p2-index-head">
+      <div>
+        <h2 id="p2-index-heading" data-i18n-en="Selected &amp; Latest (No-Game Text View)" data-i18n-zh="精选与最新（免游戏文字直览）">Selected &amp; Latest (No-Game Text View)</h2>
+        <p data-i18n-en="Prefer scanning directly? Every Selected flagship and Latest Dec 2026 milestone is listed below with explicit dates and language labels." data-i18n-zh="想直接快速浏览？以下完整列出精选代表作与近期最新动态，并清晰标注时间与语言。">Prefer scanning directly? Every Selected flagship and Latest Dec 2026 milestone is listed below with explicit dates and language labels.</p>
+      </div>
+      <div class="p2-social-strip">
+        <a href="{{ labCatalog.identity.links.github }}" target="_blank" rel="noopener">GitHub ↗</a>
+        <a href="{{ labCatalog.identity.links.scholar }}" target="_blank" rel="noopener">Scholar ↗</a>
+        <a href="{{ labCatalog.identity.links.chat }}" data-i18n-en="AI Companion →" data-i18n-zh="AI 分身对话 →">AI Companion →</a>
+      </div>
+    </div>
+
+    <div class="p2-index-grid">
+      <div>
+        <h3 data-i18n-en="Selected · Curated Flagships" data-i18n-zh="精选 · 代表作">Selected · Curated Flagships</h3>
+        <ul class="p2-card-list">
+          {% for item in labCatalog.selectedItems %}
+          <li>
+            <div class="p2-meta-row">
+              <span class="p2-pill-status" data-i18n-en="{{ item.status.en }}" data-i18n-zh="{{ item.status.zh }}">{{ item.status.en }}</span>
+              <span class="p2-pill-lang" data-i18n-en="{{ item.langBadge.en }}" data-i18n-zh="{{ item.langBadge.zh }}">{{ item.langBadge.en }}</span>
+            </div>
+            <h4><a href="{{ item.primaryLink.url }}"{% if item.primaryLink.external %} target="_blank" rel="noopener"{% endif %} data-i18n-en="{{ item.title.en }}" data-i18n-zh="{{ item.title.zh }}">{{ item.title.en }}</a></h4>
+            <p data-i18n-en="{{ item.summary.en }}" data-i18n-zh="{{ item.summary.zh }}">{{ item.summary.en }}</p>
+            <small data-i18n-en="{{ item.dateLabel.en }}" data-i18n-zh="{{ item.dateLabel.zh }}">{{ item.dateLabel.en }}</small>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      <div>
+        <h3 data-i18n-en="Latest · Recent Milestones" data-i18n-zh="最新 · 近期进展">Latest · Recent Milestones</h3>
+        <ul class="p2-card-list">
+          {% for item in labCatalog.latestItems %}
+          <li>
+            <div class="p2-meta-row">
+              <span class="p2-pill-date" data-i18n-en="{{ item.dateLabel.en }}" data-i18n-zh="{{ item.dateLabel.zh }}">{{ item.dateLabel.en }}</span>
+              <span class="p2-pill-lang" data-i18n-en="{{ item.langBadge.en }}" data-i18n-zh="{{ item.langBadge.zh }}">{{ item.langBadge.en }}</span>
+            </div>
+            <h4><a href="{{ item.primaryLink.url }}"{% if item.primaryLink.external %} target="_blank" rel="noopener"{% endif %} data-i18n-en="{{ item.title.en }}" data-i18n-zh="{{ item.title.zh }}">{{ item.title.en }}</a></h4>
+            <p data-i18n-en="{{ item.summary.en }}" data-i18n-zh="{{ item.summary.zh }}">{{ item.summary.en }}</p>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </section>
+</div>

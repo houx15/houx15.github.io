@@ -1,0 +1,129 @@
+---
+layout: lab-layout.njk
+permalink: /lab/4/
+title: "Prototype 4: The Growing Star-Map (Knowledge Constellation)"
+description: Watch Yuxin Hou's AI building and social-science learning grow from 2022 to Dec 2026 in an interactive star-map with Tuanzi-guided tours.
+bodyClass: p4-body
+activeProto: 4
+protoCss: /assets/lab/p4-constellation.css
+protoJs: /assets/lab/p4-constellation.js
+---
+<div class="p4-shell">
+  <section class="p4-hero" aria-labelledby="p4-title">
+    <div>
+      <p class="p4-kicker" data-i18n-en="YUXIN HOU · LIVING OBSERVATORY · 2022 → DEC 2026" data-i18n-zh="侯煜欣 · 生长中的知识观象台 · 2022 → 2026.12">YUXIN HOU · LIVING OBSERVATORY · 2022 → DEC 2026</p>
+      <h1 id="p4-title" data-i18n-en="The Growing Star-Map" data-i18n-zh="生长中的知识星图">The Growing Star-Map</h1>
+      <p class="p4-thesis" data-i18n-en="{{ labCatalog.identity.thesis.en }}" data-i18n-zh="{{ labCatalog.identity.thesis.zh }}">{{ labCatalog.identity.thesis.en }}</p>
+    </div>
+    <div class="p4-hero-actions">
+      <button type="button" class="p4-theme-btn" id="p4-daylight-toggle" data-i18n-en="☀ Daylight Paper" data-i18n-zh="☀ 日间纸面模式">☀ Daylight Paper</button>
+      <a class="p4-flagship-link" href="https://mind-web.uni-robot.cn/" target="_blank" rel="noopener">Mind Imprint ↗</a>
+      <a class="p4-flagship-link" href="/research/#opinion-structures" data-i18n-en="Opinion Structures →" data-i18n-zh="跨社会意见研究 →">Opinion Structures →</a>
+      <a class="p4-skip-map" href="#p4-star-index" data-i18n-en="Text index ↓" data-i18n-zh="文字星表 ↓">Text index ↓</a>
+    </div>
+  </section>
+
+  <!-- Guided Star-Tours bar -->
+  <section class="p4-tours-bar" aria-label="Tuanzi guided tours">
+    <div class="p4-tours-label">
+      <span class="p4-tour-tuanzi">{% include 'dumpling.njk' %}</span>
+      <span data-i18n-en="Tuanzi’s Guided Star-Tours:" data-i18n-zh="团子带队 · 三条主题星路：">Tuanzi’s Guided Star-Tours:</span>
+    </div>
+    <div class="p4-tour-buttons">
+      <button type="button" class="p4-tour-btn" data-tour="society" data-i18n-en="✦ How I study AI &amp; society" data-i18n-zh="✦ 我如何研究 AI 与社会">✦ How I study AI &amp; society</button>
+      <button type="button" class="p4-tour-btn" data-tour="judgment" data-i18n-en="✦ Tools that protect human judgment" data-i18n-zh="✦ 保护独立判断的工具">✦ Tools that protect human judgment</button>
+      <button type="button" class="p4-tour-btn" data-tour="dec2026" data-i18n-en="✦ What I built in Dec 2026" data-i18n-zh="✦ 2026 年 12 月最新构建">✦ What I built in Dec 2026</button>
+      <button type="button" class="p4-tour-btn p4-tour-clear" id="p4-tour-clear" hidden data-i18n-en="End tour" data-i18n-zh="结束导览">End tour</button>
+    </div>
+  </section>
+
+  <section class="p4-stage-grid" aria-label="Interactive knowledge constellation">
+    <div class="p4-sky-card">
+      <div class="p4-sky-toolbar">
+        <div class="p4-filter-group" role="group" aria-label="Filter stars">
+          <button type="button" class="p4-chip is-active" data-lens="all" data-i18n-en="All Stars" data-i18n-zh="全部星辰">All Stars</button>
+          <button type="button" class="p4-chip" data-lens="selected" data-i18n-en="Selected" data-i18n-zh="精选">Selected</button>
+          <button type="button" class="p4-chip" data-lens="latest" data-i18n-en="Latest" data-i18n-zh="最新">Latest</button>
+          <button type="button" class="p4-chip" data-lens="tools" data-i18n-en="Tools" data-i18n-zh="工具">Tools</button>
+          <button type="button" class="p4-chip" data-lens="research" data-i18n-en="Research" data-i18n-zh="研究">Research</button>
+        </div>
+        <div class="p4-legend" aria-hidden="true">
+          <span><i style="background:#f0b95b"></i><em data-i18n-en="Tools" data-i18n-zh="工具">Tools</em></span>
+          <span><i style="background:#64d2e8"></i><em data-i18n-en="Research" data-i18n-zh="研究">Research</em></span>
+          <span><i style="background:#ee8396"></i><em data-i18n-en="Writing" data-i18n-zh="写作">Writing</em></span>
+          <span><i style="background:#6ad6a2"></i><em data-i18n-en="Garden" data-i18n-zh="花园">Garden</em></span>
+        </div>
+      </div>
+
+      <div class="p4-canvas-wrap" id="p4-canvas-wrap">
+        <canvas id="p4-canvas" width="900" height="520" role="img" aria-label="Interactive star-map constellation showing how Yuxin Hou's projects, papers, and essays connect and grow from 2022 to December 2026."></canvas>
+        <div class="p4-tour-overlay" id="p4-tour-overlay" hidden aria-live="polite"></div>
+      </div>
+
+      <!-- Time-lapse Scrubber -->
+      <div class="p4-timeline-bar">
+        <button type="button" class="p4-play-btn" id="p4-play-btn" data-i18n-en="▶ Play growth" data-i18n-zh="▶ 播放生长">▶ Play growth</button>
+        <label class="p4-scrubber-wrap" for="p4-time-slider">
+          <span class="p4-time-readout" id="p4-time-readout">2026-12 · 19 stars</span>
+          <input type="range" id="p4-time-slider" min="0" max="7" step="1" value="7" aria-label="Scrub learning timeline from 2022 to December 2026">
+        </label>
+      </div>
+
+      <!-- Accessible keyboard star selector -->
+      <div class="p4-star-strip" id="p4-star-strip" aria-label="Select a star"></div>
+    </div>
+
+    <aside class="p4-dossier" id="p4-dossier" aria-live="polite" aria-label="Selected star details">
+      <p data-i18n-en="Loading star dossier…" data-i18n-zh="正在载入星体档案……">Loading star dossier…</p>
+    </aside>
+  </section>
+
+  <!-- Full Accessible Star Index (Text Fallback) -->
+  <section class="p4-index" id="p4-star-index" aria-labelledby="p4-index-heading">
+    <div class="p4-index-head">
+      <div>
+        <h2 id="p4-index-heading" data-i18n-en="Complete Star Catalog (Selected vs. Latest)" data-i18n-zh="完整文字星表（精选 vs. 最新）">Complete Star Catalog (Selected vs. Latest)</h2>
+        <p data-i18n-en="Every star in the observatory rendered as accessible text with explicit dates, language tags, and direct actions." data-i18n-zh="星图中的每颗星体均在此以完整语义文字呈现，附明确时间节点、原文语言标签与直达链接。">Every star in the observatory rendered as accessible text with explicit dates, language tags, and direct actions.</p>
+      </div>
+      <div class="p4-links-row">
+        <a href="{{ labCatalog.identity.links.github }}" target="_blank" rel="noopener">GitHub ↗</a>
+        <a href="{{ labCatalog.identity.links.scholar }}" target="_blank" rel="noopener">Google Scholar ↗</a>
+        <a href="{{ labCatalog.identity.links.chat }}" data-i18n-en="Chat with Tuanzi →" data-i18n-zh="和团子聊天 →">Chat with Tuanzi →</a>
+      </div>
+    </div>
+
+    <div class="p4-index-cols">
+      <div>
+        <h3 data-i18n-en="Selected · Brightest Flagships" data-i18n-zh="精选 · 主星代表作">Selected · Brightest Flagships</h3>
+        <ul class="p4-index-list">
+          {% for item in labCatalog.selectedItems %}
+          <li>
+            <div class="p4-idx-meta">
+              <span class="p4-dot-tag p4-dot-{{ item.domain }}" data-i18n-en="{{ item.status.en }}" data-i18n-zh="{{ item.status.zh }}">{{ item.status.en }}</span>
+              <span class="p4-lang-pill" data-i18n-en="{{ item.langBadge.en }}" data-i18n-zh="{{ item.langBadge.zh }}">{{ item.langBadge.en }}</span>
+            </div>
+            <h4><a href="{{ item.primaryLink.url }}"{% if item.primaryLink.external %} target="_blank" rel="noopener"{% endif %} data-i18n-en="{{ item.title.en }}" data-i18n-zh="{{ item.title.zh }}">{{ item.title.en }}</a></h4>
+            <p data-i18n-en="{{ item.summary.en }}" data-i18n-zh="{{ item.summary.zh }}">{{ item.summary.en }}</p>
+            <small data-i18n-en="{{ item.dateLabel.en }}" data-i18n-zh="{{ item.dateLabel.zh }}">{{ item.dateLabel.en }}</small>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      <div>
+        <h3 data-i18n-en="Latest · Newest Ignited Stars" data-i18n-zh="最新 · 近期点亮的星辰">Latest · Newest Ignited Stars</h3>
+        <ul class="p4-index-list">
+          {% for item in labCatalog.latestItems %}
+          <li>
+            <div class="p4-idx-meta">
+              <span class="p4-dot-tag p4-dot-{{ item.domain }}" data-i18n-en="{{ item.dateLabel.en }}" data-i18n-zh="{{ item.dateLabel.zh }}">{{ item.dateLabel.en }}</span>
+              <span class="p4-lang-pill" data-i18n-en="{{ item.langBadge.en }}" data-i18n-zh="{{ item.langBadge.zh }}">{{ item.langBadge.en }}</span>
+            </div>
+            <h4><a href="{{ item.primaryLink.url }}"{% if item.primaryLink.external %} target="_blank" rel="noopener"{% endif %} data-i18n-en="{{ item.title.en }}" data-i18n-zh="{{ item.title.zh }}">{{ item.title.en }}</a></h4>
+            <p data-i18n-en="{{ item.summary.en }}" data-i18n-zh="{{ item.summary.zh }}">{{ item.summary.en }}</p>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </section>
+</div>
