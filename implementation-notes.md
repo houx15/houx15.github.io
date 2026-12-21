@@ -259,3 +259,30 @@ Opened `https://felixrieseberg.com/?room=1` in headless Chrome with Apple Metal 
   - Kept `isGap: true` metadata intact in `src/_data/labHouse.js` for owner follow-up while filtering unfilled items out of live UI renderers (`renderPhotoAlbumBook` shows only the 4 real photos across 2 full spreads; `renderSecretBookshelfNook` shows only the 5 real books; `renderFlipRaceBibs` uses real distance-derived bib digits and omits unfilled split placeholders; `booky-epub` summary drops internal review parenthetical).
 - **SEO, Social Preview & 1-Hop Preload**:
   - Production `<head>` on `/` and `/zh/` omits `noindex`, sets canonical and `hreflang` (`en`, `zh-CN`, `x-default`), Open Graph + Twitter `summary_large_image` card pointing to `https://houx15.github.io/assets/house-social.jpg` (`1200×630`, `94.4 KiB`), and preloads `study-bg.webp`, `catalog.json`, `house-data.json`, `house.js`, and `house-room-study.js` in parallel while keeping Sports and Fun room assets lazy-loaded.
+
+
+---
+
+## Homepage v7 (`/lab/house/`) · Architecturally Grounded 4-Room World & Deep Physical Media
+
+### Design Note & Root-Cause Redesign ([`docs/house-v7.md`](docs/house-v7.md))
+- **Isolated on `/lab/house/`**: Keeps the launched root homepage (`/`, `/zh/`, `/classic/`) 100% untouched on v6 until owner approval.
+- **Four cutaway wings + two exterior threshold portals**:
+  1. **The Study (`study`)**: Tall walnut bookshelf (clothbound volumes with 3D page-turning and margin notes), **Brass-Labeled Oak Offprint Filing Cabinet** (sliding drawers holding 5 published journal offprints and 5 working manuscripts), folded stack of broadsheet newspapers on the armchair side-table (all 7 published essays), walnut writing desk with pull-chain brass lamp and manuscript binder, and a hard-to-find **Recessed Wainscot Diary** tucked behind the window bench.
+  2. **Geek Workshop (`workshop`)**: Hardware workbench & pegboard (`Zrobot` Android tablet + USB doc-cam rig, `SuperNono` dual-path wake-word mic, brass Vernier caliper & live oscilloscope), operable vintage CRT desktop computer running **`WorkbenchOS 7.0`** inside the painted phosphor bezel (`Projects`, `Terminal.zsh` with mechanical keyboard audio, playable 10-token `EdaDreams.exe`, `Lingloom` & phonics deck), and the **Alpine Snowy Mountain Door**.
+  3. **Painting Studio & Podcast Corner (`studio`)**: North-light oak H-frame easel with upright wooden canvas storage rack (`Gray Sea Horizon` + primed linen slots awaiting owner artwork scans), **Emergence FM (`涌现FM`)** cedar acoustic recording booth with spinning dual-reel console, bouncing VU meters, and Rough/Fine Cut splice track, plus the **Astrolabe Starlight Door**.
+  4. **AI Team Factory (`factory`)**: Four clockwork-and-oak stations connected by an overhead brass pneumatic ticket rail (`01 Schedule` 16-block split-flap board, `02 Code Foundry` worktree patchbay & green verification bulbs, `03 Research Assay` GSS distribution balance, `04 Writing Galley` clean-context proofing roller).
+  5. **Portal A (`mountains`)**: Hinged timber door opens onto **Mt. Siguniang** snow peaks with a foreground wooden trailhead balustrade presenting Trail Running (9 3D-flipping Tyvek bibs), Triathlon (51.5 km), Cycling (ringable brass bell), and CrossFit (chalkboard workout).
+  6. **Portal B (`galaxy`)**: Arched astrolabe door opens into a parallax **Milky Way freefall** landing on a ray-cast **3D spherical painted Travel Globe** in a brass meridian cradle with angular inertia, detent ticks, and 12 real travel pins.
+- **Zero bottom bar, zero overlay modals, zero owner avatar**: Removed `.house-dock`, `.house-tuanzi-bubble`, and the "bun" character completely. Focusable semantic triggers align directly over each station's 2D bounds on canvas (`#v7-hotspot-layer`), paired with a full SSR directory and owner supply checklist (`#house-text-fallback`).
+
+### v7 Verification Evidence
+- **Build, link check & full test suite**:
+  - `bun run verify` (clean `origin/main` + v7 overlay): passed all unit, corpus, site, and lab tests, Eleventy production build (`Copied 178 Wrote 73 files`), and `scripts/check.mjs` (`Site checks passed: { pages: 68, files: 290 }`).
+  - Zero emoji codepoints across all v7 templates, scripts, stylesheets, JSON data, and design docs.
+- **Headless Chrome + axe-core 4.14.1 (WCAG 2.0/2.1 A/AA)**:
+  - **`0` axe violations** and **`0` console/runtime errors** across **41 audited states** at desktop `1440×900`, iPhone `390×844`, and `prefers-reduced-motion: reduce`, with verified keyboard focus activation and `Escape` focus restoration on every station.
+- **Mobile 4G Cold Load (`390×844`, `2× DPR`, `4 Mbps down / 1.5 Mbps up / 80 ms RTT`, cache disabled)**:
+  - Initial Study load fetches only **8 local resources** (`study-v7.webp` at `111.7 KiB`; `0` bytes of Workshop, Studio, Factory, Mountain, Galaxy, or Close-Up assets fetched up front).
+  - Three cold runs: median **`446 ms` load event** (`446 / 446 / 462 ms`) and **`705 ms` interactive** (`684 / 705 / 718 ms`).
+- **18 Desktop (`1440×900`) & iPhone (`390×844`) Interaction GIFs**: Saved under `docs/lab-previews/v7/` covering `book-flip`, `computer`, `galaxy-fall`, `globe-spin`, `mountain-door`, `podcast`, `ai-factory`, `studio`, and `zoom-in-out`.
