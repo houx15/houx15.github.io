@@ -1,6 +1,7 @@
 // Homepage v7 Spatial World Engine (/lab/house/)
-// 4-Room Cutaway House + 2 Exterior Portals, Continuous 3-Scale Optical Zoom (0.52x <-> 1.0-1.65x <-> 2.6x),
-// Hinged Door Physics, Lazy-Loaded Per-Room Artwork & Modules, Synchronized Keyboard Hotspots, Zero Modals, Zero Bottom Bar.
+// 4-Room Connected Cutaway House + 2 Exterior Portals, Symmetric Continuous Optical Zoom (0.5x <-> 1.0-1.75x <-> 2.5x),
+// Preloaded Object Dolly Transitions, Demand-Driven Idle-Zero Render Loop, Centralized AbortController Lifecycle,
+// Zero Modals, Zero Card Overlays, Zero Bottom Bar.
 
 import { getLabLang } from '../lab-common.js';
 import { createHouseV7Sfx } from './sfx.js';
@@ -16,7 +17,7 @@ function lerp(a, b, t) {
   return a + (b - a) * t;
 }
 
-// Softly feather outer 5% parchment rim so 4:3 room cutaways sit seamlessly on any viewport aspect ratio
+// Softly feather outer parchment rim so 4:3 room cutaways blend seamlessly into #efe4ce cold-press cotton background
 function buildFeatheredCutaway(img) {
   const w = img.naturalWidth || IMG_W;
   const h = img.naturalHeight || IMG_H;
@@ -26,8 +27,8 @@ function buildFeatheredCutaway(img) {
   const g = c.getContext('2d');
   g.drawImage(img, 0, 0, w, h);
 
-  const rx = Math.round(w * 0.065);
-  const ry = Math.round(h * 0.055);
+  const rx = Math.round(w * 0.085);
+  const ry = Math.round(h * 0.065);
   g.globalCompositeOperation = 'destination-out';
 
   const lg = g.createLinearGradient(0, 0, rx, 0);
@@ -57,7 +58,22 @@ function buildFeatheredCutaway(img) {
   return c;
 }
 
+const preloadedAssets = new Map();
+function preloadImageAsset(url) {
+  if (!url) return Promise.resolve(null);
+  if (preloadedAssets.has(url)) return preloadedAssets.get(url);
+  const p = new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+  preloadedAssets.set(url, p);
+  return p;
+}
+
 async function initHouseV7() {
+  const stageEl = document.getElementById('v7-stage');
   const canvas = document.getElementById('v7-canvas');
   const hotspotLayer = document.getElementById('v7-hotspot-layer');
   const closeupStage = document.getElementById('v7-closeup-stage');
@@ -68,7 +84,19 @@ async function initHouseV7() {
   const zoomOutBtn = document.getElementById('v7-zoom-out');
   const soundBtn = document.getElementById('v7-sound-btn');
   const soundLabel = document.getElementById('v7-sound-label');
-  if (!canvas || !hotspotLayer || !closeupStage || !closeupMount) return;
+  if (!stageEl || !canvas || !hotspotLayer || !closeupStage || !closeupMount) return;
+
+  // Dynamically size #v7-stage from the actual .lab-topbar height so portrait mobile has zero unexpected overflow
+  const topbarEl = document.querySelector('.lab-topbar');
+  function syncHeaderHeight() {
+    if (!topbarEl) return;
+    const h = Math.ceil(topbarEl.getBoundingClientRect().height || 46);
+    document.documentElement.style.setProperty('--v7-header-h', `${h}px`);
+  }
+  syncHeaderHeight();
+  if (topbarEl && typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(syncHeaderHeight).observe(topbarEl);
+  }
 
   const data = await fetch('/lab/house-v7-data.json').then((r) => {
     if (!r.ok) throw new Error(`Failed to load house-v7-data.json (${r.status})`);
@@ -82,7 +110,15 @@ async function initHouseV7() {
   const roomsById = new Map(data.rooms.map((r) => [r.id, r]));
   const stationsById = new Map(data.stations.map((s) => [s.id, s]));
 
-  // Lazy-loaded room image cache (only study-v7.webp loads at startup!)
+  // Demand-driven render scheduler (0 rAF ticks when camera & transitions settle!)
+  let rafId = 0;
+  function requestRender() {
+    if (!rafId) {
+      rafId = requestAnimationFrame(renderFrame);
+    }
+  }
+
+  // Lazy-loaded room image cache (only study-v7.webp loads at startup)
   const roomImages = new Map();
   function ensureRoomArt(roomId) {
     const room = roomsById.get(roomId);
@@ -94,19 +130,22 @@ async function initHouseV7() {
     img.onload = () => {
       entry.feathered = buildFeatheredCutaway(img);
       entry.ready = true;
+      state.hotspotsDirty = true;
       syncHotspots(true);
+      requestRender();
     };
     img.src = room.art;
     roomImages.set(roomId, entry);
     return null;
   }
 
+  const visitedRooms = new Set();
+
   const state = {
     mode: 'room', // 'floorplan' | 'room' | 'station' | 'portal'
     room: 'study',
     zoom: 1.0,
     targetZoom: 1.0,
-    // Normalized camera anchor inside the 1152x864 room painting (0.5, 0.5 = centered)
     panX: 0.5,
     panY: 0.5,
     targetPanX: 0.5,
@@ -117,20 +156,32 @@ async function initHouseV7() {
     activePortalId: null,
     lastFocusedHotspotId: null,
     reducedMotion: motionQuery.matches,
-    // Hinged door opening animation state
-    doorAnim: null, // { door, progress: 0..1, start: ts, onDone }
-    // Factory pneumatic capsule pulse in room view
-    pipePulse: 0,
+    doorTransition: null, // { door, start, duration, onDone }
+    roomCrossfade: null,  // { prevRoomId, start, duration }
     mountedView: null,
+    overlayAbort: null,
+    openSeq: 0,
+    stationFullyOpaque: false,
     hotspotsDirty: true,
   };
 
   motionQuery.addEventListener('change', (e) => {
     state.reducedMotion = e.matches;
+    requestRender();
   });
 
-  // Start fetching ONLY the initial Study room cutaway
   ensureRoomArt('study');
+
+  // Keep camera pan strictly inside the painted isometric cutaway bounds so edges never drift into empty space
+  function clampPanForZoom(px, py, z) {
+    if (z <= 1.02) return { x: 0.5, y: 0.5 };
+    const maxOffsetX = Math.min(0.24, (z - 1.0) * 0.24);
+    const maxOffsetY = Math.min(0.22, (z - 1.0) * 0.22);
+    return {
+      x: clamp(px, 0.5 - maxOffsetX, 0.5 + maxOffsetX),
+      y: clamp(py, 0.5 - maxOffsetY, 0.5 + maxOffsetY),
+    };
+  }
 
   function updateRoomTabsUI() {
     document.querySelectorAll('[data-v7-room]').forEach((btn) => {
@@ -149,8 +200,8 @@ async function initHouseV7() {
       const rm = roomsById.get(state.room);
       if (state.mode === 'floorplan') {
         captionPlaque.textContent = isZh
-          ? '全屋剖面总览 (0.52x) · 点击任意房间或放大镜进入探索'
-          : 'Whole-House Cutaway (0.52x) · Click or zoom into any wing to enter';
+          ? '全屋剖面总览 (0.5x) · 点击任意房间或双指/滚轮放大进入'
+          : 'Whole-House Cutaway (0.5x) · Click or zoom into any wing to enter';
       } else if (rm) {
         captionPlaque.textContent = `${rm.name[isZh ? 'zh' : 'en']} — ${rm.subtitle[isZh ? 'zh' : 'en']}`;
       }
@@ -163,45 +214,61 @@ async function initHouseV7() {
     }
   }
 
-  // Compute where the current 1152x864 room painting lands on the viewport canvas
+  // Compute where the 1152x864 room painting lands on the viewport canvas.
+  // On portrait phones, expand slightly past the outer parchment margins so the isometric room fills the screen width cleanly.
   function computeRoomDrawRect(vw, vh, zoomVal, px, py) {
-    const pad = vw < 640 ? 0.98 : 0.93;
-    const fitScale = Math.min((vw * pad) / IMG_W, (vh * pad) / IMG_H);
+    const isNarrowPortrait = vw < 640 && vh > vw;
+    const fitScale = isNarrowPortrait
+      ? Math.min((vw * 1.18) / IMG_W, (vh * 0.88) / IMG_H)
+      : Math.min((vw * 0.96) / IMG_W, (vh * 0.94) / IMG_H);
     const scale = fitScale * zoomVal;
     const dw = IMG_W * scale;
     const dh = IMG_H * scale;
+    const centerY = isNarrowPortrait ? vh * 0.49 : vh * 0.515;
     const dx = vw * 0.5 - px * dw;
-    const dy = vh * 0.52 - py * dh;
+    const dy = centerY - py * dh;
     return { dx, dy, dw, dh, scale };
   }
 
-  // Compute 2x2 Floor Plan cards when zoomed out to 0.52x
+  // Compute 2x2 Architectural Cutaway Floor Plan without card borders or dashed lines
   function computeFloorplanRects(vw, vh) {
     const isPortrait = vw < 700;
-    const topSafe = isPortrait ? 104 : 78;
-    const availW = vw - (isPortrait ? 20 : 72);
-    const availH = vh - topSafe - 20;
-    const gap = isPortrait ? 8 : 18;
-    const cellW = (availW - gap) / 2;
-    const cellH = (availH - gap) / 2;
+    const topSafe = isPortrait ? 58 : 66;
+    const botSafe = isPortrait ? 38 : 26;
+    const availW = vw - (isPortrait ? 8 : 44);
+    const availH = vh - topSafe - botSafe;
+    // Slight overlap of outer feathered parchment rims makes the 4 wings read as one cohesive multi-wing house
+    const cellW = availW * 0.53;
+    const cellH = availH * 0.53;
     const scale = Math.min(cellW / IMG_W, cellH / IMG_H);
     const rw = IMG_W * scale;
     const rh = IMG_H * scale;
-    const totalW = rw * 2 + gap;
-    const totalH = rh * 2 + gap;
+    const stepX = rw * 0.88;
+    const stepY = rh * 0.90;
+    const totalW = stepX + rw;
+    const totalH = stepY + rh;
     const startX = (vw - totalW) * 0.5;
     const startY = topSafe + (availH - totalH) * 0.5;
 
     return data.rooms.map((r) => ({
       room: r,
-      x: startX + r.grid.col * (rw + gap),
-      y: startY + r.grid.row * (rh + gap),
+      x: startX + r.grid.col * stepX,
+      y: startY + r.grid.row * stepY,
       w: rw,
       h: rh,
     }));
   }
 
-  // Switch to Whole-House Floor Plan (0.52x zoom-out)
+  function triggerFirstVisitSweep(roomId) {
+    if (state.reducedMotion || visitedRooms.has(roomId)) return;
+    visitedRooms.add(roomId);
+    requestAnimationFrame(() => {
+      hotspotLayer.classList.remove('is-first-sweep');
+      void hotspotLayer.offsetWidth;
+      hotspotLayer.classList.add('is-first-sweep');
+    });
+  }
+
   function enterFloorPlan() {
     closeActiveOverlay(false);
     state.mode = 'floorplan';
@@ -209,16 +276,17 @@ async function initHouseV7() {
     state.targetPanX = 0.5;
     state.targetPanY = 0.5;
     if (state.reducedMotion) state.zoom = 0.52;
-    // Lazy-load all 4 room cutaways when viewing the 2x2 blueprint
     for (const r of data.rooms) ensureRoomArt(r.id);
     updateRoomTabsUI();
     setCaption(null);
     syncHotspots(true);
+    requestRender();
   }
 
-  // Switch to a specific Room at 1.0x
   function enterRoom(roomId, { viaDoor = false } = {}) {
     if (!roomsById.has(roomId)) return;
+    const prevRoom = state.room;
+    const wasRoom = state.mode === 'room';
     closeActiveOverlay(false);
     ensureRoomArt(roomId);
     state.mode = 'room';
@@ -226,24 +294,43 @@ async function initHouseV7() {
     state.targetZoom = 1.0;
     state.targetPanX = 0.5;
     state.targetPanY = 0.5;
-    if (state.reducedMotion || !viaDoor) {
-      state.zoom = state.reducedMotion ? 1.0 : Math.min(state.zoom, 0.88);
+
+    if (viaDoor && wasRoom && prevRoom !== roomId && !state.reducedMotion) {
+      state.roomCrossfade = { prevRoomId: prevRoom, start: performance.now(), duration: 280 };
+      state.zoom = 1.06;
+      state.panX = 0.5;
+      state.panY = 0.5;
+    } else {
+      state.zoom = state.reducedMotion ? 1.0 : Math.min(state.zoom, 0.92);
       state.panX = 0.5;
       state.panY = 0.5;
     }
-    if (roomId === 'factory') state.pipePulse = 0.01;
+
     updateRoomTabsUI();
     setCaption(null);
     syncHotspots(true);
+    triggerFirstVisitSweep(roomId);
+    requestRender();
   }
 
-  // Animate a hinged door leaf swinging open in-world before crossing its threshold
+  // Painted doorway transition: warm threshold illumination + gentle camera approach (zero flat code-drawn rectangles)
   function activateDoor(door) {
+    if (state.doorTransition) return;
     state.lastFocusedHotspotId = door.id;
     sfx.playDoorOpen(door.kind);
 
+    // Preload destination artwork immediately during approach
+    if (door.to === 'mountains') {
+      preloadImageAsset('/assets/lab/v7/art/mountains-v7.webp');
+    } else if (door.to === 'galaxy') {
+      preloadImageAsset('/assets/lab/v7/art/galaxy-bg.webp');
+      preloadImageAsset('/assets/lab/v7/art/galaxy-globe-tex.webp');
+    } else if (roomsById.has(door.to)) {
+      ensureRoomArt(door.to);
+    }
+
     const finishDoor = () => {
-      state.doorAnim = null;
+      state.doorTransition = null;
       if (door.to === 'mountains' || door.to === 'galaxy') {
         openPortal(door.to);
       } else {
@@ -256,116 +343,171 @@ async function initHouseV7() {
       return;
     }
 
-    // Smoothly dolly toward the doorway while its wooden leaf swings open on hinges
-    state.targetPanX = door.box.x + door.box.w * 0.5;
-    state.targetPanY = door.box.y + door.box.h * 0.5;
-    state.targetZoom = 1.65;
-    state.doorAnim = {
+    const clamped = clampPanForZoom(
+      door.box.x + door.box.w * 0.5,
+      door.box.y + door.box.h * 0.5,
+      1.36
+    );
+    state.targetPanX = clamped.x;
+    state.targetPanY = clamped.y;
+    state.targetZoom = 1.36;
+    state.doorTransition = {
       door,
       start: performance.now(),
-      duration: 420,
+      duration: 300,
       onDone: finishDoor,
     };
+    requestRender();
   }
 
-  // Open an in-world close-up station at 2.6x optical zoom
+  // Open an in-world close-up object view at 2.5x optical zoom with centralized AbortController cleanup
   async function openStation(stationId) {
     const station = stationsById.get(stationId);
     if (!station) return;
+    closeActiveOverlay(false);
+
+    const seq = ++state.openSeq;
+    const abortCtrl = new AbortController();
+    state.overlayAbort = abortCtrl;
+
     state.lastFocusedHotspotId = stationId;
     state.mode = 'station';
     state.activeStationId = stationId;
-    state.targetPanX = station.box.x + station.box.w * 0.5;
-    state.targetPanY = station.box.y + station.box.h * 0.5;
-    state.targetZoom = 2.6;
+    state.stationFullyOpaque = false;
+
+    const clamped = clampPanForZoom(
+      station.box.x + station.box.w * 0.5,
+      station.box.y + station.box.h * 0.5,
+      2.15
+    );
+    state.targetPanX = clamped.x;
+    state.targetPanY = clamped.y;
+    state.targetZoom = 2.45;
     if (state.reducedMotion) {
       state.panX = state.targetPanX;
       state.panY = state.targetPanY;
-      state.zoom = 2.6;
+      state.zoom = 2.45;
     }
     syncHotspots(true);
+    requestRender();
 
-    if (state.mountedView) {
-      state.mountedView.destroy();
-      state.mountedView = null;
+    // Load close-up artwork & module in parallel while camera dollies into the object
+    const artPromise = preloadImageAsset(station.art);
+    const modPromise = (station.room === 'study' || station.room === 'workshop')
+      ? import('./stations-study-workshop.js')
+      : import('./stations-studio-factory.js');
+    const dollyWait = state.reducedMotion
+      ? Promise.resolve()
+      : new Promise((r) => setTimeout(r, 220));
+
+    const [, mod] = await Promise.all([artPromise, modPromise, dollyWait]);
+    if (abortCtrl.signal.aborted || state.openSeq !== seq || state.mode !== 'station') return;
+
+    closeupMount.innerHTML = '';
+    closeupStage.hidden = false;
+    void closeupStage.offsetWidth;
+    closeupStage.classList.add('is-open');
+
+    const commonOpts = {
+      station,
+      data,
+      getLang: getLabLang,
+      sfx,
+      signal: abortCtrl.signal,
+      reducedMotion: state.reducedMotion,
+      onExit: () => stepBackToRoom(),
+      onSwitchStation: (nextId) => {
+        const nextSt = stationsById.get(nextId);
+        if (nextSt) {
+          state.activeStationId = nextId;
+          state.lastFocusedHotspotId = nextId;
+        }
+      },
+    };
+
+    if (station.room === 'study' || station.room === 'workshop') {
+      state.mountedView = mod.mountStudyOrWorkshopStation(closeupMount, commonOpts);
+    } else {
+      state.mountedView = mod.mountStudioOrFactoryStation(closeupMount, commonOpts);
     }
 
-    const delayMs = state.reducedMotion ? 0 : 210;
-    setTimeout(async () => {
-      if (state.mode !== 'station' || state.activeStationId !== stationId) return;
-      closeupStage.hidden = false;
-      closeupStage.classList.add('is-open');
-
-      const commonOpts = {
-        station,
-        data,
-        getLang: getLabLang,
-        sfx,
-        reducedMotion: state.reducedMotion,
-        onExit: () => stepBackToRoom(),
-        onSwitchStation: (nextId) => {
-          const nextSt = stationsById.get(nextId);
-          if (nextSt) {
-            state.activeStationId = nextId;
-            state.panX = nextSt.box.x + nextSt.box.w * 0.5;
-            state.panY = nextSt.box.y + nextSt.box.h * 0.5;
-            state.targetPanX = state.panX;
-            state.targetPanY = state.panY;
-          }
-        },
-      };
-
-      if (station.room === 'study' || station.room === 'workshop') {
-        const mod = await import('./stations-study-workshop.js');
-        state.mountedView = mod.mountStudyOrWorkshopStation(closeupMount, commonOpts);
-      } else {
-        const mod = await import('./stations-studio-factory.js');
-        state.mountedView = mod.mountStudioOrFactoryStation(closeupMount, commonOpts);
+    setTimeout(() => {
+      if (!abortCtrl.signal.aborted && state.mode === 'station') {
+        state.stationFullyOpaque = true;
       }
-      closeupMount.querySelector('button, [href], input, [tabindex="0"]')?.focus({ preventScroll: true });
-    }, delayMs);
+    }, state.reducedMotion ? 0 : 220);
+
+    if (zoomReadout) zoomReadout.textContent = '2.5x';
+    closeupMount.querySelector('button, [href], input, [tabindex="0"]')?.focus({ preventScroll: true });
   }
 
   // Open Portal A (Snowy Mountains) or Portal B (Milky Way & Travel Globe)
   async function openPortal(portalId) {
+    closeActiveOverlay(false);
+
+    const seq = ++state.openSeq;
+    const abortCtrl = new AbortController();
+    state.overlayAbort = abortCtrl;
+
     state.mode = 'portal';
     state.activePortalId = portalId;
-    state.targetZoom = 2.6;
+    state.stationFullyOpaque = false;
+    state.targetZoom = 2.5;
     syncHotspots(true);
 
-    if (state.mountedView) {
-      state.mountedView.destroy();
-      state.mountedView = null;
-    }
-
-    closeupStage.hidden = false;
-    closeupStage.classList.add('is-open');
-
     if (portalId === 'mountains') {
-      const mod = await import('./mountain-portal.js');
+      const [, mod] = await Promise.all([
+        preloadImageAsset('/assets/lab/v7/art/mountains-v7.webp'),
+        import('./mountain-portal.js'),
+      ]);
+      if (abortCtrl.signal.aborted || state.openSeq !== seq) return;
+      closeupStage.hidden = false;
+      void closeupStage.offsetWidth;
+      closeupStage.classList.add('is-open');
       state.mountedView = mod.mountMountainPortal(closeupMount, {
         data,
         getLang: getLabLang,
         sfx,
+        signal: abortCtrl.signal,
         reducedMotion: state.reducedMotion,
         onExit: () => stepBackToRoom(),
       });
     } else if (portalId === 'galaxy') {
       const mod = await import('./globe-portal.js');
+      if (abortCtrl.signal.aborted || state.openSeq !== seq) return;
+      closeupStage.hidden = false;
+      void closeupStage.offsetWidth;
+      closeupStage.classList.add('is-open');
       state.mountedView = await mod.mountGalaxyGlobePortal(closeupMount, {
         data,
         getLang: getLabLang,
         sfx,
+        signal: abortCtrl.signal,
         reducedMotion: state.reducedMotion,
         onExit: () => stepBackToRoom(),
       });
     }
+
+    if (abortCtrl.signal.aborted || state.openSeq !== seq) return;
+    setTimeout(() => {
+      if (!abortCtrl.signal.aborted && state.mode === 'portal') {
+        state.stationFullyOpaque = true;
+      }
+    }, state.reducedMotion ? 0 : 220);
+
+    if (zoomReadout) zoomReadout.textContent = '2.5x';
     closeupMount.querySelector('button, [tabindex="0"]')?.focus({ preventScroll: true });
   }
 
   function closeActiveOverlay(restoreFocus = true) {
+    state.openSeq++;
+    state.stationFullyOpaque = false;
+    if (state.overlayAbort) {
+      state.overlayAbort.abort();
+      state.overlayAbort = null;
+    }
     if (state.mountedView) {
-      state.mountedView.destroy();
+      state.mountedView.destroy?.();
       state.mountedView = null;
     }
     closeupStage.classList.remove('is-open');
@@ -374,8 +516,9 @@ async function initHouseV7() {
     state.activeStationId = null;
     state.activePortalId = null;
     if (restoreFocus && state.lastFocusedHotspotId) {
+      const focusId = state.lastFocusedHotspotId;
       requestAnimationFrame(() => {
-        hotspotLayer.querySelector(`[data-hotspot-id="${state.lastFocusedHotspotId}"]`)?.focus({ preventScroll: true });
+        hotspotLayer.querySelector(`[data-hotspot-id="${focusId}"]`)?.focus({ preventScroll: true });
       });
     }
   }
@@ -385,7 +528,7 @@ async function initHouseV7() {
     closeActiveOverlay(true);
     state.mode = 'room';
     if (wasInOverlay && !state.reducedMotion) {
-      state.zoom = 1.95;
+      state.zoom = 1.72;
     }
     state.targetZoom = 1.0;
     state.targetPanX = 0.5;
@@ -398,9 +541,10 @@ async function initHouseV7() {
     updateRoomTabsUI();
     setCaption(null);
     syncHotspots(true);
+    requestRender();
   }
 
-  // Build semantic keyboard/pointer hotspot buttons aligned over the live canvas
+  // Build semantic keyboard/pointer hotspot buttons aligned over the live canvas (enforcing >= 44x44px touch targets!)
   function syncHotspots(rebuildDom = false) {
     const rect = canvas.getBoundingClientRect();
     const vw = rect.width;
@@ -410,13 +554,15 @@ async function initHouseV7() {
 
     if (state.mode === 'station' || state.mode === 'portal') {
       hotspotLayer.innerHTML = '';
+      hotspotLayer.dataset.mode = 'overlay';
       return;
     }
 
     if (state.mode === 'floorplan') {
       const cells = computeFloorplanRects(vw, vh);
-      if (rebuildDom || hotspotLayer.dataset.mode !== 'floorplan') {
-        hotspotLayer.dataset.mode = 'floorplan';
+      const fpSig = `floorplan:${isZh ? 'zh' : 'en'}`;
+      if (rebuildDom || hotspotLayer.dataset.mode !== fpSig) {
+        hotspotLayer.dataset.mode = fpSig;
         hotspotLayer.innerHTML = cells.map((c) => `
           <button type="button" class="v7-hotspot is-floorplan-wing" data-wing-id="${c.room.id}"
             aria-label="${c.room.name[isZh ? 'zh' : 'en']}: ${c.room.subtitle[isZh ? 'zh' : 'en']}">
@@ -432,22 +578,25 @@ async function initHouseV7() {
       cells.forEach((c) => {
         const el = hotspotLayer.querySelector(`[data-wing-id="${c.room.id}"]`);
         if (el) {
-          el.style.left = `${c.x.toFixed(1)}px`;
-          el.style.top = `${c.y.toFixed(1)}px`;
-          el.style.width = `${c.w.toFixed(1)}px`;
-          el.style.height = `${c.h.toFixed(1)}px`;
+          el.style.left = `${(c.x + c.w * 0.08).toFixed(1)}px`;
+          el.style.top = `${(c.y + c.h * 0.06).toFixed(1)}px`;
+          el.style.width = `${Math.max(44, c.w * 0.84).toFixed(1)}px`;
+          el.style.height = `${Math.max(44, c.h * 0.88).toFixed(1)}px`;
         }
       });
       return;
     }
 
-    // Room mode hotspots: stations + hinged doors
     const room = roomsById.get(state.room);
     if (!room) return;
     const roomStations = data.stations.filter((s) => s.room === state.room);
+    // Keep non-secret furniture & doors first, and any secret discovery hotspot last in Tab order!
+    const publicStations = roomStations.filter((s) => !s.secret);
+    const secretStations = roomStations.filter((s) => s.secret);
     const items = [
-      ...roomStations.map((s) => ({ kind: 'station', id: s.id, box: s.box, secret: Boolean(s.secret), item: s })),
+      ...publicStations.map((s) => ({ kind: 'station', id: s.id, box: s.box, secret: false, item: s })),
       ...room.doors.map((d) => ({ kind: 'door', id: d.id, box: d.box, secret: false, item: d })),
+      ...secretStations.map((s) => ({ kind: 'station', id: s.id, box: s.box, secret: true, item: s })),
     ];
 
     const keySig = `${state.room}:${isZh ? 'zh' : 'en'}`;
@@ -472,8 +621,9 @@ async function initHouseV7() {
         const found = items.find((x) => x.id === id);
         btn.addEventListener('mouseenter', () => {
           state.hoveredId = id;
+          if (found?.item.art) preloadImageAsset(found.item.art);
           if (found && !found.secret) setCaption(found.item);
-          else if (found && found.secret) setCaption({ label: { en: 'A faint seam in the oak wainscot...', zh: '护墙板接缝处似乎藏着一枚暗扣…' } });
+          else if (found && found.secret) setCaption({ label: { en: 'A faint seam in the oak wainscot...', zh: '护墙木板接缝处似乎可以推开…' } });
         });
         btn.addEventListener('mouseleave', () => {
           if (state.hoveredId === id) {
@@ -483,6 +633,7 @@ async function initHouseV7() {
         });
         btn.addEventListener('focus', () => {
           state.focusedId = id;
+          if (found?.item.art) preloadImageAsset(found.item.art);
           if (found) setCaption(found.item);
         });
         btn.addEventListener('blur', () => {
@@ -492,7 +643,7 @@ async function initHouseV7() {
           }
         });
         btn.addEventListener('click', () => {
-          if (state.doorAnim) return;
+          if (state.doorTransition) return;
           if (kind === 'station') openStation(id);
           else if (found) activateDoor(found.item);
         });
@@ -503,10 +654,14 @@ async function initHouseV7() {
     for (const it of items) {
       const el = hotspotLayer.querySelector(`[data-hotspot-id="${it.id}"]`);
       if (!el) continue;
-      const lx = dr.dx + it.box.x * dr.dw;
-      const ly = dr.dy + it.box.y * dr.dh;
-      const lw = it.box.w * dr.dw;
-      const lh = it.box.h * dr.dh;
+      const rawW = it.box.w * dr.dw;
+      const rawH = it.box.h * dr.dh;
+      const cx = dr.dx + (it.box.x + it.box.w * 0.5) * dr.dw;
+      const cy = dr.dy + (it.box.y + it.box.h * 0.5) * dr.dh;
+      const lw = Math.max(44, rawW);
+      const lh = Math.max(44, rawH);
+      const lx = cx - lw * 0.5;
+      const ly = cy - lh * 0.5;
       el.style.left = `${lx.toFixed(1)}px`;
       el.style.top = `${ly.toFixed(1)}px`;
       el.style.width = `${lw.toFixed(1)}px`;
@@ -514,17 +669,46 @@ async function initHouseV7() {
     }
   }
 
-  // Optical Zoom controls (Wheel, Trackpad Pinch, Touch Pinch, Top-Left +/- Buttons, Keyboard)
-  function adjustOpticalZoom(deltaFactor, clientX = null, clientY = null) {
-    if (state.doorAnim) return;
+  // Find station under normalized room coordinates (u, v), or nearest non-secret station when zooming deeply
+  function pickStationForFocalPoint(u, v) {
+    const roomStations = data.stations.filter((s) => s.room === state.room);
+    const direct = roomStations.find(
+      (s) => u >= s.box.x && u <= s.box.x + s.box.w && v >= s.box.y && v <= s.box.y + s.box.h
+    );
+    if (direct) return direct;
+
+    const activeId = state.hoveredId || state.focusedId;
+    if (activeId && stationsById.has(activeId)) {
+      const st = stationsById.get(activeId);
+      if (st.room === state.room) return st;
+    }
+
+    let best = null;
+    let bestD = 0.34;
+    for (const s of roomStations) {
+      if (s.secret) continue;
+      const sx = s.box.x + s.box.w * 0.5;
+      const sy = s.box.y + s.box.h * 0.5;
+      const d = Math.hypot(u - sx, v - sy);
+      if (d < bestD) {
+        bestD = d;
+        best = s;
+      }
+    }
+    return best;
+  }
+
+  // Symmetric Optical Zoom (Wheel, Trackpad Pinch, 2-Finger Touch Pinch, +/- Lens Buttons, Keyboard)
+  function setRoomOpticalZoom(nextZoomRaw, clientX = null, clientY = null) {
+    if (state.doorTransition) return;
+
     if (state.mode === 'station' || state.mode === 'portal') {
-      if (deltaFactor < 0.92) stepBackToRoom();
+      if (nextZoomRaw < 2.15) stepBackToRoom();
       return;
     }
 
     if (state.mode === 'floorplan') {
-      if (deltaFactor > 1.05) {
-        // Zoom into whichever room wing is under the pointer (or current active room)
+      if (nextZoomRaw > 0.62) {
         const rect = canvas.getBoundingClientRect();
         let picked = state.room;
         if (clientX !== null && clientY !== null) {
@@ -540,92 +724,156 @@ async function initHouseV7() {
       return;
     }
 
-    const nextZoom = clamp(state.targetZoom * deltaFactor, 0.68, 2.05);
-    if (nextZoom < 0.76) {
+    const nextZoom = clamp(nextZoomRaw, 0.68, 2.05);
+    if (nextZoom < 0.78) {
       enterFloorPlan();
       return;
     }
 
-    // Focal-point zoom toward pointer
     const rect = canvas.getBoundingClientRect();
+    let u = 0.5;
+    let v = 0.5;
     if (clientX !== null && clientY !== null && rect.width > 0) {
       const dr = computeRoomDrawRect(rect.width, rect.height, state.zoom, state.panX, state.panY);
-      const u = clamp((clientX - rect.left - dr.dx) / dr.dw, 0.12, 0.88);
-      const v = clamp((clientY - rect.top - dr.dy) / dr.dh, 0.12, 0.88);
-      const weight = deltaFactor > 1 ? 0.28 : 0.18;
-      state.targetPanX = clamp(lerp(state.targetPanX, u, weight), 0.22, 0.78);
-      state.targetPanY = clamp(lerp(state.targetPanY, v, weight), 0.22, 0.78);
+      u = clamp((clientX - rect.left - dr.dx) / dr.dw, 0.10, 0.90);
+      v = clamp((clientY - rect.top - dr.dy) / dr.dh, 0.10, 0.90);
+    }
 
-      // If zooming deeply (>1.82x) directly onto a station, enter that station!
-      if (nextZoom > 1.82) {
-        const hitSt = data.stations.find(
-          (s) => s.room === state.room && u >= s.box.x && u <= s.box.x + s.box.w && v >= s.box.y && v <= s.box.y + s.box.h
-        );
-        if (hitSt) {
-          openStation(hitSt.id);
-          return;
-        }
+    // Zooming deeply (>= 1.72x) enters the focal or nearest object station seamlessly!
+    if (nextZoom >= 1.72) {
+      const targetSt = pickStationForFocalPoint(u, v);
+      if (targetSt) {
+        openStation(targetSt.id);
+        return;
       }
     }
 
     state.targetZoom = Math.min(1.68, nextZoom);
-    if (state.targetZoom <= 1.03) {
-      state.targetPanX = 0.5;
-      state.targetPanY = 0.5;
-    }
+    const weight = nextZoom > state.zoom ? 0.34 : 0.22;
+    const rawPanX = lerp(state.targetPanX, u, weight);
+    const rawPanY = lerp(state.targetPanY, v, weight);
+    const clamped = clampPanForZoom(rawPanX, rawPanY, state.targetZoom);
+    state.targetPanX = clamped.x;
+    state.targetPanY = clamped.y;
+
     if (state.reducedMotion) {
       state.zoom = state.targetZoom;
       state.panX = state.targetPanX;
       state.panY = state.targetPanY;
+      syncHotspots(false);
     }
+    requestRender();
   }
 
-  // Wheel & trackpad pinch listener on the stage
-  const stageEl = document.getElementById('v7-stage');
+  function adjustOpticalZoom(deltaFactor, clientX = null, clientY = null) {
+    if (state.mode === 'station' || state.mode === 'portal') {
+      if (deltaFactor < 0.94) stepBackToRoom();
+      return;
+    }
+    if (state.mode === 'floorplan') {
+      if (deltaFactor > 1.04) setRoomOpticalZoom(1.0, clientX, clientY);
+      return;
+    }
+    setRoomOpticalZoom(state.targetZoom * deltaFactor, clientX, clientY);
+  }
+
+  // Helper: check whether wheel event is scrolling an inner scrollable element inside a station
+  function canScrollVertically(target, deltaY) {
+    let el = target instanceof Element ? target : null;
+    while (el && el !== closeupStage && el !== stageEl) {
+      if (el.dataset && el.dataset.consumeWheel === 'true') return true;
+      const style = window.getComputedStyle(el);
+      if (/(auto|scroll)/.test(style.overflowY) && el.scrollHeight > el.clientHeight + 4) {
+        if (deltaY > 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 2) return true;
+        if (deltaY < 0 && el.scrollTop > 2) return true;
+      }
+      el = el.parentElement;
+    }
+    return false;
+  }
+
+  // Symmetric wheel & trackpad pinch zoom (works BOTH into stations AND out of stations!)
+  let wheelExitAccum = 0;
+  let wheelExitTimer = 0;
+
   stageEl.addEventListener('wheel', (e) => {
     if (state.mode === 'station' || state.mode === 'portal') {
-      if (e.ctrlKey && e.deltaY > 18) {
+      if (e.ctrlKey && e.deltaY > 4) {
         e.preventDefault();
+        wheelExitAccum = 0;
         stepBackToRoom();
+        return;
+      }
+      if (!e.ctrlKey && e.deltaY > 0 && !canScrollVertically(e.target, e.deltaY)) {
+        e.preventDefault();
+        wheelExitAccum += e.deltaY;
+        clearTimeout(wheelExitTimer);
+        wheelExitTimer = setTimeout(() => { wheelExitAccum = 0; }, 320);
+        if (wheelExitAccum >= 85) {
+          wheelExitAccum = 0;
+          stepBackToRoom();
+        }
       }
       return;
     }
     e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.12 : 0.89;
+    const mag = Math.min(0.24, Math.max(0.08, Math.abs(e.deltaY) * 0.0014));
+    const factor = e.deltaY < 0 ? 1 + mag : 1 / (1 + mag);
     adjustOpticalZoom(factor, e.clientX, e.clientY);
   }, { passive: false });
 
-  // Drag-pan when zoomed in (zoom > 1.04) & two-finger touch pinch-to-zoom on mobile
-  let panDrag = null;
-  let pinchDist = null;
+  // Continuous 2-finger touch pinch-to-zoom (works in floorplan, room, AND inside stations/portals!)
+  let pinchSession = null;
 
   stageEl.addEventListener('touchstart', (e) => {
-    if (state.mode !== 'room' && state.mode !== 'floorplan') return;
     if (e.touches.length === 2) {
       const dx = e.touches[0].clientX - e.touches[1].clientX;
       const dy = e.touches[0].clientY - e.touches[1].clientY;
-      pinchDist = Math.hypot(dx, dy);
+      const startDist = Math.max(12, Math.hypot(dx, dy));
+      pinchSession = {
+        startDist,
+        startMode: state.mode,
+        startZoom: state.mode === 'floorplan' ? 0.52 : (state.mode === 'room' ? state.targetZoom : 2.45),
+      };
     }
-  }, { passive: true });
+  }, { passive: true, capture: true });
 
   stageEl.addEventListener('touchmove', (e) => {
-    if (state.mode !== 'room' && state.mode !== 'floorplan') return;
-    if (e.touches.length === 2 && pinchDist) {
+    if (e.touches.length === 2 && pinchSession) {
       e.preventDefault();
       const dx = e.touches[0].clientX - e.touches[1].clientX;
       const dy = e.touches[0].clientY - e.touches[1].clientY;
-      const nextDist = Math.hypot(dx, dy);
-      if (Math.abs(nextDist - pinchDist) > 8) {
-        const cx = (e.touches[0].clientX + e.touches[1].clientX) * 0.5;
-        const cy = (e.touches[0].clientY + e.touches[1].clientY) * 0.5;
-        adjustOpticalZoom(nextDist > pinchDist ? 1.08 : 0.92, cx, cy);
-        pinchDist = nextDist;
+      const curDist = Math.max(8, Math.hypot(dx, dy));
+      const ratio = curDist / pinchSession.startDist;
+      const cx = (e.touches[0].clientX + e.touches[1].clientX) * 0.5;
+      const cy = (e.touches[0].clientY + e.touches[1].clientY) * 0.5;
+
+      if (pinchSession.startMode === 'station' || pinchSession.startMode === 'portal') {
+        if (ratio < 0.78) {
+          pinchSession = null;
+          stepBackToRoom();
+        }
+        return;
       }
+
+      if (pinchSession.startMode === 'floorplan') {
+        if (ratio > 1.24) {
+          pinchSession = null;
+          setRoomOpticalZoom(1.0, cx, cy);
+        }
+        return;
+      }
+
+      setRoomOpticalZoom(pinchSession.startZoom * ratio, cx, cy);
     }
-  }, { passive: false });
+  }, { passive: false, capture: true });
 
-  stageEl.addEventListener('touchend', () => { pinchDist = null; });
+  stageEl.addEventListener('touchend', (e) => {
+    if (e.touches.length < 2) pinchSession = null;
+  }, { passive: true, capture: true });
 
+  // Drag-pan when zoomed in inside a room
+  let panDrag = null;
   canvas.addEventListener('pointerdown', (e) => {
     if (state.mode !== 'room' || state.zoom <= 1.03) return;
     panDrag = { x: e.clientX, y: e.clientY, px: state.targetPanX, py: state.targetPanY };
@@ -636,12 +884,14 @@ async function initHouseV7() {
     const dr = computeRoomDrawRect(rect.width, rect.height, state.zoom, state.panX, state.panY);
     const nx = panDrag.px - (e.clientX - panDrag.x) / dr.dw;
     const ny = panDrag.py - (e.clientY - panDrag.y) / dr.dh;
-    state.targetPanX = clamp(nx, 0.22, 0.78);
-    state.targetPanY = clamp(ny, 0.22, 0.78);
+    const clamped = clampPanForZoom(nx, ny, state.targetZoom);
+    state.targetPanX = clamped.x;
+    state.targetPanY = clamped.y;
+    requestRender();
   });
   window.addEventListener('pointerup', () => { panDrag = null; });
 
-  // Top-bar room switcher, zoom buttons, and sound toggle
+  // Top-bar room switcher, zoom buttons, and accessible sound toggle
   document.querySelectorAll('[data-v7-room]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const target = btn.dataset.v7Room;
@@ -655,10 +905,13 @@ async function initHouseV7() {
       enterRoom(state.room);
     } else if (state.mode === 'room') {
       const pickId = state.focusedId || state.hoveredId;
-      if (pickId && stationsById.has(pickId) && state.targetZoom >= 1.3) {
+      if (pickId && stationsById.has(pickId) && state.targetZoom >= 1.25) {
         openStation(pickId);
+      } else if (state.targetZoom >= 1.48) {
+        const st = pickStationForFocalPoint(state.targetPanX, state.targetPanY);
+        if (st) openStation(st.id);
       } else {
-        adjustOpticalZoom(1.25);
+        adjustOpticalZoom(1.26);
       }
     }
   });
@@ -671,6 +924,7 @@ async function initHouseV7() {
         state.targetZoom = 1.0;
         state.targetPanX = 0.5;
         state.targetPanY = 0.5;
+        requestRender();
       } else {
         enterFloorPlan();
       }
@@ -682,14 +936,10 @@ async function initHouseV7() {
     const on = sfx.isEnabled();
     const isZh = getLabLang() === 'zh';
     soundBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
-    soundBtn.setAttribute(
-      'aria-label',
-      on
-        ? (isZh ? '关闭环境与器物音效（当前已开启）' : 'Mute physical sound effects (currently on)')
-        : (isZh ? '开启环境与器物音效（默认静音）' : 'Enable physical sound effects (muted by default)')
-    );
     if (soundLabel) {
-      soundLabel.textContent = on ? (isZh ? '音效：开' : 'Sound On') : (isZh ? '静音' : 'Muted');
+      soundLabel.textContent = on
+        ? (isZh ? '音效：开启' : 'Sound: On')
+        : (isZh ? '音效：静音' : 'Sound: Muted');
     }
   }
 
@@ -710,10 +960,11 @@ async function initHouseV7() {
         state.targetZoom = 1.0;
         state.targetPanX = 0.5;
         state.targetPanY = 0.5;
+        requestRender();
       }
       return;
     }
-    if (inField) return;
+    if (inField || state.mode === 'station' || state.mode === 'portal') return;
     if (e.key === '=' || e.key === '+') { e.preventDefault(); zoomInBtn?.click(); }
     else if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomOutBtn?.click(); }
     else if (e.key === '0') { e.preventDefault(); enterFloorPlan(); }
@@ -723,87 +974,23 @@ async function initHouseV7() {
     else if (e.key === '4') { e.preventDefault(); enterRoom('factory'); }
   });
 
-  // Language switch synchronization
   window.addEventListener('lab:langchange', () => {
     syncSoundButton();
     setCaption(null);
     syncHotspots(true);
     if (state.mountedView?.refreshLang) state.mountedView.refreshLang();
+    requestRender();
   });
 
-  // Draw hinged door leaf physically pivoting open around its wall hinge
-  function drawHingedDoorSwing(rawImg, dr, door, progress) {
-    const sx = door.box.x * (rawImg.naturalWidth || IMG_W);
-    const sy = door.box.y * (rawImg.naturalHeight || IMG_H);
-    const sw = door.box.w * (rawImg.naturalWidth || IMG_W);
-    const sh = door.box.h * (rawImg.naturalHeight || IMG_H);
-
-    const dx = dr.dx + door.box.x * dr.dw;
-    const dy = dr.dy + door.box.y * dr.dh;
-    const dw = door.box.w * dr.dw;
-    const dh = door.box.h * dr.dh;
-
-    // 1. Paint what lies BEYOND the opening doorway threshold
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(dx + dw * 0.08, dy + dh * 0.05, dw * 0.84, dh * 0.91);
-    ctx.clip();
-
-    if (door.kind === 'portal-galaxy') {
-      const g = ctx.createLinearGradient(dx, dy, dx + dw, dy + dh);
-      g.addColorStop(0, '#0d152b');
-      g.addColorStop(0.55, '#1d284c');
-      g.addColorStop(1, '#3b2c52');
-      ctx.fillStyle = g;
-      ctx.fillRect(dx, dy, dw, dh);
-      // Tiny gleaming stars visible through the opening astrolabe doorway
-      ctx.fillStyle = '#fff5d6';
-      for (let i = 0; i < 14; i++) {
-        const px = dx + ((i * 37 + 11) % 82 + 9) * 0.01 * dw;
-        const py = dy + ((i * 53 + 17) % 84 + 8) * 0.01 * dh;
-        ctx.beginPath();
-        ctx.arc(px, py, (i % 2) + 1.1, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else if (door.kind === 'portal-mountain') {
-      const g = ctx.createLinearGradient(dx, dy, dx, dy + dh);
-      g.addColorStop(0, '#9fc4df');
-      g.addColorStop(0.55, '#eef4f8');
-      g.addColorStop(1, '#cfa97e');
-      ctx.fillStyle = g;
-      ctx.fillRect(dx, dy, dw, dh);
-    } else {
-      const g = ctx.createLinearGradient(dx, dy, dx, dy + dh);
-      g.addColorStop(0, '#f8e6c2');
-      g.addColorStop(1, '#c9965c');
-      ctx.fillStyle = g;
-      ctx.fillRect(dx, dy, dw, dh);
-    }
-    ctx.restore();
-
-    // 2. Foreshorten & shear the painted door leaf around its left or right hinge
-    const swing = Math.sin(progress * Math.PI * 0.5);
-    const widthFactor = Math.max(0.14, 1 - swing * 0.82);
-    const skewY = (door.hinge === 'right' ? 1 : -1) * swing * 0.28;
-
-    ctx.save();
-    if (door.hinge === 'right') {
-      ctx.translate(dx + dw * 0.92, dy);
-      ctx.transform(-widthFactor, skewY, 0, 1, 0, 0);
-      ctx.drawImage(rawImg, sx, sy, sw, sh, 0, 0, dw * 0.86, dh);
-    } else {
-      ctx.translate(dx + dw * 0.08, dy);
-      ctx.transform(widthFactor, skewY, 0, 1, 0, 0);
-      ctx.drawImage(rawImg, sx, sy, sw, sh, 0, 0, dw * 0.86, dh);
-    }
-    ctx.restore();
-  }
-
-  // Main render loop
-  let lastW = 0;
-  let lastH = 0;
-
+  // Demand-driven render frame
   function renderFrame(now) {
+    rafId = 0;
+
+    // Pause room canvas redraws completely once an in-world close-up station/portal is opaque
+    if ((state.mode === 'station' || state.mode === 'portal') && state.stationFullyOpaque) {
+      return;
+    }
+
     const rect = canvas.getBoundingClientRect();
     const vw = Math.round(rect.width);
     const vh = Math.round(rect.height);
@@ -812,125 +999,136 @@ async function initHouseV7() {
     if (vw > 0 && vh > 0 && (canvas.width !== Math.round(vw * dpr) || canvas.height !== Math.round(vh * dpr))) {
       canvas.width = Math.round(vw * dpr);
       canvas.height = Math.round(vh * dpr);
-      lastW = vw;
-      lastH = vh;
       state.hotspotsDirty = true;
     }
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    // Warm cold-press cotton parchment background (#EFE4CE)
     ctx.fillStyle = '#efe4ce';
     ctx.fillRect(0, 0, vw, vh);
 
-    // Smooth camera interpolation
-    const damp = state.reducedMotion ? 1 : 0.14;
+    const damp = state.reducedMotion ? 1 : 0.17;
     const prevZoom = state.zoom;
     const prevPanX = state.panX;
     const prevPanY = state.panY;
-    state.zoom = lerp(state.zoom, state.targetZoom, damp);
-    state.panX = lerp(state.panX, state.targetPanX, damp);
-    state.panY = lerp(state.panY, state.targetPanY, damp);
 
-    if (Math.abs(state.zoom - prevZoom) > 0.0008 || Math.abs(state.panX - prevPanX) > 0.0005 || Math.abs(state.panY - prevPanY) > 0.0005 || state.hotspotsDirty) {
+    state.zoom = Math.abs(state.targetZoom - state.zoom) < 0.0012
+      ? state.targetZoom
+      : lerp(state.zoom, state.targetZoom, damp);
+    state.panX = Math.abs(state.targetPanX - state.panX) < 0.0006
+      ? state.targetPanX
+      : lerp(state.panX, state.targetPanX, damp);
+    state.panY = Math.abs(state.targetPanY - state.panY) < 0.0006
+      ? state.targetPanY
+      : lerp(state.panY, state.targetPanY, damp);
+
+    const cameraMoving = Math.abs(state.targetZoom - state.zoom) > 0.001
+      || Math.abs(state.targetPanX - state.panX) > 0.0005
+      || Math.abs(state.targetPanY - state.panY) > 0.0005;
+
+    if (
+      Math.abs(state.zoom - prevZoom) > 0.0006
+      || Math.abs(state.panX - prevPanX) > 0.0004
+      || Math.abs(state.panY - prevPanY) > 0.0004
+      || state.hotspotsDirty
+    ) {
       state.hotspotsDirty = false;
       syncHotspots(false);
     }
 
     if (zoomReadout) {
-      const disp = state.mode === 'floorplan' ? '0.5x' : (state.mode === 'station' || state.mode === 'portal' ? '2.6x' : `${state.zoom.toFixed(1)}x`);
+      const disp = state.mode === 'floorplan'
+        ? '0.5x'
+        : (state.mode === 'station' || state.mode === 'portal' ? '2.5x' : `${state.zoom.toFixed(1)}x`);
       if (zoomReadout.textContent !== disp) zoomReadout.textContent = disp;
     }
 
+    let animActive = false;
+
     if (state.mode === 'floorplan') {
       const cells = computeFloorplanRects(vw, vh);
-
-      // Architectural dashed brass threshold lines linking the 4 cutaway wings
-      if (cells.length === 4) {
-        ctx.save();
-        ctx.strokeStyle = 'rgba(124, 77, 43, 0.34)';
-        ctx.lineWidth = 1.6;
-        ctx.setLineDash([5, 5]);
-        // Horizontal Study <-> Workshop and Studio <-> Factory
-        ctx.beginPath();
-        ctx.moveTo(cells[0].x + cells[0].w * 0.84, cells[0].y + cells[0].h * 0.52);
-        ctx.lineTo(cells[1].x + cells[1].w * 0.18, cells[1].y + cells[1].h * 0.52);
-        ctx.moveTo(cells[2].x + cells[2].w * 0.84, cells[2].y + cells[2].h * 0.52);
-        ctx.lineTo(cells[3].x + cells[3].w * 0.18, cells[3].y + cells[3].h * 0.52);
-        // Vertical Study <-> Studio and Workshop <-> Factory
-        ctx.moveTo(cells[0].x + cells[0].w * 0.50, cells[0].y + cells[0].h * 0.88);
-        ctx.lineTo(cells[2].x + cells[2].w * 0.50, cells[2].y + cells[2].h * 0.14);
-        ctx.moveTo(cells[1].x + cells[1].w * 0.50, cells[1].y + cells[1].h * 0.88);
-        ctx.lineTo(cells[3].x + cells[3].w * 0.50, cells[3].y + cells[3].h * 0.14);
-        ctx.stroke();
-        ctx.restore();
-      }
-
       for (const c of cells) {
         const rec = ensureRoomArt(c.room.id);
         if (rec?.feathered) {
           ctx.drawImage(rec.feathered, c.x, c.y, c.w, c.h);
+        } else {
+          animActive = true;
         }
       }
     } else {
       const rec = ensureRoomArt(state.room);
       const dr = computeRoomDrawRect(vw, vh, state.zoom, state.panX, state.panY);
-      if (rec?.feathered) {
-        ctx.drawImage(rec.feathered, dr.dx, dr.dy, dr.dw, dr.dh);
 
-        // Cause-driven physical ambient detail: subtle brass capsule traveling along Factory overhead pipe on arrival
-        if (state.room === 'factory' && state.pipePulse > 0 && state.pipePulse < 1 && !state.reducedMotion) {
-          state.pipePulse = Math.min(1, state.pipePulse + 0.012);
-          const p = state.pipePulse;
-          const pathPts = [
-            [0.355, 0.255],
-            [0.355, 0.205],
-            [0.498, 0.130],
-            [0.655, 0.220],
-            [0.655, 0.268],
-          ];
-          const segF = p * (pathPts.length - 1);
-          const idx = Math.min(pathPts.length - 2, Math.floor(segF));
-          const frac = segF - idx;
-          const ux = lerp(pathPts[idx][0], pathPts[idx + 1][0], frac);
-          const uy = lerp(pathPts[idx][1], pathPts[idx + 1][1], frac);
+      if (state.roomCrossfade) {
+        const p = clamp((now - state.roomCrossfade.start) / state.roomCrossfade.duration, 0, 1);
+        const prevRec = ensureRoomArt(state.roomCrossfade.prevRoomId);
+        if (prevRec?.feathered && p < 1) {
           ctx.save();
-          ctx.fillStyle = '#e7b85c';
-          ctx.strokeStyle = '#2b1d14';
-          ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          ctx.arc(dr.dx + ux * dr.dw, dr.dy + uy * dr.dh, Math.max(4, 5 * state.zoom), 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
+          ctx.globalAlpha = 1 - p;
+          ctx.drawImage(prevRec.feathered, dr.dx, dr.dy, dr.dw, dr.dh);
           ctx.restore();
         }
-
-        // Active hinged door animation
-        if (state.doorAnim) {
-          const prog = clamp((now - state.doorAnim.start) / state.doorAnim.duration, 0, 1);
-          drawHingedDoorSwing(rec.img, dr, state.doorAnim.door, prog);
-          if (prog >= 1) {
-            const done = state.doorAnim.onDone;
-            state.doorAnim = null;
-            done();
-          }
+        if (rec?.feathered) {
+          ctx.save();
+          ctx.globalAlpha = p;
+          ctx.drawImage(rec.feathered, dr.dx, dr.dy, dr.dw, dr.dh);
+          ctx.restore();
         }
+        if (p >= 1) state.roomCrossfade = null;
+        else animActive = true;
+      } else if (rec?.feathered) {
+        ctx.drawImage(rec.feathered, dr.dx, dr.dy, dr.dw, dr.dh);
+      } else {
+        animActive = true;
+      }
+
+      // Soft warm doorway threshold glow when stepping through a painted door (zero flat geometric blocks)
+      if (state.doorTransition && rec?.feathered) {
+        const prog = clamp((now - state.doorTransition.start) / state.doorTransition.duration, 0, 1);
+        const door = state.doorTransition.door;
+        const cx = dr.dx + (door.box.x + door.box.w * 0.5) * dr.dw;
+        const cy = dr.dy + (door.box.y + door.box.h * 0.5) * dr.dh;
+        const rad = Math.max(door.box.w * dr.dw, door.box.h * dr.dh) * 0.72;
+        const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, rad);
+        const tint = door.kind === 'portal-galaxy'
+          ? `rgba(182, 206, 255, ${(0.42 * Math.sin(prog * Math.PI)).toFixed(3)})`
+          : door.kind === 'portal-mountain'
+            ? `rgba(232, 245, 255, ${(0.46 * Math.sin(prog * Math.PI)).toFixed(3)})`
+            : `rgba(255, 234, 184, ${(0.44 * Math.sin(prog * Math.PI)).toFixed(3)})`;
+        glow.addColorStop(0, tint);
+        glow.addColorStop(1, 'rgba(255, 234, 184, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (prog >= 1) {
+          const done = state.doorTransition.onDone;
+          state.doorTransition = null;
+          done();
+          return;
+        }
+        animActive = true;
       }
     }
 
-    requestAnimationFrame(renderFrame);
+    if (cameraMoving || animActive) {
+      requestRender();
+    }
   }
 
   window.addEventListener('resize', () => {
+    syncHeaderHeight();
     state.hotspotsDirty = true;
     syncHotspots(false);
+    requestRender();
   });
 
   syncSoundButton();
   updateRoomTabsUI();
   setCaption(null);
   syncHotspots(true);
-  requestAnimationFrame(renderFrame);
+  triggerFirstVisitSweep('study');
+  requestRender();
 }
 
 initHouseV7().catch((err) => {

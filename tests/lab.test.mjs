@@ -119,11 +119,44 @@ test('launched House homepage at / and /zh/ includes SEO, classic overview, hidd
   const houseV7Data = JSON.parse(await fs.readFile(path.join(siteDir, 'lab/house-v7-data.json'), 'utf8'));
   assert.equal(houseV7Data.version, 7);
   assert.deepEqual(houseV7Data.rooms.map((r) => r.id), ['study', 'workshop', 'studio', 'factory']);
+  for (const rm of houseV7Data.rooms) {
+    assert.ok(rm.doors.length >= 2, `Room ${rm.id} must have connecting interior/portal doors`);
+  }
+  // Every Study station must have its own 1-to-1 dedicated close-up illustration (no shared desk art)
+  const studyStations = houseV7Data.stations.filter((s) => s.room === 'study');
+  assert.equal(new Set(studyStations.map((s) => s.art)).size, studyStations.length, 'Every Study station must have unique artwork');
+  assert.equal(studyStations.at(-1)?.id, 'study-hidden-diary', 'Secret diary must be last in Study station order');
+  assert.equal(studyStations.at(-1)?.title.en, 'Window-Bench Wainscot Panel');
+  for (const fsSt of houseV7Data.stations.filter((s) => s.room === 'factory')) {
+    assert.equal(fsSt.art, '/assets/lab/v7/art/station-factory.webp', 'Factory stations must use dedicated factory scene');
+  }
+  // Sound button must not carry a mismatched aria-label that overrides visible text
+  assert.equal($v7('#v7-sound-btn').attr('aria-label'), undefined);
+
   assert.equal(houseV7Data.publishedPapers.length, 5);
   assert.equal(houseV7Data.workingPapers.length, 5);
   assert.equal(houseV7Data.races.length, 9);
+  assert.equal(houseV7Data.races.filter((r) => r.isTriathlon).length, 1, 'Only Caofeidian in sports.json is a triathlon');
   assert.equal(houseV7Data.travelPins.length, 12);
   assert.ok(houseV7Data.ownerSupplyChecklist.length >= 6);
+
+  // Forbid invented races, gray-sea painting misattribution, invented podcast quotes, 6/7/3 schedule split, and checkmark dingbats in v7
+  const v7BundlePaths = [
+    path.join(siteDir, 'lab/house/index.html'),
+    path.join(siteDir, 'lab/house-v7-data.json'),
+    path.join(siteDir, 'assets/lab/v7/house-v7.js'),
+    path.join(siteDir, 'assets/lab/v7/mountain-portal.js'),
+    path.join(siteDir, 'assets/lab/v7/globe-portal.js'),
+    path.join(siteDir, 'assets/lab/v7/stations-study-workshop.js'),
+    path.join(siteDir, 'assets/lab/v7/stations-studio-factory.js'),
+  ];
+  for (const vp of v7BundlePaths) {
+    const vtxt = await fs.readFile(vp, 'utf8');
+    assert.equal(/Beijing Changping|北京昌平|gray-sea\.webp|02:08\.6|Host intro \(monkey\)|Human 6 · Agent 7|✓/i.test(vtxt), false, `Forbidden non-source fact or dingbat in ${path.relative(siteDir, vp)}`);
+    if (!vp.endsWith('house-v7-data.json') && !vp.endsWith('index.html')) {
+      assert.equal(/Ninghai|Xiamen|Shenzhen/.test(vtxt), false, `Forbidden non-sports.json race in ${path.relative(siteDir, vp)}`);
+    }
+  }
 
   // Verify data gaps stay in data while UI renderers filter them out and never render broken/placeholder copy
   assert.deepEqual(houseData.rooms.map((r) => r.id), ['study', 'sports', 'fun']);
