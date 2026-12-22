@@ -7,6 +7,7 @@ export function createHouseV7Sfx() {
   let newsprintBuffer = null;
   let pinkBuffer = null;
   let enabled = false;
+  let lastHoverAt = 0;
 
   function buildPaperTurnBuffer(c, durationSec = 0.36, crispness = 1.0) {
     const sr = c.sampleRate;
@@ -256,6 +257,21 @@ export function createHouseV7Sfx() {
     playFlipTile() {
       burstNoise(0.032, 1600, 900, 2.2, 0.055, 0);
       tone('triangle', 520, 230, 0.03, 0.045, 0.01);
+    },
+
+    playHoverBrush() {
+      if (!enabled) return;
+      const now = performance.now();
+      if (now - lastHoverAt < 150) return;
+      lastHoverAt = now;
+      burstNoise(0.055, 1180, 760, 2.4, 0.014, 0);
+      tone('sine', 640, 520, 0.042, 0.009, 0.004);
+    },
+
+    playPressSettle() {
+      if (!enabled) return;
+      tone('triangle', 420, 190, 0.028, 0.028, 0);
+      burstNoise(0.024, 920, 480, 2.2, 0.018, 0);
     },
   };
 }

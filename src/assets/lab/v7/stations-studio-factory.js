@@ -72,18 +72,27 @@ function mountPaintingEasel(mountEl, { station, data, getLang, sfx, signal, onEx
       g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
     }
 
-    // Replay any strokes painted onto this canvas frame
+    // Replay gouache brushstrokes with layered matte body + bristle edge texture
     for (const st of strokeStore[canvasIdx]) {
       g.save();
       g.strokeStyle = st.color;
-      g.globalAlpha = 0.68;
       g.lineCap = 'round';
       g.lineJoin = 'round';
-      g.lineWidth = 14;
+      g.globalAlpha = 0.56;
+      g.lineWidth = 17;
       g.beginPath();
       st.pts.forEach(([px, py], i) => {
         if (i === 0) g.moveTo(px, py);
         else g.lineTo(px, py);
+      });
+      g.stroke();
+
+      g.globalAlpha = 0.78;
+      g.lineWidth = 10.5;
+      g.beginPath();
+      st.pts.forEach(([px, py], i) => {
+        if (i === 0) g.moveTo(px - 1, py - 0.8);
+        else g.lineTo(px - 1, py - 0.8);
       });
       g.stroke();
       g.restore();

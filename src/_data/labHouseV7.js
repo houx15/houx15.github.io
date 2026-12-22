@@ -47,9 +47,18 @@ export default async function buildLabHouseV7() {
     };
   });
 
+  const publishedTabLabels = {
+    'trust-imputation': { en: 'CFPS Trust Imputation (QJIP)', zh: '国际信任民调插补（国际政治科学）' },
+    'nlp-review': { en: 'NLP for Social Science (CJS)', zh: '社会科学自然语言处理综述（CJS）' },
+    'talent-policy': { en: 'Talent Policy Diffusion (2002–21)', zh: '人才强国战略政策扩散量化研究' },
+    'education-policy': { en: 'Education Strategy Diffusion (12,356 Docs)', zh: '教育强国战略政策扩散特征研究' },
+    'dual-governance': { en: 'Discipline–Major Dual Governance', zh: '学科—专业二元治理体系改革' },
+  };
+
   const publishedPapers = rawPapers.published.map((p, idx) => ({
     id: p.id,
     tabCode: `${p.year}-${String(idx + 1).padStart(2, '0')}`,
+    tabLabel: publishedTabLabels[p.id] || { en: p.title.en, zh: p.title['zh-CN'] },
     year: p.year,
     onlineYear: p.onlineYear || p.year,
     title: { en: p.title.en, zh: p.title['zh-CN'] },
@@ -112,11 +121,20 @@ export default async function buildLabHouseV7() {
     },
   };
 
+  const workingTabLabels = {
+    'opinion-structures': { en: 'Cross-Society Opinion Structures', zh: '跨社会民调与社媒意见结构比较' },
+    'friends-polarization': { en: 'Friendship Paradox & Polarization', zh: '无标度网络感知偏差与在线极化' },
+    'gender-norms': { en: 'Embedding Gender Norms', zh: '性别规范表征研究（合作工作论文）' },
+    'gender-participation': { en: 'Gendered Weibo Participation', zh: '微博公共事务与娱乐传播性别差异' },
+    'ai-superpowers': { en: 'Race Between AI Superpowers', zh: '中美人工智能竞争力因素比较' },
+  };
+
   const workingPapers = rawPapers.working.map((p, idx) => {
     const extra = workingNotes[p.id] || { url: '/research/', repoUrl: null, note: { en: 'Working manuscript.', zh: '工作论文。' } };
     return {
       id: p.id,
       tabCode: `WP-${String(idx + 1).padStart(2, '0')}`,
+      tabLabel: workingTabLabels[p.id] || { en: p.title.en, zh: p.title['zh-CN'] },
       title: { en: p.title.en, zh: p.title['zh-CN'] },
       authors: { en: p.authors.en.join(', '), zh: p.authors['zh-CN'].join('、') },
       url: extra.url,
@@ -513,6 +531,24 @@ export default async function buildLabHouseV7() {
           },
           right: {
             kicker: { en: 'PERSONAL WRITING', zh: '个人随笔原文' },
+            heading: { en: 'Keeping Quiet Ground Unpaved', zh: '给尚未被指标丈量的事物留出土壤' },
+            body: {
+              en: 'Paired with the desk note on concrete tasks flooding every half-hour slot: a garden survives only when some hours stay off the ledger.',
+              zh: '与书桌上那页关于「具体事务如洪水填满时间块」的反思相呼应：只有留出不必交账的时辰，花园才不会变成铺满水泥的广场。',
+            },
+          },
+        },
+        {
+          left: {
+            kicker: { en: 'COMPANION ESSAY', zh: '姐妹篇随笔' },
+            heading: { en: 'Seasons, Loss, and Carrying On', zh: '季节更替与时间的刻度' },
+            body: {
+              en: 'Read alongside “This Is How I Learn About Time,” both written in English for the Personal Writing shelf.',
+              zh: '与《This Is How I Learn About Time》共同构成主站个人英文随笔栏目的两篇近作。',
+            },
+          },
+          right: {
+            kicker: { en: 'FULL ESSAY', zh: '完整随笔' },
             heading: { en: 'To Garden This World from a Wasteland', zh: '阅读随笔《To Garden This World from a Wasteland》' },
             body: {
               en: 'Published in the Personal Writing section on houx15.github.io.',
@@ -557,6 +593,24 @@ export default async function buildLabHouseV7() {
             body: {
               en: 'Inspired separating deep design review from anchor verification in a clean context so hallucinated citations never masquerade as methodological critique.',
               zh: '直接启发了 review-hub 将研究设计审视与干净上下文中的原文锚点核查拆开，防止模型把幻觉指责伪装成方法批评。',
+            },
+          },
+          right: {
+            kicker: { en: 'WORKFLOW ARCHITECTURE', zh: '三栏决策结构' },
+            heading: { en: 'Problem · Evidence Clue · Author Decision', zh: '问题 · 原文线索 · 作者决策' },
+            body: {
+              en: 'Every critique item pairs a concrete design question with a verified passage anchor so the human author retains final editorial judgment.',
+              zh: '每条审阅意见都把研究设计追问与核实过的原文锚点并置，将最终取舍权交还给作者本人。',
+            },
+          },
+        },
+        {
+          left: {
+            kicker: { en: 'RELATED BENCHMARK', zh: '关联评测实验' },
+            heading: { en: 'Calibrating LLM-as-Reviewer on Survey Analysis', zh: '在社会调查分析上校准大模型审稿' },
+            body: {
+              en: 'Connects directly to SSDataBench (GSS 2018 strata S0–S7), testing whether models judge substantive distributional balance rather than surface formatting.',
+              zh: '与基于 GSS 2018 数据构建的 SSDataBench 评测集相连，检验模型能否真正评估分布代表性与推断合理性。',
             },
           },
           right: {
@@ -608,6 +662,24 @@ export default async function buildLabHouseV7() {
             },
           },
           right: {
+            kicker: { en: 'CULTURAL CONTEXT', zh: '本土社会语境发现' },
+            heading: { en: 'Why Local Social Context Shapes Fidelity', zh: '社会语境对态度分布保真度的影响' },
+            body: {
+              en: 'Domestic models trained closer to local discourse better preserve joint attitude distributions on CFPS waves than generic international baselines.',
+              zh: '实验表明，在理解与模拟本土政治社会语境及保持联合态度分布结构方面，本土大模型展现出显著优势。',
+            },
+          },
+        },
+        {
+          left: {
+            kicker: { en: 'READING LIST REPO', zh: '配套开源文献清单' },
+            heading: { en: 'Data-Imputation Reading Notes', zh: '缺失数据插补阅读清单与笔记' },
+            body: {
+              en: 'Accompanied by the public data-imputation-reading-list repository organizing survey nonresponse and generative imputation literature.',
+              zh: '配套公开整理了社会调查无响应机制与生成式插补方法的文献导读仓库。',
+            },
+          },
+          right: {
             kicker: { en: 'RESEARCH RECORD', zh: '论文条目' },
             heading: { en: 'Inspect the Published CFPS Study', zh: '查看《国际政治科学》论文摘要' },
             body: {
@@ -653,6 +725,24 @@ export default async function buildLabHouseV7() {
             body: {
               en: 'If routine entry tasks disappear faster than mentorship institutions adapt, organizations risk hollowing out tomorrow’s senior judgment.',
               zh: '如果初级练手任务收缩的速度快于培养制度的重建，长远来看高级专业判断的供给来源也会受到侵蚀。',
+            },
+          },
+          right: {
+            kicker: { en: 'EMPIRICAL COMPANION', zh: '实证数据对照' },
+            heading: { en: 'Rate Cycles vs. Technological Substitution', zh: '宏观利率周期与技术重组的分离' },
+            body: {
+              en: 'Revelio Labs posting data shows software hiring turned downward during 2022 monetary tightening prior to ChatGPT, warning against single-cause narratives.',
+              zh: 'Revelio Labs 月度岗位轨迹表明软件招聘回落始于 2022 年宏观加息周期，提醒研究者区分周期性收缩与技术结构重组。',
+            },
+          },
+        },
+        {
+          left: {
+            kicker: { en: 'PRACTICE CIRCULATION', zh: '隐性实践知识流通' },
+            heading: { en: 'Sharing How Humans Actually Coach Models', zh: '让人类纠偏与协作的隐性经验流通' },
+            body: {
+              en: 'Productivity diffuses faster when de-identified human framing and failure-recovery habits circulate alongside raw model weights.',
+              zh: '除了模型权重本身，脱敏后的人机纠偏与问题重构经验流通同样是技术扩散的关键一环。',
             },
           },
           right: {
@@ -874,16 +964,33 @@ export default async function buildLabHouseV7() {
     },
     {
       left: {
-        date: '2015 — 2027',
-        title: { en: 'Footprints & Seasons', zh: '十二年求学与行走轨迹' },
+        date: '2015 — 2024',
+        title: { en: 'Engineering, Classrooms & Rural Camps', zh: '清华机械、乡村夏令营与诗歌公益' },
         body: {
-          en: 'Tsinghua Mechanical Engineering B.E. (2015–21) · Oxford summer exchange (2016) & Guizhou rural camps (2016–17) · Higgz CTO (2016–22) · PEER, Shiguang Poetry & Tsinghua Education M.A. (2021–24) · PKU Sociology PhD (2024–28) & Princeton VSRC (2026–27).',
-          zh: '清华机械本科（2015–21）· 牛津暑期交流（2016）与贵州遵义夏令营（2016–17）· 悉之教育联合创始人兼 CTO（2016–22）· PEER、是光诗歌与清华教育硕士（2021–24）· 北大社会学博士（2024–28）与普林斯顿访问（2026–27）。',
+          en: 'Tsinghua Mechanical Engineering B.E. (2015–21), Oxford summer exchange (2016), Zunyi rural summer camps (2016–17), Higgz co-founder & CTO (2016–22), PEER & Shiguang Poetry volunteer work, and Tsinghua Education M.A. (2021–24).',
+          zh: '清华机械工程本科（2015–21）、牛津暑期交流（2016）、贵州遵义乡村夏令营（2016–17）、悉之教育联合创始人兼 CTO（2016–22），以及 PEER、是光诗歌志愿服务与清华教育学硕士（2021–24）。',
         },
         url: '/about/',
       },
       right: {
+        date: '2024 — 2027',
+        title: { en: 'Sociology, Mountain Trails & Unhurried Hours', zh: '燕园社会学、普林斯顿与山野长距离' },
+        body: {
+          en: 'Peking University Sociology PhD (2024–28), Princeton Visiting Student Research Collaborator (2026–27), and nine trail & triathlon courses from Mt. Siguniang and Shennongjia to Songhua Lake.',
+          zh: '北京大学社会学系博士研究生（2024–28）、普林斯顿大学访问学者（2026–27），以及从四姑娘山、神农架到松花湖的九场山野与铁三赛程。',
+        },
+        url: '/about/',
+      },
+    },
+    {
+      left: {
         date: '2026 —',
+        title: { en: ' ', zh: ' ' },
+        body: { en: ' ', zh: ' ' },
+        url: null,
+      },
+      right: {
+        date: ' ',
         title: { en: ' ', zh: ' ' },
         body: { en: ' ', zh: ' ' },
         url: null,

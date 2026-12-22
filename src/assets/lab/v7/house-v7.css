@@ -53,6 +53,12 @@
   width: 100%;
   height: 100%;
   touch-action: none;
+  transition: filter 340ms cubic-bezier(0.22, 1, 0.36, 1), transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Soft optical depth-of-field rack-focus on the background room while examining an object close-up */
+.v7-stage.is-focusing-object #v7-canvas {
+  filter: blur(3.8px) brightness(0.92) saturate(0.96);
 }
 
 /* Top Architectural Switcher & Brass Optical Controls */
@@ -107,10 +113,15 @@
   border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
+  transition: background-color 240ms cubic-bezier(0.22, 1, 0.36, 1), color 220ms ease, transform 110ms cubic-bezier(0.32, 0, 0.67, 0);
 }
 
 .v7-room-tab:hover {
-  background: rgba(185, 130, 76, 0.18);
+  background: rgba(185, 130, 76, 0.16);
+}
+
+.v7-room-tab:active {
+  transform: scale(0.965);
 }
 
 .v7-room-tab.is-active {
@@ -142,10 +153,15 @@
   min-height: 44px;
   border-radius: 50%;
   cursor: pointer;
+  transition: background-color 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 100ms cubic-bezier(0.32, 0, 0.67, 0);
 }
 
 .v7-lens-btn:hover {
-  background: rgba(43, 29, 20, 0.12);
+  background: rgba(43, 29, 20, 0.11);
+}
+
+.v7-lens-btn:active {
+  transform: scale(0.93);
 }
 
 .v7-zoom-val {
@@ -202,28 +218,28 @@
   min-height: 44px;
   pointer-events: auto;
   background: transparent;
-  border: 1.5px solid transparent;
-  border-radius: 8px;
+  border: none;
+  border-radius: 16px;
   padding: 0;
   cursor: pointer;
-  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+  outline: none;
 }
 
 /* Warm 3.6s arrival sunlight glint across public interactive objects (soft radial pool, zero rectangular wireframe borders) */
 @keyframes v7WarmArrivalPulse {
-  0% { opacity: 0; }
-  26% { opacity: 1; }
-  55% { opacity: 0.25; }
-  80% { opacity: 0.85; }
-  100% { opacity: 0; }
+  0% { opacity: 0; transform: scale(0.94); }
+  26% { opacity: 1; transform: scale(1.02); }
+  55% { opacity: 0.22; transform: scale(0.98); }
+  80% { opacity: 0.82; transform: scale(1.01); }
+  100% { opacity: 0; transform: scale(0.96); }
 }
 
 .v7-hotspot-layer.is-affordance-sweep .v7-hotspot:not(.is-secret):not(.is-floorplan-wing)::after {
   content: "";
   position: absolute;
-  inset: -4px;
+  inset: -10px;
   border-radius: 50%;
-  background: radial-gradient(ellipse at center, rgba(255, 240, 184, 0.42) 0%, rgba(255, 224, 138, 0.14) 46%, rgba(255, 224, 138, 0) 72%);
+  background: radial-gradient(ellipse at center, rgba(255, 240, 184, 0.40) 0%, rgba(255, 224, 138, 0.14) 46%, rgba(255, 224, 138, 0) 72%);
   pointer-events: none;
   opacity: 0;
   animation: v7WarmArrivalPulse 3600ms ease-in-out 1;
@@ -246,43 +262,65 @@
   }
 }
 
+/* Hand-Lettered Cold-Press Parchment Callout Slip (Replaces Stiff Dark Web Tooltip!) */
 .v7-hotspot-tag {
   position: absolute;
   left: 50%;
-  bottom: calc(100% + 4px);
-  transform: translateX(-50%);
-  padding: 3px 8px;
-  border-radius: 5px;
-  background: rgba(43, 29, 20, 0.94);
-  color: #fff8ea;
-  font: 600 11px/1.25 var(--lab-font-sans, system-ui, sans-serif);
+  bottom: calc(100% + 6px);
+  transform: translate(-50%, 6px) scale(0.965);
+  padding: 4px 11px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #fef8ea, #efe0be);
+  border: 1px solid rgba(58, 38, 22, 0.62);
+  color: var(--v7-ink);
+  font: italic 650 11.8px/1.25 var(--lab-font-serif, Georgia, serif);
+  letter-spacing: 0.01em;
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 130ms ease;
+  box-shadow: 0 6px 16px rgba(32, 18, 8, 0.22), inset 0 1px 0 rgba(255, 253, 244, 0.85);
+  transition:
+    opacity 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.v7-hotspot:not(.is-secret):hover {
-  border-color: rgba(207, 160, 72, 0.86);
-  background: rgba(255, 244, 214, 0.16);
-  box-shadow: 0 0 0 2px rgba(43, 29, 20, 0.18);
+.v7-hotspot-tag::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -4.5px;
+  width: 7px;
+  height: 7px;
+  background: #efe0be;
+  border-right: 1px solid rgba(58, 38, 22, 0.62);
+  border-bottom: 1px solid rgba(58, 38, 22, 0.62);
+  transform: translateX(-50%) rotate(45deg);
 }
 
 .v7-hotspot:not(.is-secret):hover .v7-hotspot-tag,
 .v7-hotspot:focus-visible .v7-hotspot-tag {
   opacity: 1;
+  transform: translate(-50%, 0) scale(1);
 }
 
-.v7-hotspot.is-secret:hover {
-  border-color: rgba(207, 160, 72, 0.24);
-  background: rgba(230, 190, 108, 0.05);
+.v7-hotspot:not(.is-secret):active .v7-hotspot-tag {
+  transform: translate(-50%, 2px) scale(0.98);
 }
 
-.v7-hotspot:focus-visible {
-  outline: none;
-  border: 2px solid var(--v7-ink);
-  box-shadow: 0 0 0 3px var(--v7-brass-bright);
-  background: rgba(255, 246, 220, 0.22);
+/* Soft circular candlelight halo for keyboard focus-visible (zero square wireframe!) */
+.v7-hotspot:focus-visible::before {
+  content: "";
+  position: absolute;
+  inset: -12px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(255, 238, 174, 0.56) 0%, rgba(214, 158, 56, 0.24) 48%, rgba(214, 158, 56, 0) 74%);
+  pointer-events: none;
+}
+
+.v7-hotspot:focus-visible .v7-hotspot-tag {
+  border-width: 1.5px;
+  border-color: var(--v7-ink);
+  box-shadow: 0 0 0 2px var(--v7-brass-bright), 0 8px 18px rgba(32, 18, 8, 0.28);
 }
 
 /* Unified Cutaway House Floor Plan Quadrants (Zero Card Borders!) */
@@ -292,35 +330,41 @@
   background: transparent;
 }
 
-.v7-hotspot.is-floorplan-wing:hover,
-.v7-hotspot.is-floorplan-wing:focus-visible {
-  background: radial-gradient(ellipse at center, rgba(255, 243, 204, 0.26), transparent 72%);
-  box-shadow: none;
-}
-
 .v7-wing-plaque {
   position: absolute;
   bottom: 8%;
   left: 50%;
   transform: translateX(-50%);
-  padding: 3px 10px;
+  padding: 4px 11px;
   border-radius: 4px;
-  background: linear-gradient(180deg, #ead19d, #c89b52);
+  background: linear-gradient(180deg, #efdab0, #c89b52);
   border: 1.5px solid var(--v7-ink);
   color: var(--v7-ink);
   font: 700 11.5px/1.15 var(--lab-font-serif, Georgia, serif);
   white-space: nowrap;
-  box-shadow: 0 2px 6px rgba(43, 29, 20, 0.22);
+  box-shadow: 0 3px 8px rgba(43, 29, 20, 0.24), inset 0 1px 0 rgba(255, 248, 224, 0.65);
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1), filter 240ms ease;
 }
 
-/* Full-Bleed In-World Object View */
+.v7-hotspot.is-floorplan-wing:hover .v7-wing-plaque,
+.v7-hotspot.is-floorplan-wing:focus-visible .v7-wing-plaque {
+  transform: translate(-50%, -3px) scale(1.035);
+  box-shadow: 0 7px 16px rgba(43, 29, 20, 0.32), inset 0 1px 0 rgba(255, 250, 232, 0.85);
+  filter: brightness(1.05);
+}
+
+.v7-hotspot.is-floorplan-wing:active .v7-wing-plaque {
+  transform: translate(-50%, 1px) scale(0.98);
+}
+
+/* Full-Bleed In-World Object View with Symmetric Optical Rack-Focus Open & Close */
 .v7-closeup-stage {
   position: absolute;
   inset: 0;
   z-index: 12;
-  background: var(--v7-parchment);
+  background: rgba(239, 228, 206, 0.42);
   opacity: 0;
-  transition: opacity 200ms ease;
+  transition: opacity 310ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .v7-closeup-stage[hidden] {
@@ -331,9 +375,27 @@
   opacity: 1;
 }
 
+.v7-closeup-stage.is-closing {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 235ms cubic-bezier(0.32, 0, 0.67, 0);
+}
+
 .v7-closeup-mount {
   width: 100%;
   height: 100%;
+  transform: scale(0.948) translateY(8px);
+  transform-origin: center center;
+  transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.v7-closeup-stage.is-open .v7-closeup-mount {
+  transform: scale(1) translateY(0);
+}
+
+.v7-closeup-stage.is-closing .v7-closeup-mount {
+  transform: scale(0.955) translateY(7px);
+  transition: transform 235ms cubic-bezier(0.32, 0, 0.67, 0);
 }
 
 .v7-object-scene {
@@ -381,12 +443,19 @@
   border-radius: 5px;
   cursor: pointer;
   box-shadow: 0 3px 9px rgba(28, 17, 9, 0.32), inset 0 1px 0 rgba(255, 248, 224, 0.65);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1), filter 180ms ease;
 }
 
-.v7-brass-back:hover {
-  background:
-    radial-gradient(circle at 8px 50%, #5c3a1d 0 2px, transparent 2.5px),
-    linear-gradient(180deg, #f5deb0, #cfa050);
+.v7-brass-back:hover,
+.v7-brass-back:focus-visible {
+  transform: translateY(-1.5px);
+  box-shadow: 0 6px 14px rgba(28, 17, 9, 0.36), inset 0 1px 0 rgba(255, 250, 232, 0.82);
+  filter: brightness(1.05);
+}
+
+.v7-brass-back:active {
+  transform: translateY(1px) scale(0.98);
+  box-shadow: 0 2px 5px rgba(28, 17, 9, 0.28);
 }
 
 .v7-ink-link {
@@ -412,41 +481,48 @@
    ========================================================================== */
 .v7-painted-shelf-hotspots {
   position: absolute;
-  left: 18%;
-  top: 15%;
-  width: 64%;
-  height: 52%;
+  left: 20%;
+  top: 16%;
+  width: 56%;
+  height: 24%;
   z-index: 3;
   display: grid;
   grid-template-columns: repeat(6, 1fr);
-  gap: 6px;
-  align-items: stretch;
+  gap: 5px;
+  align-items: end;
   pointer-events: none;
 }
 
 .v7-painted-spine {
   pointer-events: auto;
   min-width: 44px;
-  min-height: 88px;
-  align-self: start;
-  height: 46%;
-  border: 1.5px solid rgba(43, 29, 20, 0.68);
-  border-radius: 4px 4px 2px 2px;
-  background: linear-gradient(90deg, rgba(0,0,0,0.22), rgba(255,255,255,0.12) 32%, rgba(0,0,0,0.18)), var(--spine-bg, #245963);
+  min-height: 84px;
+  align-self: end;
+  height: 94%;
+  border: 1.5px solid rgba(36, 22, 12, 0.78);
+  border-radius: 5px 5px 2px 2px;
+  background:
+    linear-gradient(180deg, rgba(16, 8, 3, 0.34) 0%, rgba(16, 8, 3, 0) 16%),
+    linear-gradient(90deg, rgba(12, 6, 2, 0.32) 0%, rgba(255, 248, 224, 0.16) 28%, rgba(255, 248, 224, 0.05) 62%, rgba(10, 5, 2, 0.34) 100%),
+    var(--spine-bg, #245963);
   color: #fff6e3;
   cursor: pointer;
-  padding: 6px 3px;
+  padding: 7px 3px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  box-shadow: 0 4px 10px rgba(24, 13, 6, 0.34);
-  transition: transform 170ms ease, box-shadow 170ms ease;
+  box-shadow: 2px 4px 10px rgba(18, 9, 4, 0.38);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.v7-painted-spine:nth-child(even) {
-  align-self: end;
-  height: 47%;
+.v7-painted-spine:nth-child(2),
+.v7-painted-spine:nth-child(5) {
+  height: 100%;
+}
+
+.v7-painted-spine:nth-child(3) {
+  height: 90%;
 }
 
 .v7-painted-spine::before,
@@ -469,8 +545,12 @@
 
 .v7-painted-spine:hover,
 .v7-painted-spine:focus-visible {
-  transform: translateY(-6px) scale(1.03);
-  box-shadow: 0 0 0 2.5px var(--v7-brass-bright), 0 10px 18px rgba(20, 10, 4, 0.42);
+  transform: translateY(-6px) scale(1.025);
+  box-shadow: 0 12px 22px rgba(20, 10, 4, 0.44), inset 0 0 0 1.5px rgba(255, 240, 188, 0.72);
+}
+
+.v7-painted-spine:active {
+  transform: translateY(-2px) scale(0.99);
 }
 
 .v7-painted-spine.is-pulled {
@@ -731,6 +811,31 @@
 /* ==========================================================================
    2. PAPERS CABINET (R2-4: Moving Upper/Lower Oak Drawers + Tilted Offprint)
    ========================================================================== */
+/* Smooth dual-layer painted oak drawer cross-glide (station-papers-cabinet.webp <-> station-papers-lower.webp) */
+.v7-papers-lower-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background-size: cover;
+  background-position: inherit;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.v7-object-scene[data-drawer-open="working"] .v7-papers-lower-layer {
+  opacity: 1;
+}
+
+@keyframes v7OffprintLiftSettle {
+  0% { transform: rotate(-1.6deg) translateY(7px) scale(0.985); opacity: 0.78; }
+  100% { transform: rotate(-1.6deg) translateY(0) scale(1); opacity: 1; }
+}
+
+.v7-stitched-offprint.is-lifting {
+  animation: v7OffprintLiftSettle 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .v7-drawer-brass-plate {
   position: absolute;
   z-index: 6;
@@ -744,17 +849,25 @@
   padding: 5px 10px;
   cursor: pointer;
   box-shadow: 0 3px 10px rgba(24, 14, 7, 0.34), inset 0 0 0 2px #faf0d7;
-  transition: left 220ms ease, top 220ms ease, transform 150ms ease;
+  transition:
+    left 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    top 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 200ms ease;
 }
 
 .v7-drawer-brass-plate:hover,
 .v7-drawer-brass-plate:focus-visible {
-  transform: scale(1.04);
-  box-shadow: 0 0 0 2.5px var(--v7-brass-bright), 0 5px 14px rgba(24, 14, 7, 0.4);
+  transform: translateY(-2px);
+  box-shadow: 0 7px 16px rgba(24, 14, 7, 0.42), inset 0 0 0 2px #fff9e6;
+}
+
+.v7-drawer-brass-plate:active {
+  transform: translateY(1px) scale(0.985);
 }
 
 .v7-drawer-brass-plate.is-active {
-  outline: 2px solid #fff6dc;
+  box-shadow: 0 4px 12px rgba(24, 14, 7, 0.38), inset 0 0 0 2.5px #fff8e2;
 }
 
 /* Stepped Manila File Tabs Sitting Strictly INSIDE Whichever Drawer Is Pulled Open! */
@@ -766,7 +879,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  transition: top 220ms ease;
+  transition: top 300ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .v7-open-drawer-mouth.is-top-open {
@@ -1089,7 +1202,7 @@
 }
 
 /* ==========================================================================
-   5. HIDDEN WAINSCOT DIARY (Direct Cubby Clasp Hitbox)
+   5. HIDDEN WAINSCOT DIARY (Direct Cubby Clasp Hitbox — Soft Radial Candlelight, Zero Box!)
    ========================================================================== */
 .v7-cubby-diary-trigger {
   position: absolute;
@@ -1100,20 +1213,26 @@
   min-width: 130px;
   min-height: 84px;
   z-index: 6;
-  border: 1.5px solid rgba(230, 190, 108, 0.55);
-  border-radius: 10px;
-  background: transparent;
+  border: none;
+  border-radius: 24px;
+  background: radial-gradient(ellipse at center, rgba(255, 236, 174, 0.16) 0%, rgba(255, 218, 122, 0) 70%);
   cursor: pointer;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   padding-bottom: 6px;
+  transition: background 260ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .v7-cubby-diary-trigger:hover,
 .v7-cubby-diary-trigger:focus-visible {
-  background: rgba(255, 240, 200, 0.14);
-  box-shadow: 0 0 0 2.5px var(--v7-brass-bright);
+  outline: none;
+  background: radial-gradient(ellipse at center, rgba(255, 238, 180, 0.34) 0%, rgba(255, 218, 122, 0.10) 48%, rgba(255, 218, 122, 0) 74%);
+  transform: translateY(-2px);
+}
+
+.v7-cubby-diary-trigger:active {
+  transform: translateY(1px) scale(0.985);
 }
 
 .v7-clasp-prompt {
@@ -1521,10 +1640,22 @@
   min-width: 44px;
   min-height: 44px;
   z-index: 8;
-  border-radius: 8px;
-  border: 1.5px solid rgba(43, 29, 20, 0.35);
-  background: rgba(255, 244, 214, 0.12);
+  border-radius: 50%;
+  border: none;
+  background: radial-gradient(circle, rgba(255, 238, 178, 0.24) 0%, rgba(255, 238, 178, 0) 70%);
   cursor: pointer;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background 240ms ease;
+}
+
+.v7-crt-power-btn:hover,
+.v7-crt-power-btn:focus-visible {
+  outline: none;
+  background: radial-gradient(circle, rgba(255, 240, 184, 0.46) 0%, rgba(255, 220, 130, 0.12) 52%, transparent 74%);
+  transform: scale(1.08);
+}
+
+.v7-crt-power-btn:active {
+  transform: scale(0.92);
 }
 
 .v7-floppy-box-hit {
@@ -1536,10 +1667,18 @@
   min-width: 44px;
   min-height: 44px;
   z-index: 6;
-  border: 1.5px solid transparent;
-  border-radius: 10px;
+  border: none;
+  border-radius: 24px;
   background: transparent;
   cursor: pointer;
+  transition: background 240ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms ease;
+}
+
+.v7-floppy-box-hit:hover,
+.v7-floppy-box-hit:focus-visible {
+  outline: none;
+  background: radial-gradient(ellipse at center, rgba(255, 238, 178, 0.30) 0%, rgba(255, 218, 128, 0) 72%);
+  transform: translateY(-2px);
 }
 
 /* ==========================================================================
@@ -2001,33 +2140,45 @@
   z-index: 4;
   min-width: 44px;
   min-height: 44px;
-  border: 2px solid transparent;
-  border-radius: 10px;
+  border: none;
+  border-radius: 28px;
   background: transparent;
   cursor: pointer;
+  outline: none;
+  transition: background 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .v7-factory-bay-hotspot:hover,
 .v7-factory-bay-hotspot:focus-visible,
 .v7-factory-bay-hotspot.is-selected {
-  border-color: var(--v7-brass-bright);
-  background: rgba(255, 243, 206, 0.12);
+  background: radial-gradient(ellipse at center, rgba(255, 238, 176, 0.32) 0%, rgba(255, 218, 124, 0.10) 48%, rgba(255, 218, 124, 0) 74%);
 }
 
 .v7-bay-badge {
   position: absolute;
   top: 6px;
   left: 6px;
-  padding: 3px 8px;
+  padding: 3px 9px;
   border-radius: 4px;
-  background: rgba(43, 29, 20, 0.92);
+  background: linear-gradient(180deg, #3c281a, #271a11);
   border: 1px solid var(--v7-brass);
   color: #fff8ea;
   font: 700 10.5px/1.1 var(--lab-font-mono, monospace);
+  box-shadow: 0 3px 8px rgba(18, 10, 4, 0.34);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), background 220ms ease, color 220ms ease;
+}
+
+.v7-factory-bay-hotspot:hover .v7-bay-badge,
+.v7-factory-bay-hotspot:focus-visible .v7-bay-badge {
+  transform: translateY(-2px);
+}
+
+.v7-factory-bay-hotspot:active .v7-bay-badge {
+  transform: translateY(1px) scale(0.97);
 }
 
 .v7-factory-bay-hotspot.is-selected .v7-bay-badge {
-  background: var(--v7-brass-bright);
+  background: linear-gradient(180deg, #f3d796, #cfa048);
   color: var(--v7-ink);
 }
 
@@ -2158,17 +2309,18 @@
   z-index: 4;
   min-width: 44px;
   min-height: 44px;
-  border: 2px solid transparent;
-  border-radius: 10px;
+  border: none;
+  border-radius: 28px;
   background: transparent;
   cursor: pointer;
+  outline: none;
+  transition: background 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .v7-mountain-gear-bay:hover,
 .v7-mountain-gear-bay:focus-visible,
 .v7-mountain-gear-bay.is-selected {
-  border-color: var(--v7-brass-bright);
-  background: rgba(255, 246, 216, 0.14);
+  background: radial-gradient(ellipse at center, rgba(255, 242, 190, 0.34) 0%, rgba(255, 222, 134, 0.11) 48%, rgba(255, 222, 134, 0) 74%);
 }
 
 .v7-gear-label-chip {
@@ -2178,15 +2330,26 @@
   transform: translateX(-50%);
   padding: 3px 9px;
   border-radius: 4px;
-  background: rgba(43, 29, 20, 0.92);
+  background: linear-gradient(180deg, #3c281a, #271a11);
   border: 1px solid var(--v7-brass);
   color: #fff8ea;
   font: 700 10.5px/1.1 var(--lab-font-mono, monospace);
   white-space: nowrap;
+  box-shadow: 0 3px 8px rgba(18, 10, 4, 0.34);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), background 220ms ease, color 220ms ease;
+}
+
+.v7-mountain-gear-bay:hover .v7-gear-label-chip,
+.v7-mountain-gear-bay:focus-visible .v7-gear-label-chip {
+  transform: translate(-50%, -2.5px);
+}
+
+.v7-mountain-gear-bay:active .v7-gear-label-chip {
+  transform: translate(-50%, 1px) scale(0.97);
 }
 
 .v7-mountain-gear-bay.is-selected .v7-gear-label-chip {
-  background: var(--v7-brass-bright);
+  background: linear-gradient(180deg, #f3d796, #cfa048);
   color: var(--v7-ink);
 }
 
@@ -2693,23 +2856,21 @@
     left: 8px;
     right: 8px;
     font-size: 11px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    line-height: 1.3;
+    white-space: normal;
   }
 
   /* Mobile Bookshelf */
   .v7-painted-shelf-hotspots {
-    left: 3%;
-    width: 94%;
-    top: 9.5%;
-    height: 22%;
+    left: 4%;
+    width: 92%;
+    top: 14.5%;
+    height: 23.5%;
+    align-items: end;
   }
 
-  .v7-painted-spine,
-  .v7-painted-spine:nth-child(even) {
-    align-self: stretch;
-    height: 100%;
+  .v7-painted-spine {
+    align-self: end;
     min-height: 74px;
   }
 
@@ -2934,9 +3095,18 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  #v7-canvas,
   .v7-hotspot,
+  .v7-hotspot::after,
+  .v7-hotspot-tag,
+  .v7-wing-plaque,
   .v7-closeup-stage,
+  .v7-closeup-mount,
   .v7-curling-leaf,
+  .v7-papers-lower-layer,
+  .v7-open-drawer-mouth,
+  .v7-drawer-brass-plate,
+  .v7-stitched-offprint,
   .v7-bib-inner,
   .v7-newsprint-sheet,
   .v7-crt-boot-rom,

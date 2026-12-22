@@ -132,6 +132,49 @@ function getDoorLeafSprite(roomImg, door) {
   return sprite;
 }
 
+// Cache cosine-feathered elliptical gouache patches of furniture stations so focused objects lift smoothly without rectangular edges
+const stationPatchCache = new Map();
+function getStationPatch(roomImg, station) {
+  const key = `${roomImg.src}:${station.id}`;
+  if (stationPatchCache.has(key)) return stationPatchCache.get(key);
+
+  const iw = roomImg.naturalWidth || IMG_W;
+  const ih = roomImg.naturalHeight || IMG_H;
+  const padX = station.box.w * 0.14;
+  const padY = station.box.h * 0.12;
+  const ux = clamp(station.box.x - padX, 0, 1);
+  const uy = clamp(station.box.y - padY, 0, 1);
+  const uw = clamp(station.box.x + station.box.w + padX, 0, 1) - ux;
+  const uh = clamp(station.box.y + station.box.h + padY, 0, 1) - uy;
+
+  const cw = Math.max(24, Math.round(uw * iw));
+  const ch = Math.max(24, Math.round(uh * ih));
+  const c = document.createElement('canvas');
+  c.width = cw;
+  c.height = ch;
+  const g = c.getContext('2d');
+  g.drawImage(roomImg, ux * iw, uy * ih, uw * iw, uh * ih, 0, 0, cw, ch);
+
+  const imgData = g.getImageData(0, 0, cw, ch);
+  const px = imgData.data;
+  for (let y = 0; y < ch; y++) {
+    const ny = (y + 0.5) / ch * 2 - 1;
+    for (let x = 0; x < cw; x++) {
+      const nx = (x + 0.5) / cw * 2 - 1;
+      // Super-ellipse norm (p=2.6) preserves furniture silhouette while softly feathering outer margin
+      const r = Math.pow(Math.pow(Math.abs(nx), 2.6) + Math.pow(Math.abs(ny), 2.6), 1 / 2.6);
+      const t = clamp((1.02 - r) / 0.36, 0, 1);
+      const alpha = 0.5 - 0.5 * Math.cos(Math.PI * t);
+      px[(y * cw + x) * 4 + 3] = Math.round(px[(y * cw + x) * 4 + 3] * alpha);
+    }
+  }
+  g.putImageData(imgData, 0, 0);
+
+  const patch = { canvas: c, ux, uy, uw, uh };
+  stationPatchCache.set(key, patch);
+  return patch;
+}
+
 async function initHouseV7() {
   const stageEl = document.getElementById('v7-stage');
   const canvas = document.getElementById('v7-canvas');
@@ -216,6 +259,8 @@ async function initHouseV7() {
     targetPanY: 0.5,
     hoveredId: null,
     focusedId: null,
+    pressedId: null,
+    lastInputWasKeyboard: false,
     activeStationId: null,
     activePortalId: null,
     lastFocusedHotspotId: null,
@@ -224,9 +269,44 @@ async function initHouseV7() {
     mountedView: null,
     overlayAbort: null,
     openSeq: 0,
+    closeTimer: 0,
+    lastFrameAt: 0,
     stationFullyOpaque: false,
     hotspotsDirty: true,
   };
+
+  // Damped per-object/door/wing focus & press intensities ({ focus: 0..1, press: 0..1 })
+  const focusStates = new Map();
+  function markFocusTargetNoSchedule(id) {
+    if (id && !focusStates.has(id)) {
+      focusStates.set(id, { focus: 0, press: 0 });
+    }
+  }
+  function markFocusTarget(id) {
+    markFocusTargetNoSchedule(id);
+    requestRender();
+  }
+
+  window.addEventListener('pointerdown', () => {
+    state.lastInputWasKeyboard = false;
+  }, { passive: true });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab' || e.key.startsWith('Arrow') || e.key === 'Enter' || e.key === ' ') {
+      state.lastInputWasKeyboard = true;
+    }
+  }, { passive: true });
+  window.addEventListener('pointerup', () => {
+    if (state.pressedId) {
+      state.pressedId = null;
+      requestRender();
+    }
+  });
+  window.addEventListener('pointercancel', () => {
+    if (state.pressedId) {
+      state.pressedId = null;
+      requestRender();
+    }
+  });
 
   motionQuery.addEventListener('change', (e) => {
     state.reducedMotion = e.matches;
@@ -308,7 +388,12 @@ async function initHouseV7() {
   }
 
   function enterFloorPlan() {
-    closeActiveOverlay(false);
+    closeActiveOverlay(false, { animate: false });
+    stageEl.classList.remove('is-focusing-object');
+    focusStates.clear();
+    state.hoveredId = null;
+    state.focusedId = null;
+    state.pressedId = null;
     ensureFloorplanArt();
     state.mode = 'floorplan';
     state.zoom = state.reducedMotion ? 1.0 : Math.max(0.88, Math.min(1.12, state.zoom));
@@ -325,7 +410,12 @@ async function initHouseV7() {
 
   function enterRoom(roomId, { viaDoor = false } = {}) {
     if (!roomsById.has(roomId)) return;
-    closeActiveOverlay(false);
+    closeActiveOverlay(false, { animate: false });
+    stageEl.classList.remove('is-focusing-object');
+    focusStates.clear();
+    state.hoveredId = null;
+    state.focusedId = null;
+    state.pressedId = null;
     ensureRoomArt(roomId);
     state.mode = 'room';
     state.room = roomId;
@@ -391,7 +481,7 @@ async function initHouseV7() {
       door,
       destImg,
       start: performance.now(),
-      duration: 520,
+      duration: 620,
       onDone: finishDoor,
     };
     requestRender();
@@ -542,19 +632,293 @@ async function initHouseV7() {
     ctx.restore();
   }
 
+  // Cohesive Gouache-Storybook Canvas Focus Language:
+  // 1) Soft radial depth-of-field warm-umber iris around the examined object
+  // 2) Doors crack physically ajar on hover (~5 deg) and push further (~11 deg) on press with threshold light spill
+  // 3) Furniture objects lift gently off the floor/table with grounded sepia shadow and golden-hour rim light
+  function drawDoorAjarPreview(roomImg, dr, door, focusVal, pressVal) {
+    const lf = door.leaf;
+    if (!lf) return;
+    const sprite = getDoorLeafSprite(roomImg, door);
+    const ax0 = dr.dx + lf.x0 * dr.dw;
+    const ax1 = dr.dx + lf.x1 * dr.dw;
+    const ayTop0 = dr.dy + lf.yTop0 * dr.dh;
+    const ayTop1 = dr.dy + lf.yTop1 * dr.dh;
+    const ayBot0 = dr.dy + lf.yBot0 * dr.dh;
+    const ayBot1 = dr.dy + lf.yBot1 * dr.dh;
+    const archScreenPad = lf.arched ? (ayBot0 - ayTop0) * 0.14 : 0;
+
+    // 1. Warm threshold glow inside the narrow doorway crack
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(ax0, ayTop0);
+    if (lf.arched) {
+      ctx.quadraticCurveTo((ax0 + ax1) * 0.5, Math.min(ayTop0, ayTop1) - archScreenPad * 1.15, ax1, ayTop1);
+    } else {
+      ctx.lineTo(ax1, ayTop1);
+    }
+    ctx.lineTo(ax1, ayBot1);
+    ctx.lineTo(ax0, ayBot0);
+    ctx.closePath();
+    ctx.clip();
+
+    const grad = ctx.createLinearGradient(ax0, (ayTop0 + ayBot0) * 0.5, ax1, (ayTop1 + ayBot1) * 0.5);
+    if (door.kind === 'portal-galaxy') {
+      grad.addColorStop(0, '#141d3d');
+      grad.addColorStop(0.5, '#2b3e78');
+      grad.addColorStop(1, '#f3cf82');
+    } else if (door.kind === 'portal-mountain') {
+      grad.addColorStop(0, '#a8cce6');
+      grad.addColorStop(0.6, '#e7f2fa');
+      grad.addColorStop(1, '#fff3cf');
+    } else {
+      grad.addColorStop(0, '#4f3119');
+      grad.addColorStop(0.55, '#c78c42');
+      grad.addColorStop(1, '#ffe8aa');
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(ax0 - 6, Math.min(ayTop0, ayTop1) - archScreenPad - 6, (ax1 - ax0) + 12, (Math.max(ayBot0, ayBot1) - Math.min(ayTop0, ayTop1)) + archScreenPad + 12);
+    ctx.restore();
+
+    // 2. Crack wooden door leaf unmistakably ajar on its hinge (hover ~16 deg, press ~26 deg)
+    const ajarFrac = clamp(0.22 * focusVal + 0.14 * pressVal, 0, 0.38);
+    const hingeLeft = lf.hinge === 'left';
+    const hx = hingeLeft ? ax0 : ax1;
+    const hTop = hingeLeft ? ayTop0 : ayTop1;
+    const hBot = hingeLeft ? ayBot0 : ayBot1;
+    const fx0 = hingeLeft ? ax1 : ax0;
+    const fTop0 = hingeLeft ? ayTop1 : ayTop0;
+    const fBot0 = hingeLeft ? ayBot1 : ayBot0;
+
+    const vx0 = fx0 - hx;
+    const vy0 = fTop0 - hTop;
+    const isoScaleY = 0.58;
+    const radius = Math.hypot(vx0, vy0 / isoScaleY);
+    const theta0 = Math.atan2(vy0 / isoScaleY, vx0);
+    const swingSign = lf.wall === 'left' ? 1 : (hingeLeft ? 1 : -1);
+    const maxAngle = lf.maxAngle || 1.22;
+    const theta = theta0 + swingSign * ajarFrac * maxAngle;
+    const vx = radius * Math.cos(theta);
+    const vy = radius * Math.sin(theta) * isoScaleY;
+
+    // Warm golden light beam spilling onto the oak floorboards right outside the latch crack
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const spillGrad = ctx.createRadialGradient(fx0, fBot0, 2, fx0, fBot0, Math.abs(ax1 - ax0) * 1.45);
+    const spillColor = door.kind === 'portal-galaxy'
+      ? `rgba(186, 212, 255, ${(0.48 * focusVal + 0.18 * pressVal).toFixed(3)})`
+      : `rgba(255, 234, 166, ${(0.52 * focusVal + 0.18 * pressVal).toFixed(3)})`;
+    spillGrad.addColorStop(0, spillColor);
+    spillGrad.addColorStop(1, 'rgba(255, 232, 162, 0)');
+    ctx.fillStyle = spillGrad;
+    ctx.beginPath();
+    ctx.ellipse(fx0, fBot0 + 4, Math.abs(ax1 - ax0) * 1.35, Math.abs(ax1 - ax0) * 0.58, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Soft cast shadow under the cracked door leaf
+    ctx.save();
+    ctx.fillStyle = `rgba(34, 19, 8, ${(0.18 * focusVal + 0.08 * pressVal).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.moveTo(hx, hBot);
+    ctx.lineTo(fx0, fBot0);
+    ctx.lineTo(hx + vx, hBot + vy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    const lyHTop = hingeLeft ? sprite.lyTop0 : sprite.lyTop1;
+    const lyHBot = hingeLeft ? sprite.lyBot0 : sprite.lyBot1;
+    const lyFTop = hingeLeft ? sprite.lyTop1 : sprite.lyTop0;
+    const vScale = (hBot - hTop) / Math.max(1, lyHBot - lyHTop);
+    const dxS = hingeLeft ? sprite.cw : -sprite.cw;
+    const dyS = lyFTop - lyHTop;
+    const m11 = vx / dxS;
+    const m21 = (vy - dyS * vScale) / dxS;
+    const xH = hingeLeft ? 0 : sprite.cw;
+    const tx = hx - m11 * xH;
+    const ty = hTop - (m21 * xH + vScale * lyHTop);
+
+    ctx.save();
+    ctx.transform(m11, m21, 0, vScale, tx, ty);
+    ctx.drawImage(sprite.canvas, 0, 0);
+    ctx.globalCompositeOperation = 'source-atop';
+    ctx.fillStyle = `rgba(255, 236, 178, ${(0.11 * focusVal).toFixed(3)})`;
+    ctx.fillRect(0, 0, sprite.cw, sprite.ch);
+    ctx.restore();
+  }
+
+  function drawCanvasFocusEffects(rec, dr, vw, vh, isFloorplan) {
+    if (focusStates.size === 0 || !rec?.img) return;
+
+    if (isFloorplan) {
+      let topWing = null;
+      let topVal = 0;
+      for (const r of data.rooms) {
+        const fs = focusStates.get(r.id);
+        if (fs && (fs.focus > topVal || fs.press > topVal)) {
+          topVal = Math.max(fs.focus, fs.press);
+          topWing = { room: r, focus: fs.focus, press: fs.press };
+        }
+      }
+      if (!topWing || topVal < 0.005) return;
+      const fb = topWing.room.floorplanBox;
+      const cx = dr.dx + (fb.x + fb.w * 0.5) * dr.dw;
+      const cy = dr.dy + (fb.y + fb.h * 0.5) * dr.dh;
+      const rad = Math.max(fb.w * dr.dw, fb.h * dr.dh) * 0.72;
+
+      ctx.save();
+      const vig = ctx.createRadialGradient(cx, cy, rad * 0.55, cx, cy, Math.max(vw, vh) * 0.7);
+      vig.addColorStop(0, 'rgba(34, 20, 10, 0)');
+      vig.addColorStop(1, `rgba(34, 20, 10, ${(0.14 * topWing.focus).toFixed(3)})`);
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, vw, vh);
+
+      ctx.globalCompositeOperation = 'screen';
+      const glow = ctx.createRadialGradient(cx, cy, 4, cx, cy, rad);
+      glow.addColorStop(0, `rgba(255, 238, 178, ${(0.24 * topWing.focus + 0.08 * topWing.press).toFixed(3)})`);
+      glow.addColorStop(0.58, `rgba(255, 222, 138, ${(0.09 * topWing.focus).toFixed(3)})`);
+      glow.addColorStop(1, 'rgba(255, 222, 138, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+      ctx.restore();
+      return;
+    }
+
+    const room = roomsById.get(state.room);
+    if (!room) return;
+    const roomStations = data.stations.filter((s) => s.room === state.room);
+
+    // 1. Soft Depth-of-Field warm-umber iris centered on the active focal target
+    let focalBox = null;
+    let irisStrength = 0;
+    for (const s of roomStations) {
+      const fs = focusStates.get(s.id);
+      if (!fs) continue;
+      const eff = Math.max(fs.focus, fs.press) * (s.secret ? 0.28 : 1);
+      if (eff > irisStrength) {
+        irisStrength = eff;
+        focalBox = s.box;
+      }
+    }
+    for (const d of room.doors) {
+      const fs = focusStates.get(d.id);
+      if (!fs) continue;
+      const eff = Math.max(fs.focus, fs.press);
+      if (eff > irisStrength) {
+        irisStrength = eff;
+        focalBox = d.box;
+      }
+    }
+
+    if (focalBox && irisStrength > 0.008) {
+      const fcx = dr.dx + (focalBox.x + focalBox.w * 0.5) * dr.dw;
+      const fcy = dr.dy + (focalBox.y + focalBox.h * 0.5) * dr.dh;
+      const rIn = Math.max(focalBox.w * dr.dw, focalBox.h * dr.dh) * 0.54;
+      const rOut = Math.max(vw, vh) * 0.68;
+      ctx.save();
+      const iris = ctx.createRadialGradient(fcx, fcy, rIn, fcx, fcy, rOut);
+      iris.addColorStop(0, 'rgba(30, 17, 8, 0)');
+      iris.addColorStop(0.42, `rgba(30, 17, 8, ${(0.095 * irisStrength).toFixed(3)})`);
+      iris.addColorStop(1, `rgba(30, 17, 8, ${(0.235 * irisStrength).toFixed(3)})`);
+      ctx.fillStyle = iris;
+      ctx.fillRect(0, 0, vw, vh);
+      ctx.restore();
+    }
+
+    // 2. Render per-station gouache lift + contact shadow + golden-hour rim light
+    for (const s of roomStations) {
+      const fs = focusStates.get(s.id);
+      if (!fs || (fs.focus < 0.005 && fs.press < 0.005)) continue;
+      const bx = dr.dx + s.box.x * dr.dw;
+      const by = dr.dy + s.box.y * dr.dh;
+      const bw = s.box.w * dr.dw;
+      const bh = s.box.h * dr.dh;
+      const cx = bx + bw * 0.5;
+      const cy = by + bh * 0.5;
+
+      if (s.secret) {
+        // Whisper-subtle wood-seam catchlight for the secret wainscot panel
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        const sg = ctx.createRadialGradient(cx, cy, 2, cx, cy, Math.max(bw, bh) * 0.65);
+        sg.addColorStop(0, `rgba(248, 214, 134, ${(0.13 * fs.focus + 0.08 * fs.press).toFixed(3)})`);
+        sg.addColorStop(1, 'rgba(248, 214, 134, 0)');
+        ctx.fillStyle = sg;
+        ctx.fillRect(cx - bw, cy - bh, bw * 2, bh * 2);
+        ctx.restore();
+        continue;
+      }
+
+      const patch = getStationPatch(rec.img, s);
+      const px = dr.dx + patch.ux * dr.dw;
+      const py = dr.dy + patch.uy * dr.dh;
+      const pw = patch.uw * dr.dw;
+      const ph = patch.uh * dr.dh;
+
+      const liftY = -6.2 * fs.focus + 8.4 * fs.press;
+      const sc = 1 + 0.026 * fs.focus - 0.020 * fs.press;
+
+      // Soft sepia contact shadow grounded beneath the lifted object
+      ctx.save();
+      const shAlpha = Math.max(0, 0.28 * fs.focus * (1 - 0.45 * fs.press));
+      const shGrad = ctx.createRadialGradient(cx, by + bh * 0.92, 4, cx, by + bh * 0.92, bw * 0.68);
+      shGrad.addColorStop(0, `rgba(26, 14, 5, ${shAlpha.toFixed(3)})`);
+      shGrad.addColorStop(1, 'rgba(26, 14, 5, 0)');
+      ctx.fillStyle = shGrad;
+      ctx.beginPath();
+      ctx.ellipse(cx, by + bh * 0.94, bw * 0.65, Math.max(12, bh * 0.19), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Lifted feathered gouache object patch
+      ctx.save();
+      const pcx = px + pw * 0.5;
+      const pcy = py + ph * 0.5 + liftY;
+      ctx.translate(pcx, pcy);
+      ctx.scale(sc, sc);
+      ctx.drawImage(patch.canvas, -pw * 0.5, -ph * 0.5, pw, ph);
+      ctx.restore();
+
+      // Warm golden-hour gouache rim wash from upper-left sunlight
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const rimX = cx - bw * 0.14;
+      const rimY = cy - bh * 0.18 + liftY;
+      const rimR = Math.max(bw, bh) * 0.85;
+      const rim = ctx.createRadialGradient(rimX, rimY, 4, cx, cy + liftY, rimR);
+      rim.addColorStop(0, `rgba(255, 238, 178, ${(0.34 * fs.focus + 0.10 * fs.press).toFixed(3)})`);
+      rim.addColorStop(0.52, `rgba(255, 220, 132, ${(0.14 * fs.focus).toFixed(3)})`);
+      rim.addColorStop(1, 'rgba(255, 220, 132, 0)');
+      ctx.fillStyle = rim;
+      ctx.fillRect(cx - rimR, cy - rimR + liftY, rimR * 2, rimR * 2);
+      ctx.restore();
+    }
+
+    // 3. Render physical ajar door crack & threshold spill on hovered/pressed doorways
+    for (const d of room.doors) {
+      const fs = focusStates.get(d.id);
+      if (!fs || (fs.focus < 0.005 && fs.press < 0.005)) continue;
+      drawDoorAjarPreview(rec.img, dr, d, fs.focus, fs.press);
+    }
+  }
+
   async function openStation(stationId) {
     const station = stationsById.get(stationId);
     if (!station) return;
-    closeActiveOverlay(false);
+    closeActiveOverlay(false, { animate: false });
 
     const seq = ++state.openSeq;
     const abortCtrl = new AbortController();
     state.overlayAbort = abortCtrl;
 
     state.lastFocusedHotspotId = stationId;
+    state.hoveredId = null;
+    state.pressedId = null;
     state.mode = 'station';
     state.activeStationId = stationId;
     state.stationFullyOpaque = false;
+    stageEl.classList.add('is-focusing-object');
 
     const clamped = clampPanForZoom(
       station.box.x + station.box.w * 0.5,
@@ -579,11 +943,12 @@ async function initHouseV7() {
       : import('./stations-studio-factory.js');
     const dollyWait = state.reducedMotion
       ? Promise.resolve()
-      : new Promise((r) => setTimeout(r, 210));
+      : new Promise((r) => setTimeout(r, 175));
 
     const [, mod] = await Promise.all([Promise.all(preloads), modPromise, dollyWait]);
     if (abortCtrl.signal.aborted || state.openSeq !== seq || state.mode !== 'station') return;
 
+    closeupStage.classList.remove('is-closing');
     closeupMount.innerHTML = '';
     closeupStage.hidden = false;
     void closeupStage.offsetWidth;
@@ -616,23 +981,26 @@ async function initHouseV7() {
       if (!abortCtrl.signal.aborted && state.mode === 'station') {
         state.stationFullyOpaque = true;
       }
-    }, state.reducedMotion ? 0 : 220);
+    }, state.reducedMotion ? 0 : 340);
 
     if (zoomReadout) zoomReadout.textContent = '2.5x';
     closeupMount.querySelector('button, [href], input, [tabindex="0"]')?.focus({ preventScroll: true });
   }
 
   async function openPortal(portalId) {
-    closeActiveOverlay(false);
+    closeActiveOverlay(false, { animate: false });
 
     const seq = ++state.openSeq;
     const abortCtrl = new AbortController();
     state.overlayAbort = abortCtrl;
 
+    state.hoveredId = null;
+    state.pressedId = null;
     state.mode = 'portal';
     state.activePortalId = portalId;
     state.stationFullyOpaque = false;
     state.targetZoom = 2.5;
+    stageEl.classList.add('is-focusing-object');
     syncHotspots(true);
 
     if (portalId === 'mountains') {
@@ -641,6 +1009,7 @@ async function initHouseV7() {
         import('./mountain-portal.js'),
       ]);
       if (abortCtrl.signal.aborted || state.openSeq !== seq) return;
+      closeupStage.classList.remove('is-closing');
       closeupStage.hidden = false;
       void closeupStage.offsetWidth;
       closeupStage.classList.add('is-open');
@@ -655,6 +1024,7 @@ async function initHouseV7() {
     } else if (portalId === 'galaxy') {
       const mod = await import('./globe-portal.js');
       if (abortCtrl.signal.aborted || state.openSeq !== seq) return;
+      closeupStage.classList.remove('is-closing');
       closeupStage.hidden = false;
       void closeupStage.offsetWidth;
       closeupStage.classList.add('is-open');
@@ -673,15 +1043,20 @@ async function initHouseV7() {
       if (!abortCtrl.signal.aborted && state.mode === 'portal') {
         state.stationFullyOpaque = true;
       }
-    }, state.reducedMotion ? 0 : 220);
+    }, state.reducedMotion ? 0 : 340);
 
     if (zoomReadout) zoomReadout.textContent = '2.5x';
     closeupMount.querySelector('button, [tabindex="0"]')?.focus({ preventScroll: true });
   }
 
-  function closeActiveOverlay(restoreFocus = true) {
+  function closeActiveOverlay(restoreFocus = true, { animate = false } = {}) {
     state.openSeq++;
+    const closeSeq = state.openSeq;
     state.stationFullyOpaque = false;
+    if (state.closeTimer) {
+      clearTimeout(state.closeTimer);
+      state.closeTimer = 0;
+    }
     if (state.overlayAbort) {
       state.overlayAbort.abort();
       state.overlayAbort = null;
@@ -690,25 +1065,42 @@ async function initHouseV7() {
       state.mountedView.destroy?.();
       state.mountedView = null;
     }
-    closeupStage.classList.remove('is-open');
-    closeupStage.hidden = true;
-    closeupMount.innerHTML = '';
     state.activeStationId = null;
     state.activePortalId = null;
-    if (restoreFocus && state.lastFocusedHotspotId) {
+
+    if (animate && !state.reducedMotion && !closeupStage.hidden) {
+      closeupStage.classList.remove('is-open');
+      closeupStage.classList.add('is-closing');
+      state.closeTimer = setTimeout(() => {
+        state.closeTimer = 0;
+        if (state.openSeq !== closeSeq) return;
+        closeupStage.classList.remove('is-closing');
+        closeupStage.hidden = true;
+        closeupMount.innerHTML = '';
+      }, 240);
+    } else {
+      closeupStage.classList.remove('is-open', 'is-closing');
+      closeupStage.hidden = true;
+      closeupMount.innerHTML = '';
+    }
+
+    if (restoreFocus && state.lastInputWasKeyboard && state.lastFocusedHotspotId) {
       const focusId = state.lastFocusedHotspotId;
       requestAnimationFrame(() => {
         hotspotLayer.querySelector(`[data-hotspot-id="${focusId}"]`)?.focus({ preventScroll: true });
       });
+    } else if (state.focusedId) {
+      state.focusedId = null;
     }
   }
 
   function stepBackToRoom() {
     const wasInOverlay = state.mode === 'station' || state.mode === 'portal';
-    closeActiveOverlay(true);
+    stageEl.classList.remove('is-focusing-object');
+    closeActiveOverlay(true, { animate: wasInOverlay });
     state.mode = 'room';
     if (wasInOverlay && !state.reducedMotion) {
-      state.zoom = 1.68;
+      state.zoom = 1.74;
     }
     state.targetZoom = 1.0;
     state.targetPanX = 0.5;
@@ -750,9 +1142,38 @@ async function initHouseV7() {
           </button>
         `).join('');
         hotspotLayer.querySelectorAll('[data-wing-id]').forEach((btn) => {
-          btn.addEventListener('click', () => enterRoom(btn.dataset.wingId));
-          btn.addEventListener('mouseenter', () => setCaption({ label: roomsById.get(btn.dataset.wingId)?.name }));
-          btn.addEventListener('focus', () => setCaption({ label: roomsById.get(btn.dataset.wingId)?.name }));
+          const wid = btn.dataset.wingId;
+          btn.addEventListener('click', () => enterRoom(wid));
+          btn.addEventListener('mouseenter', () => {
+            state.hoveredId = wid;
+            sfx.playHoverBrush();
+            setCaption({ label: roomsById.get(wid)?.name });
+            markFocusTarget(wid);
+          });
+          btn.addEventListener('mouseleave', () => {
+            if (state.hoveredId === wid) {
+              state.hoveredId = null;
+              setCaption(null);
+              requestRender();
+            }
+          });
+          btn.addEventListener('focus', () => {
+            state.focusedId = wid;
+            setCaption({ label: roomsById.get(wid)?.name });
+            markFocusTarget(wid);
+          });
+          btn.addEventListener('blur', () => {
+            if (state.focusedId === wid) {
+              state.focusedId = null;
+              setCaption(null);
+              requestRender();
+            }
+          });
+          btn.addEventListener('pointerdown', () => {
+            state.pressedId = wid;
+            sfx.playPressSettle();
+            markFocusTarget(wid);
+          });
         });
       }
       for (const r of data.rooms) {
@@ -799,29 +1220,49 @@ async function initHouseV7() {
         const kind = btn.dataset.hotspotKind;
         const found = items.find((x) => x.id === id);
         btn.addEventListener('mouseenter', () => {
+          if (state.focusedId && state.focusedId !== id && !state.lastInputWasKeyboard) {
+            if (document.activeElement instanceof HTMLElement && document.activeElement.classList.contains('v7-hotspot')) {
+              document.activeElement.blur();
+            }
+            state.focusedId = null;
+          }
           state.hoveredId = id;
           if (found?.item.art) preloadImageAsset(found.item.art);
-          if (found && !found.secret) setCaption(found.item);
-          else if (found && found.secret) setCaption({ label: { en: 'A faint seam in the oak wainscot...', zh: '护墙木板接缝处似乎可以推开…' } });
+          if (found && !found.secret) {
+            sfx.playHoverBrush();
+            setCaption(found.item);
+          } else if (found && found.secret) {
+            setCaption({ label: { en: 'A faint seam in the oak wainscot...', zh: '护墙木板接缝处似乎可以推开…' } });
+          }
+          markFocusTarget(id);
         });
         btn.addEventListener('mouseleave', () => {
           if (state.hoveredId === id) {
             state.hoveredId = null;
             setCaption(null);
+            requestRender();
           }
         });
         btn.addEventListener('focus', () => {
           state.focusedId = id;
           if (found?.item.art) preloadImageAsset(found.item.art);
           if (found) setCaption(found.item);
+          markFocusTarget(id);
         });
         btn.addEventListener('blur', () => {
           if (state.focusedId === id) {
             state.focusedId = null;
             setCaption(null);
+            requestRender();
           }
         });
+        btn.addEventListener('pointerdown', () => {
+          state.pressedId = id;
+          sfx.playPressSettle();
+          markFocusTarget(id);
+        });
         btn.addEventListener('click', () => {
+          state.pressedId = null;
           if (state.doorSwing) return;
           if (kind === 'station') openStation(id);
           else if (found) activateDoor(found.item);
@@ -1062,6 +1503,14 @@ async function initHouseV7() {
     state.targetPanY = clamped.y;
     requestRender();
   });
+  window.addEventListener('pointerdown', () => {
+    state.lastInputWasKeyboard = false;
+  }, { passive: true });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab' || e.key.startsWith('Arrow') || e.key === 'Enter' || e.key === ' ') {
+      state.lastInputWasKeyboard = true;
+    }
+  }, { passive: true });
   window.addEventListener('pointerup', () => { panDrag = null; });
   window.addEventListener('pointercancel', () => { panDrag = null; });
 
@@ -1212,13 +1661,39 @@ async function initHouseV7() {
       if (zoomReadout.textContent !== disp) zoomReadout.textContent = disp;
     }
 
-    let animActive = false;
+    const dt = state.lastFrameAt > 0
+      ? clamp((now - state.lastFrameAt) / 1000, 0.004, 0.05)
+      : 0.016;
+    state.lastFrameAt = now;
+
+    // Step damped canvas focus & press intensities (strictly auto-pruning to 0 idle callbacks once settled!)
+    let focusAnimating = false;
+    if (state.hoveredId) markFocusTargetNoSchedule(state.hoveredId);
+    if (state.focusedId) markFocusTargetNoSchedule(state.focusedId);
+    if (state.pressedId) markFocusTargetNoSchedule(state.pressedId);
+
+    const kFocus = state.reducedMotion ? 1 : (1 - Math.exp(-dt / 0.115));
+    const kPress = state.reducedMotion ? 1 : (1 - Math.exp(-dt / 0.045));
+    for (const [fid, cur] of focusStates.entries()) {
+      const tFocus = (state.hoveredId === fid || state.focusedId === fid) ? 1 : 0;
+      const tPress = state.pressedId === fid ? 1 : 0;
+      cur.focus = Math.abs(tFocus - cur.focus) < 0.003 ? tFocus : cur.focus + (tFocus - cur.focus) * kFocus;
+      cur.press = Math.abs(tPress - cur.press) < 0.003 ? tPress : cur.press + (tPress - cur.press) * kPress;
+      if (tFocus === 0 && tPress === 0 && cur.focus < 0.004 && cur.press < 0.004) {
+        focusStates.delete(fid);
+      } else if (Math.abs(tFocus - cur.focus) >= 0.003 || Math.abs(tPress - cur.press) >= 0.003) {
+        focusAnimating = true;
+      }
+    }
+
+    let animActive = focusAnimating;
 
     if (state.mode === 'floorplan') {
       const fpRec = ensureFloorplanArt();
       const dr = computeRoomDrawRect(vw, vh, state.zoom, state.panX, state.panY, true);
       if (fpRec?.feathered) {
         ctx.drawImage(fpRec.feathered, dr.dx, dr.dy, dr.dw, dr.dh);
+        drawCanvasFocusEffects(fpRec, dr, vw, vh, true);
       } else {
         animActive = true;
       }
@@ -1227,6 +1702,9 @@ async function initHouseV7() {
       const dr = computeRoomDrawRect(vw, vh, state.zoom, state.panX, state.panY, false);
       if (rec?.feathered) {
         ctx.drawImage(rec.feathered, dr.dx, dr.dy, dr.dw, dr.dh);
+        if (!state.doorSwing) {
+          drawCanvasFocusEffects(rec, dr, vw, vh, false);
+        }
       } else {
         animActive = true;
       }
@@ -1237,6 +1715,7 @@ async function initHouseV7() {
         if (prog >= 1) {
           const done = state.doorSwing.onDone;
           state.doorSwing = null;
+          state.lastFrameAt = 0;
           done();
           return;
         }
@@ -1246,6 +1725,8 @@ async function initHouseV7() {
 
     if (cameraMoving || animActive) {
       requestRender();
+    } else {
+      state.lastFrameAt = 0;
     }
   }
 
