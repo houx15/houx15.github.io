@@ -33,6 +33,7 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
   const texPixels = texCtx.getImageData(0, 0, texW, texH).data;
 
   let activeIdx = 0;
+  let cardFlipped = false;
   let rotLon = (114 * Math.PI) / 180;
   let velLon = reducedMotion ? 0 : -0.42;
   let targetLon = null;
@@ -49,21 +50,18 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
   mountEl.innerHTML = `
     <div class="v7-galaxy-shell" data-portal="galaxy">
       <canvas class="v7-galaxy-canvas" id="v7-galaxy-canvas"
-        aria-label="Interactive 3D painted travel globe mounted on a 23.4-degree brass meridian axle in the Milky Way."></canvas>
+        aria-label="Interactive 3D painted travel globe mounted on a 23.4-degree brass meridian axle in the Milky Way. Drag horizontally to spin."></canvas>
 
-      <button type="button" class="v7-brass-back" id="v7-galaxy-back" aria-keyshortcuts="Escape"></button>
+      <button type="button" class="v7-paper-corner-back" id="v7-galaxy-back" aria-keyshortcuts="Escape">
+        <svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6L7 11l6 5"/><path d="M8 11h8"/></svg>
+        <span class="v7-sr-only" id="v7-galaxy-back-label">Return through Starlight Door</span>
+      </button>
 
       <div class="v7-globe-kbd-target" id="v7-globe-kbd-target" tabindex="0" role="group"
         aria-label="Spin travel globe around its brass axle with Left and Right arrow keys"></div>
 
       <aside class="v7-globe-hud" aria-live="polite">
-        <div class="v7-meridian-bar" role="group" aria-label="Meridian travel stop controls">
-          <button type="button" class="v7-meridian-btn" id="v7-pin-prev"></button>
-          <span id="v7-pin-counter" style="font:700 11px/1 var(--lab-font-mono,monospace);color:#f7e9ca"></span>
-          <button type="button" class="v7-meridian-btn" id="v7-cluster-zoom" aria-pressed="false"></button>
-          <button type="button" class="v7-meridian-btn" id="v7-pin-next"></button>
-        </div>
-        <div class="v7-brass-cartouche" id="v7-globe-postcard"></div>
+        <div class="v7-postcard-scene" id="v7-globe-postcard"></div>
       </aside>
     </div>
   `;
@@ -71,10 +69,7 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
   const canvas = mountEl.querySelector('#v7-galaxy-canvas');
   const ctx = canvas.getContext('2d');
   const backBtn = mountEl.querySelector('#v7-galaxy-back');
-  const prevBtn = mountEl.querySelector('#v7-pin-prev');
-  const nextBtn = mountEl.querySelector('#v7-pin-next');
-  const zoomBtn = mountEl.querySelector('#v7-cluster-zoom');
-  const counterEl = mountEl.querySelector('#v7-pin-counter');
+  const backLabelEl = mountEl.querySelector('#v7-galaxy-back-label');
   const postcardEl = mountEl.querySelector('#v7-globe-postcard');
   const kbdTarget = mountEl.querySelector('#v7-globe-kbd-target');
 
@@ -172,37 +167,64 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
   function renderDomCopy() {
     const isZh = getLang() === 'zh';
     const pin = data.travelPins[activeIdx] || data.travelPins[0];
-    backBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/><path d="M5.5 8H14"/></svg><span>${isZh ? '返回画室' : 'Starlight Door'}</span>`;
-    prevBtn.textContent = isZh ? '上一站' : 'West';
-    nextBtn.textContent = isZh ? '下一站' : 'East';
-    zoomBtn.textContent = clusterZoom
-      ? (isZh ? '东亚 2.1x: 开' : 'East Asia 2.1x: ON')
-      : (isZh ? '东亚放大镜' : 'East Asia 2.1x');
-    zoomBtn.classList.toggle('is-active', clusterZoom);
-    zoomBtn.setAttribute('aria-pressed', clusterZoom ? 'true' : 'false');
-    counterEl.textContent = `${String(activeIdx + 1).padStart(2, '0')} / ${data.travelPins.length}`;
+    if (backLabelEl) backLabelEl.textContent = isZh ? '返回画室' : 'Return through Starlight Door';
 
     const kindLabel = pin.kind === 'campus'
-      ? (isZh ? '求学与访学' : 'Academic Residence')
+      ? (isZh ? '求学与访学' : 'ACADEMIC')
       : pin.kind === 'community'
-        ? (isZh ? '乡村公益支教' : 'Rural Teaching')
-        : (isZh ? '山野耐力赛道' : 'Endurance Course');
+        ? (isZh ? '乡村支教' : 'FIELDWORK')
+        : (isZh ? '山野赛道' : 'TRAIL / RACE');
+    const coords = `${Math.abs(pin.lat).toFixed(1)}°${pin.lat >= 0 ? 'N' : 'S'} ${Math.abs(pin.lon).toFixed(1)}°${pin.lon >= 0 ? 'E' : 'W'}`;
+    const stampNo = `${String(activeIdx + 1).padStart(2, '0')}/${data.travelPins.length}`;
 
     postcardEl.innerHTML = `
-      <div class="v7-postcard-head">
-        <span>${escapeHtml(kindLabel)} · ${escapeHtml(pin.period)}</span>
-        <span>${escapeHtml(`${Math.abs(pin.lat).toFixed(1)}${pin.lat >= 0 ? 'N' : 'S'} · ${Math.abs(pin.lon).toFixed(1)}${pin.lon >= 0 ? 'E' : 'W'}`)}</span>
+      <div class="v7-vintage-postcard${cardFlipped ? ' is-flipped' : ''}" id="v7-postcard-flipper">
+        <div class="v7-postcard-inner">
+          <!-- Front: Brass-grommeted linen luggage postcard with circular cancellation postmark -->
+          <button type="button" class="v7-postcard-face v7-postcard-front" data-flip-postcard
+            aria-label="${escapeHtml(`${pin.place[isZh ? 'zh' : 'en']} — ${isZh ? '点击翻转明信片背面' : 'Flip travel postcard'}`)}">
+            <span class="v7-luggage-grommet" aria-hidden="true"></span>
+            <div class="v7-postmark-row">
+              <span class="v7-tag-kicker">${escapeHtml(kindLabel)} · ${escapeHtml(pin.period)}</span>
+              <span class="v7-postmark-seal">${escapeHtml(stampNo)}</span>
+            </div>
+            <strong class="v7-postcard-title">${escapeHtml(pin.place[isZh ? 'zh' : 'en'])}</strong>
+            <div class="v7-postcard-coords-line">
+              <span>${escapeHtml(coords)}</span>
+              <span class="v7-flip-ink-cue">${isZh ? '点击翻面' : 'Flip over'}</span>
+            </div>
+          </button>
+
+          <!-- Reverse: Divided vintage postcard back with postage stamp box & sepia handwriting -->
+          <div class="v7-postcard-face v7-postcard-back">
+            <div class="v7-postcard-back-top">
+              <span class="v7-tag-kicker">${escapeHtml(coords)}</span>
+              <button type="button" class="v7-postcard-stamp-box" data-flip-postcard
+                aria-label="${isZh ? '翻回明信片正面' : 'Flip postcard to front'}">
+                <span>${escapeHtml(pin.period.slice(0, 4))}</span>
+              </button>
+            </div>
+            <p class="v7-postcard-body">${escapeHtml(pin.note[isZh ? 'zh' : 'en'])}</p>
+            <div class="v7-postcard-back-foot">
+              ${pin.url ? `<a class="v7-postcard-ink-link" href="${escapeHtml(pin.url)}"${pin.url.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}>${isZh ? '查阅原始记录' : 'Read archive'}</a>` : '<span></span>'}
+              <button type="button" class="v7-postcard-turn-back" data-flip-postcard>${isZh ? '翻回正面' : 'Front side'}</button>
+            </div>
+          </div>
+        </div>
       </div>
-      <h2 class="v7-postcard-title">${escapeHtml(pin.place[isZh ? 'zh' : 'en'])}</h2>
-      <p class="v7-postcard-body">${escapeHtml(pin.note[isZh ? 'zh' : 'en'])}</p>
-      ${pin.url ? `<div><a class="v7-cartouche-link" href="${escapeHtml(pin.url)}"${pin.url.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}>${isZh ? '查看记录' : 'Open record'}</a></div>` : ''}
     `;
+
+    postcardEl.querySelectorAll('[data-flip-postcard]').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        cardFlipped = !cardFlipped;
+        sfx.playPageTurn(1.12);
+        renderDomCopy();
+      }, { signal });
+    });
   }
 
   backBtn.addEventListener('click', () => onExit(), { signal });
-  prevBtn.addEventListener('click', () => selectPinByIndex(activeIdx - 1, true), { signal });
-  nextBtn.addEventListener('click', () => selectPinByIndex(activeIdx + 1, true), { signal });
-  zoomBtn.addEventListener('click', () => toggleClusterZoom(), { signal });
 
   let dragging = false;
   let dragMoved = false;
@@ -211,7 +233,7 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
   let projectedPins = [];
 
   mountEl.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('.v7-globe-hud, .v7-brass-back')) return;
+    if (e.target.closest('.v7-globe-hud, .v7-paper-corner-back')) return;
     dragging = true;
     dragMoved = false;
     lastX = e.clientX;
@@ -250,7 +272,22 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
           toggleClusterZoom(true);
         }
         const idx = data.travelPins.findIndex((p) => p.id === hits[0].pin.id);
-        if (idx >= 0) selectPinByIndex(idx, true);
+        if (idx >= 0) {
+          cardFlipped = false;
+          selectPinByIndex(idx, true);
+        }
+      } else {
+        // Clicking empty outer starry margin outside the brass meridian ring steps back through the Starlight Door
+        const vw = rect.width;
+        const vh = rect.height;
+        const isMob = vw < 700;
+        const gx = isMob ? vw * 0.5 : vw * 0.42;
+        const gy = isMob ? vh * 0.35 : vh * 0.50;
+        const baseR = Math.min(vw * (isMob ? 0.36 : 0.25), vh * (isMob ? 0.24 : 0.35));
+        if (Math.hypot(cx - gx, cy - gy) > baseR * zoomScale * 1.32) {
+          onExit();
+          return;
+        }
       }
     }
     requestGlobeFrame();
@@ -258,6 +295,11 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
 
   window.addEventListener('pointerup', (e) => finishGlobePointer(e, false), { signal });
   window.addEventListener('pointercancel', (e) => finishGlobePointer(e, true), { signal });
+
+  canvas.addEventListener('dblclick', (e) => {
+    e.preventDefault();
+    toggleClusterZoom();
+  }, { signal });
 
   canvas.addEventListener('wheel', (e) => {
     if (e.deltaY < -18 && !clusterZoom) {

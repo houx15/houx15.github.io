@@ -103,9 +103,9 @@ export function mountMountainPortal(mountEl, { data, getLang, sfx, signal, onExi
 
     mountEl.innerHTML = `
       <div class="v7-object-scene" data-portal="mountains" style="background-image:url('/assets/lab/v7/art/mountains-v7.webp')">
-        <button type="button" class="v7-brass-back" id="v7-mountain-back" aria-keyshortcuts="Escape">
-          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/><path d="M5.5 8H14"/></svg>
-          <span>${isZh ? '拉上木门返回工坊' : 'Close timber door'}</span>
+        <button type="button" class="v7-paper-corner-back" id="v7-mountain-back" aria-keyshortcuts="Escape">
+          <svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6L7 11l6 5"/><path d="M8 11h8"/></svg>
+          <span class="v7-sr-only">${isZh ? '拉上木门返回工坊' : 'Close timber door'}</span>
         </button>
 
         ${gearBays.map((g) => `
@@ -121,6 +121,9 @@ export function mountMountainPortal(mountEl, { data, getLang, sfx, signal, onExi
     `;
 
     mountEl.querySelector('#v7-mountain-back').addEventListener('click', () => onExit(), { signal });
+    mountEl.querySelector('.v7-object-scene').addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) onExit();
+    }, { signal });
 
     mountEl.querySelectorAll('[data-sport-pick]').forEach((btn) => {
       btn.addEventListener('click', () => {

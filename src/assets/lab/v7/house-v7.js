@@ -6,8 +6,8 @@
 import { getLabLang } from '../lab-common.js';
 import { createHouseV7Sfx } from './sfx.js';
 
-const IMG_W = 1152;
-const IMG_H = 864;
+const IMG_W = 1280;
+const IMG_H = 720;
 
 function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
@@ -15,46 +15,6 @@ function clamp(v, lo, hi) {
 
 function lerp(a, b, t) {
   return a + (b - a) * t;
-}
-
-function buildFeatheredCutaway(img) {
-  const w = img.naturalWidth || IMG_W;
-  const h = img.naturalHeight || IMG_H;
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const g = c.getContext('2d');
-  g.drawImage(img, 0, 0, w, h);
-
-  const rx = Math.round(w * 0.075);
-  const ry = Math.round(h * 0.058);
-  g.globalCompositeOperation = 'destination-out';
-
-  const lg = g.createLinearGradient(0, 0, rx, 0);
-  lg.addColorStop(0, 'rgba(0,0,0,1)');
-  lg.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = lg;
-  g.fillRect(0, 0, rx, h);
-
-  const rg = g.createLinearGradient(w, 0, w - rx, 0);
-  rg.addColorStop(0, 'rgba(0,0,0,1)');
-  rg.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = rg;
-  g.fillRect(w - rx, 0, rx, h);
-
-  const tg = g.createLinearGradient(0, 0, 0, ry);
-  tg.addColorStop(0, 'rgba(0,0,0,1)');
-  tg.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = tg;
-  g.fillRect(0, 0, w, ry);
-
-  const bg = g.createLinearGradient(0, h, 0, h - ry);
-  bg.addColorStop(0, 'rgba(0,0,0,1)');
-  bg.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = bg;
-  g.fillRect(0, h - ry, w, ry);
-
-  return c;
 }
 
 const preloadedAssets = new Map();
@@ -181,24 +141,10 @@ async function initHouseV7() {
   const hotspotLayer = document.getElementById('v7-hotspot-layer');
   const closeupStage = document.getElementById('v7-closeup-stage');
   const closeupMount = document.getElementById('v7-closeup-mount');
-  const captionPlaque = document.getElementById('v7-caption-plaque');
-  const zoomReadout = document.getElementById('v7-zoom-readout');
-  const zoomInBtn = document.getElementById('v7-zoom-in');
-  const zoomOutBtn = document.getElementById('v7-zoom-out');
+  const mapTokenBtn = document.getElementById('v7-map-token');
   const soundBtn = document.getElementById('v7-sound-btn');
   const soundLabel = document.getElementById('v7-sound-label');
   if (!stageEl || !canvas || !hotspotLayer || !closeupStage || !closeupMount) return;
-
-  const topbarEl = document.querySelector('.lab-topbar');
-  function syncHeaderHeight() {
-    if (!topbarEl) return;
-    const h = Math.ceil(topbarEl.getBoundingClientRect().height || 44);
-    document.documentElement.style.setProperty('--v7-header-h', `${h}px`);
-  }
-  syncHeaderHeight();
-  if (topbarEl && typeof ResizeObserver !== 'undefined') {
-    new ResizeObserver(syncHeaderHeight).observe(topbarEl);
-  }
 
   const data = await fetch('/lab/house-v7-data.json').then((r) => {
     if (!r.ok) throw new Error(`Failed to load house-v7-data.json (${r.status})`);
@@ -226,9 +172,8 @@ async function initHouseV7() {
     const rec = roomImages.get(key);
     if (rec) return rec.ready ? rec : null;
     const img = new Image();
-    const entry = { img, feathered: null, ready: false };
+    const entry = { img, ready: false };
     img.onload = () => {
-      entry.feathered = buildFeatheredCutaway(img);
       entry.ready = true;
       state.hotspotsDirty = true;
       syncHotspots(true);
@@ -315,10 +260,39 @@ async function initHouseV7() {
 
   ensureRoomArt('study');
 
-  function clampPanForZoom(px, py, z) {
-    if (z <= 1.02) return { x: 0.5, y: 0.5 };
-    const maxOffsetX = Math.min(0.24, (z - 1.0) * 0.24);
-    const maxOffsetY = Math.min(0.22, (z - 1.0) * 0.22);
+  function computeBaseScale(vw, vh, isFloorplan = false) {
+    const isPortraitPhone = vw < vh * 0.82;
+    if (!isPortraitPhone) {
+      // Full-bleed edge-to-edge cover framing on desktop & landscape tablets (zero beige void)
+      return Math.max(vw / IMG_W, vh / IMG_H);
+    }
+    if (isFloorplan) {
+      // Keep all 4 connected rooms across x=0.175..0.825 fully visible across 390px phone width
+      return (vw * 1.48) / IMG_W;
+    }
+    // Large 84%-tall sharp painted room interior on portrait phone (starts right below top medallions) with 1-finger horizontal pan
+    return (vh * 0.84) / IMG_H;
+  }
+
+  function computeRoomDrawRect(vw, vh, zoomVal, px, py, isFloorplan = false) {
+    const fitScale = computeBaseScale(vw, vh, isFloorplan);
+    const scale = fitScale * zoomVal;
+    const dw = IMG_W * scale;
+    const dh = IMG_H * scale;
+    const dx = vw * 0.5 - px * dw;
+    const dy = vh * 0.5 - py * dh;
+    return { dx, dy, dw, dh, scale };
+  }
+
+  function clampPanForZoom(px, py, z, isFloorplan = false) {
+    const rect = canvas.getBoundingClientRect();
+    const vw = rect.width || window.innerWidth || 1440;
+    const vh = rect.height || window.innerHeight || 900;
+    const fitScale = computeBaseScale(vw, vh, isFloorplan);
+    const dw = IMG_W * fitScale * z;
+    const dh = IMG_H * fitScale * z;
+    const maxOffsetX = dw > vw + 1 ? (dw - vw) / (2 * dw) : 0;
+    const maxOffsetY = dh > vh + 1 ? (dh - vh) / (2 * dh) : 0;
     return {
       x: clamp(px, 0.5 - maxOffsetX, 0.5 + maxOffsetX),
       y: clamp(py, 0.5 - maxOffsetY, 0.5 + maxOffsetY),
@@ -326,57 +300,14 @@ async function initHouseV7() {
   }
 
   function updateRoomTabsUI() {
-    document.querySelectorAll('[data-v7-room]').forEach((btn) => {
-      const target = btn.dataset.v7Room;
-      const isAct = (state.mode === 'floorplan' && target === 'floorplan')
-        || (state.mode !== 'floorplan' && target === state.room);
-      btn.classList.toggle('is-active', isAct);
-      btn.setAttribute('aria-pressed', isAct ? 'true' : 'false');
-    });
-  }
-
-  function setCaption(item) {
-    if (!captionPlaque) return;
-    const isZh = getLabLang() === 'zh';
-    if (!item) {
-      const rm = roomsById.get(state.room);
-      if (state.mode === 'floorplan') {
-        captionPlaque.textContent = isZh
-          ? '全屋立体剖面 (0.5x) · 点击任意房间或滚轮/双指放大进入'
-          : 'Unified Cutaway House (0.5x) · Tap or zoom into any room to step inside';
-      } else if (rm) {
-        captionPlaque.textContent = `${rm.name[isZh ? 'zh' : 'en']} — ${rm.subtitle[isZh ? 'zh' : 'en']}`;
-      }
-      return;
-    }
-    if (item.verb) {
-      captionPlaque.textContent = `${item.title[isZh ? 'zh' : 'en']} · ${item.verb[isZh ? 'zh' : 'en']}`;
-    } else if (item.label) {
-      captionPlaque.textContent = item.label[isZh ? 'zh' : 'en'];
+    if (mapTokenBtn) {
+      const inMap = state.mode === 'floorplan';
+      mapTokenBtn.classList.toggle('is-active', inMap);
+      mapTokenBtn.setAttribute('aria-pressed', inMap ? 'true' : 'false');
     }
   }
 
-  // On portrait phones, scale the cutaway past its outer parchment margins so the isometric walls span edge-to-edge across 390px!
-  function computeRoomDrawRect(vw, vh, zoomVal, px, py, isFloorplan = false) {
-    const isNarrowPortrait = vw < 640 && vh > vw;
-    let fitScale;
-    if (isFloorplan) {
-      fitScale = isNarrowPortrait
-        ? Math.min((vw * 1.16) / IMG_W, (vh * 0.86) / IMG_H)
-        : Math.min((vw * 0.94) / IMG_W, (vh * 0.93) / IMG_H);
-    } else {
-      fitScale = isNarrowPortrait
-        ? Math.min((vw * 1.29) / IMG_W, (vh * 0.88) / IMG_H)
-        : Math.min((vw * 0.96) / IMG_W, (vh * 0.94) / IMG_H);
-    }
-    const scale = fitScale * zoomVal;
-    const dw = IMG_W * scale;
-    const dh = IMG_H * scale;
-    const centerY = isNarrowPortrait ? vh * 0.475 : vh * 0.515;
-    const dx = vw * 0.5 - px * dw;
-    const dy = centerY - py * dh;
-    return { dx, dy, dw, dh, scale };
-  }
+  function setCaption() {}
 
   function triggerAffordanceSweep() {
     if (state.reducedMotion) return;
@@ -487,69 +418,18 @@ async function initHouseV7() {
     requestRender();
   }
 
-  function drawIsometricHingedDoor(roomImg, dr, door, destImg, progress) {
-    const lf = door.leaf;
-    if (!lf) return;
-    const sprite = getDoorLeafSprite(roomImg, door);
-
+  // Continuous single-transform eye-level interior hinged door projection:
+  // - Hinge edge stays 100% locked to the doorframe ((hx, hTop) .. (hx, hBot))
+  // - Free latch edge foreshortens cleanly toward the hinge (cos(angleRad)) to uncover the painted room/vista behind it
+  // - Zero vertical slicing, zero bottom stair-steps!
+  function computeSwungDoorQuad(dr, lf, angleRad) {
     const ax0 = dr.dx + lf.x0 * dr.dw;
     const ax1 = dr.dx + lf.x1 * dr.dw;
     const ayTop0 = dr.dy + lf.yTop0 * dr.dh;
     const ayTop1 = dr.dy + lf.yTop1 * dr.dh;
     const ayBot0 = dr.dy + lf.yBot0 * dr.dh;
     const ayBot1 = dr.dy + lf.yBot1 * dr.dh;
-    const archScreenPad = lf.arched ? (ayBot0 - ayTop0) * 0.14 : 0;
 
-    // 1. Reveal the REAL painted destination room / snowy mountains / Milky Way inside the doorway opening!
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(ax0, ayTop0);
-    if (lf.arched) {
-      ctx.quadraticCurveTo((ax0 + ax1) * 0.5, Math.min(ayTop0, ayTop1) - archScreenPad * 1.15, ax1, ayTop1);
-    } else {
-      ctx.lineTo(ax1, ayTop1);
-    }
-    ctx.lineTo(ax1, ayBot1);
-    ctx.lineTo(ax0, ayBot0);
-    ctx.closePath();
-    ctx.clip();
-
-    const openMinY = Math.min(ayTop0, ayTop1) - archScreenPad;
-    const openMaxY = Math.max(ayBot0, ayBot1);
-    const openW = ax1 - ax0;
-    const openH = openMaxY - openMinY;
-
-    if (destImg) {
-      const iw = destImg.naturalWidth || 1280;
-      const ih = destImg.naturalHeight || 720;
-      // Frame an interior/vista slice of the painted destination (never the cutaway exterior roof border)
-      const DOOR_PEEK_CROPS = {
-        study: { x: 0.29, y: 0.31, w: 0.24, h: 0.43 },
-        workshop: { x: 0.31, y: 0.34, w: 0.24, h: 0.42 },
-        studio: { x: 0.42, y: 0.30, w: 0.20, h: 0.42 },
-        factory: { x: 0.33, y: 0.31, w: 0.24, h: 0.43 },
-        mountains: { x: 0.32, y: 0.14, w: 0.36, h: 0.56 },
-        galaxy: { x: 0.25, y: 0.16, w: 0.50, h: 0.66 },
-      };
-      const crop = DOOR_PEEK_CROPS[door.to] || { x: 0.30, y: 0.30, w: 0.30, h: 0.42 };
-      const sx = iw * crop.x;
-      const sy = ih * crop.y;
-      const sw = iw * crop.w;
-      const sh = ih * crop.h;
-      const cover = Math.max(openW / sw, openH / sh) * 1.06;
-      const bw = sw * cover;
-      const bh = sh * cover;
-      ctx.drawImage(destImg, sx, sy, sw, sh, ax0 + (openW - bw) * 0.5, openMinY + (openH - bh) * 0.48, bw, bh);
-    }
-
-    // Subtle oak jamb thickness & lintel depth shadow inside doorway frame
-    ctx.strokeStyle = 'rgba(43, 25, 13, 0.55)';
-    ctx.lineWidth = Math.max(3, openW * 0.08);
-    ctx.stroke();
-    ctx.restore();
-
-    // 2. Swing the exact cut-out wooden door leaf around its vertical hinge edge!
-    const swingEase = 1 - Math.pow(1 - Math.min(1, progress * 1.15), 2.6);
     const hingeLeft = lf.hinge === 'left';
     const hx = hingeLeft ? ax0 : ax1;
     const hTop = hingeLeft ? ayTop0 : ayTop1;
@@ -558,111 +438,161 @@ async function initHouseV7() {
     const fTop0 = hingeLeft ? ayTop1 : ayTop0;
     const fBot0 = hingeLeft ? ayBot1 : ayBot0;
 
-    const vx0 = fx0 - hx;
-    const vy0 = fTop0 - hTop;
-    const isoScaleY = 0.58;
-    const radius = Math.hypot(vx0, vy0 / isoScaleY);
-    const theta0 = Math.atan2(vy0 / isoScaleY, vx0);
+    const cosA = Math.cos(angleRad);
+    const sinA = Math.sin(angleRad);
+    const hSpan = hBot - hTop;
 
-    // Swing inward into the room along the oak floor plane
-    const swingSign = lf.wall === 'left' ? 1 : (hingeLeft ? 1 : -1);
-    const maxAngle = lf.maxAngle || 1.22;
-    const theta = theta0 + swingSign * swingEase * maxAngle;
-    const vx = radius * Math.cos(theta);
-    const vy = radius * Math.sin(theta) * isoScaleY;
+    const fx = hx + (fx0 - hx) * cosA;
+    // As the door swings inward toward the viewer, the free top corner rises subtly in eye-level perspective
+    const fTop = lerp(fTop0, hTop - hSpan * 0.034 * sinA, clamp(sinA * 1.15, 0, 1));
+    const fBot = fTop + lerp(fBot0 - fTop0, hSpan * (1 + 0.045 * sinA), clamp(sinA * 1.15, 0, 1));
 
-    // Soft cast shadow on the floorboards under the swinging door leaf
-    ctx.save();
-    ctx.fillStyle = `rgba(38, 22, 10, ${(0.18 * swingEase).toFixed(3)})`;
-    ctx.beginPath();
-    ctx.moveTo(hx, hBot);
-    ctx.lineTo(fx0, fBot0);
-    ctx.lineTo(hx + vx, hBot + vy);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
+    return {
+      ax0, ax1, ayTop0, ayTop1, ayBot0, ayBot1,
+      hingeLeft, hx, hTop, hBot, fx0, fTop0, fBot0, fx, fTop, fBot,
+    };
+  }
 
-    // Affine mapping from sprite coordinates -> swung isometric door leaf
-    // Hinge vertical line in sprite: x_s = hingeLeft ? 0 : cw, y_s in [lyHingeTop, lyHingeBot]
-    // Free vertical line in sprite:  x_s = hingeLeft ? cw : 0, y_s in [lyFreeTop, lyFreeBot]
-    const lyHTop = hingeLeft ? sprite.lyTop0 : sprite.lyTop1;
-    const lyHBot = hingeLeft ? sprite.lyBot0 : sprite.lyBot1;
-    const lyFTop = hingeLeft ? sprite.lyTop1 : sprite.lyTop0;
-    const vScale = (hBot - hTop) / Math.max(1, lyHBot - lyHTop);
+  function drawPerspectiveDoorLeaf(sprite, q, tintStyle = null) {
+    const lyHTop = q.hingeLeft ? sprite.lyTop0 : sprite.lyTop1;
+    const lyHBot = q.hingeLeft ? sprite.lyBot0 : sprite.lyBot1;
+    const lyFTop = q.hingeLeft ? sprite.lyTop1 : sprite.lyTop0;
+    const vScale = (q.hBot - q.hTop) / Math.max(1, lyHBot - lyHTop);
 
-    // Solve 2D affine transform mapping:
-    // (xH, lyHTop) -> (hx, hTop)
-    // (xH, lyHBot) -> (hx, hBot)  => column 2 = (0, vScale)
-    // (xF, lyFTop) -> (hx + vx, hTop + vy)
-    const dxS = hingeLeft ? sprite.cw : -sprite.cw;
+    const dxS = q.hingeLeft ? sprite.cw : -sprite.cw;
     const dyS = lyFTop - lyHTop;
+    const vx = q.fx - q.hx;
+    const vy = q.fTop - q.hTop;
+    if (Math.abs(vx) < 0.8) return;
+
     const m11 = vx / dxS;
     const m21 = (vy - dyS * vScale) / dxS;
-    const m12 = 0;
-    const m22 = vScale;
-    const xH = hingeLeft ? 0 : sprite.cw;
-    const tx = hx - m11 * xH;
-    const ty = hTop - (m21 * xH + m22 * lyHTop);
-
-    // Draw 3.5px solid walnut wood-stile thickness on the swinging latch edge
-    const edgeShift = hingeLeft ? -3.2 * swingEase : 3.2 * swingEase;
-    ctx.save();
-    ctx.fillStyle = '#56341d';
-    ctx.strokeStyle = '#2b1d14';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(hx + vx, hTop + vy);
-    ctx.lineTo(hx + vx + edgeShift, hTop + vy);
-    ctx.lineTo(hx + vx + edgeShift, hBot + vy);
-    ctx.lineTo(hx + vx, hBot + vy);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
+    const xH = q.hingeLeft ? 0 : sprite.cw;
+    const tx = q.hx - m11 * xH;
+    const ty = q.hTop - (m21 * xH + vScale * lyHTop);
 
     ctx.save();
-    ctx.transform(m11, m21, m12, m22, tx, ty);
+    ctx.transform(m11, m21, 0, vScale, tx, ty);
     ctx.drawImage(sprite.canvas, 0, 0);
-    // Subtle shading as the door panel turns at an angle to the window light
-    if (swingEase > 0.05) {
+    if (tintStyle) {
       ctx.globalCompositeOperation = 'source-atop';
-      ctx.fillStyle = `rgba(34, 20, 10, ${(0.16 * swingEase).toFixed(3)})`;
+      ctx.fillStyle = tintStyle;
       ctx.fillRect(0, 0, sprite.cw, sprite.ch);
     }
     ctx.restore();
   }
 
-  // Cohesive Gouache-Storybook Canvas Focus Language:
-  // 1) Soft radial depth-of-field warm-umber iris around the examined object
-  // 2) Doors crack physically ajar on hover (~5 deg) and push further (~11 deg) on press with threshold light spill
-  // 3) Furniture objects lift gently off the floor/table with grounded sepia shadow and golden-hour rim light
+  function drawIsometricHingedDoor(roomImg, dr, door, destImg, progress) {
+    const lf = door.leaf;
+    if (!lf) return;
+    const sprite = getDoorLeafSprite(roomImg, door);
+    const swingEase = 1 - Math.pow(1 - Math.min(1, progress * 1.15), 2.6);
+    const maxAngle = lf.maxAngle || 1.18;
+    const q = computeSwungDoorQuad(dr, lf, swingEase * maxAngle);
+    const archScreenPad = lf.arched ? (q.ayBot0 - q.ayTop0) * 0.14 : 0;
+
+    // 1. Reveal the REAL painted destination room / snowy mountains / Milky Way inside the doorway opening!
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(q.ax0, q.ayTop0);
+    if (lf.arched) {
+      ctx.quadraticCurveTo((q.ax0 + q.ax1) * 0.5, Math.min(q.ayTop0, q.ayTop1) - archScreenPad * 1.15, q.ax1, q.ayTop1);
+    } else {
+      ctx.lineTo(q.ax1, q.ayTop1);
+    }
+    ctx.lineTo(q.ax1, q.ayBot1);
+    ctx.lineTo(q.ax0, q.ayBot0);
+    ctx.closePath();
+    ctx.clip();
+
+    const openMinY = Math.min(q.ayTop0, q.ayTop1) - archScreenPad;
+    const openMaxY = Math.max(q.ayBot0, q.ayBot1);
+    const openW = q.ax1 - q.ax0;
+    const openH = openMaxY - openMinY;
+
+    if (destImg) {
+      const iw = destImg.naturalWidth || 1280;
+      const ih = destImg.naturalHeight || 720;
+      const DOOR_PEEK_CROPS = {
+        study: { x: 0.28, y: 0.20, w: 0.34, h: 0.62 },
+        workshop: { x: 0.30, y: 0.22, w: 0.36, h: 0.62 },
+        studio: { x: 0.28, y: 0.20, w: 0.36, h: 0.62 },
+        factory: { x: 0.28, y: 0.22, w: 0.36, h: 0.62 },
+        mountains: { x: 0.32, y: 0.12, w: 0.36, h: 0.60 },
+        galaxy: { x: 0.24, y: 0.14, w: 0.52, h: 0.68 },
+      };
+      const crop = DOOR_PEEK_CROPS[door.to] || { x: 0.30, y: 0.22, w: 0.34, h: 0.60 };
+      const sx = iw * crop.x;
+      const sy = ih * crop.y;
+      const sw = iw * crop.w;
+      const sh = ih * crop.h;
+      const cover = Math.max(openW / sw, openH / sh) * 1.06;
+      const bw = sw * cover;
+      const bh = sh * cover;
+      ctx.drawImage(destImg, sx, sy, sw, sh, q.ax0 + (openW - bw) * 0.5, openMinY + (openH - bh) * 0.48, bw, bh);
+    }
+
+    ctx.strokeStyle = 'rgba(43, 25, 13, 0.58)';
+    ctx.lineWidth = Math.max(3, openW * 0.08);
+    ctx.stroke();
+    ctx.restore();
+
+    // Soft cast shadow on the floorboards under the swinging door leaf
+    ctx.save();
+    ctx.fillStyle = `rgba(38, 22, 10, ${(0.20 * swingEase).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.moveTo(q.hx, q.hBot);
+    ctx.lineTo(q.fx0, q.fBot0);
+    ctx.lineTo(q.fx, q.fBot);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // 3.5px solid walnut wood-stile thickness on the swinging latch edge
+    const edgeShift = q.hingeLeft ? -3.4 * swingEase : 3.4 * swingEase;
+    ctx.save();
+    ctx.fillStyle = '#56341d';
+    ctx.strokeStyle = '#2b1d14';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(q.fx, q.fTop);
+    ctx.lineTo(q.fx + edgeShift, q.fTop);
+    ctx.lineTo(q.fx + edgeShift, q.fBot);
+    ctx.lineTo(q.fx, q.fBot);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    const shade = swingEase > 0.05 ? `rgba(34, 20, 10, ${(0.15 * swingEase).toFixed(3)})` : null;
+    drawPerspectiveDoorLeaf(sprite, q, shade);
+  }
+
   function drawDoorAjarPreview(roomImg, dr, door, focusVal, pressVal) {
     const lf = door.leaf;
     if (!lf) return;
     const sprite = getDoorLeafSprite(roomImg, door);
-    const ax0 = dr.dx + lf.x0 * dr.dw;
-    const ax1 = dr.dx + lf.x1 * dr.dw;
-    const ayTop0 = dr.dy + lf.yTop0 * dr.dh;
-    const ayTop1 = dr.dy + lf.yTop1 * dr.dh;
-    const ayBot0 = dr.dy + lf.yBot0 * dr.dh;
-    const ayBot1 = dr.dy + lf.yBot1 * dr.dh;
-    const archScreenPad = lf.arched ? (ayBot0 - ayTop0) * 0.14 : 0;
+    // ~24 deg ajar on hover, ~36 deg ajar on press so the glowing threshold crack is unmistakable
+    const ajarFrac = clamp(0.34 * focusVal + 0.18 * pressVal, 0, 0.54);
+    const maxAngle = lf.maxAngle || 1.18;
+    const q = computeSwungDoorQuad(dr, lf, ajarFrac * maxAngle);
+    const archScreenPad = lf.arched ? (q.ayBot0 - q.ayTop0) * 0.14 : 0;
 
     // 1. Warm threshold glow inside the narrow doorway crack
     ctx.save();
     ctx.beginPath();
-    ctx.moveTo(ax0, ayTop0);
+    ctx.moveTo(q.ax0, q.ayTop0);
     if (lf.arched) {
-      ctx.quadraticCurveTo((ax0 + ax1) * 0.5, Math.min(ayTop0, ayTop1) - archScreenPad * 1.15, ax1, ayTop1);
+      ctx.quadraticCurveTo((q.ax0 + q.ax1) * 0.5, Math.min(q.ayTop0, q.ayTop1) - archScreenPad * 1.15, q.ax1, q.ayTop1);
     } else {
-      ctx.lineTo(ax1, ayTop1);
+      ctx.lineTo(q.ax1, q.ayTop1);
     }
-    ctx.lineTo(ax1, ayBot1);
-    ctx.lineTo(ax0, ayBot0);
+    ctx.lineTo(q.ax1, q.ayBot1);
+    ctx.lineTo(q.ax0, q.ayBot0);
     ctx.closePath();
     ctx.clip();
 
-    const grad = ctx.createLinearGradient(ax0, (ayTop0 + ayBot0) * 0.5, ax1, (ayTop1 + ayBot1) * 0.5);
+    const grad = ctx.createLinearGradient(q.ax0, (q.ayTop0 + q.ayBot0) * 0.5, q.ax1, (q.ayTop1 + q.ayBot1) * 0.5);
     if (door.kind === 'portal-galaxy') {
       grad.addColorStop(0, '#141d3d');
       grad.addColorStop(0.5, '#2b3e78');
@@ -677,34 +607,13 @@ async function initHouseV7() {
       grad.addColorStop(1, '#ffe8aa');
     }
     ctx.fillStyle = grad;
-    ctx.fillRect(ax0 - 6, Math.min(ayTop0, ayTop1) - archScreenPad - 6, (ax1 - ax0) + 12, (Math.max(ayBot0, ayBot1) - Math.min(ayTop0, ayTop1)) + archScreenPad + 12);
+    ctx.fillRect(q.ax0 - 6, Math.min(q.ayTop0, q.ayTop1) - archScreenPad - 6, (q.ax1 - q.ax0) + 12, (Math.max(q.ayBot0, q.ayBot1) - Math.min(q.ayTop0, q.ayTop1)) + archScreenPad + 12);
     ctx.restore();
 
-    // 2. Crack wooden door leaf unmistakably ajar on its hinge (hover ~16 deg, press ~26 deg)
-    const ajarFrac = clamp(0.22 * focusVal + 0.14 * pressVal, 0, 0.38);
-    const hingeLeft = lf.hinge === 'left';
-    const hx = hingeLeft ? ax0 : ax1;
-    const hTop = hingeLeft ? ayTop0 : ayTop1;
-    const hBot = hingeLeft ? ayBot0 : ayBot1;
-    const fx0 = hingeLeft ? ax1 : ax0;
-    const fTop0 = hingeLeft ? ayTop1 : ayTop0;
-    const fBot0 = hingeLeft ? ayBot1 : ayBot0;
-
-    const vx0 = fx0 - hx;
-    const vy0 = fTop0 - hTop;
-    const isoScaleY = 0.58;
-    const radius = Math.hypot(vx0, vy0 / isoScaleY);
-    const theta0 = Math.atan2(vy0 / isoScaleY, vx0);
-    const swingSign = lf.wall === 'left' ? 1 : (hingeLeft ? 1 : -1);
-    const maxAngle = lf.maxAngle || 1.22;
-    const theta = theta0 + swingSign * ajarFrac * maxAngle;
-    const vx = radius * Math.cos(theta);
-    const vy = radius * Math.sin(theta) * isoScaleY;
-
-    // Warm golden light beam spilling onto the oak floorboards right outside the latch crack
+    // 2. Warm golden light beam spilling onto the oak floorboards right outside the latch crack
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
-    const spillGrad = ctx.createRadialGradient(fx0, fBot0, 2, fx0, fBot0, Math.abs(ax1 - ax0) * 1.45);
+    const spillGrad = ctx.createRadialGradient(q.fx0, q.fBot0, 2, q.fx0, q.fBot0, Math.abs(q.ax1 - q.ax0) * 1.45);
     const spillColor = door.kind === 'portal-galaxy'
       ? `rgba(186, 212, 255, ${(0.48 * focusVal + 0.18 * pressVal).toFixed(3)})`
       : `rgba(255, 234, 166, ${(0.52 * focusVal + 0.18 * pressVal).toFixed(3)})`;
@@ -712,40 +621,23 @@ async function initHouseV7() {
     spillGrad.addColorStop(1, 'rgba(255, 232, 162, 0)');
     ctx.fillStyle = spillGrad;
     ctx.beginPath();
-    ctx.ellipse(fx0, fBot0 + 4, Math.abs(ax1 - ax0) * 1.35, Math.abs(ax1 - ax0) * 0.58, 0, 0, Math.PI * 2);
+    ctx.ellipse(q.fx0, q.fBot0 + 4, Math.abs(q.ax1 - q.ax0) * 1.35, Math.abs(q.ax1 - q.ax0) * 0.58, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
-    // Soft cast shadow under the cracked door leaf
+    // 3. Soft cast shadow under the cracked door leaf
     ctx.save();
     ctx.fillStyle = `rgba(34, 19, 8, ${(0.18 * focusVal + 0.08 * pressVal).toFixed(3)})`;
     ctx.beginPath();
-    ctx.moveTo(hx, hBot);
-    ctx.lineTo(fx0, fBot0);
-    ctx.lineTo(hx + vx, hBot + vy);
+    ctx.moveTo(q.hx, q.hBot);
+    ctx.lineTo(q.fx0, q.fBot0);
+    ctx.lineTo(q.fx, q.fBot);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
 
-    const lyHTop = hingeLeft ? sprite.lyTop0 : sprite.lyTop1;
-    const lyHBot = hingeLeft ? sprite.lyBot0 : sprite.lyBot1;
-    const lyFTop = hingeLeft ? sprite.lyTop1 : sprite.lyTop0;
-    const vScale = (hBot - hTop) / Math.max(1, lyHBot - lyHTop);
-    const dxS = hingeLeft ? sprite.cw : -sprite.cw;
-    const dyS = lyFTop - lyHTop;
-    const m11 = vx / dxS;
-    const m21 = (vy - dyS * vScale) / dxS;
-    const xH = hingeLeft ? 0 : sprite.cw;
-    const tx = hx - m11 * xH;
-    const ty = hTop - (m21 * xH + vScale * lyHTop);
-
-    ctx.save();
-    ctx.transform(m11, m21, 0, vScale, tx, ty);
-    ctx.drawImage(sprite.canvas, 0, 0);
-    ctx.globalCompositeOperation = 'source-atop';
-    ctx.fillStyle = `rgba(255, 236, 178, ${(0.11 * focusVal).toFixed(3)})`;
-    ctx.fillRect(0, 0, sprite.cw, sprite.ch);
-    ctx.restore();
+    // 4. Perspective-projected ajar wooden door leaf
+    drawPerspectiveDoorLeaf(sprite, q, `rgba(255, 236, 178, ${(0.11 * focusVal).toFixed(3)})`);
   }
 
   function drawCanvasFocusEffects(rec, dr, vw, vh, isFloorplan) {
@@ -983,7 +875,6 @@ async function initHouseV7() {
       }
     }, state.reducedMotion ? 0 : 340);
 
-    if (zoomReadout) zoomReadout.textContent = '2.5x';
     closeupMount.querySelector('button, [href], input, [tabindex="0"]')?.focus({ preventScroll: true });
   }
 
@@ -1045,7 +936,6 @@ async function initHouseV7() {
       }
     }, state.reducedMotion ? 0 : 340);
 
-    if (zoomReadout) zoomReadout.textContent = '2.5x';
     closeupMount.querySelector('button, [tabindex="0"]')?.focus({ preventScroll: true });
   }
 
@@ -1207,7 +1097,8 @@ async function initHouseV7() {
           ? `${it.item.title[isZh ? 'zh' : 'en']} — ${it.item.verb[isZh ? 'zh' : 'en']}`
           : it.item.label[isZh ? 'zh' : 'en'];
         const cls = `v7-hotspot is-${it.kind}${it.secret ? ' is-secret' : ''}`;
-        const tagText = it.kind === 'station' ? it.item.title[isZh ? 'zh' : 'en'] : it.item.label[isZh ? 'zh' : 'en'];
+        const tagSrc = it.item.shortTitle || (it.kind === 'station' ? it.item.title : it.item.label);
+        const tagText = tagSrc[isZh ? 'zh' : 'en'];
         return `
           <button type="button" class="${cls}" data-hotspot-id="${it.id}" data-hotspot-kind="${it.kind}" aria-label="${aria}">
             <span class="v7-hotspot-tag">${tagText}</span>
@@ -1230,29 +1121,27 @@ async function initHouseV7() {
           if (found?.item.art) preloadImageAsset(found.item.art);
           if (found && !found.secret) {
             sfx.playHoverBrush();
-            setCaption(found.item);
-          } else if (found && found.secret) {
-            setCaption({ label: { en: 'A faint seam in the oak wainscot...', zh: '护墙木板接缝处似乎可以推开…' } });
           }
+          syncActiveTagVisibility();
           markFocusTarget(id);
         });
         btn.addEventListener('mouseleave', () => {
           if (state.hoveredId === id) {
             state.hoveredId = null;
-            setCaption(null);
+            syncActiveTagVisibility();
             requestRender();
           }
         });
         btn.addEventListener('focus', () => {
           state.focusedId = id;
           if (found?.item.art) preloadImageAsset(found.item.art);
-          if (found) setCaption(found.item);
+          syncActiveTagVisibility();
           markFocusTarget(id);
         });
         btn.addEventListener('blur', () => {
           if (state.focusedId === id) {
             state.focusedId = null;
-            setCaption(null);
+            syncActiveTagVisibility();
             requestRender();
           }
         });
@@ -1261,8 +1150,14 @@ async function initHouseV7() {
           sfx.playPressSettle();
           markFocusTarget(id);
         });
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', (e) => {
           state.pressedId = null;
+          if (state.suppressNextClick) {
+            state.suppressNextClick = false;
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+          }
           if (state.doorSwing) return;
           if (kind === 'station') openStation(id);
           else if (found) activateDoor(found.item);
@@ -1284,7 +1179,17 @@ async function initHouseV7() {
       el.style.top = `${(cy - lh * 0.5).toFixed(1)}px`;
       el.style.width = `${lw.toFixed(1)}px`;
       el.style.height = `${lh.toFixed(1)}px`;
+      el.dataset.tagEdge = cx < 104 ? 'left' : (cx > vw - 104 ? 'right' : 'center');
     }
+    syncActiveTagVisibility();
+  }
+
+  function syncActiveTagVisibility() {
+    const activeTagId = state.hoveredId || (state.lastInputWasKeyboard ? state.focusedId : null);
+    hotspotLayer.querySelectorAll('[data-hotspot-id]').forEach((el) => {
+      const show = el.dataset.hotspotId === activeTagId && !el.classList.contains('is-secret');
+      el.classList.toggle('is-tag-visible', show);
+    });
   }
 
   function pickStationForFocalPoint(u, v) {
@@ -1488,41 +1393,52 @@ async function initHouseV7() {
   }, { passive: true, capture: true });
 
   let panDrag = null;
-  canvas.addEventListener('pointerdown', (e) => {
-    if (state.mode !== 'room' || state.zoom <= 1.03) return;
-    panDrag = { x: e.clientX, y: e.clientY, px: state.targetPanX, py: state.targetPanY };
+  stageEl.addEventListener('pointerdown', (e) => {
+    if (state.mode !== 'room' || state.doorSwing) return;
+    if (e.target.closest('.v7-diegetic-hud, .v7-closeup-stage')) return;
+    const rect = canvas.getBoundingClientRect();
+    const fitScale = computeBaseScale(rect.width, rect.height, false);
+    const dw = IMG_W * fitScale * state.targetZoom;
+    const dh = IMG_H * fitScale * state.targetZoom;
+    if (dw <= rect.width + 2 && dh <= rect.height + 2) return;
+    panDrag = {
+      pointerId: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      px: state.targetPanX,
+      py: state.targetPanY,
+      moved: false,
+    };
   });
   window.addEventListener('pointermove', (e) => {
     if (!panDrag || state.mode !== 'room') return;
+    if (e.pointerId !== undefined && panDrag.pointerId !== undefined && e.pointerId !== panDrag.pointerId) return;
+    const dxPx = e.clientX - panDrag.x;
+    const dyPx = e.clientY - panDrag.y;
+    if (!panDrag.moved && Math.hypot(dxPx, dyPx) > 8) {
+      panDrag.moved = true;
+      state.pressedId = null;
+    }
+    if (!panDrag.moved) return;
     const rect = canvas.getBoundingClientRect();
     const dr = computeRoomDrawRect(rect.width, rect.height, state.zoom, state.panX, state.panY, false);
-    const nx = panDrag.px - (e.clientX - panDrag.x) / dr.dw;
-    const ny = panDrag.py - (e.clientY - panDrag.y) / dr.dh;
-    const clamped = clampPanForZoom(nx, ny, state.targetZoom);
+    const nx = panDrag.px - dxPx / dr.dw;
+    const ny = panDrag.py - dyPx / dr.dh;
+    const clamped = clampPanForZoom(nx, ny, state.targetZoom, false);
     state.targetPanX = clamped.x;
     state.targetPanY = clamped.y;
     requestRender();
   });
-  window.addEventListener('pointerdown', () => {
-    state.lastInputWasKeyboard = false;
-  }, { passive: true });
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'Tab' || e.key.startsWith('Arrow') || e.key === 'Enter' || e.key === ' ') {
-      state.lastInputWasKeyboard = true;
+  window.addEventListener('pointerup', (e) => {
+    if (panDrag && panDrag.moved && (e.pointerId === undefined || e.pointerId === panDrag.pointerId)) {
+      state.suppressNextClick = true;
+      setTimeout(() => { state.suppressNextClick = false; }, 60);
     }
-  }, { passive: true });
-  window.addEventListener('pointerup', () => { panDrag = null; });
+    panDrag = null;
+  });
   window.addEventListener('pointercancel', () => { panDrag = null; });
 
-  document.querySelectorAll('[data-v7-room]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const target = btn.dataset.v7Room;
-      if (target === 'floorplan') enterFloorPlan();
-      else enterRoom(target);
-    });
-  });
-
-  zoomInBtn?.addEventListener('click', () => {
+  function stepZoomIn() {
     if (state.mode === 'floorplan') {
       enterRoom(state.room);
     } else if (state.mode === 'room') {
@@ -1536,9 +1452,9 @@ async function initHouseV7() {
         adjustOpticalZoom(1.26);
       }
     }
-  });
+  }
 
-  zoomOutBtn?.addEventListener('click', () => {
+  function stepZoomOut() {
     if (state.mode === 'station' || state.mode === 'portal') {
       stepBackToRoom();
     } else if (state.mode === 'room') {
@@ -1551,7 +1467,31 @@ async function initHouseV7() {
         enterFloorPlan();
       }
     }
+  }
+
+  mapTokenBtn?.addEventListener('click', () => {
+    sfx.playSwitchSnap();
+    if (state.mode === 'floorplan') {
+      enterRoom(state.room);
+    } else {
+      enterFloorPlan();
+    }
   });
+
+  // Expose controlled camera & room hooks for deterministic visual regression harnesses
+  window.__v7Debug = {
+    enterRoom: (id) => enterRoom(id),
+    enterFloorPlan: () => enterFloorPlan(),
+    setPanX: (px) => {
+      const c = clampPanForZoom(px, state.targetPanY, state.targetZoom, state.mode === 'floorplan');
+      state.panX = c.x;
+      state.targetPanX = c.x;
+      state.hotspotsDirty = true;
+      syncHotspots(false);
+      requestRender();
+    },
+    getState: () => ({ mode: state.mode, room: state.room, zoom: state.zoom, panX: state.panX, panY: state.panY }),
+  };
 
   function syncSoundButton() {
     if (!soundBtn) return;
@@ -1586,9 +1526,9 @@ async function initHouseV7() {
       return;
     }
     if (inField || state.mode === 'station' || state.mode === 'portal') return;
-    if (e.key === '=' || e.key === '+') { e.preventDefault(); zoomInBtn?.click(); }
-    else if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomOutBtn?.click(); }
-    else if (e.key === '0') { e.preventDefault(); enterFloorPlan(); }
+    if (e.key === '=' || e.key === '+') { e.preventDefault(); stepZoomIn(); }
+    else if (e.key === '-' || e.key === '_') { e.preventDefault(); stepZoomOut(); }
+    else if (e.key === '0' || e.key === 'm' || e.key === 'M') { e.preventDefault(); enterFloorPlan(); }
     else if (e.key === '1') { e.preventDefault(); enterRoom('study'); }
     else if (e.key === '2') { e.preventDefault(); enterRoom('workshop'); }
     else if (e.key === '3') { e.preventDefault(); enterRoom('studio'); }
@@ -1622,7 +1562,7 @@ async function initHouseV7() {
     }
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = '#efe4ce';
+    ctx.fillStyle = '#24170d';
     ctx.fillRect(0, 0, vw, vh);
 
     const damp = state.reducedMotion ? 1 : 0.17;
@@ -1654,13 +1594,6 @@ async function initHouseV7() {
       syncHotspots(false);
     }
 
-    if (zoomReadout) {
-      const disp = state.mode === 'floorplan'
-        ? '0.5x'
-        : (state.mode === 'station' || state.mode === 'portal' ? '2.5x' : `${state.zoom.toFixed(1)}x`);
-      if (zoomReadout.textContent !== disp) zoomReadout.textContent = disp;
-    }
-
     const dt = state.lastFrameAt > 0
       ? clamp((now - state.lastFrameAt) / 1000, 0.004, 0.05)
       : 0.016;
@@ -1688,11 +1621,69 @@ async function initHouseV7() {
 
     let animActive = focusAnimating;
 
+    // Helper: on tall portrait viewports where dh < vh, extend painted architectural timber/floorboard surround
+    // seamlessly to top & bottom edges with warm candlelit vignette — ZERO flat beige void!
+    function drawPaintedSceneWithSurround(img, dr, isFloorplan) {
+      const iw = img.naturalWidth || IMG_W;
+      const ih = img.naturalHeight || IMG_H;
+      if (dr.dy > 1 || dr.dy + dr.dh < vh - 1) {
+        // Painted wood / rafter surround stretched from top & bottom architectural bands of the gouache painting
+        const coverSc = Math.max(vw / iw, vh / ih);
+        const bgW = iw * coverSc;
+        const bgH = ih * coverSc;
+        const bgX = vw * 0.5 - state.panX * bgW;
+        const bgY = (vh - bgH) * 0.5;
+        ctx.save();
+        ctx.filter = isFloorplan
+          ? 'blur(12px) brightness(0.46) saturate(0.88)'
+          : 'blur(14px) brightness(0.44) saturate(0.90)';
+        ctx.drawImage(img, bgX, bgY, bgW, bgH);
+        ctx.restore();
+
+        // Warm walnut moulding shadow above & below the sharp painted stage
+        const topShade = ctx.createLinearGradient(0, 0, 0, Math.max(24, dr.dy + 16));
+        topShade.addColorStop(0, 'rgba(18, 10, 5, 0.62)');
+        topShade.addColorStop(0.75, 'rgba(28, 16, 8, 0.28)');
+        topShade.addColorStop(1, 'rgba(28, 16, 8, 0)');
+        ctx.fillStyle = topShade;
+        ctx.fillRect(0, 0, vw, Math.max(24, dr.dy + 16));
+
+        const botStart = Math.min(vh - 24, dr.dy + dr.dh - 16);
+        const botShade = ctx.createLinearGradient(0, botStart, 0, vh);
+        botShade.addColorStop(0, 'rgba(28, 16, 8, 0)');
+        botShade.addColorStop(0.25, 'rgba(28, 16, 8, 0.28)');
+        botShade.addColorStop(1, 'rgba(18, 10, 5, 0.66)');
+        ctx.fillStyle = botShade;
+        ctx.fillRect(0, botStart, vw, vh - botStart);
+      }
+
+      ctx.drawImage(img, dr.dx, dr.dy, dr.dw, dr.dh);
+
+      // Subtle painted brass trim & soft depth shadow framing top/bottom edges on portrait phones
+      if (dr.dy > 2) {
+        ctx.strokeStyle = 'rgba(207, 160, 72, 0.42)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(0, dr.dy);
+        ctx.lineTo(vw, dr.dy);
+        ctx.moveTo(0, dr.dy + dr.dh);
+        ctx.lineTo(vw, dr.dy + dr.dh);
+        ctx.stroke();
+      }
+
+      // Gentle ambient storybook corner vignette so every viewport reads as a candlelit scene
+      const vig = ctx.createRadialGradient(vw * 0.5, vh * 0.5, Math.min(vw, vh) * 0.36, vw * 0.5, vh * 0.5, Math.hypot(vw, vh) * 0.56);
+      vig.addColorStop(0, 'rgba(24, 14, 7, 0)');
+      vig.addColorStop(1, 'rgba(20, 11, 5, 0.24)');
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, vw, vh);
+    }
+
     if (state.mode === 'floorplan') {
       const fpRec = ensureFloorplanArt();
       const dr = computeRoomDrawRect(vw, vh, state.zoom, state.panX, state.panY, true);
-      if (fpRec?.feathered) {
-        ctx.drawImage(fpRec.feathered, dr.dx, dr.dy, dr.dw, dr.dh);
+      if (fpRec?.ready) {
+        drawPaintedSceneWithSurround(fpRec.img, dr, true);
         drawCanvasFocusEffects(fpRec, dr, vw, vh, true);
       } else {
         animActive = true;
@@ -1700,8 +1691,8 @@ async function initHouseV7() {
     } else {
       const rec = ensureRoomArt(state.room);
       const dr = computeRoomDrawRect(vw, vh, state.zoom, state.panX, state.panY, false);
-      if (rec?.feathered) {
-        ctx.drawImage(rec.feathered, dr.dx, dr.dy, dr.dw, dr.dh);
+      if (rec?.ready) {
+        drawPaintedSceneWithSurround(rec.img, dr, false);
         if (!state.doorSwing) {
           drawCanvasFocusEffects(rec, dr, vw, vh, false);
         }
@@ -1731,7 +1722,11 @@ async function initHouseV7() {
   }
 
   window.addEventListener('resize', () => {
-    syncHeaderHeight();
+    const c = clampPanForZoom(state.targetPanX, state.targetPanY, state.targetZoom, state.mode === 'floorplan');
+    state.panX = c.x;
+    state.targetPanX = c.x;
+    state.panY = c.y;
+    state.targetPanY = c.y;
     state.hotspotsDirty = true;
     syncHotspots(false);
     requestRender();

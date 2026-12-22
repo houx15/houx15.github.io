@@ -41,18 +41,28 @@ export function mountStudyOrWorkshopStation(mountEl, { station, data, getLang, s
   };
 }
 
-function renderBrassBackButton(station, isZh) {
+function renderPaperCornerBack(station, isZh) {
   const label = station.returnLabel[isZh ? 'zh' : 'en'];
   return `
-    <button type="button" class="v7-brass-back" id="v7-station-back" aria-keyshortcuts="Escape">
-      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/><path d="M5.5 8H14"/></svg>
-      <span>${escapeHtml(label)}</span>
+    <button type="button" class="v7-paper-corner-back" id="v7-station-back" aria-keyshortcuts="Escape">
+      <svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6L7 11l6 5"/><path d="M8 11h8"/></svg>
+      <span class="v7-sr-only">${escapeHtml(label)}</span>
     </button>
   `;
 }
 
+function wireBackdropDismiss(mountEl, onExit, signal) {
+  mountEl.querySelectorAll('.v7-object-scene, .v7-art-lock-frame').forEach((bgEl) => {
+    bgEl.addEventListener('click', (e) => {
+      if (e.target === bgEl) {
+        onExit();
+      }
+    }, { signal });
+  });
+}
+
 // ---------------------------------------------------------------------------
-// SHARED TOUCH-SAFE 3D TWO-SIDED CURLING BOOK LEAF ENGINE (R2-1, R2-6, R2-7)
+// SHARED TOUCH-SAFE 3D TWO-SIDED CURLING BOOK LEAF ENGINE
 // ---------------------------------------------------------------------------
 function renderPageHalfHtml(pageSpec, { folio, isZh, linkLabel = null, navSide = null, canTurn = false }) {
   const headingText = ((pageSpec.heading || pageSpec.title)?.[isZh ? 'zh' : 'en'] || '').trim();
@@ -68,13 +78,13 @@ function renderPageHalfHtml(pageSpec, { folio, isZh, linkLabel = null, navSide =
     <div class="v7-page-foot">
       ${navSide === 'left' ? `
         <button type="button" class="v7-dogear-btn" data-curl-dir="-1" ${canTurn ? '' : 'disabled'}>
-          <span>${isZh ? '上一页' : 'Prev'}</span>
+          <span class="v7-sr-only">${isZh ? '上一页' : 'Previous page'}</span>
         </button>
       ` : '<span></span>'}
       <span class="v7-page-folio">${escapeHtml(folio)}</span>
       ${navSide === 'right' ? `
         <button type="button" class="v7-dogear-btn" data-curl-dir="1" ${canTurn ? '' : 'disabled'}>
-          <span>${isZh ? '翻页' : 'Turn'}</span>
+          <span class="v7-sr-only">${isZh ? '翻页' : 'Turn page'}</span>
         </button>
       ` : '<span></span>'}
     </div>
@@ -351,37 +361,35 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
 
   function render() {
     const isZh = getLang() === 'zh';
-    const book = pulledBookIdx !== null ? data.bookshelfBooks[pulledBookIdx] : null;
+    const book = data.bookshelfBooks[pulledBookIdx] || data.bookshelfBooks[0];
     const spreads = book ? book.spreads : [];
     if (spreadIdx >= spreads.length) spreadIdx = 0;
     const curSpread = spreads[spreadIdx];
 
     mountEl.innerHTML = `
-      <div class="v7-object-scene" data-station="bookshelf" style="background-image:url('${escapeHtml(station.art)}')">
-        ${renderBrassBackButton(station, isZh)}
+      <div class="v7-object-scene v7-bookshelf-scene" data-station="bookshelf">
+        ${renderPaperCornerBack(station, isZh)}
 
-        <div class="v7-painted-shelf-hotspots" role="group" aria-label="${isZh ? '胡桃木书架上的六册布面藏书' : 'Six clothbound volumes on the walnut bookshelf'}">
-          ${data.bookshelfBooks.map((b, idx) => `
-            <button type="button"
-              class="v7-painted-spine${idx === pulledBookIdx ? ' is-pulled' : ''}"
-              style="--spine-bg:${escapeHtml(b.spineColor)};--spine-band:${escapeHtml(b.spineBand)}"
-              data-pull-book="${idx}"
-              aria-pressed="${idx === pulledBookIdx ? 'true' : 'false'}"
-              aria-label="${escapeHtml(`${b.spineTitle[isZh ? 'zh' : 'en']} — ${b.title[isZh ? 'zh' : 'en']}`)}">
-              <span class="v7-painted-spine-label">${escapeHtml(b.spineTitle[isZh ? 'zh' : 'en'])}</span>
-            </button>
-          `).join('')}
-        </div>
-
-        ${book && curSpread ? `
-          <div class="v7-ledge-book-wrap">
-            <article class="v7-book-3d" id="v7-active-book" style="--cover-color:${escapeHtml(book.spineColor)}"
-              aria-label="${escapeHtml(book.title[isZh ? 'zh' : 'en'])}">
-              <button type="button" class="v7-book-ribbon-close" id="v7-shelve-book">
-                ${isZh ? '推回书架' : 'Shelve'}
+        <div class="v7-art-lock-frame v7-bookshelf-art-frame" style="background-image:url('${escapeHtml(station.art)}')">
+          <div class="v7-painted-shelf-hotspots" role="group" aria-label="${isZh ? '胡桃木书架上的六册手绘布面藏书' : 'Six hand-painted clothbound volumes on the walnut bookshelf'}">
+            ${data.bookshelfBooks.map((b, idx) => `
+              <button type="button"
+                class="v7-painted-spine${idx === pulledBookIdx ? ' is-pulled' : ''}"
+                data-pull-book="${idx}"
+                aria-pressed="${idx === pulledBookIdx ? 'true' : 'false'}"
+                aria-label="${escapeHtml(`${b.spineTitle[isZh ? 'zh' : 'en']} — ${b.title[isZh ? 'zh' : 'en']}`)}">
+                <span class="v7-painted-spine-slip">${escapeHtml(b.spineTitle[isZh ? 'zh' : 'en'])}</span>
               </button>
+            `).join('')}
+          </div>
 
-              <div class="v7-book-block">
+          <button type="button" class="v7-painted-ribbon-hit" id="v7-ribbon-back"
+            aria-label="${escapeHtml(station.returnLabel[isZh ? 'zh' : 'en'])}"></button>
+
+          ${book && curSpread ? `
+            <article class="v7-painted-desk-book" id="v7-active-book"
+              aria-label="${escapeHtml(book.title[isZh ? 'zh' : 'en'])}">
+              <div class="v7-book-block v7-painted-book-block">
                 <div class="v7-static-page v7-static-left">
                   ${renderPageHalfHtml(curSpread.left, {
                     folio: `p. ${spreadIdx * 2 + 1}`,
@@ -409,22 +417,18 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
                 </div>
               </div>
             </article>
-          </div>
-        ` : ''}
+          ` : ''}
+        </div>
       </div>
     `;
 
-    mountEl.querySelector('#v7-station-back').addEventListener('click', () => {
+    const exitShelf = () => {
       sfx.playBookCover(false);
       onExit();
-    }, { signal });
-
-    mountEl.querySelector('#v7-shelve-book')?.addEventListener('click', () => {
-      pulledBookIdx = null;
-      spreadIdx = 0;
-      sfx.playBookCover(false);
-      render();
-    }, { signal });
+    };
+    mountEl.querySelector('#v7-station-back').addEventListener('click', exitShelf, { signal });
+    mountEl.querySelector('#v7-ribbon-back')?.addEventListener('click', exitShelf, { signal });
+    wireBackdropDismiss(mountEl, exitShelf, signal);
 
     mountEl.querySelectorAll('[data-pull-book]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -507,7 +511,7 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
 
     sceneEl.dataset.drawerOpen = drawer;
 
-    backSlot.innerHTML = renderBrassBackButton(station, isZh);
+    backSlot.innerHTML = renderPaperCornerBack(station, isZh);
     backSlot.querySelector('#v7-station-back').addEventListener('click', () => {
       sfx.playDrawerSlide(false);
       onExit();
@@ -568,7 +572,7 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
         </div>
         ${hasSecondLeaf ? `
           <button type="button" class="v7-dogear-btn" data-curl-dir="1" id="v7-offprint-flip">
-            <span>${leafIdx === 0 ? (isZh ? '翻页' : 'Turn leaf') : (isZh ? '首页' : 'Cover leaf')}</span>
+            <span class="v7-sr-only">${leafIdx === 0 ? (isZh ? '翻页' : 'Turn leaf') : (isZh ? '首页' : 'Cover leaf')}</span>
           </button>
         ` : ''}
       </footer>
@@ -599,6 +603,10 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
     }, { signal });
   });
 
+  wireBackdropDismiss(mountEl, () => {
+    sfx.playDrawerSlide(false);
+    onExit();
+  }, signal);
   mountEl.addEventListener('v7:lang', () => render(false), { signal });
   sfx.playDrawerSlide(true);
   render(false);
@@ -617,7 +625,7 @@ function mountNewspaperStack(mountEl, { station, data, getLang, sfx, signal, onE
 
     mountEl.innerHTML = `
       <div class="v7-object-scene" data-station="newspaper" style="background-image:url('${escapeHtml(station.art)}')">
-        ${renderBrassBackButton(station, isZh)}
+        ${renderPaperCornerBack(station, isZh)}
 
         <article class="v7-newsprint-sheet${unfolded ? ' is-unfolded' : ''}" aria-label="${escapeHtml(issue.headline[isZh ? 'zh' : 'en'])}">
           <header class="v7-broadsheet-banner">
@@ -668,6 +676,10 @@ function mountNewspaperStack(mountEl, { station, data, getLang, sfx, signal, onE
       sfx.playNewsprintTurn();
       onExit();
     }, { signal });
+    wireBackdropDismiss(mountEl, () => {
+      sfx.playNewsprintTurn();
+      onExit();
+    }, signal);
 
     mountEl.querySelector('#v7-news-fold').addEventListener('click', () => {
       unfolded = !unfolded;
@@ -724,7 +736,7 @@ function mountDeskDrafts(mountEl, { station, data, getLang, sfx, signal, onExit 
 
     mountEl.innerHTML = `
       <div class="v7-object-scene${lampWarm ? ' is-lamp-warm' : ' is-lamp-day'}" data-station="desk" style="background-image:url('${escapeHtml(station.art)}')">
-        ${renderBrassBackButton(station, isZh)}
+        ${renderPaperCornerBack(station, isZh)}
 
         <!-- Physical hanging beaded brass pull-chain under the painted upper-left desk lamp -->
         <button type="button" class="v7-hanging-bead-chain" id="v7-lamp-chain" aria-pressed="${lampWarm ? 'true' : 'false'}">
@@ -745,7 +757,7 @@ function mountDeskDrafts(mountEl, { station, data, getLang, sfx, signal, onExit 
           <footer class="v7-page-foot">
             ${sheet.url ? `<a class="v7-ink-link" href="${escapeHtml(sheet.url)}">${isZh ? '阅读完整札记' : 'Read full note'}</a>` : '<span></span>'}
             <button type="button" class="v7-dogear-btn" data-curl-dir="1" id="v7-slide-sheet">
-              <span>${isZh ? '换页' : 'Next sheet'}</span>
+              <span class="v7-sr-only">${isZh ? '换页' : 'Next sheet'}</span>
             </button>
           </footer>
         </article>
@@ -753,6 +765,7 @@ function mountDeskDrafts(mountEl, { station, data, getLang, sfx, signal, onExit 
     `;
 
     mountEl.querySelector('#v7-station-back').addEventListener('click', () => onExit(), { signal });
+    wireBackdropDismiss(mountEl, onExit, signal);
     mountEl.querySelector('#v7-lamp-chain').addEventListener('click', () => {
       lampWarm = !lampWarm;
       sfx.playLampChain();
@@ -787,7 +800,7 @@ function mountHiddenDiary(mountEl, { station, data, getLang, sfx, signal, reduce
 
     mountEl.innerHTML = `
       <div class="v7-object-scene" data-station="diary" style="background-image:url('${escapeHtml(station.art)}')">
-        ${renderBrassBackButton(station, isZh)}
+        ${renderPaperCornerBack(station, isZh)}
 
         ${clasped ? `
           <button type="button" class="v7-cubby-diary-trigger" id="v7-unclasp-diary">
@@ -795,10 +808,10 @@ function mountHiddenDiary(mountEl, { station, data, getLang, sfx, signal, reduce
           </button>
         ` : `
           <div class="v7-ledge-book-wrap">
-            <article class="v7-book-3d" id="v7-diary-book" style="--cover-color:#5a3726"
+            <article class="v7-book-3d v7-cordovan-diary" id="v7-diary-book"
               aria-label="${isZh ? '护墙板暗格私人日记本' : 'Personal Diary from Wainscot Cubby'}">
-              <button type="button" class="v7-book-ribbon-close" id="v7-reclasp-diary">
-                ${isZh ? '扣回搭扣' : 'Fasten clasp'}
+              <button type="button" class="v7-diary-fore-clasp" id="v7-reclasp-diary">
+                <span class="v7-sr-only">${isZh ? '扣回黄铜搭扣' : 'Fasten brass clasp'}</span>
               </button>
 
               <div class="v7-book-block">
@@ -837,6 +850,7 @@ function mountHiddenDiary(mountEl, { station, data, getLang, sfx, signal, reduce
     `;
 
     mountEl.querySelector('#v7-station-back').addEventListener('click', () => onExit(), { signal });
+    wireBackdropDismiss(mountEl, onExit, signal);
 
     mountEl.querySelector('#v7-unclasp-diary')?.addEventListener('click', () => {
       clasped = false;
@@ -888,8 +902,6 @@ function mountVintageComputer(mountEl, { station, data, getLang, sfx, signal, re
   let powerState = 'desktop'; // 'off' | 'booting' | 'desktop'
   let bootTimer = 0;
   let selectedAppIdx = 0;
-  let hunchText = '';
-  let hunchUnlocked = false;
   const edaPicked = new Set(['c1']);
   let lingIdx = 0;
   let lingFlipped = false;
@@ -899,10 +911,10 @@ function mountVintageComputer(mountEl, { station, data, getLang, sfx, signal, re
   let histCursor = -1;
 
   const windows = {
-    projects: { id: 'projects', open: true, x: 74, y: 8, w: 79, h: 86, z: 13, titleEn: 'Projects.dir', titleZh: '软件作品目录' },
-    terminal: { id: 'terminal', open: false, x: 82, y: 18, w: 76, h: 78, z: 12, titleEn: 'Terminal.zsh', titleZh: 'Terminal.zsh' },
-    edadreams: { id: 'edadreams', open: false, x: 80, y: 12, w: 77, h: 82, z: 11, titleEn: 'EdaDreams.exe', titleZh: 'EdaDreams 探案台' },
-    lingloom: { id: 'lingloom', open: false, x: 84, y: 14, w: 75, h: 80, z: 10, titleEn: 'Lingloom.app', titleZh: 'Lingloom 词卡' },
+    projects: { id: 'projects', open: true, x: 56, y: 8, w: 84, h: 86, z: 13, titleEn: 'PROJECTS.DIR', titleZh: 'PROJECTS.DIR' },
+    terminal: { id: 'terminal', open: false, x: 64, y: 16, w: 80, h: 80, z: 12, titleEn: 'TTY0:ZSH', titleZh: 'TTY0:ZSH' },
+    edadreams: { id: 'edadreams', open: false, x: 62, y: 12, w: 81, h: 82, z: 11, titleEn: 'EDADREAMS.EXE', titleZh: 'EDADREAMS.EXE' },
+    lingloom: { id: 'lingloom', open: false, x: 66, y: 14, w: 79, h: 80, z: 10, titleEn: 'LINGLOOM.APP', titleZh: 'LINGLOOM.APP' },
   };
 
   function openOrFocusWin(id) {
@@ -1040,32 +1052,22 @@ function mountVintageComputer(mountEl, { station, data, getLang, sfx, signal, re
             ${data.computerApps.map((a, idx) => `
               <button type="button" class="v7-os-file${idx === selectedAppIdx ? ' is-selected' : ''}"
                 data-app-idx="${idx}" aria-pressed="${idx === selectedAppIdx ? 'true' : 'false'}">
-                [${idx + 1}] ${escapeHtml(a.iconLabel)}
+                ${idx === selectedAppIdx ? '&gt;' : ' '}0${idx + 1} ${escapeHtml(a.iconLabel.toUpperCase())}
               </button>
             `).join('')}
           </div>
           <div class="v7-os-detail">
-            <div>
+            <div class="v7-os-record-head">
               <strong>${escapeHtml(app.name[isZh ? 'zh' : 'en'])}</strong>
-              <span class="v7-os-badge">${escapeHtml(app.kind[isZh ? 'zh' : 'en'])}</span>
+              <span class="v7-os-badge">[${escapeHtml(app.kind[isZh ? 'zh' : 'en'])}]</span>
             </div>
             <p>${escapeHtml(app.summary[isZh ? 'zh' : 'en'])}</p>
-            ${app.id === 'mind-imprint' ? `
-              <div class="v7-os-miniapp">
-                <label for="v7-hunch-input">${isZh ? '先写下你的第一判断再解锁 AI 追问：' : 'Write your own hunch first to unlock AI Socratic card:'}</label>
-                <div class="v7-os-input-row">
-                  <input id="v7-hunch-input" type="text" value="${escapeHtml(hunchText)}" placeholder="${isZh ? '输入一句你的判断...' : 'Type your hunch...'}" />
-                  <button type="button" id="v7-hunch-btn">${isZh ? '提交' : 'Commit'}</button>
-                </div>
-                ${hunchUnlocked ? `<div>${isZh ? '已解锁追问：「哪一类可观测子群最可能证伪你刚才的初始假设？」' : 'Socratic Card: “Which observable subgroup would most sharply falsify your initial hunch?”'}</div>` : ''}
-              </div>
-            ` : ''}
-            ${app.playable === 'edadreams' ? `<button type="button" class="v7-os-run-btn" data-open-win="edadreams">${isZh ? '运行 EdaDreams 10-Token 探案窗口' : 'Launch EdaDreams.exe'}</button>` : ''}
-            ${app.playable === 'lingloom' ? `<button type="button" class="v7-os-run-btn" data-open-win="lingloom">${isZh ? '运行 Lingloom 词卡窗口' : 'Launch Lingloom.app'}</button>` : ''}
+            ${app.playable === 'edadreams' ? `<button type="button" class="v7-os-run-btn" data-open-win="edadreams">[EXEC] EDADREAMS.EXE (10-TOK)</button>` : ''}
+            ${app.playable === 'lingloom' ? `<button type="button" class="v7-os-run-btn" data-open-win="lingloom">[EXEC] LINGLOOM.APP (FSRS)</button>` : ''}
             <div class="v7-os-links">
-              <a href="${escapeHtml(app.url)}"${app.url.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}>${isZh ? '打开应用' : 'Open App'}</a>
-              ${app.articleUrl && app.articleUrl !== app.url ? `<a href="${escapeHtml(app.articleUrl)}">${isZh ? '设计文章' : 'Write-up'}</a>` : ''}
-              ${app.repoUrl && app.repoUrl !== app.url ? `<a href="${escapeHtml(app.repoUrl)}" target="_blank" rel="noopener">GitHub</a>` : ''}
+              <a href="${escapeHtml(app.url)}"${app.url.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}>[${isZh ? '启动构建' : 'LAUNCH'}]</a>
+              ${app.articleUrl && app.articleUrl !== app.url ? `<a href="${escapeHtml(app.articleUrl)}">[${isZh ? '技术文档' : 'MANPAGE'}]</a>` : ''}
+              ${app.repoUrl && app.repoUrl !== app.url ? `<a href="${escapeHtml(app.repoUrl)}" target="_blank" rel="noopener">[SRC]</a>` : ''}
             </div>
           </div>
         </div>
@@ -1167,32 +1169,32 @@ function mountVintageComputer(mountEl, { station, data, getLang, sfx, signal, re
         <div class="v7-crt-desktop-root">
           <header class="v7-os-menubar">
             <div class="v7-os-menu-left">
-              <span class="v7-os-brand">WorkbenchOS</span>
-              <button type="button" class="${focusedId === 'projects' ? 'is-active' : ''}" data-open-win="projects">${isZh ? '软件库' : 'Projects'}</button>
-              <button type="button" class="${focusedId === 'terminal' ? 'is-active' : ''}" data-open-win="terminal">Terminal.zsh</button>
-              <button type="button" class="${focusedId === 'edadreams' ? 'is-active' : ''}" data-open-win="edadreams">EdaDreams</button>
-              <button type="button" class="${focusedId === 'lingloom' ? 'is-active' : ''}" data-open-win="lingloom">Lingloom</button>
+              <span class="v7-os-brand">WORKBENCH/89</span>
+              <button type="button" class="${focusedId === 'projects' ? 'is-active' : ''}" data-open-win="projects">F1:DIR</button>
+              <button type="button" class="${focusedId === 'terminal' ? 'is-active' : ''}" data-open-win="terminal">F2:ZSH</button>
+              <button type="button" class="${focusedId === 'edadreams' ? 'is-active' : ''}" data-open-win="edadreams">F3:EDA</button>
+              <button type="button" class="${focusedId === 'lingloom' ? 'is-active' : ''}" data-open-win="lingloom">F4:FSRS</button>
             </div>
-            <span>640K OK</span>
+            <span>P31 640K</span>
           </header>
 
           <div class="v7-os-workspace" id="v7-os-workspace">
             <div class="v7-os-icons">
               <button type="button" class="v7-os-icon-btn" data-open-win="projects">
-                <span class="v7-os-icon-glyph">DIR</span>
-                <span>Projects</span>
+                <span class="v7-os-icon-glyph">[DIR]</span>
+                <span>PROJ</span>
               </button>
               <button type="button" class="v7-os-icon-btn" data-open-win="terminal">
-                <span class="v7-os-icon-glyph">&gt;_</span>
-                <span>Terminal</span>
+                <span class="v7-os-icon-glyph">[TTY]</span>
+                <span>ZSH</span>
               </button>
               <button type="button" class="v7-os-icon-btn" data-open-win="edadreams">
-                <span class="v7-os-icon-glyph">10T</span>
-                <span>EdaDreams</span>
+                <span class="v7-os-icon-glyph">[10T]</span>
+                <span>EDA</span>
               </button>
               <button type="button" class="v7-os-icon-btn" data-open-win="lingloom">
-                <span class="v7-os-icon-glyph">ABC</span>
-                <span>Lingloom</span>
+                <span class="v7-os-icon-glyph">[SRS]</span>
+                <span>LING</span>
               </button>
             </div>
 
@@ -1202,9 +1204,9 @@ function mountVintageComputer(mountEl, { station, data, getLang, sfx, signal, re
                 style="left:${w.x}px;top:${w.y}px;width:calc(${w.w}% - 6px);height:${w.h}%;z-index:${w.z}"
                 aria-label="${escapeHtml(isZh ? w.titleZh : w.titleEn)}">
                 <header class="v7-os-titlebar" data-drag-win="${w.id}">
-                  <span class="v7-os-win-title">${escapeHtml(isZh ? w.titleZh : w.titleEn)}</span>
+                  <span class="v7-os-win-title">== ${escapeHtml(isZh ? w.titleZh : w.titleEn)} ==</span>
                   <button type="button" class="v7-os-close-box" data-close-win="${w.id}"
-                    aria-label="${escapeHtml(`Close ${isZh ? w.titleZh : w.titleEn}`)}"><span aria-hidden="true">x</span></button>
+                    aria-label="${escapeHtml(`Close ${isZh ? w.titleZh : w.titleEn}`)}"><span aria-hidden="true">[X]</span></button>
                 </header>
                 <div class="v7-os-win-body">
                   ${buildWinBody(w.id, isZh)}
@@ -1217,24 +1219,28 @@ function mountVintageComputer(mountEl, { station, data, getLang, sfx, signal, re
     }
 
     mountEl.innerHTML = `
-      <div class="v7-object-scene" data-station="computer" style="background-image:url('${escapeHtml(station.art)}')">
-        ${renderBrassBackButton(station, isZh)}
+      <div class="v7-object-scene v7-computer-scene" data-station="computer">
+        ${renderPaperCornerBack(station, isZh)}
 
-        <div class="v7-crt-screen-bezel" role="region" aria-label="WorkbenchOS 7.0 CRT Monitor">
-          ${screenInner}
-          <div class="v7-crt-scanlines" aria-hidden="true"></div>
+        <div class="v7-art-lock-frame v7-computer-art-frame" style="background-image:url('${escapeHtml(station.art)}')">
+          <div class="v7-crt-screen-bezel" role="region" aria-label="WORKBENCH/89 P31 Phosphor CRT Monitor">
+            ${screenInner}
+            <div class="v7-crt-scanlines" aria-hidden="true"></div>
+            <div class="v7-crt-glass-glare" aria-hidden="true"></div>
+          </div>
+
+          <button type="button" class="v7-crt-power-btn" id="v7-crt-power"
+            aria-pressed="${powerState !== 'off' ? 'true' : 'false'}"
+            aria-label="${isZh ? 'CRT 显示器电源开关' : 'CRT monitor power switch'}"></button>
+
+          <button type="button" class="v7-floppy-box-hit" id="v7-insert-floppy"
+            aria-label="${isZh ? '插入磁盘盒 3.5 寸软盘启动 EdaDreams' : 'Insert 3.5-inch floppy disk from desk tray to boot EdaDreams'}"></button>
         </div>
-
-        <button type="button" class="v7-crt-power-btn" id="v7-crt-power"
-          aria-pressed="${powerState !== 'off' ? 'true' : 'false'}"
-          aria-label="${isZh ? 'CRT 显示器电源开关' : 'CRT monitor power switch'}"></button>
-
-        <button type="button" class="v7-floppy-box-hit" id="v7-insert-floppy"
-          aria-label="${isZh ? '插入磁盘盒 3.5 寸软盘启动 EdaDreams' : 'Insert 3.5-inch floppy disk from desk tray to boot EdaDreams'}"></button>
       </div>
     `;
 
     mountEl.querySelector('#v7-station-back').addEventListener('click', () => onExit(), { signal });
+    wireBackdropDismiss(mountEl, onExit, signal);
     mountEl.querySelector('#v7-crt-power').addEventListener('click', () => {
       clearTimeout(bootTimer);
       if (powerState !== 'off') {
@@ -1329,18 +1335,6 @@ function mountVintageComputer(mountEl, { station, data, getLang, sfx, signal, re
         render();
       }, { signal });
     });
-
-    const hunchInput = mountEl.querySelector('#v7-hunch-input');
-    if (hunchInput) {
-      hunchInput.addEventListener('keydown', () => sfx.playKeyClack(), { signal });
-      hunchInput.addEventListener('input', (e) => { hunchText = e.target.value; }, { signal });
-    }
-    mountEl.querySelector('#v7-hunch-btn')?.addEventListener('click', () => {
-      if (!hunchText.trim()) hunchText = isZh ? '框架效应取决于受众既有的风险信念。' : 'Framing effects depend on prior risk beliefs.';
-      hunchUnlocked = true;
-      sfx.playKeyClack();
-      render();
-    }, { signal });
 
     const termInput = mountEl.querySelector('#v7-term-input');
     if (termInput) {
@@ -1487,7 +1481,7 @@ function mountHardwareBench(mountEl, { station, data, getLang, sfx, signal, redu
 
     mountEl.innerHTML = `
       <div class="v7-object-scene" data-station="bench" style="background-image:url('${escapeHtml(station.art)}')">
-        ${renderBrassBackButton(station, isZh)}
+        ${renderPaperCornerBack(station, isZh)}
 
         <div class="v7-mat-workspace">
           <!-- Anodized aluminum oscilloscope chassis resting on the blue ESD mat -->
@@ -1542,6 +1536,7 @@ function mountHardwareBench(mountEl, { station, data, getLang, sfx, signal, redu
     `;
 
     mountEl.querySelector('#v7-station-back').addEventListener('click', () => onExit(), { signal });
+    wireBackdropDismiss(mountEl, onExit, signal);
     mountEl.querySelector('#v7-bench-toggle').addEventListener('click', () => {
       benchOn = !benchOn;
       sfx.playSwitchSnap();

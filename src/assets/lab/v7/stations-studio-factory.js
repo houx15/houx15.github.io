@@ -28,13 +28,23 @@ export function mountStudioOrFactoryStation(mountEl, { station, data, getLang, s
   };
 }
 
-function renderBrassBackButton(label) {
+function renderPaperCornerBack(label) {
   return `
-    <button type="button" class="v7-brass-back" id="v7-station-back" aria-keyshortcuts="Escape">
-      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3L5 8l5 5"/><path d="M5.5 8H14"/></svg>
-      <span>${escapeHtml(label)}</span>
+    <button type="button" class="v7-paper-corner-back" id="v7-station-back" aria-keyshortcuts="Escape">
+      <svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6L7 11l6 5"/><path d="M8 11h8"/></svg>
+      <span class="v7-sr-only">${escapeHtml(label)}</span>
     </button>
   `;
+}
+
+function wireBackdropDismiss(mountEl, onExit, signal) {
+  const sceneEl = mountEl.querySelector('.v7-object-scene');
+  if (!sceneEl) return;
+  sceneEl.addEventListener('click', (e) => {
+    if (e.target === sceneEl) {
+      onExit();
+    }
+  }, { signal });
 }
 
 // ---------------------------------------------------------------------------
@@ -105,7 +115,7 @@ function mountPaintingEasel(mountEl, { station, data, getLang, sfx, signal, onEx
 
     mountEl.innerHTML = `
       <div class="v7-object-scene" data-station="easel" style="background-image:url('${escapeHtml(station.art)}')">
-        ${renderBrassBackButton(station.returnLabel[isZh ? 'zh' : 'en'])}
+        ${renderPaperCornerBack(station.returnLabel[isZh ? 'zh' : 'en'])}
 
         <!-- Stretched primed linen canvas mounted squarely on the oak H-frame easel -->
         <div class="v7-easel-linen-wrap">
@@ -171,6 +181,7 @@ function mountPaintingEasel(mountEl, { station, data, getLang, sfx, signal, onEx
     c.addEventListener('lostpointercapture', finishBrush, { signal });
 
     mountEl.querySelector('#v7-station-back').addEventListener('click', () => onExit(), { signal });
+    wireBackdropDismiss(mountEl, onExit, signal);
 
     mountEl.querySelectorAll('[data-canvas]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -242,7 +253,7 @@ function mountPodcastBooth(mountEl, { station, data, getLang, sfx, signal, reduc
 
     mountEl.innerHTML = `
       <div class="v7-object-scene" data-station="podcast" style="background-image:url('${escapeHtml(station.art)}')">
-        ${renderBrassBackButton(station.returnLabel[isZh ? 'zh' : 'en'])}
+        ${renderPaperCornerBack(station.returnLabel[isZh ? 'zh' : 'en'])}
 
         <section class="v7-podcast-deck-chassis" aria-label="${isZh ? '《涌现FM》开盘录音台' : 'Emergence FM Open-Reel Tape Recorder'}">
           <div class="v7-console-top">
@@ -307,6 +318,10 @@ function mountPodcastBooth(mountEl, { station, data, getLang, sfx, signal, reduc
       stopReelLoop();
       onExit();
     }, { signal });
+    wireBackdropDismiss(mountEl, () => {
+      stopReelLoop();
+      onExit();
+    }, signal);
 
     mountEl.querySelectorAll('[data-pass]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -415,7 +430,7 @@ function mountAiFactoryStation(mountEl, { station, data, getLang, sfx, signal, o
     mountEl.innerHTML = `
       <div class="v7-object-scene" data-station="factory"
         style="background-image:url('${escapeHtml(station.art)}');background-position:${bgPos}">
-        ${renderBrassBackButton(station.returnLabel[isZh ? 'zh' : 'en'])}
+        ${renderPaperCornerBack(station.returnLabel[isZh ? 'zh' : 'en'])}
 
         <!-- 16 wooden half-hour blocks mounted directly on Bay 1's painted wall frame -->
         <div class="v7-bay1-grid-mount" role="group" aria-label="${isZh ? '16 个半小时时间木牌' : '16 thirty-minute wooden blocks'}">
@@ -474,6 +489,7 @@ function mountAiFactoryStation(mountEl, { station, data, getLang, sfx, signal, o
     `;
 
     mountEl.querySelector('#v7-station-back').addEventListener('click', () => onExit(), { signal });
+    wireBackdropDismiss(mountEl, onExit, signal);
 
     mountEl.querySelectorAll('[data-bay]').forEach((btn) => {
       btn.addEventListener('click', () => {
