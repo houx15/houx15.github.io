@@ -191,23 +191,23 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
             <strong class="v7-postcard-title">${escapeHtml(pin.place[isZh ? 'zh' : 'en'])}</strong>
             <div class="v7-postcard-coords-line">
               <span>${escapeHtml(coords)}</span>
-              <span class="v7-flip-ink-cue">${isZh ? '点击翻面' : 'Flip over'}</span>
+              <span class="v7-postcard-corner-curl" aria-hidden="true"></span>
             </div>
           </button>
 
-          <!-- Reverse: Divided vintage postcard back with postage stamp box & sepia handwriting -->
-          <div class="v7-postcard-face v7-postcard-back">
+          <!-- Reverse: Divided vintage postcard back with postage stamp box & sepia handwriting (click card to flip) -->
+          <div class="v7-postcard-face v7-postcard-back" data-flip-postcard role="button" tabindex="0"
+            aria-label="${isZh ? '点击翻转回明信片正面' : 'Click postcard to flip to front'}">
             <div class="v7-postcard-back-top">
               <span class="v7-tag-kicker">${escapeHtml(coords)}</span>
-              <button type="button" class="v7-postcard-stamp-box" data-flip-postcard
-                aria-label="${isZh ? '翻回明信片正面' : 'Flip postcard to front'}">
+              <span class="v7-postcard-stamp-box" aria-hidden="true">
                 <span>${escapeHtml(pin.period.slice(0, 4))}</span>
-              </button>
+              </span>
             </div>
             <p class="v7-postcard-body">${escapeHtml(pin.note[isZh ? 'zh' : 'en'])}</p>
             <div class="v7-postcard-back-foot">
-              ${pin.url ? `<a class="v7-postcard-ink-link" href="${escapeHtml(pin.url)}"${pin.url.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}>${isZh ? '查阅原始记录' : 'Read archive'}</a>` : '<span></span>'}
-              <button type="button" class="v7-postcard-turn-back" data-flip-postcard>${isZh ? '翻回正面' : 'Front side'}</button>
+              ${pin.url ? `<a class="v7-postcard-ink-link" href="${escapeHtml(pin.url)}"${pin.url.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}>${isZh ? '查阅原始记录' : 'Archive record'}</a>` : '<span></span>'}
+              <span class="v7-postcard-corner-curl" aria-hidden="true"></span>
             </div>
           </div>
         </div>
@@ -216,10 +216,19 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
 
     postcardEl.querySelectorAll('[data-flip-postcard]').forEach((el) => {
       el.addEventListener('click', (e) => {
+        if (e.target.closest('a')) return;
         e.stopPropagation();
         cardFlipped = !cardFlipped;
         sfx.playPageTurn(1.12);
         renderDomCopy();
+      }, { signal });
+      el.addEventListener('keydown', (e) => {
+        if ((e.key === 'Enter' || e.key === ' ') && !e.target.closest('a')) {
+          e.preventDefault();
+          cardFlipped = !cardFlipped;
+          sfx.playPageTurn(1.12);
+          renderDomCopy();
+        }
       }, { signal });
     });
   }
@@ -277,14 +286,17 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
           selectPinByIndex(idx, true);
         }
       } else {
-        // Clicking empty outer starry margin outside the brass meridian ring steps back through the Starlight Door
+        // Clicking empty outer starry margin outside the centered globe & stand steps back through the Starlight Door
         const vw = rect.width;
         const vh = rect.height;
-        const isMob = vw < 700;
-        const gx = isMob ? vw * 0.5 : vw * 0.42;
-        const gy = isMob ? vh * 0.35 : vh * 0.50;
-        const baseR = Math.min(vw * (isMob ? 0.36 : 0.25), vh * (isMob ? 0.24 : 0.35));
-        if (Math.hypot(cx - gx, cy - gy) > baseR * zoomScale * 1.32) {
+        const isMob = vw < 780;
+        const gx = vw * 0.5;
+        const gy = isMob ? Math.min(vh * 0.30, 236) : vh * 0.43;
+        const baseR = isMob
+          ? Math.max(96, Math.min(136, vw * 0.31))
+          : Math.max(152, Math.min(220, Math.min(vw * 0.23, vh * 0.31)));
+        const inStand = Math.abs(cx - gx) < baseR * 0.72 && cy > gy && cy < gy + baseR * 1.62;
+        if (!inStand && Math.hypot(cx - gx, cy - gy) > baseR * zoomScale * 1.30) {
           onExit();
           return;
         }
@@ -331,6 +343,10 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
 
   function clamp(v, lo, hi) {
     return Math.max(lo, Math.min(hi, v));
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
   }
 
   function renderSphereBuffer() {
@@ -441,53 +457,218 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
     }
 
     const isNarrow = w < 780;
-    const gx = isNarrow ? w * 0.5 : w * 0.34;
-    const baseGy = isNarrow ? Math.min(h * 0.31, 246) : h * 0.51;
+    const gx = w * 0.50;
+    const baseGy = isNarrow ? Math.min(h * 0.30, 236) : h * 0.43;
     const gy = baseGy + (1 - fallEase) * (h * 0.58);
     const baseRadius = isNarrow
-      ? Math.max(96, Math.min(134, w * 0.30))
-      : Math.max(148, Math.min(216, Math.min(w * 0.22, h * 0.34)));
+      ? Math.max(96, Math.min(136, w * 0.31))
+      : Math.max(152, Math.min(220, Math.min(w * 0.23, h * 0.31)));
     const gRadius = baseRadius * zoomScale;
 
     renderSphereBuffer();
 
-    const halo = ctx.createRadialGradient(gx, gy, gRadius * 0.7, gx, gy, gRadius * 1.38);
+    // Soft starlight atmospheric halo behind the centered globe
+    const halo = ctx.createRadialGradient(gx, gy, gRadius * 0.65, gx, gy, gRadius * 1.45);
     halo.addColorStop(0, 'rgba(238, 210, 148, 0.22)');
     halo.addColorStop(1, 'rgba(18, 25, 46, 0)');
     ctx.fillStyle = halo;
     ctx.beginPath();
-    ctx.arc(gx, gy, gRadius * 1.38, 0, Math.PI * 2);
+    ctx.arc(gx, gy, gRadius * 1.45, 0, Math.PI * 2);
     ctx.fill();
 
+    // =========================================================================
+    // HAND-PAINTED GOUACHE & INK TURNED WALNUT PEDESTAL BASE + BRASS CRADLE
+    // =========================================================================
+    const ringR = gRadius * 1.10;
+    const bandW = Math.max(8, gRadius * 0.056);
+    const standTopY = gy + ringR + bandW * 0.35;
+    const standFootY = gy + gRadius * 1.54;
+    const footRx = gRadius * 0.58;
+    const footRy = Math.max(12, gRadius * 0.12);
+
+    ctx.save();
+    // 1. Grounded cosmic shadow ellipse beneath the walnut pedestal foot
+    const baseShadow = ctx.createRadialGradient(gx, standFootY + 5, footRx * 0.18, gx, standFootY + 5, footRx * 1.25);
+    baseShadow.addColorStop(0, 'rgba(4, 7, 16, 0.72)');
+    baseShadow.addColorStop(1, 'rgba(4, 7, 16, 0)');
+    ctx.fillStyle = baseShadow;
+    ctx.beginPath();
+    ctx.ellipse(gx, standFootY + 5, footRx * 1.22, footRy * 1.45, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2. Stepped lathe-turned dark walnut wooden base plinth
+    const woodGrad = ctx.createLinearGradient(gx - footRx, standFootY, gx + footRx, standFootY);
+    woodGrad.addColorStop(0, '#3a2211');
+    woodGrad.addColorStop(0.26, '#875631');
+    woodGrad.addColorStop(0.48, '#6e4323');
+    woodGrad.addColorStop(0.78, '#462914');
+    woodGrad.addColorStop(1, '#29170b');
+
+    // Lower wide walnut foot drum
+    ctx.fillStyle = woodGrad;
+    ctx.strokeStyle = '#1e1108';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(gx, standFootY, footRx, footRy, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Turned mid walnut tier
+    ctx.beginPath();
+    ctx.ellipse(gx, standFootY - footRy * 0.62, footRx * 0.80, footRy * 0.78, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Tapered lathe-turned walnut baluster column rising from foot to brass cradle socket
+    const colBotY = standFootY - footRy * 0.85;
+    const colTopY = standTopY + gRadius * 0.08;
+    const colWBot = gRadius * 0.19;
+    const colWTop = gRadius * 0.11;
+    ctx.beginPath();
+    ctx.moveTo(gx - colWBot, colBotY);
+    ctx.bezierCurveTo(gx - colWBot * 1.25, lerp(colBotY, colTopY, 0.45), gx - colWTop * 0.8, lerp(colBotY, colTopY, 0.75), gx - colWTop, colTopY);
+    ctx.lineTo(gx + colWTop, colTopY);
+    ctx.bezierCurveTo(gx + colWTop * 0.8, lerp(colBotY, colTopY, 0.75), gx + colWBot * 1.25, lerp(colBotY, colTopY, 0.45), gx + colWBot, colBotY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Subtle gouache walnut highlight & turned ring grooves on the baluster
+    ctx.strokeStyle = 'rgba(244, 206, 148, 0.25)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(gx, standFootY - footRy * 0.62, footRx * 0.74, footRy * 0.66, 0, Math.PI * 1.12, Math.PI * 1.88);
+    ctx.stroke();
+
+    // 3. Turned antique-brass socket collar & U-cradle clamp holding the meridian ring
+    const brassGrad = ctx.createLinearGradient(gx - gRadius * 0.3, standTopY, gx + gRadius * 0.3, standTopY);
+    brassGrad.addColorStop(0, '#7c561d');
+    brassGrad.addColorStop(0.32, '#f2da99');
+    brassGrad.addColorStop(0.62, '#c8963e');
+    brassGrad.addColorStop(1, '#634315');
+    ctx.fillStyle = brassGrad;
+    ctx.strokeStyle = '#231409';
+    ctx.lineWidth = 1.8;
+
+    // Brass cradle saddle gripping the bottom of the meridian arc
+    ctx.beginPath();
+    ctx.arc(gx, gy, ringR + bandW * 0.62, Math.PI * 0.38, Math.PI * 0.62);
+    ctx.arc(gx, gy, ringR - bandW * 0.62, Math.PI * 0.62, Math.PI * 0.38, true);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Brass collar ring atop the walnut column
+    ctx.beginPath();
+    ctx.ellipse(gx, colTopY, colWTop * 1.32, Math.max(4, gRadius * 0.032), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // 4. Back/inner shadow rim of the full 360-deg brass horizon/meridian carriage behind the sphere
     ctx.save();
     ctx.translate(gx, gy);
     ctx.rotate(-AXLE_TILT);
-    ctx.strokeStyle = '#cfa048';
-    ctx.lineWidth = Math.max(5, gRadius * 0.044);
+    ctx.strokeStyle = '#5e4219';
+    ctx.lineWidth = bandW * 0.72;
     ctx.beginPath();
-    ctx.arc(0, 0, gRadius * 1.09, -Math.PI * 0.62, Math.PI * 0.62);
+    ctx.arc(0, 0, ringR, Math.PI * 0.58, Math.PI * 1.42);
     ctx.stroke();
-    ctx.strokeStyle = '#2b1d14';
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = '#231409';
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.arc(0, 0, gRadius * 1.115, -Math.PI * 0.62, Math.PI * 0.62);
+    ctx.arc(0, 0, ringR + bandW * 0.36, Math.PI * 0.58, Math.PI * 1.42);
     ctx.stroke();
-    const poleY = Math.cos(VIEW_PITCH) * gRadius;
-    for (const dir of [-1, 1]) {
-      ctx.fillStyle = '#cfa048';
-      ctx.strokeStyle = '#2b1d14';
-      ctx.lineWidth = 1.6;
-      ctx.fillRect(-4, dir * poleY - (dir < 0 ? 14 : 0), 8, 14);
-      ctx.strokeRect(-4, dir * poleY - (dir < 0 ? 14 : 0), 8, 14);
-    }
+    ctx.restore();
     ctx.restore();
 
+    // =========================================================================
+    // SPHERE + ENGRAVED ANTIQUE-BRASS MERIDIAN RING & TURNED POLAR FINIALS
+    // =========================================================================
     ctx.drawImage(sphCanvas, gx - gRadius, gy - gRadius, gRadius * 2, gRadius * 2);
-    ctx.strokeStyle = '#2b1d14';
+    ctx.strokeStyle = '#231409';
     ctx.lineWidth = 2.2;
     ctx.beginPath();
     ctx.arc(gx, gy, gRadius, 0, Math.PI * 2);
     ctx.stroke();
+
+    ctx.save();
+    ctx.translate(gx, gy);
+    ctx.rotate(-AXLE_TILT);
+
+    // Metallic shaded brass meridian band (right/front half from North finial through cradle to South finial)
+    const merGrad = ctx.createLinearGradient(-ringR * 0.4, -ringR, ringR, ringR);
+    merGrad.addColorStop(0, '#f4dd9e');
+    merGrad.addColorStop(0.35, '#d1a149');
+    merGrad.addColorStop(0.70, '#e8c474');
+    merGrad.addColorStop(1, '#8a6020');
+
+    const aStart = -Math.PI * 0.56;
+    const aEnd = Math.PI * 0.66;
+
+    // Outer & inner dark sepia ink borders + warm brass body
+    ctx.strokeStyle = '#231409';
+    ctx.lineWidth = bandW + 3.2;
+    ctx.lineCap = 'butt';
+    ctx.beginPath();
+    ctx.arc(0, 0, ringR, aStart, aEnd);
+    ctx.stroke();
+
+    ctx.strokeStyle = merGrad;
+    ctx.lineWidth = bandW;
+    ctx.beginPath();
+    ctx.arc(0, 0, ringR, aStart, aEnd);
+    ctx.stroke();
+
+    // Inner specular highlight bevel & engraved 10-degree latitude graduations along the brass meridian
+    ctx.strokeStyle = 'rgba(255, 248, 220, 0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, ringR - bandW * 0.28, aStart + 0.03, aEnd - 0.03);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(43, 26, 11, 0.62)';
+    ctx.lineWidth = 1.1;
+    for (let deg = -95; deg <= 115; deg += 10) {
+      const radA = (deg * Math.PI) / 180;
+      const tickLen = deg % 30 === 0 ? bandW * 0.48 : bandW * 0.28;
+      const r0 = ringR + bandW * 0.48;
+      const r1 = r0 - tickLen;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(radA) * r0, Math.sin(radA) * r0);
+      ctx.lineTo(Math.cos(radA) * r1, Math.sin(radA) * r1);
+      ctx.stroke();
+    }
+
+    // Turned brass polar axle spindles & finial acorns piercing North and South poles
+    const poleY = Math.cos(VIEW_PITCH) * gRadius;
+    for (const dir of [-1, 1]) {
+      const py0 = dir * poleY;
+      const py1 = dir * (ringR + bandW * 0.52);
+      ctx.strokeStyle = '#231409';
+      ctx.lineWidth = 6.5;
+      ctx.beginPath();
+      ctx.moveTo(0, py0);
+      ctx.lineTo(0, py1);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#e5be6d';
+      ctx.lineWidth = 3.8;
+      ctx.beginPath();
+      ctx.moveTo(0, py0);
+      ctx.lineTo(0, py1);
+      ctx.stroke();
+
+      // Turned brass finial knob outside the meridian ring at the North & South poles
+      const finY = dir * (ringR + bandW * 0.88);
+      ctx.fillStyle = merGrad;
+      ctx.strokeStyle = '#231409';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, finY, Math.max(4.5, bandW * 0.48), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
 
     const cosLon = Math.cos(rotLon);
     const sinLon = Math.sin(rotLon);

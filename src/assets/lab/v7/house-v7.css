@@ -557,12 +557,11 @@
 /* Open Clothbound Book Resting Directly on the Sunlit Walnut Desk (station-bookshelf.webp) */
 .v7-painted-desk-book {
   position: absolute;
-  left: 25.6%;
-  top: 42.2%;
-  width: 48.8%;
-  height: 43.6%;
+  left: 22.8%;
+  top: 41.0%;
+  width: 54.4%;
+  height: 46.8%;
   z-index: 6;
-  perspective: 1800px;
   touch-action: none;
   user-select: none;
 }
@@ -613,10 +612,9 @@
 
 .v7-book-block {
   position: relative;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  min-height: 298px;
-  background: #faf1dc;
+  display: block;
+  min-height: 304px;
+  background: #f5ebd4;
   border: 1px solid #bda581;
   border-radius: 3px;
   box-shadow:
@@ -626,7 +624,6 @@
     4px 1px 0 #efe2c6,
     8px 2px 0 #dfd0b0,
     11px 3px 0 #cbb894;
-  transform-style: preserve-3d;
   touch-action: none;
   user-select: none;
 }
@@ -638,6 +635,77 @@
   background: transparent;
   border: none;
   box-shadow: none;
+}
+
+/* 2D Canvas Flexible Curved Page-Curl Stage & Accessible Overlay */
+.v7-canvas-book-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: inherit;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+
+.v7-canvas-book-stage:active {
+  cursor: grabbing;
+}
+
+.v7-book-curl-canvas {
+  position: absolute;
+  left: 0;
+  top: -34px;
+  display: block;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.v7-book-dom-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.v7-book-links-slot {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.v7-canvas-book-link {
+  position: absolute;
+  pointer-events: auto;
+  border-radius: 3px;
+  background: transparent;
+}
+
+.v7-canvas-book-link:focus-visible {
+  outline: 2px solid var(--v7-brass-bright);
+  background: rgba(255, 240, 184, 0.28);
+}
+
+.v7-dogear-hit {
+  position: absolute;
+  bottom: 0;
+  width: 56px;
+  height: 52px;
+  min-width: 44px;
+  min-height: 44px;
+  border: none;
+  background: transparent;
+  pointer-events: auto;
+  cursor: grab;
+  padding: 0;
+}
+
+.v7-dogear-hit.is-left { left: 0; }
+.v7-dogear-hit.is-right { right: 0; }
+.v7-dogear-hit:disabled { pointer-events: none; opacity: 0; }
+.v7-dogear-hit:focus-visible {
+  outline: 2px dashed var(--v7-brass);
+  border-radius: 8px;
 }
 
 .v7-book-spine-shadow {
@@ -1290,8 +1358,7 @@
    ========================================================================== */
 .v7-computer-scene {
   background:
-    radial-gradient(ellipse at 50% 50%, rgba(74, 48, 26, 0.35), rgba(18, 10, 4, 0.86)),
-    url('/assets/lab/v7/art/closeup-computer.webp') center / cover no-repeat;
+    linear-gradient(180deg, #ede0c5 0%, #e5d5b6 46%, #885b35 54%, #6a4425 100%);
 }
 
 .v7-crt-screen-bezel {
@@ -2230,172 +2297,516 @@
 }
 
 /* ==========================================================================
-   10. AI TEAM FACTORY (Direct Controls ON 4 Machines + Compact Brass Tag!)
+   10. AI TEAM FACTORY (100% Direct-on-Machine Physical Surfaces, Zero Web Card!)
    ========================================================================== */
-.v7-factory-bay-hotspot {
+.v7-factory-scene {
+  background: linear-gradient(180deg, #ece0c7 0%, #e4d4b4 46%, #664227 88%, #472c18 100%);
+}
+
+.v7-factory-art-frame {
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 4.2%, #000 95.0%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 4.2%, #000 95.0%, transparent 100%);
+}
+
+/* Riveted Engraved Antique-Brass Nameplates Screwed Onto the 4 Machines */
+.v7-machine-brass-plate {
   position: absolute;
-  z-index: 4;
-  min-width: 44px;
-  min-height: 44px;
-  border: none;
-  border-radius: 28px;
-  background: transparent;
+  z-index: 9;
+  transform: translate(-50%, -50%);
+  min-width: 84px;
+  min-height: 28px;
+  padding: 4px 11px;
+  border: 1.5px solid #2b1a0c;
+  border-radius: 3px;
+  background:
+    radial-gradient(circle at 6px 50%, #3d2511 0 1.8px, rgba(255, 248, 220, 0.6) 2px 2.8px, transparent 3px),
+    radial-gradient(circle at calc(100% - 6px) 50%, #3d2511 0 1.8px, rgba(255, 248, 220, 0.6) 2px 2.8px, transparent 3px),
+    linear-gradient(180deg, #e7c882 0%, #c4923e 55%, #9e6f25 100%);
+  color: #241409;
+  font: 800 9.5px/1.1 var(--lab-font-mono, monospace);
+  letter-spacing: 0.05em;
   cursor: pointer;
-  outline: none;
-  transition: background 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 0 2px 6px rgba(20, 11, 4, 0.36), inset 0 1px 0 rgba(255, 248, 220, 0.65);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease, filter 200ms ease;
 }
 
-.v7-factory-bay-hotspot:hover,
-.v7-factory-bay-hotspot:focus-visible,
-.v7-factory-bay-hotspot.is-selected {
-  background: radial-gradient(ellipse at center, rgba(255, 238, 176, 0.32) 0%, rgba(255, 218, 124, 0.10) 48%, rgba(255, 218, 124, 0) 74%);
-}
-
-.v7-bay-badge {
+/* Guarantee >= 44x44px invisible touch/click target around each brass plate */
+.v7-machine-brass-plate::after {
+  content: "";
   position: absolute;
-  top: 6px;
-  left: 6px;
-  padding: 3px 9px;
-  border-radius: 4px;
-  background: linear-gradient(180deg, #3c281a, #271a11);
-  border: 1px solid var(--v7-brass);
-  color: #fff8ea;
-  font: 700 10.5px/1.1 var(--lab-font-mono, monospace);
-  box-shadow: 0 3px 8px rgba(18, 10, 4, 0.34);
-  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), background 220ms ease, color 220ms ease;
+  inset: -9px -4px;
 }
 
-.v7-factory-bay-hotspot:hover .v7-bay-badge,
-.v7-factory-bay-hotspot:focus-visible .v7-bay-badge {
+.v7-machine-brass-plate:hover,
+.v7-machine-brass-plate:focus-visible,
+.v7-machine-brass-plate.is-active-bay {
+  outline: none;
+  filter: brightness(1.09);
+  box-shadow:
+    0 0 14px rgba(255, 226, 142, 0.65),
+    0 4px 10px rgba(20, 11, 4, 0.42),
+    inset 0 1px 0 rgba(255, 252, 236, 0.9);
+}
+
+/* Physical Dispatch Lever on the Left Slanted Oak Pedestal */
+.v7-physical-lever-hit {
+  position: absolute;
+  left: 9.8%;
+  top: 53.5%;
+  width: 11.2%;
+  height: 23.5%;
+  min-width: 56px;
+  min-height: 64px;
+  z-index: 10;
+  border: none;
+  border-radius: 20px;
+  background: transparent;
+  cursor: grab;
+  padding: 0;
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1), background 220ms ease;
+}
+
+.v7-physical-lever-hit:hover,
+.v7-physical-lever-hit:focus-visible {
+  outline: none;
+  background: radial-gradient(ellipse at 54% 48%, rgba(255, 236, 168, 0.38) 0%, rgba(255, 214, 112, 0) 70%);
+}
+
+.v7-lever-arm-visual {
+  position: absolute;
+  left: 46%;
+  top: 10%;
+  width: 22px;
+  height: 54px;
+  border-radius: 11px;
+  background:
+    linear-gradient(90deg, #4b2b14, #8f5b33 42%, #5e381b);
+  border: 1.5px solid #231308;
+  box-shadow: 0 6px 12px rgba(18, 9, 3, 0.42);
+  transform-origin: 50% 115%;
+  transform: rotate(12deg);
+  opacity: 0;
+  transition: transform 280ms cubic-bezier(0.34, 1.4, 0.64, 1), opacity 180ms ease;
+}
+
+.v7-physical-lever-hit:hover .v7-lever-arm-visual,
+.v7-physical-lever-hit:focus-visible .v7-lever-arm-visual {
+  opacity: 0.92;
+  transform: rotate(18deg) translateY(3px);
+}
+
+.v7-physical-lever-hit:active .v7-lever-arm-visual,
+.v7-physical-lever-hit.is-thrown .v7-lever-arm-visual {
+  opacity: 0.98;
+  transform: rotate(36deg) translateY(18px) scaleY(0.88);
+}
+
+/* BAY 01 · 16 Thumbtacked Cream Paper Schedule Chits Inside the Painted 4x4 Wooden Wall Frame */
+.v7-bay1-cubby-chits {
+  position: absolute;
+  left: 6.4%;
+  top: 26.8%;
+  width: 17.3%;
+  height: 24.2%;
+  z-index: 7;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: repeat(4, 1fr);
+  gap: 3px 4px;
+  padding: 2px;
+  box-sizing: border-box;
+}
+
+.v7-pinned-chit {
+  position: relative;
+  border: 1px solid rgba(78, 54, 30, 0.55);
+  border-radius: 1.5px;
+  padding: 3px 2px 1px;
+  font: italic 650 9.2px/1 var(--lab-font-serif, Georgia, serif);
+  cursor: pointer;
+  transform: rotate(var(--chit-tilt, 0deg));
+  box-shadow: 0 2px 4px rgba(24, 14, 6, 0.26);
+  transition: transform 160ms ease, background 160ms ease;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* Tiny brass pinhead at top center of each paper chit */
+.v7-pinned-chit::before {
+  content: "";
+  position: absolute;
+  top: 1.5px;
+  left: calc(50% - 1.8px);
+  width: 3.6px;
+  height: 3.6px;
+  border-radius: 50%;
+  background: #cfa048;
+  border: 0.6px solid #2b1a0c;
+}
+
+.v7-pinned-chit.is-task {
+  background: linear-gradient(180deg, #faf1db, #ead7b2);
+  color: #2c1c10;
+}
+
+.v7-pinned-chit.is-open {
+  background: rgba(245, 236, 218, 0.42);
+  border-style: dashed;
+  color: #6b523c;
+}
+
+.v7-pinned-chit:hover {
+  transform: rotate(0deg) scale(1.08);
+  z-index: 3;
+}
+
+/* Taped Manila Tally Slip on the Slanted Oak Lever Pedestal */
+.v7-pedestal-tally-slip {
+  position: absolute;
+  left: 4.8%;
+  top: 79.0%;
+  width: 19.2%;
+  z-index: 8;
+  padding: 6px 8px;
+  box-sizing: border-box;
+  background: linear-gradient(174deg, #f5e7c6, #e4cea2);
+  border: 1px solid rgba(68, 44, 24, 0.58);
+  border-radius: 2px;
+  transform: rotate(-1.6deg);
+  box-shadow: 0 6px 14px rgba(18, 10, 4, 0.32);
+  font: 600 9.8px/1.3 var(--lab-font-serif, Georgia, serif);
+  color: #2b1c11;
+}
+
+.v7-pedestal-tally-slip.is-bay-focus,
+.v7-library-index-card:has(*),
+.v7-galley-proof-sheet.is-bay-focus {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;
+}
+
+.v7-pedestal-tally-slip.is-bay-focus {
+  box-shadow: 0 0 0 1.5px rgba(236, 194, 108, 0.8), 0 8px 18px rgba(18, 10, 4, 0.38);
+}
+
+.v7-tally-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 3px;
+  font: 700 9.5px/1.1 var(--lab-font-mono, monospace);
+}
+
+.v7-ink-stamp-toggle,
+.v7-index-stamp-btn {
+  border: 1px dashed #7b2916;
+  background: rgba(123, 41, 22, 0.08);
+  color: #7b2916;
+  font: 700 8.8px/1.1 var(--lab-font-mono, monospace);
+  padding: 2px 5px;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.v7-machine-paper-refs {
+  font: italic 650 9.8px/1.3 var(--lab-font-serif, Georgia, serif);
+  color: #46301e;
+}
+
+.v7-machine-paper-refs a {
+  color: #174652;
+  text-decoration: none;
+  border-bottom: 1px dotted rgba(23, 70, 82, 0.55);
+}
+
+/* BAY 02 · Ruled 3x5" Library Index Cards Rising Out of the Painted Wooden Card Box (Leaves Balance Scale Clear!) */
+.v7-index-card-drawer {
+  position: absolute;
+  left: 25.4%;
+  top: 46.2%;
+  width: 15.0%;
+  z-index: 8;
+  transform: translateY(6px);
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.v7-index-card-drawer.is-bay-focus {
+  transform: translateY(0);
+}
+
+.v7-index-divider-tabs {
+  display: flex;
+  gap: 3px;
+  padding-left: 6px;
+}
+
+.v7-manila-card-tab {
+  min-width: 30px;
+  min-height: 20px;
+  border: 1px solid #6e5233;
+  border-bottom: none;
+  border-radius: 4px 4px 0 0;
+  background: #e3ca9c;
+  color: #2b1c11;
+  font: 700 9px/1 var(--lab-font-mono, monospace);
+  padding: 3px 6px;
+  cursor: pointer;
+}
+
+.v7-manila-card-tab.is-pulled {
+  background: #fbf4e4;
   transform: translateY(-2px);
 }
 
-.v7-factory-bay-hotspot:active .v7-bay-badge {
-  transform: translateY(1px) scale(0.97);
-}
-
-.v7-factory-bay-hotspot.is-selected .v7-bay-badge {
-  background: linear-gradient(180deg, #f3d796, #cfa048);
-  color: var(--v7-ink);
-}
-
-.v7-bay1-grid-mount {
-  position: absolute;
-  left: 1.4%;
-  top: 34.0%;
-  width: 20.4%;
-  z-index: 6;
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 3px;
-}
-
-.v7-mini-block {
-  min-height: 26px;
-  border: 1px solid var(--v7-ink);
-  border-radius: 3px;
-  font: 700 9.5px/1 var(--lab-font-mono, monospace);
-  padding: 3px 2px;
-  cursor: pointer;
-}
-
-.v7-mini-block.is-task {
-  background: #245b67;
-  color: #fffaf0;
-}
-
-.v7-mini-block.is-open {
-  background: #f8edd4;
-  color: var(--v7-ink);
-}
-
-.v7-bay3-crt-overlay {
-  position: absolute;
-  left: 55.2%;
-  top: 36.5%;
-  width: 13.5%;
-  height: 18.5%;
-  z-index: 5;
-  padding: 5px 6px;
-  box-sizing: border-box;
-  color: #8af7c2;
-  font: 600 9.5px/1.28 var(--lab-font-mono, monospace);
-  overflow: hidden;
-  pointer-events: none;
-}
-
-/* Stamped Manila Pneumatic-Tube Work Order Tag (Replaces Wide Cream Apron Card!) */
-.v7-pneumatic-work-tag {
-  position: absolute;
-  bottom: 14px;
-  left: 50%;
-  transform: translateX(-50%) rotate(-0.8deg);
-  width: min(560px, calc(100vw - 24px));
-  z-index: 8;
+.v7-library-index-card {
+  position: relative;
+  padding: 7px 10px 8px;
   background:
-    radial-gradient(circle at 18px 22px, #3b2a1c 0 5px, #cfa048 5.5px 9px, transparent 9.5px),
-    linear-gradient(180deg, #efdcb5, #e2c897);
-  border: 1.5px solid var(--v7-ink);
-  border-radius: 6px 14px 6px 6px;
-  padding: 10px 14px 10px 36px;
-  box-sizing: border-box;
-  box-shadow: 0 12px 26px rgba(20, 12, 6, 0.42);
-  display: grid;
-  gap: 6px;
+    repeating-linear-gradient(180deg, transparent 0 15px, rgba(96, 146, 176, 0.22) 15px 16px),
+    #fbf4e4;
+  border: 1px solid #8c7252;
+  border-radius: 2px;
+  box-shadow: 2px 3px 0 #e6d7b8, 0 10px 20px rgba(20, 12, 5, 0.32);
+  color: #291b11;
 }
 
-.v7-tag-head {
+.v7-index-card-drawer.is-bay-focus .v7-library-index-card {
+  box-shadow: 0 0 0 1.5px rgba(236, 194, 108, 0.85), 2px 3px 0 #e6d7b8, 0 12px 24px rgba(20, 12, 5, 0.4);
+}
+
+.v7-index-card-redline {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 4px;
+  padding-bottom: 3px;
+  margin-bottom: 4px;
+  border-bottom: 1.5px solid rgba(176, 58, 42, 0.55);
+  font: 700 8.8px/1.1 var(--lab-font-mono, monospace);
+  color: #7b2916;
 }
 
-.v7-tag-head h2 {
-  margin: 0;
-  font: 700 15.5px/1.2 var(--lab-font-serif, Georgia, serif);
+.v7-library-index-card h3 {
+  margin: 0 0 3px;
+  font: 700 11.5px/1.22 var(--lab-font-serif, Georgia, serif);
 }
 
-.v7-brass-lever-btn {
-  min-height: 44px;
-  border: 1.5px solid var(--v7-ink);
-  background: linear-gradient(180deg, #f3d285, #c6933a);
-  color: var(--v7-ink);
-  font: 700 11.5px/1.15 var(--lab-font-mono, monospace);
-  padding: 6px 11px;
-  border-radius: 5px;
+.v7-library-index-card p {
+  margin: 0 0 5px;
+  font: 400 9.8px/1.36 var(--lab-font-serif, Georgia, serif);
+  color: #463222;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.v7-scale-balance-hit {
+  position: absolute;
+  left: 36.2%;
+  top: 43.5%;
+  width: 13.8%;
+  height: 23.5%;
+  z-index: 6;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
   cursor: pointer;
 }
 
-.v7-tag-note {
-  margin: 0;
-  font: 400 12.2px/1.45 var(--lab-font-serif, Georgia, serif);
-  color: #3f2d1f;
+/* BAY 03 · P31 Green-Phosphor Terminal Screen Inside Painted CRT Cabinet + 3 Glowing Filament Bulbs */
+.v7-bay3-crt-screen {
+  position: absolute;
+  left: 55.3%;
+  top: 39.5%;
+  width: 13.6%;
+  height: 17.6%;
+  z-index: 8;
+  padding: 6px 8px;
+  box-sizing: border-box;
+  border-radius: 14px / 16px;
+  background: radial-gradient(ellipse at 50% 50%, rgba(5, 24, 12, 0.72), rgba(2, 10, 5, 0.88));
+  color: #72ffad;
+  text-shadow: 0 0 5px rgba(98, 255, 162, 0.58);
+  font: 600 9.2px/1.28 var(--lab-font-mono, monospace);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.85);
 }
 
-.v7-tag-controls,
-.v7-tag-stamps {
+.v7-bay3-crt-top,
+.v7-bay3-crt-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.v7-crt-mini-key {
+  border: 1px solid #58e894;
+  background: transparent;
+  color: #72ffad;
+  font: 700 8.5px/1 var(--lab-font-mono, monospace);
+  padding: 2px 4px;
+  cursor: pointer;
+}
+
+.v7-crt-mini-key:hover {
+  background: #58e894;
+  color: #031208;
+  text-shadow: none;
+}
+
+.v7-bay3-proj-title {
+  font-size: 10.2px;
+  color: #9effc6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.v7-bay3-gates-line {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 12px;
-  align-items: center;
+  gap: 3px;
+  font-size: 8.4px;
+  color: #5ce697;
 }
 
-.v7-tag-switch {
-  min-height: 38px;
-  border: 1.5px solid var(--v7-ink);
-  background: rgba(255, 249, 234, 0.78);
-  color: var(--v7-ink);
-  font: 700 10.5px/1.15 var(--lab-font-mono, monospace);
-  padding: 5px 9px;
-  border-radius: 4px;
+.v7-crt-gate-btn {
+  border: 1px solid rgba(88, 232, 148, 0.48);
+  background: rgba(12, 46, 24, 0.45);
+  color: #5ce697;
+  font: 700 8.1px/1 var(--lab-font-mono, monospace);
+  padding: 2px 3px;
   cursor: pointer;
 }
 
-.v7-tag-switch.is-latched {
-  background: var(--v7-ink);
-  color: #fff8ea;
+.v7-crt-gate-btn.is-on {
+  border-color: #78ffb2;
+  color: #b4ffd3;
+  background: rgba(42, 136, 76, 0.36);
+}
+
+.v7-crt-phosphor-link {
+  color: #9effc6;
+  text-decoration: none;
+  border: 1px solid #58e894;
+  padding: 1px 4px;
+  font-weight: 700;
+}
+
+/* Pure Borderless Incandescent Halos Illuminating the 2 Actual Hand-Painted Patchbay Edison Bulbs */
+.v7-painted-bulb-glow {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+  z-index: 9;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  mix-blend-mode: screen;
+  cursor: pointer;
+  padding: 0;
+  transition: background 200ms ease, filter 200ms ease;
+}
+
+.v7-painted-bulb-glow.is-upper {
+  left: 68.1%;
+  top: 63.8%;
+}
+
+.v7-painted-bulb-glow.is-lower {
+  left: 67.0%;
+  top: 68.8%;
+}
+
+.v7-painted-bulb-glow.is-lit {
+  background: radial-gradient(circle, rgba(255, 248, 198, 0.92) 0%, rgba(255, 198, 78, 0.52) 36%, rgba(255, 174, 52, 0) 70%);
+}
+
+/* BAY 04 · Cotton Letterpress Galley Proof Sheet Rolling Out From Under Cast-Iron Cylinder */
+.v7-galley-proof-sheet {
+  position: absolute;
+  left: 73.4%;
+  top: 63.4%;
+  width: 15.4%;
+  z-index: 8;
+  padding: 6px 9px;
+  box-sizing: border-box;
+  background: linear-gradient(175deg, #fbf4e3 0%, #ead8b4 100%);
+  border: 1px solid rgba(78, 56, 34, 0.55);
+  border-radius: 1.5px;
+  transform: perspective(420px) rotateX(18deg) rotateZ(-4deg);
+  box-shadow: 0 8px 16px rgba(18, 10, 4, 0.34);
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;
+}
+
+.v7-galley-proof-sheet.is-rolled-out {
+  transform: perspective(420px) rotateX(12deg) rotateZ(-3deg) translate(-6px, 7px);
+}
+
+.v7-galley-proof-sheet.is-bay-focus {
+  box-shadow: 0 0 0 1.5px rgba(236, 194, 108, 0.85), 0 10px 20px rgba(18, 10, 4, 0.42);
+}
+
+.v7-galley-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding-bottom: 3px;
+  margin-bottom: 3px;
+  border-bottom: 1px solid rgba(43, 28, 16, 0.35);
+  font: 700 8.5px/1 var(--lab-font-mono, monospace);
+  color: #5c432d;
+}
+
+.v7-cinnabar-seal {
+  color: #8c2312;
+  border: 1px solid #8c2312;
+  padding: 1px 3px;
+  transform: rotate(-4deg);
+}
+
+.v7-galley-lines {
+  display: grid;
+  gap: 2px;
+}
+
+.v7-galley-item {
+  font: 700 9.6px/1.25 var(--lab-font-serif, Georgia, serif);
+  color: #24160c;
+  text-decoration: none;
+  border-bottom: 1px dotted rgba(58, 38, 22, 0.3);
+}
+
+.v7-galley-item:hover {
+  color: #154652;
+}
+
+.v7-press-crank-hit {
+  position: absolute;
+  left: 89.8%;
+  top: 57.5%;
+  width: 8.2%;
+  height: 21.5%;
+  min-width: 44px;
+  min-height: 48px;
+  z-index: 9;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: grab;
+}
+
+.v7-press-crank-hit:hover,
+.v7-press-crank-hit:focus-visible {
+  outline: none;
+  background: radial-gradient(circle, rgba(255, 236, 168, 0.38) 0%, transparent 72%);
 }
 
 /* ==========================================================================
@@ -2805,14 +3216,18 @@
   color: #5c432c;
 }
 
-.v7-flip-ink-cue {
-  font: italic 700 11.5px/1.1 var(--lab-font-serif, Georgia, serif);
-  color: #164956;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+/* Tactile Lifted Paper Dog-Ear Corner on Postcard (Replaces Underlined "Flip over" Web Link!) */
+.v7-postcard-corner-curl {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  clip-path: polygon(100% 0, 0 100%, 100% 100%);
+  background: linear-gradient(135deg, #fffaf0 0 48%, #cbb286 52% 100%);
+  filter: drop-shadow(-2px -2px 2px rgba(43, 29, 20, 0.25));
 }
 
 .v7-postcard-back {
+  cursor: pointer;
   transform: rotateY(180deg);
   padding: 12px 14px 11px 16px;
   display: flex;
@@ -2859,21 +3274,10 @@
 }
 
 .v7-postcard-ink-link {
-  color: #154652;
-  font-weight: 700;
-  font-size: 12px;
-  text-decoration: underline;
-}
-
-.v7-postcard-turn-back {
-  min-height: 32px;
-  border: none;
-  background: transparent;
-  color: #5c432c;
-  font: italic 700 11.5px/1.1 var(--lab-font-serif, Georgia, serif);
-  text-decoration: underline;
-  cursor: pointer;
-  padding: 4px 6px;
+  color: #174652;
+  font: italic 700 12px/1.1 var(--lab-font-serif, Georgia, serif);
+  text-decoration: none;
+  border-bottom: 1px dotted rgba(23, 70, 82, 0.6);
 }
 
 .v7-globe-kbd-target {
@@ -3228,21 +3632,20 @@
     padding: 11px 12px;
   }
 
-  /* Mobile AI Factory: pan background to active painted machine + compact work tag below */
-  .v7-bay1-grid-mount,
-  .v7-bay3-crt-overlay {
-    display: none;
+  /* Mobile AI Factory: pan painted 16:9 factory floor horizontally to frame the active machine! */
+  .v7-factory-art-frame {
+    width: 268vw;
+    height: 100dvh;
+    top: 0;
+    left: var(--mob-bay-left, -4vw);
+    transform: none;
+    transition: left 320ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  .v7-factory-bay-hotspot {
-    top: 11% !important;
-    height: 15% !important;
-  }
-
-  .v7-pneumatic-work-tag {
-    bottom: 10px;
-    max-height: 46%;
-    overflow-y: auto;
+  .v7-factory-scene[data-active-bay="factory-code"] .v7-galley-proof-sheet,
+  .v7-factory-scene[data-active-bay="factory-schedule"] .v7-index-card-drawer {
+    opacity: 0;
+    pointer-events: none;
   }
 
   /* Mobile Mountain Door */

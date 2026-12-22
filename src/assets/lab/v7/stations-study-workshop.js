@@ -8,6 +8,7 @@
 // - Zero internal authoring notes, zero cream web cards.
 
 import { escapeHtml } from '../lab-common.js';
+import { mountCanvasBookSpread } from './book-curl-canvas.js';
 
 export function mountStudyOrWorkshopStation(mountEl, { station, data, getLang, sfx, signal, reducedMotion, onExit }) {
   const cleanups = [];
@@ -62,297 +63,8 @@ function wireBackdropDismiss(mountEl, onExit, signal) {
 }
 
 // ---------------------------------------------------------------------------
-// SHARED TOUCH-SAFE 3D TWO-SIDED CURLING BOOK LEAF ENGINE
-// ---------------------------------------------------------------------------
-function renderPageHalfHtml(pageSpec, { folio, isZh, linkLabel = null, navSide = null, canTurn = false }) {
-  const headingText = ((pageSpec.heading || pageSpec.title)?.[isZh ? 'zh' : 'en'] || '').trim();
-  const bodyText = (pageSpec.body?.[isZh ? 'zh' : 'en'] || '').trim();
-  return `
-    <div class="v7-page-head">
-      <span class="v7-note-kicker">${escapeHtml(pageSpec.kicker ? pageSpec.kicker[isZh ? 'zh' : 'en'] : (pageSpec.date || ''))}</span>
-      ${headingText ? `<h2 class="v7-page-heading">${escapeHtml(headingText)}</h2>` : ''}
-      ${pageSpec.sub ? `<p class="v7-page-sub">${escapeHtml(pageSpec.sub[isZh ? 'zh' : 'en'])}</p>` : ''}
-      ${bodyText ? `<p class="v7-page-body">${escapeHtml(bodyText)}</p>` : ''}
-      ${pageSpec.url ? `<p><a class="v7-ink-link" href="${escapeHtml(pageSpec.url)}">${escapeHtml(linkLabel || (isZh ? '阅读全文' : 'Read full text'))}</a></p>` : ''}
-    </div>
-    <div class="v7-page-foot">
-      ${navSide === 'left' ? `
-        <button type="button" class="v7-dogear-btn" data-curl-dir="-1" ${canTurn ? '' : 'disabled'}>
-          <span class="v7-sr-only">${isZh ? '上一页' : 'Previous page'}</span>
-        </button>
-      ` : '<span></span>'}
-      <span class="v7-page-folio">${escapeHtml(folio)}</span>
-      ${navSide === 'right' ? `
-        <button type="button" class="v7-dogear-btn" data-curl-dir="1" ${canTurn ? '' : 'disabled'}>
-          <span class="v7-sr-only">${isZh ? '翻页' : 'Turn page'}</span>
-        </button>
-      ` : '<span></span>'}
-    </div>
-  `;
-}
-
-function wireTwoSidedBookInteractions({ bookRoot, spreads, getSpreadIdx, setSpreadIdx, isZh, sfx, signal, reducedMotion, onReRender }) {
-  if (!bookRoot) return null;
-  const blockEl = bookRoot.querySelector('.v7-book-block');
-  const leafEl = bookRoot.querySelector('.v7-curling-leaf');
-  const leafFrontEl = bookRoot.querySelector('.v7-leaf-front');
-  const leafBackEl = bookRoot.querySelector('.v7-leaf-back');
-  const staticLeftEl = bookRoot.querySelector('.v7-static-left');
-  const staticRightEl = bookRoot.querySelector('.v7-static-right');
-  const castShadowEl = bookRoot.querySelector('.v7-leaf-cast-shadow');
-  if (!blockEl || !leafEl || !leafFrontEl || !leafBackEl || !staticLeftEl || !staticRightEl) return null;
-
-  let busy = false;
-  let dragCtx = null;
-
-  function setLeafAngleDeg(deg) {
-    leafEl.style.setProperty('--leaf-angle', `${deg.toFixed(1)}deg`);
-    leafEl.dataset.pastHalf = deg <= -90 ? '1' : '0';
-  }
-
-  function prepareCurlDom(dir) {
-    const k = getSpreadIdx();
-    const target = k + dir;
-    if (target < 0 || target >= spreads.length) return false;
-    const cur = spreads[k];
-    const nxt = spreads[target];
-
-    if (dir > 0) {
-      staticLeftEl.innerHTML = renderPageHalfHtml(cur.left, {
-        folio: `p. ${k * 2 + 1}`,
-        isZh,
-        navSide: 'left',
-        canTurn: k > 0,
-      });
-      staticRightEl.innerHTML = renderPageHalfHtml(nxt.right, {
-        folio: `p. ${target * 2 + 2}`,
-        isZh,
-        navSide: 'right',
-        canTurn: target < spreads.length - 1,
-      });
-      leafFrontEl.innerHTML = renderPageHalfHtml(cur.right, {
-        folio: `p. ${k * 2 + 2}`,
-        isZh,
-        navSide: 'right',
-        canTurn: true,
-      });
-      leafBackEl.innerHTML = renderPageHalfHtml(nxt.left, {
-        folio: `p. ${target * 2 + 1}`,
-        isZh,
-        navSide: 'left',
-        canTurn: true,
-      });
-      setLeafAngleDeg(0);
-    } else {
-      staticLeftEl.innerHTML = renderPageHalfHtml(nxt.left, {
-        folio: `p. ${target * 2 + 1}`,
-        isZh,
-        navSide: 'left',
-        canTurn: target > 0,
-      });
-      staticRightEl.innerHTML = renderPageHalfHtml(cur.right, {
-        folio: `p. ${k * 2 + 2}`,
-        isZh,
-        navSide: 'right',
-        canTurn: k < spreads.length - 1,
-      });
-      leafBackEl.innerHTML = renderPageHalfHtml(cur.left, {
-        folio: `p. ${k * 2 + 1}`,
-        isZh,
-        navSide: 'left',
-        canTurn: true,
-      });
-      leafFrontEl.innerHTML = renderPageHalfHtml(nxt.right, {
-        folio: `p. ${target * 2 + 2}`,
-        isZh,
-        navSide: 'right',
-        canTurn: true,
-      });
-      setLeafAngleDeg(-180);
-    }
-
-    leafEl.classList.remove('is-animating');
-    leafEl.hidden = false;
-    return true;
-  }
-
-  function animateTurn(dir, fromAngleDeg = null) {
-    if (busy) return;
-    const k = getSpreadIdx();
-    const target = k + dir;
-    if (target < 0 || target >= spreads.length) return;
-
-    if (reducedMotion) {
-      sfx.playPageTurn();
-      setSpreadIdx(target);
-      onReRender();
-      return;
-    }
-
-    busy = true;
-    const startDeg = fromAngleDeg !== null ? fromAngleDeg : (dir > 0 ? 0 : -180);
-    if (fromAngleDeg === null) {
-      prepareCurlDom(dir);
-    }
-    sfx.playPageTurn();
-
-    void leafEl.offsetWidth;
-    leafEl.classList.add('is-animating');
-    const endDeg = dir > 0 ? -180 : 0;
-    leafEl.style.setProperty('--leaf-angle', `${endDeg}deg`);
-    if (castShadowEl) castShadowEl.style.setProperty('--curl-shadow', '0.85');
-
-    // Flip front/back visibility deterministically right as the leaf passes -90deg edge-on
-    const needsCross = (startDeg > -90 && endDeg <= -90) || (startDeg <= -90 && endDeg > -90);
-    if (needsCross) {
-      const ratio = Math.abs((-90 - startDeg) / Math.max(1, Math.abs(endDeg - startDeg)));
-      const crossMs = Math.max(30, Math.min(390, Math.round(ratio * 410)));
-      setTimeout(() => {
-        if (signal?.aborted) return;
-        leafEl.dataset.pastHalf = endDeg <= -90 ? '1' : '0';
-      }, crossMs);
-    } else {
-      leafEl.dataset.pastHalf = endDeg <= -90 ? '1' : '0';
-    }
-
-    setTimeout(() => {
-      if (signal?.aborted) return;
-      if (castShadowEl) castShadowEl.style.setProperty('--curl-shadow', '0');
-    }, 230);
-
-    setTimeout(() => {
-      if (signal?.aborted) return;
-      busy = false;
-      setSpreadIdx(target);
-      onReRender();
-    }, 455);
-  }
-
-  function springLeafBack(ctxSnap) {
-    busy = true;
-    void leafEl.offsetWidth;
-    leafEl.classList.add('is-animating');
-    const restDeg = ctxSnap.dir > 0 ? 0 : -180;
-    leafEl.style.setProperty('--leaf-angle', `${restDeg}deg`);
-    leafEl.dataset.pastHalf = restDeg <= -90 ? '1' : '0';
-    if (castShadowEl) castShadowEl.style.setProperty('--curl-shadow', '0');
-    setTimeout(() => {
-      if (signal?.aborted) return;
-      busy = false;
-      onReRender();
-    }, 340);
-  }
-
-  function settleDrag(e, isCancel = false) {
-    if (!dragCtx) return;
-    if (e?.pointerId !== undefined && dragCtx.pointerId !== undefined && e.pointerId !== dragCtx.pointerId) {
-      return;
-    }
-    const ctxSnap = dragCtx;
-    dragCtx = null;
-
-    if (ctxSnap.pointerId !== undefined) {
-      try { blockEl.releasePointerCapture(ctxSnap.pointerId); } catch {}
-    }
-
-    if (!ctxSnap.moved) {
-      if (!isCancel && ctxSnap.fromButton) {
-        animateTurn(ctxSnap.dir);
-      } else if (ctxSnap.prepared) {
-        onReRender();
-      }
-      return;
-    }
-
-    // Deterministic commit threshold across both Bookshelf and Diary (including pointercancel!)
-    const committed = isCancel
-      ? (ctxSnap.dir > 0 ? ctxSnap.angle <= -80 : ctxSnap.angle >= -100)
-      : (ctxSnap.dir > 0 ? ctxSnap.angle <= -42 : ctxSnap.angle >= -138);
-    if (committed) {
-      animateTurn(ctxSnap.dir, ctxSnap.angle);
-    } else {
-      springLeafBack(ctxSnap);
-    }
-  }
-
-  blockEl.addEventListener('pointerdown', (e) => {
-    if (busy || reducedMotion) return;
-    if (e.target.closest('a')) return;
-    const btn = e.target.closest('[data-curl-dir]');
-    const rect = blockEl.getBoundingClientRect();
-    const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
-    const isTouchPtr = e.pointerType === 'touch';
-
-    let dir = 0;
-    if (btn) {
-      if (btn.disabled) return;
-      dir = Number(btn.dataset.curlDir);
-    } else if (relX > (isTouchPtr ? 0.52 : 0.72) && getSpreadIdx() < spreads.length - 1) {
-      dir = 1;
-    } else if (relX < (isTouchPtr ? 0.48 : 0.28) && getSpreadIdx() > 0) {
-      dir = -1;
-    }
-    if (!dir) return;
-
-    try { blockEl.setPointerCapture(e.pointerId); } catch {}
-
-    dragCtx = {
-      pointerId: e.pointerId,
-      dir,
-      startX: e.clientX,
-      width: Math.max(180, rect.width),
-      prepared: false,
-      moved: false,
-      angle: dir > 0 ? 0 : -180,
-      fromButton: Boolean(btn),
-    };
-  }, { signal });
-
-  window.addEventListener('pointermove', (e) => {
-    if (!dragCtx || busy) return;
-    if (e.pointerId !== undefined && dragCtx.pointerId !== undefined && e.pointerId !== dragCtx.pointerId) return;
-    const dx = e.clientX - dragCtx.startX;
-    if (Math.abs(dx) < 5 && !dragCtx.moved) return;
-
-    if (!dragCtx.prepared) {
-      if (!prepareCurlDom(dragCtx.dir)) {
-        dragCtx = null;
-        return;
-      }
-      dragCtx.prepared = true;
-    }
-    dragCtx.moved = true;
-
-    const span = dragCtx.width * 0.56;
-    if (dragCtx.dir > 0) {
-      const frac = Math.max(0.02, Math.min(0.98, -dx / span));
-      dragCtx.angle = -180 * frac;
-      if (castShadowEl) castShadowEl.style.setProperty('--curl-shadow', Math.sin(frac * Math.PI).toFixed(3));
-    } else {
-      const frac = Math.max(0.02, Math.min(0.98, dx / span));
-      dragCtx.angle = -180 * (1 - frac);
-      if (castShadowEl) castShadowEl.style.setProperty('--curl-shadow', Math.sin(frac * Math.PI).toFixed(3));
-    }
-    setLeafAngleDeg(dragCtx.angle);
-  }, { signal });
-
-  window.addEventListener('pointerup', (e) => settleDrag(e, false), { signal });
-  window.addEventListener('pointercancel', (e) => settleDrag(e, true), { signal });
-  blockEl.addEventListener('lostpointercapture', (e) => settleDrag(e, true), { signal });
-
-  blockEl.querySelectorAll('[data-curl-dir]').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
-      if (e.detail === 0 || reducedMotion) {
-        animateTurn(Number(btn.dataset.curlDir));
-      }
-    }, { signal });
-  });
-
-  return { animateTurn };
-}
-
-// ---------------------------------------------------------------------------
 // 1. STUDY · WALNUT BOOKSHELF (station-bookshelf.webp)
+//    6 hand-painted clothbound shelf spines + Canvas flexible curved page-curl spread on the walnut desk
 // ---------------------------------------------------------------------------
 function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedMotion, onExit }) {
   let pulledBookIdx = 0;
@@ -364,7 +76,7 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
     const book = data.bookshelfBooks[pulledBookIdx] || data.bookshelfBooks[0];
     const spreads = book ? book.spreads : [];
     if (spreadIdx >= spreads.length) spreadIdx = 0;
-    const curSpread = spreads[spreadIdx];
+    const isDesktopPainted = window.innerWidth > 820;
 
     mountEl.innerHTML = `
       <div class="v7-object-scene v7-bookshelf-scene" data-station="bookshelf">
@@ -386,36 +98,10 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
           <button type="button" class="v7-painted-ribbon-hit" id="v7-ribbon-back"
             aria-label="${escapeHtml(station.returnLabel[isZh ? 'zh' : 'en'])}"></button>
 
-          ${book && curSpread ? `
+          ${book ? `
             <article class="v7-painted-desk-book" id="v7-active-book"
               aria-label="${escapeHtml(book.title[isZh ? 'zh' : 'en'])}">
-              <div class="v7-book-block v7-painted-book-block">
-                <div class="v7-static-page v7-static-left">
-                  ${renderPageHalfHtml(curSpread.left, {
-                    folio: `p. ${spreadIdx * 2 + 1}`,
-                    isZh,
-                    navSide: 'left',
-                    canTurn: spreadIdx > 0,
-                  })}
-                </div>
-
-                <div class="v7-static-page v7-static-right">
-                  ${renderPageHalfHtml(curSpread.right, {
-                    folio: `p. ${spreadIdx * 2 + 2}`,
-                    isZh,
-                    navSide: 'right',
-                    canTurn: spreadIdx < spreads.length - 1,
-                  })}
-                </div>
-
-                <div class="v7-book-spine-shadow" aria-hidden="true"></div>
-                <div class="v7-leaf-cast-shadow" aria-hidden="true"></div>
-
-                <div class="v7-curling-leaf" data-past-half="0" hidden aria-hidden="true">
-                  <div class="v7-leaf-face v7-leaf-front"></div>
-                  <div class="v7-leaf-face v7-leaf-back"></div>
-                </div>
-              </div>
+              <div class="v7-book-block v7-painted-book-block"></div>
             </article>
           ` : ''}
         </div>
@@ -440,8 +126,7 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
     });
 
     bookController = book
-      ? wireTwoSidedBookInteractions({
-          bookRoot: mountEl.querySelector('#v7-active-book'),
+      ? mountCanvasBookSpread(mountEl.querySelector('#v7-active-book .v7-book-block'), {
           spreads,
           getSpreadIdx: () => spreadIdx,
           setSpreadIdx: (v) => { spreadIdx = v; },
@@ -449,7 +134,9 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
           sfx,
           signal,
           reducedMotion,
-          onReRender: render,
+          perspectiveTaper: isDesktopPainted,
+          transparentStatic: isDesktopPainted,
+          ruled: false,
         })
       : null;
   }
@@ -796,7 +483,6 @@ function mountHiddenDiary(mountEl, { station, data, getLang, sfx, signal, reduce
   function render() {
     const isZh = getLang() === 'zh';
     const spreads = data.diarySpreads;
-    const curSpread = spreads[spreadIdx] || spreads[0];
 
     mountEl.innerHTML = `
       <div class="v7-object-scene" data-station="diary" style="background-image:url('${escapeHtml(station.art)}')">
@@ -814,35 +500,7 @@ function mountHiddenDiary(mountEl, { station, data, getLang, sfx, signal, reduce
                 <span class="v7-sr-only">${isZh ? '扣回黄铜搭扣' : 'Fasten brass clasp'}</span>
               </button>
 
-              <div class="v7-book-block">
-                <div class="v7-static-page v7-static-left v7-ruled-surface">
-                  ${renderPageHalfHtml(curSpread.left, {
-                    folio: `p. ${spreadIdx * 2 + 1}`,
-                    isZh,
-                    linkLabel: isZh ? '阅读随笔' : 'Read essay',
-                    navSide: 'left',
-                    canTurn: spreadIdx > 0,
-                  })}
-                </div>
-
-                <div class="v7-static-page v7-static-right v7-ruled-surface">
-                  ${renderPageHalfHtml(curSpread.right, {
-                    folio: `p. ${spreadIdx * 2 + 2}`,
-                    isZh,
-                    linkLabel: isZh ? '阅读随笔' : 'Read essay',
-                    navSide: 'right',
-                    canTurn: spreadIdx < spreads.length - 1,
-                  })}
-                </div>
-
-                <div class="v7-book-spine-shadow" aria-hidden="true"></div>
-                <div class="v7-leaf-cast-shadow" aria-hidden="true"></div>
-
-                <div class="v7-curling-leaf" data-past-half="0" hidden aria-hidden="true">
-                  <div class="v7-leaf-face v7-leaf-front v7-ruled-surface"></div>
-                  <div class="v7-leaf-face v7-leaf-back v7-ruled-surface"></div>
-                </div>
-              </div>
+              <div class="v7-book-block v7-diary-book-block"></div>
             </article>
           </div>
         `}
@@ -865,16 +523,18 @@ function mountHiddenDiary(mountEl, { station, data, getLang, sfx, signal, reduce
     }, { signal });
 
     diaryController = !clasped
-      ? wireTwoSidedBookInteractions({
-          bookRoot: mountEl.querySelector('#v7-diary-book'),
+      ? mountCanvasBookSpread(mountEl.querySelector('#v7-diary-book .v7-book-block'), {
           spreads,
           getSpreadIdx: () => spreadIdx,
           setSpreadIdx: (v) => { spreadIdx = v; },
           isZh,
+          linkLabel: isZh ? '查阅随笔' : 'Read essay',
           sfx,
           signal,
           reducedMotion,
-          onReRender: render,
+          perspectiveTaper: false,
+          transparentStatic: false,
+          ruled: true,
         })
       : null;
   }

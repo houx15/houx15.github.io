@@ -38,13 +38,13 @@ function renderPaperCornerBack(label) {
 }
 
 function wireBackdropDismiss(mountEl, onExit, signal) {
-  const sceneEl = mountEl.querySelector('.v7-object-scene');
-  if (!sceneEl) return;
-  sceneEl.addEventListener('click', (e) => {
-    if (e.target === sceneEl) {
-      onExit();
-    }
-  }, { signal });
+  mountEl.querySelectorAll('.v7-object-scene, .v7-art-lock-frame').forEach((bgEl) => {
+    bgEl.addEventListener('click', (e) => {
+      if (e.target === bgEl) {
+        onExit();
+      }
+    }, { signal });
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -352,21 +352,32 @@ function mountPodcastBooth(mountEl, { station, data, getLang, sfx, signal, reduc
 }
 
 // ---------------------------------------------------------------------------
-// 10. AI TEAM FACTORY · DIRECT CONTROLS ON 4 PAINTED MACHINES + BRASS WORK TAG
+// 10. AI TEAM FACTORY · ALL CONTENT LIVES DIRECTLY ON THE 4 PAINTED MACHINES!
+//     - Bay 01 Schedule: thumbtacked cream paper slips inside the 4x4 wooden wall frame + physical wooden lever
+//     - Bay 02 Research: ruled 3x5" library index cards rising directly out of the wooden card box + balance scale
+//     - Bay 03 Code: live P31 green-phosphor terminal screen inside the CRT cabinet + 3 glowing glass filament bulbs
+//     - Bay 04 Writing: letterpress cotton galley proof sheet rolling directly out from under the cast-iron roller + crank
+//     - Riveted engraved antique-brass nameplates mounted on the machines; ZERO bottom web card!
 // ---------------------------------------------------------------------------
 function mountAiFactoryStation(mountEl, { station, data, getLang, sfx, signal, onExit, onSwitchStation }) {
   let currentId = station.id;
   let schedulePreset = '16-task';
   const blocks = Array.from({ length: 16 }, () => 'task');
   const codeGates = [true, true, false];
+  let codeProjIdx = 0;
+  let researchCardIdx = 0;
   let assayMode = 'reviewer';
   let galleyVerified = false;
+  let leverPulledAnim = false;
+
+  const chitWordsEn = ['Read', 'Plan', 'Data', 'Code', 'Note', 'Eval', 'Draft', 'Sync', 'Test', 'Cite', 'Audit', 'Build', 'Plot', 'Clean', 'Write', 'Ship'];
+  const chitWordsZh = ['精读', '规划', '数据', '编码', '札记', '评测', '初稿', '对齐', '测试', '引文', '核查', '构建', '绘图', '清洗', '写作', '交付'];
 
   const bays = [
-    { id: 'factory-schedule', box: 'left:3%;top:22%;width:23%;height:42%;', en: '01 · SCHEDULE', zh: '01 · 日程台' },
-    { id: 'factory-research', box: 'left:26.5%;top:24%;width:23.5%;height:42%;', en: '02 · RESEARCH', zh: '02 · 化验天平' },
-    { id: 'factory-code', box: 'left:50.5%;top:22%;width:22.5%;height:44%;', en: '03 · CODE', zh: '03 · 代码终端' },
-    { id: 'factory-writing', box: 'left:73.5%;top:24%;width:23.5%;height:42%;', en: '04 · WRITING', zh: '04 · 校样滚筒' },
+    { id: 'factory-schedule', platePos: 'left:14.8%;top:24.5%;', mobilePanLeft: '0vw', en: '01 · SCHEDULE', zh: '01 · 日程木框' },
+    { id: 'factory-research', platePos: 'left:28.2%;top:70.2%;', mobilePanLeft: '-52vw', en: '02 · RESEARCH', zh: '02 · 索引卡盒' },
+    { id: 'factory-code', platePos: 'left:62.0%;top:34.2%;', mobilePanLeft: '-109vw', en: '03 · CODE', zh: '03 · 代码终端' },
+    { id: 'factory-writing', platePos: 'left:81.5%;top:79.2%;', mobilePanLeft: '-168vw', en: '04 · WRITING', zh: '04 · 校样压印机' },
   ];
 
   function applyPreset(preset) {
@@ -376,115 +387,181 @@ function mountAiFactoryStation(mountEl, { station, data, getLang, sfx, signal, o
     }
   }
 
+  function pullLeverToNextBay() {
+    const idx = bays.findIndex((b) => b.id === currentId);
+    currentId = bays[(idx + 1) % bays.length].id;
+    leverPulledAnim = true;
+    if (onSwitchStation) onSwitchStation(currentId);
+    sfx.playFactoryDispatch();
+    render();
+    setTimeout(() => {
+      if (signal?.aborted) return;
+      leverPulledAnim = false;
+      mountEl.querySelector('#v7-pull-dispatch-lever')?.classList.remove('is-thrown');
+    }, 340);
+  }
+
   function render() {
     const isZh = getLang() === 'zh';
-    const spec = data.factoryStations[currentId] || data.factoryStations['factory-schedule'];
+    const activeBayMeta = bays.find((b) => b.id === currentId) || bays[0];
+    const schedSpec = data.factoryStations['factory-schedule'];
+    const resSpec = data.factoryStations['factory-research'];
+    const codeSpec = data.factoryStations['factory-code'];
+    const writeSpec = data.factoryStations['factory-writing'];
+
     const openCount = blocks.filter((b) => b === 'open').length;
     const taskCount = 16 - openCount;
 
-    let baySwitchesHtml = '';
-    if (currentId === 'factory-schedule') {
-      baySwitchesHtml = `
-        <button type="button" class="v7-tag-switch${schedulePreset === '16-task' ? ' is-latched' : ''}" data-preset="16-task">
-          ${isZh ? '16 个任务块' : '16 Concrete Blocks'}
-        </button>
-        <button type="button" class="v7-tag-switch${schedulePreset === '12-plus-4' ? ' is-latched' : ''}" data-preset="12-plus-4">
-          ${isZh ? '12 任务 + 4 留白' : '12 Task + 4 Open'}
-        </button>
-        <span style="font:700 10.5px/1 var(--lab-font-mono,monospace)">[${taskCount}T / ${openCount}O]</span>
-      `;
-    } else if (currentId === 'factory-research') {
-      baySwitchesHtml = `
-        <button type="button" class="v7-tag-switch${assayMode === 'generator' ? ' is-latched' : ''}" data-assay="generator">
-          ${isZh ? '逐行生成基准' : 'Row-by-Row Baseline'}
-        </button>
-        <button type="button" class="v7-tag-switch${assayMode === 'reviewer' ? ' is-latched' : ''}" data-assay="reviewer">
-          ${isZh ? 'GSS 2018 分布评审天平' : 'GSS 2018 Distribution Judge'}
-        </button>
-      `;
-    } else if (currentId === 'factory-code') {
-      const gateLabels = [
-        { en: 'Plan', zh: '规划' },
-        { en: 'Tests', zh: '测试' },
-        { en: 'DESIGN.md', zh: '视觉回归' },
-      ];
-      baySwitchesHtml = gateLabels.map((g, idx) => `
-        <button type="button" class="v7-tag-switch${codeGates[idx] ? ' is-latched' : ''}" data-gate="${idx}" aria-pressed="${codeGates[idx] ? 'true' : 'false'}">
-          [${codeGates[idx] ? 'ON' : 'OFF'}] ${escapeHtml(isZh ? g.zh : g.en)}
-        </button>
-      `).join('');
-    } else {
-      baySwitchesHtml = `
-        <button type="button" class="v7-tag-switch${galleyVerified ? ' is-latched' : ''}" id="v7-roll-proof" aria-pressed="${galleyVerified ? 'true' : 'false'}">
-          ${galleyVerified
-            ? (isZh ? '[已压印] 干净上下文原文锚点通过' : '[STAMPED] Clean-Context Anchors Verified')
-            : (isZh ? '摇动滚筒核查校样锚点' : 'Roll Press: Verify Source Anchors')}
-        </button>
-      `;
-    }
+    const resProjects = resSpec.projects || [];
+    const activeResProj = resProjects[researchCardIdx % Math.max(1, resProjects.length)] || resProjects[0];
 
-    // On narrow portrait phones, pan background-position horizontally to frame the active painted machine!
-    const isNarrow = window.innerWidth <= 820;
-    const bgPos = isNarrow ? `${spec.bayPct || 50}% 34%` : 'center center';
+    const codeProjects = codeSpec.projects || [];
+    const activeCodeProj = codeProjects[codeProjIdx % Math.max(1, codeProjects.length)] || codeProjects[0];
+
+    const gateShort = ['PLAN', 'TEST', 'DSGN'];
 
     mountEl.innerHTML = `
-      <div class="v7-object-scene" data-station="factory"
-        style="background-image:url('${escapeHtml(station.art)}');background-position:${bgPos}">
+      <div class="v7-object-scene v7-factory-scene" data-station="factory" data-active-bay="${escapeHtml(currentId)}">
         ${renderPaperCornerBack(station.returnLabel[isZh ? 'zh' : 'en'])}
 
-        <!-- 16 wooden half-hour blocks mounted directly on Bay 1's painted wall frame -->
-        <div class="v7-bay1-grid-mount" role="group" aria-label="${isZh ? '16 个半小时时间木牌' : '16 thirty-minute wooden blocks'}">
-          ${blocks.map((kind, idx) => {
-            const vis = kind === 'task' ? `T${idx + 1}` : 'OPEN';
-            return `
-              <button type="button" class="v7-mini-block is-${kind}" data-block="${idx}"
-                aria-label="${escapeHtml(`${vis} · Block ${idx + 1}`)}">${vis}</button>
-            `;
-          }).join('')}
-        </div>
+        <div class="v7-art-lock-frame v7-factory-art-frame"
+          style="background-image:url('${escapeHtml(station.art)}');--mob-bay-left:${activeBayMeta.mobilePanLeft}">
 
-        <!-- Live phosphor readout inside Bay 3's painted curved green CRT -->
-        <div class="v7-bay3-crt-overlay" aria-hidden="true">
-          <div>agenterm // tty</div>
-          <div>gates: ${codeGates.filter(Boolean).length}/3 ON</div>
-          <div>${codeGates.every(Boolean) ? 'READY' : 'HOLD'}</div>
-        </div>
-
-        <!-- Clickable machine bays across the painted factory floor -->
-        ${bays.map((b) => `
-          <button type="button" class="v7-factory-bay-hotspot${b.id === currentId ? ' is-selected' : ''}"
-            style="${b.box}" data-bay="${b.id}" aria-pressed="${b.id === currentId ? 'true' : 'false'}"
-            aria-label="${escapeHtml(isZh ? b.zh : b.en)}">
-            <span class="v7-bay-badge">${escapeHtml(isZh ? b.zh : b.en)}</span>
-          </button>
-        `).join('')}
-
-        <!-- Compact punched brass-grommet pneumatic work-order tag (leaves all 4 painted machines & pipes visible!) -->
-        <section class="v7-pneumatic-work-tag" aria-label="${escapeHtml(spec.role[isZh ? 'zh' : 'en'])}">
-          <div class="v7-tag-head">
-            <div>
-              <span class="v7-ms-tag">${escapeHtml(spec.code)}</span>
-              <h2>${escapeHtml(spec.role[isZh ? 'zh' : 'en'])}</h2>
-            </div>
-            <button type="button" class="v7-brass-lever-btn" id="v7-pull-dispatch-lever">
-              ${isZh ? '拉动派单杆 -> 下一台' : 'Pull Lever -> Next Bay'}
+          <!-- 4 Riveted Engraved Antique-Brass Machine Nameplates Mounted Directly on Wood/Brass Frames -->
+          ${bays.map((b) => `
+            <button type="button" class="v7-machine-brass-plate${b.id === currentId ? ' is-active-bay' : ''}"
+              style="${b.platePos}" data-bay="${b.id}" aria-pressed="${b.id === currentId ? 'true' : 'false'}"
+              aria-label="${escapeHtml(isZh ? b.zh : b.en)}">
+              <span>${escapeHtml(isZh ? b.zh : b.en)}</span>
             </button>
+          `).join('')}
+
+          <!-- Physical Slanted-Pedestal Brass & Turned-Walnut Dispatch Lever (Pull to Advance Bays!) -->
+          <button type="button" class="v7-physical-lever-hit${leverPulledAnim ? ' is-thrown' : ''}"
+            id="v7-pull-dispatch-lever"
+            aria-label="${isZh ? '拉动木柄派单拉杆切换下一工位' : 'Pull wooden dispatch lever to switch to next machine bay'}">
+            <span class="v7-lever-arm-visual" aria-hidden="true"></span>
+          </button>
+
+          <!-- ===============================================================
+               BAY 01 · SCHEDULE: 16 Pinned Paper Slips Inside 4x4 Wooden Frame
+               =============================================================== -->
+          <div class="v7-bay1-cubby-chits${currentId === 'factory-schedule' ? ' is-bay-focus' : ''}"
+            role="group" aria-label="${isZh ? '日程木框上的 16 张半小时纸签' : '16 half-hour paper schedule slips pinned on the wooden board'}">
+            ${blocks.map((kind, idx) => {
+              const word = kind === 'task'
+                ? (isZh ? chitWordsZh[idx] : chitWordsEn[idx])
+                : (isZh ? '留白' : 'Open');
+              return `
+                <button type="button" class="v7-pinned-chit is-${kind}" data-block="${idx}"
+                  style="--chit-tilt:${((idx * 7) % 5) - 2}deg"
+                  aria-label="${escapeHtml(`${word} · Block ${idx + 1}`)}">${escapeHtml(word)}</button>
+              `;
+            }).join('')}
           </div>
 
-          <p class="v7-tag-note">${escapeHtml(spec.leadNote[isZh ? 'zh' : 'en'])}</p>
+          <!-- Small Taped Manila Dispatch Tally Slip on the Slanted Oak Pedestal Base -->
+          <aside class="v7-pedestal-tally-slip${currentId === 'factory-schedule' ? ' is-bay-focus' : ''}"
+            aria-label="${escapeHtml(schedSpec.role[isZh ? 'zh' : 'en'])}">
+            <div class="v7-tally-row">
+              <strong>${taskCount}T / ${openCount}O</strong>
+              <button type="button" class="v7-ink-stamp-toggle v7-tag-switch"
+                data-preset="${schedulePreset === '16-task' ? '12-plus-4' : '16-task'}">
+                ${schedulePreset === '16-task' ? (isZh ? '盖印 12+4' : 'Stamp 12+4') : (isZh ? '盖印 16 满' : 'Stamp 16T')}
+              </button>
+            </div>
+            <div class="v7-machine-paper-refs">
+              ${schedSpec.projects.map((p) => `<a href="${escapeHtml(p.url)}"${p.url.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}>${escapeHtml(p.name[isZh ? 'zh' : 'en'])}</a>`).join(' · ')}
+            </div>
+          </aside>
 
-          <div class="v7-tag-controls">
-            ${baySwitchesHtml}
-          </div>
+          <!-- ===============================================================
+               BAY 02 · RESEARCH: Ruled 3x5" Index Cards Rising From Wooden Box
+               =============================================================== -->
+          <section class="v7-index-card-drawer${currentId === 'factory-research' ? ' is-bay-focus' : ''}"
+            aria-label="${escapeHtml(resSpec.role[isZh ? 'zh' : 'en'])}">
+            <div class="v7-index-divider-tabs" role="group" aria-label="${isZh ? '研究工具索引卡分隔签' : 'Research index card tabs'}">
+              ${resProjects.map((p, idx) => `
+                <button type="button" class="v7-manila-card-tab${idx === researchCardIdx ? ' is-pulled' : ''}"
+                  data-res-card="${idx}" aria-pressed="${idx === researchCardIdx ? 'true' : 'false'}">
+                  0${idx + 1}
+                </button>
+              `).join('')}
+            </div>
+            ${activeResProj ? `
+              <article class="v7-library-index-card">
+                <div class="v7-index-card-redline">
+                  <span>${escapeHtml(assayMode === 'reviewer' ? 'GSS-2018 JUDGE' : 'ROW BASELINE')}</span>
+                  <button type="button" class="v7-index-stamp-btn v7-tag-switch"
+                    data-assay="${assayMode === 'reviewer' ? 'generator' : 'reviewer'}">
+                    ${isZh ? '拨天平' : 'Scale'}
+                  </button>
+                </div>
+                <h3>${escapeHtml(activeResProj.name[isZh ? 'zh' : 'en'])}</h3>
+                <p>${escapeHtml(resSpec.leadNote[isZh ? 'zh' : 'en'])}</p>
+                <div class="v7-machine-paper-refs">
+                  <a href="${escapeHtml(activeResProj.url)}"${activeResProj.url.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}>${isZh ? '调阅档案' : 'Open record'}</a>
+                </div>
+              </article>
+            ` : ''}
+          </section>
 
-          <div class="v7-tag-stamps">
-            ${spec.projects.map((p) => `
-              <span>
-                <a class="v7-ink-link" href="${escapeHtml(p.url)}"${p.url.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}>${escapeHtml(p.name[isZh ? 'zh' : 'en'])}</a>${p.secondUrl ? ` (<a class="v7-ink-link" href="${escapeHtml(p.secondUrl)}">${isZh ? '文' : 'Note'}</a>)` : ''}
-              </span>
-            `).join(' · ')}
-          </div>
-        </section>
+          <!-- Brass Apothecary Scale Hitbox to Toggle Assay Mode -->
+          <button type="button" class="v7-scale-balance-hit" id="v7-scale-hit"
+            aria-label="${isZh ? '轻触黄铜天平切换分布评审基准' : 'Tap brass balance scale to toggle GSS 2018 distribution assay'}"></button>
+
+          <!-- ===============================================================
+               BAY 03 · CODE: Live P31 Phosphor CRT Screen + 3 Patchbay Bulbs
+               =============================================================== -->
+          <section class="v7-bay3-crt-screen${currentId === 'factory-code' ? ' is-bay-focus' : ''}"
+            aria-label="${escapeHtml(codeSpec.role[isZh ? 'zh' : 'en'])}">
+            <div class="v7-bay3-crt-top">
+              <span>TTY // 0${codeProjIdx + 1}/${codeProjects.length}</span>
+              <button type="button" class="v7-crt-mini-key" id="v7-code-next">[NXT]</button>
+            </div>
+            <strong class="v7-bay3-proj-title">&gt; ${escapeHtml(activeCodeProj ? activeCodeProj.name[isZh ? 'zh' : 'en'] : 'agenTerm')}</strong>
+            <div class="v7-bay3-gates-line" role="group" aria-label="${isZh ? '代码核验门控开关' : 'Code verification gate switches'}">
+              ${gateShort.map((g, idx) => `
+                <button type="button" class="v7-crt-gate-btn v7-tag-switch${codeGates[idx] ? ' is-on' : ''}"
+                  data-gate="${idx}" aria-pressed="${codeGates[idx] ? 'true' : 'false'}">${g}:${codeGates[idx] ? 'ON' : '--'}</button>
+              `).join('')}
+            </div>
+            <div class="v7-bay3-crt-foot">
+              <span>${codeGates.every(Boolean) ? 'STATUS:VERIFIED' : 'STATUS:HOLD'}</span>
+              ${activeCodeProj ? `<a class="v7-crt-phosphor-link" href="${escapeHtml(activeCodeProj.url)}"${activeCodeProj.url.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}>[EXEC]</a>` : ''}
+            </div>
+          </section>
+
+          <!-- Pure Borderless Incandescent Light Halos Aligned Directly Over the 2 Hand-Painted Patchbay Glass Bulbs -->
+          <button type="button" class="v7-painted-bulb-glow is-upper${(codeGates[0] && codeGates[1]) ? ' is-lit' : ''}"
+            data-gate="1" aria-label="${isZh ? '切换测试门控指示灯' : 'Toggle patchbay upper filament lamp'}"></button>
+          <button type="button" class="v7-painted-bulb-glow is-lower${codeGates[2] ? ' is-lit' : ''}"
+            data-gate="2" aria-label="${isZh ? '切换设计核验指示灯' : 'Toggle patchbay lower filament lamp'}"></button>
+
+          <!-- ===============================================================
+               BAY 04 · WRITING: Cotton Proof Sheet Rolling Out of Iron Press
+               =============================================================== -->
+          <section class="v7-galley-proof-sheet${currentId === 'factory-writing' ? ' is-bay-focus' : ''}${galleyVerified ? ' is-rolled-out' : ''}"
+            aria-label="${escapeHtml(writeSpec.role[isZh ? 'zh' : 'en'])}">
+            <div class="v7-galley-head">
+              <span>GALLEY PROOF</span>
+              ${galleyVerified ? `<strong class="v7-cinnabar-seal">${isZh ? '已核验' : 'VERIFIED'}</strong>` : ''}
+            </div>
+            <div class="v7-galley-lines">
+              ${writeSpec.projects.map((p) => `
+                <a class="v7-galley-item" href="${escapeHtml(p.url)}"${p.url.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}>
+                  ${escapeHtml(p.name[isZh ? 'zh' : 'en'])}
+                </a>
+              `).join('')}
+            </div>
+          </section>
+
+          <!-- Cast-Iron Roller Press Wooden Hand-Crank Hitbox -->
+          <button type="button" class="v7-press-crank-hit v7-tag-switch" id="v7-roll-proof"
+            aria-pressed="${galleyVerified ? 'true' : 'false'}"
+            aria-label="${isZh ? '摇动压印机木柄摇把输出校样纸' : 'Turn cast-iron press hand crank to roll & stamp galley proof'}"></button>
+
+        </div>
       </div>
     `;
 
@@ -500,13 +577,7 @@ function mountAiFactoryStation(mountEl, { station, data, getLang, sfx, signal, o
       }, { signal });
     });
 
-    mountEl.querySelector('#v7-pull-dispatch-lever').addEventListener('click', () => {
-      const idx = bays.findIndex((b) => b.id === currentId);
-      currentId = bays[(idx + 1) % bays.length].id;
-      if (onSwitchStation) onSwitchStation(currentId);
-      sfx.playFactoryDispatch();
-      render();
-    }, { signal });
+    mountEl.querySelector('#v7-pull-dispatch-lever').addEventListener('click', pullLeverToNextBay, { signal });
 
     mountEl.querySelectorAll('[data-block]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -520,22 +591,43 @@ function mountAiFactoryStation(mountEl, { station, data, getLang, sfx, signal, o
 
     mountEl.querySelectorAll('[data-preset]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        currentId = 'factory-schedule';
         applyPreset(btn.dataset.preset);
         sfx.playFlipTile();
         render();
       }, { signal });
     });
 
-    mountEl.querySelectorAll('[data-assay]').forEach((btn) => {
+    mountEl.querySelectorAll('[data-res-card]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        assayMode = btn.dataset.assay;
-        sfx.playSwitchSnap();
+        currentId = 'factory-research';
+        researchCardIdx = Number(btn.dataset.resCard);
+        sfx.playPageTurn();
         render();
       }, { signal });
     });
 
+    const toggleScale = () => {
+      currentId = 'factory-research';
+      assayMode = assayMode === 'reviewer' ? 'generator' : 'reviewer';
+      sfx.playSwitchSnap();
+      render();
+    };
+    mountEl.querySelectorAll('[data-assay]').forEach((btn) => {
+      btn.addEventListener('click', toggleScale, { signal });
+    });
+    mountEl.querySelector('#v7-scale-hit')?.addEventListener('click', toggleScale, { signal });
+
+    mountEl.querySelector('#v7-code-next')?.addEventListener('click', () => {
+      currentId = 'factory-code';
+      codeProjIdx = (codeProjIdx + 1) % Math.max(1, codeProjects.length);
+      sfx.playKeyClack();
+      render();
+    }, { signal });
+
     mountEl.querySelectorAll('[data-gate]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        currentId = 'factory-code';
         const i = Number(btn.dataset.gate);
         codeGates[i] = !codeGates[i];
         sfx.playSwitchSnap();
@@ -544,6 +636,7 @@ function mountAiFactoryStation(mountEl, { station, data, getLang, sfx, signal, o
     });
 
     mountEl.querySelector('#v7-roll-proof')?.addEventListener('click', () => {
+      currentId = 'factory-writing';
       galleyVerified = !galleyVerified;
       sfx.playNewsprintTurn();
       render();

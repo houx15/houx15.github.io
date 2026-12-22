@@ -18,12 +18,16 @@ function lerp(a, b, t) {
 }
 
 const preloadedAssets = new Map();
+const loadedImageObjects = new Map();
 function preloadImageAsset(url) {
   if (!url) return Promise.resolve(null);
   if (preloadedAssets.has(url)) return preloadedAssets.get(url);
   const p = new Promise((resolve) => {
     const img = new Image();
-    img.onload = () => resolve(img);
+    img.onload = () => {
+      loadedImageObjects.set(url, img);
+      resolve(img);
+    };
     img.onerror = () => resolve(null);
     img.src = url;
   });
@@ -258,20 +262,39 @@ async function initHouseV7() {
     requestRender();
   });
 
+  function getDoorDestUrl(door) {
+    if (!door) return null;
+    if (door.to === 'mountains') return '/assets/lab/v7/art/mountains-v7.webp';
+    if (door.to === 'galaxy') return '/assets/lab/v7/art/galaxy-bg.webp';
+    if (roomsById.has(door.to)) return roomsById.get(door.to).art;
+    return null;
+  }
+
+  function preloadRoomDoorDestinations(roomId) {
+    const rm = roomsById.get(roomId);
+    if (!rm) return;
+    for (const d of rm.doors) {
+      const u = getDoorDestUrl(d);
+      if (u) {
+        preloadImageAsset(u).then(() => {
+          if (state.hoveredId === d.id || state.pressedId === d.id) requestRender();
+        });
+      }
+    }
+  }
+
   ensureRoomArt('study');
+  preloadRoomDoorDestinations('study');
 
   function computeBaseScale(vw, vh, isFloorplan = false) {
     const isPortraitPhone = vw < vh * 0.82;
-    if (!isPortraitPhone) {
-      // Full-bleed edge-to-edge cover framing on desktop & landscape tablets (zero beige void)
-      return Math.max(vw / IMG_W, vh / IMG_H);
-    }
-    if (isFloorplan) {
+    if (isFloorplan && isPortraitPhone) {
       // Keep all 4 connected rooms across x=0.175..0.825 fully visible across 390px phone width
       return (vw * 1.48) / IMG_W;
     }
-    // Large 84%-tall sharp painted room interior on portrait phone (starts right below top medallions) with 1-finger horizontal pan
-    return (vh * 0.84) / IMG_H;
+    // 100% full-bleed edge-to-edge cover framing for all rooms on BOTH desktop (1440x900) AND phone (390x844)!
+    // Zero top/bottom letterbox bars; portrait phones pan horizontally across u=0..1 with 1 finger.
+    return Math.max(vw / IMG_W, vh / IMG_H);
   }
 
   function computeRoomDrawRect(vw, vh, zoomVal, px, py, isFloorplan = false) {
@@ -348,6 +371,7 @@ async function initHouseV7() {
     state.focusedId = null;
     state.pressedId = null;
     ensureRoomArt(roomId);
+    preloadRoomDoorDestinations(roomId);
     state.mode = 'room';
     state.room = roomId;
     state.targetZoom = 1.0;
@@ -418,10 +442,55 @@ async function initHouseV7() {
     requestRender();
   }
 
-  // Continuous single-transform eye-level interior hinged door projection:
-  // - Hinge edge stays 100% locked to the doorframe ((hx, hTop) .. (hx, hBot))
-  // - Free latch edge foreshortens cleanly toward the hinge (cos(angleRad)) to uncover the painted room/vista behind it
-  // - Zero vertical slicing, zero bottom stair-steps!
+  // Perspective-correct subdivided triangle quad renderer (zero vertical-strip sawtooth on diagonal door straps!)
+  function drawTexturedTri(img, u0, v0, u1, v1, u2, v2, x0, y0, x1, y1, x2, y2) {
+    const du1 = u1 - u0;
+    const dv1 = v1 - v0;
+    const du2 = u2 - u0;
+    const dv2 = v2 - v0;
+    const det = du1 * dv2 - du2 * dv1;
+    if (Math.abs(det) < 1e-5) return;
+
+    const dx1 = x1 - x0;
+    const dy1 = y1 - y0;
+    const dx2 = x2 - x0;
+    const dy2 = y2 - y0;
+
+    const m11 = (dx1 * dv2 - dx2 * dv1) / det;
+    const m12 = (dx2 * du1 - dx1 * du2) / det;
+    const m21 = (dy1 * dv2 - dy2 * dv1) / det;
+    const m22 = (dy2 * du1 - dy1 * du2) / det;
+    const tx = x0 - m11 * u0 - m12 * v0;
+    const ty = y0 - m21 * u0 - m22 * v0;
+
+    // Expand triangle clip by ~0.45px outward from centroid to prevent subpixel hairline seams between triangles
+    const cx = (x0 + x1 + x2) / 3;
+    const cy = (y0 + y1 + y2) / 3;
+    const padPt = (px, py) => {
+      const vx = px - cx;
+      const vy = py - cy;
+      const len = Math.hypot(vx, vy) || 1;
+      return [px + (vx / len) * 0.55, py + (vy / len) * 0.55];
+    };
+    const [p0x, p0y] = padPt(x0, y0);
+    const [p1x, p1y] = padPt(x1, y1);
+    const [p2x, p2y] = padPt(x2, y2);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(p0x, p0y);
+    ctx.lineTo(p1x, p1y);
+    ctx.lineTo(p2x, p2y);
+    ctx.closePath();
+    ctx.clip();
+    ctx.transform(m11, m21, m12, m22, tx, ty);
+    ctx.drawImage(img, 0, 0);
+    ctx.restore();
+  }
+  // - True 1-point interior perspective quad (latch edge expands vertically around eye-level horizon as it swings toward viewer)
+  // - Recessed 3D oak doorframe rebate jambs + oak threshold sill + shaded real destination painting (zero hard white/blue sliver!)
+  // - 3D painted walnut latch-stile thickness with mortise brass latch bolt + progressive turning shade + gouache ink contour
+  // - Soft feathered floor daylight wash + blurred contact shadow (zero geometric triangle wedge or oval outline!)
   function computeSwungDoorQuad(dr, lf, angleRad) {
     const ax0 = dr.dx + lf.x0 * dr.dw;
     const ax1 = dr.dx + lf.x1 * dr.dw;
@@ -440,58 +509,35 @@ async function initHouseV7() {
 
     const cosA = Math.cos(angleRad);
     const sinA = Math.sin(angleRad);
-    const hSpan = hBot - hTop;
-
     const fx = hx + (fx0 - hx) * cosA;
-    // As the door swings inward toward the viewer, the free top corner rises subtly in eye-level perspective
-    const fTop = lerp(fTop0, hTop - hSpan * 0.034 * sinA, clamp(sinA * 1.15, 0, 1));
-    const fBot = fTop + lerp(fBot0 - fTop0, hSpan * (1 + 0.045 * sinA), clamp(sinA * 1.15, 0, 1));
+
+    // Eye-level horizon (~42% down door height): as the latch swings inward toward the viewer,
+    // its apparent vertical height expands smoothly by up to +13% in true 3D perspective
+    const yH = lerp(hTop, hBot, 0.42);
+    const zGrow = 1 + 0.13 * sinA;
+    const blend = clamp(sinA * 1.35, 0, 1);
+    const fTop = lerp(fTop0, yH + (hTop - yH) * zGrow, blend);
+    const fBot = lerp(fBot0, yH + (hBot - yH) * zGrow, blend);
 
     return {
       ax0, ax1, ayTop0, ayTop1, ayBot0, ayBot1,
-      hingeLeft, hx, hTop, hBot, fx0, fTop0, fBot0, fx, fTop, fBot,
+      hingeLeft, hx, hTop, hBot, fx0, fTop0, fBot0, fx, fTop, fBot, cosA, sinA,
     };
   }
 
-  function drawPerspectiveDoorLeaf(sprite, q, tintStyle = null) {
-    const lyHTop = q.hingeLeft ? sprite.lyTop0 : sprite.lyTop1;
-    const lyHBot = q.hingeLeft ? sprite.lyBot0 : sprite.lyBot1;
-    const lyFTop = q.hingeLeft ? sprite.lyTop1 : sprite.lyTop0;
-    const vScale = (q.hBot - q.hTop) / Math.max(1, lyHBot - lyHTop);
-
-    const dxS = q.hingeLeft ? sprite.cw : -sprite.cw;
-    const dyS = lyFTop - lyHTop;
-    const vx = q.fx - q.hx;
-    const vy = q.fTop - q.hTop;
-    if (Math.abs(vx) < 0.8) return;
-
-    const m11 = vx / dxS;
-    const m21 = (vy - dyS * vScale) / dxS;
-    const xH = q.hingeLeft ? 0 : sprite.cw;
-    const tx = q.hx - m11 * xH;
-    const ty = q.hTop - (m21 * xH + vScale * lyHTop);
-
-    ctx.save();
-    ctx.transform(m11, m21, 0, vScale, tx, ty);
-    ctx.drawImage(sprite.canvas, 0, 0);
-    if (tintStyle) {
-      ctx.globalCompositeOperation = 'source-atop';
-      ctx.fillStyle = tintStyle;
-      ctx.fillRect(0, 0, sprite.cw, sprite.ch);
-    }
-    ctx.restore();
-  }
-
-  function drawIsometricHingedDoor(roomImg, dr, door, destImg, progress) {
+  function renderHeavyWoodenDoor(roomImg, dr, door, destImg, angleRad, spillIntensity) {
     const lf = door.leaf;
-    if (!lf) return;
+    if (!lf || angleRad < 0.004) return;
     const sprite = getDoorLeafSprite(roomImg, door);
-    const swingEase = 1 - Math.pow(1 - Math.min(1, progress * 1.15), 2.6);
-    const maxAngle = lf.maxAngle || 1.18;
-    const q = computeSwungDoorQuad(dr, lf, swingEase * maxAngle);
+    const q = computeSwungDoorQuad(dr, lf, angleRad);
     const archScreenPad = lf.arched ? (q.ayBot0 - q.ayTop0) * 0.14 : 0;
+    const openMinY = Math.min(q.ayTop0, q.ayTop1) - archScreenPad;
+    const openMaxY = Math.max(q.ayBot0, q.ayBot1);
+    const openW = Math.max(12, q.ax1 - q.ax0);
+    const openH = Math.max(24, openMaxY - openMinY);
+    const openFrac = clamp(1 - q.cosA, 0, 1);
 
-    // 1. Reveal the REAL painted destination room / snowy mountains / Milky Way inside the doorway opening!
+    // 1. Recessed 3D Oak Doorframe Opening + Shaded Destination Vista (even on narrow hover crack!)
     ctx.save();
     ctx.beginPath();
     ctx.moveTo(q.ax0, q.ayTop0);
@@ -505,14 +551,23 @@ async function initHouseV7() {
     ctx.closePath();
     ctx.clip();
 
-    const openMinY = Math.min(q.ayTop0, q.ayTop1) - archScreenPad;
-    const openMaxY = Math.max(q.ayBot0, q.ayBot1);
-    const openW = q.ax1 - q.ax0;
-    const openH = openMaxY - openMinY;
+    // Deep interior doorframe base
+    ctx.fillStyle = '#1b1008';
+    ctx.fillRect(q.ax0 - 2, openMinY - 2, openW + 4, openH + 4);
 
-    if (destImg) {
-      const iw = destImg.naturalWidth || 1280;
-      const ih = destImg.naturalHeight || 720;
+    // Thick recessed walnut latch-jamb & top-lintel rebate (gives the wall real architectural thickness!)
+    const jambW = clamp(openW * 0.11, 6, 15);
+    const lintelH = clamp(openW * 0.075, 4, 10);
+    const innerX0 = q.hingeLeft ? q.ax0 : q.ax0 + jambW;
+    const innerW = Math.max(6, openW - jambW);
+    const innerY0 = openMinY + lintelH;
+    const innerH = Math.max(16, openH - lintelH);
+
+    // Painted destination vista recessed behind the wooden jamb
+    const resolvedDest = destImg || loadedImageObjects.get(getDoorDestUrl(door)) || null;
+    if (resolvedDest) {
+      const iw = resolvedDest.naturalWidth || 1280;
+      const ih = resolvedDest.naturalHeight || 720;
       const DOOR_PEEK_CROPS = {
         study: { x: 0.28, y: 0.20, w: 0.34, h: 0.62 },
         workshop: { x: 0.30, y: 0.22, w: 0.36, h: 0.62 },
@@ -526,118 +581,252 @@ async function initHouseV7() {
       const sy = ih * crop.y;
       const sw = iw * crop.w;
       const sh = ih * crop.h;
-      const cover = Math.max(openW / sw, openH / sh) * 1.06;
+      const cover = Math.max(innerW / sw, innerH / sh) * 1.06;
       const bw = sw * cover;
       const bh = sh * cover;
-      ctx.drawImage(destImg, sx, sy, sw, sh, q.ax0 + (openW - bw) * 0.5, openMinY + (openH - bh) * 0.48, bw, bh);
+      ctx.drawImage(resolvedDest, sx, sy, sw, sh, innerX0 + (innerW - bw) * 0.5, innerY0 + (innerH - bh) * 0.48, bw, bh);
+    } else {
+      // Muted warm/starry interior depth tone while image finishes decoding (never bright white/cyan!)
+      const fallbackG = ctx.createLinearGradient(q.ax0, openMinY, q.ax1, openMaxY);
+      if (door.kind === 'portal-galaxy') {
+        fallbackG.addColorStop(0, '#121931');
+        fallbackG.addColorStop(1, '#26345c');
+      } else if (door.kind === 'portal-mountain') {
+        fallbackG.addColorStop(0, '#3e5463');
+        fallbackG.addColorStop(1, '#7a949e');
+      } else {
+        fallbackG.addColorStop(0, '#332011');
+        fallbackG.addColorStop(1, '#6e4928');
+      }
+      ctx.fillStyle = fallbackG;
+      ctx.fillRect(innerX0, innerY0, innerW, innerH);
     }
 
-    ctx.strokeStyle = 'rgba(43, 25, 13, 0.58)';
-    ctx.lineWidth = Math.max(3, openW * 0.08);
+    // Soft atmospheric doorway shadow cast across the vista (darker when barely cracked ajar, opening into clear light as it swings wide)
+    const gapShadow = ctx.createLinearGradient(
+      q.hingeLeft ? q.ax1 : q.ax0,
+      openMinY,
+      q.hingeLeft ? q.ax0 : q.ax1,
+      openMinY
+    );
+    const edgeDark = clamp(0.68 - openFrac * 0.42, 0.22, 0.68);
+    const midDark = clamp(0.38 - openFrac * 0.28, 0.06, 0.38);
+    gapShadow.addColorStop(0, `rgba(20, 11, 5, ${edgeDark.toFixed(3)})`);
+    gapShadow.addColorStop(0.45, `rgba(22, 12, 5, ${midDark.toFixed(3)})`);
+    gapShadow.addColorStop(1, `rgba(22, 12, 5, ${(midDark * 0.85).toFixed(3)})`);
+    ctx.fillStyle = gapShadow;
+    ctx.fillRect(innerX0, innerY0, innerW, innerH);
+
+    // Top lintel shadow under doorframe header
+    const topSh = ctx.createLinearGradient(0, innerY0, 0, innerY0 + openH * 0.16);
+    topSh.addColorStop(0, 'rgba(16, 9, 4, 0.62)');
+    topSh.addColorStop(1, 'rgba(16, 9, 4, 0)');
+    ctx.fillStyle = topSh;
+    ctx.fillRect(innerX0, innerY0, innerW, openH * 0.16);
+
+    // Paint 3D wooden latch-side jamb & top lintel soffit in gouache oak + ink rebate line
+    const jambX = q.hingeLeft ? q.ax1 - jambW : q.ax0;
+    const jGrad = ctx.createLinearGradient(jambX, 0, jambX + jambW, 0);
+    jGrad.addColorStop(0, '#3a2211');
+    jGrad.addColorStop(0.5, '#59361d');
+    jGrad.addColorStop(1, '#2b180b');
+    ctx.fillStyle = jGrad;
+    ctx.fillRect(jambX, openMinY, jambW, openH);
+
+    ctx.fillStyle = '#331d0e';
+    ctx.fillRect(q.ax0, openMinY, openW, lintelH);
+
+    // Oak threshold sill strip at bottom of doorway (no artificial black strokeRect outline!)
+    ctx.strokeStyle = '#4a2c16';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(q.ax0, q.ayBot0 - 1);
+    ctx.lineTo(q.ax1, q.ayBot1 - 1);
     ctx.stroke();
     ctx.restore();
 
-    // Soft cast shadow on the floorboards under the swinging door leaf
+    // 2. Soft Feathered Perspective Floor Daylight Wash (reaches exact 0.000 alpha in all directions — ZERO rectangular edge!)
+    if (spillIntensity > 0.01) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const inwardShift = q.hingeLeft ? openW * 0.25 : -openW * 0.25;
+      const spX = lerp(q.fx0, q.fx, 0.45) + inwardShift;
+      const spY = lerp(q.fBot0, q.fBot, 0.5) + 18;
+      const spR = Math.max(78, openW * (1.35 + openFrac * 0.85));
+      const rgb = door.kind === 'portal-galaxy'
+        ? '168, 200, 255'
+        : (door.kind === 'portal-mountain' ? '232, 242, 255' : '255, 224, 152');
+      const peakA = clamp((0.15 + 0.14 * openFrac) * spillIntensity, 0, 0.26);
+      ctx.translate(spX, spY);
+      ctx.scale(1, 0.54);
+      const spillG = ctx.createRadialGradient(0, 0, 3, 0, 0, spR);
+      spillG.addColorStop(0, `rgba(${rgb}, ${peakA.toFixed(3)})`);
+      spillG.addColorStop(0.38, `rgba(${rgb}, ${(peakA * 0.40).toFixed(3)})`);
+      spillG.addColorStop(0.72, `rgba(${rgb}, ${(peakA * 0.08).toFixed(3)})`);
+      spillG.addColorStop(1, `rgba(${rgb}, 0)`);
+      ctx.fillStyle = spillG;
+      ctx.fillRect(-spR, -spR, spR * 2, spR * 2);
+      ctx.restore();
+    }
+
+    // Soft blurred contact shadow directly beneath the swinging door's bottom edge
     ctx.save();
-    ctx.fillStyle = `rgba(38, 22, 10, ${(0.20 * swingEase).toFixed(3)})`;
+    ctx.filter = 'blur(6px)';
+    ctx.strokeStyle = `rgba(20, 11, 4, ${(0.34 * clamp(q.sinA * 1.4, 0.15, 1)).toFixed(3)})`;
+    ctx.lineWidth = 8 + 5 * q.sinA;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(q.hx, q.hBot);
-    ctx.lineTo(q.fx0, q.fBot0);
-    ctx.lineTo(q.fx, q.fBot);
-    ctx.closePath();
-    ctx.fill();
+    ctx.moveTo(q.hx, q.hBot + 2);
+    ctx.lineTo(q.fx, q.fBot + 3);
+    ctx.stroke();
     ctx.restore();
 
-    // 3.5px solid walnut wood-stile thickness on the swinging latch edge
-    const edgeShift = q.hingeLeft ? -3.4 * swingEase : 3.4 * swingEase;
+    // 3. 3D Bevelled Walnut Door-Stile Thickness Edge + Mortise Brass Latch Plate along (fx, fTop)..(fx, fBot)
+    const stileW = clamp(openW * 0.115 * q.sinA, 2.2, 15);
+    const edgeOff = q.hingeLeft ? stileW : -stileW;
     ctx.save();
-    ctx.fillStyle = '#56341d';
-    ctx.strokeStyle = '#2b1d14';
-    ctx.lineWidth = 1.2;
+    const stileG = ctx.createLinearGradient(q.fx, q.fTop, q.fx + edgeOff, q.fTop);
+    stileG.addColorStop(0, '#6a4122');
+    stileG.addColorStop(0.55, '#84542f');
+    stileG.addColorStop(1, '#442814');
+    ctx.fillStyle = stileG;
+    ctx.strokeStyle = '#241409';
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(q.fx, q.fTop);
-    ctx.lineTo(q.fx + edgeShift, q.fTop);
-    ctx.lineTo(q.fx + edgeShift, q.fBot);
+    ctx.lineTo(q.fx + edgeOff, q.fTop + 1.5);
+    ctx.lineTo(q.fx + edgeOff, q.fBot - 1.5);
     ctx.lineTo(q.fx, q.fBot);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+
+    // Mortise brass latch faceplate & bolt on the door's thickness edge
+    if (stileW >= 4.5) {
+      const latchY = lerp(q.fTop, q.fBot, 0.54);
+      const latchH = Math.max(12, (q.fBot - q.fTop) * 0.065);
+      ctx.fillStyle = '#d7a84e';
+      ctx.strokeStyle = '#241409';
+      ctx.lineWidth = 1.1;
+      const lx = Math.min(q.fx, q.fx + edgeOff) + stileW * 0.18;
+      ctx.fillRect(lx, latchY - latchH * 0.5, stileW * 0.64, latchH);
+      ctx.strokeRect(lx, latchY - latchH * 0.5, stileW * 0.64, latchH);
+    }
     ctx.restore();
 
-    const shade = swingEase > 0.05 ? `rgba(34, 20, 10, ${(0.15 * swingEase).toFixed(3)})` : null;
-    drawPerspectiveDoorLeaf(sprite, q, shade);
+    // 4. Perspective-Correct Bilinear Triangle Mesh Door Face (8x6 grid inside smooth outer polygon clip — ZERO sawtooth!)
+    if (Math.abs(q.fx - q.hx) >= 1.5) {
+      const leftX = q.hingeLeft ? q.hx : q.fx;
+      const rightX = q.hingeLeft ? q.fx : q.hx;
+      const leftTop = q.hingeLeft ? q.hTop : q.fTop;
+      const rightTop = q.hingeLeft ? q.fTop : q.hTop;
+      const leftBot = q.hingeLeft ? q.hBot : q.fBot;
+      const rightBot = q.hingeLeft ? q.fBot : q.hBot;
+      const doorArchPad = lf.arched ? ((leftBot - leftTop) * 0.14) : 0;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(leftX, leftTop);
+      if (lf.arched) {
+        ctx.quadraticCurveTo((leftX + rightX) * 0.5, Math.min(leftTop, rightTop) - doorArchPad * 1.15, rightX, rightTop);
+      } else {
+        ctx.lineTo(rightX, rightTop);
+      }
+      ctx.lineTo(rightX, rightBot);
+      ctx.lineTo(leftX, leftBot);
+      ctx.closePath();
+      ctx.clip();
+
+      const NX = 8;
+      const NY = 6;
+      const srcTopL = sprite.lyTop0 - (lf.arched ? sprite.archPad : 0);
+      const srcTopR = sprite.lyTop1 - (lf.arched ? sprite.archPad : 0);
+      const dstTopL = leftTop - doorArchPad;
+      const dstTopR = rightTop - doorArchPad;
+
+      for (let ix = 0; ix < NX; ix++) {
+        const ax = ix / NX;
+        const bx = (ix + 1) / NX;
+        const uL = ax * sprite.cw;
+        const uR = bx * sprite.cw;
+
+        const sTL = lerp(srcTopL, srcTopR, ax);
+        const sTR = lerp(srcTopL, srcTopR, bx);
+        const sBL = lerp(sprite.lyBot0, sprite.lyBot1, ax);
+        const sBR = lerp(sprite.lyBot0, sprite.lyBot1, bx);
+
+        const dXL = lerp(leftX, rightX, ax);
+        const dXR = lerp(leftX, rightX, bx);
+        const dTL = lerp(dstTopL, dstTopR, ax);
+        const dTR = lerp(dstTopL, dstTopR, bx);
+        const dBL = lerp(leftBot, rightBot, ax);
+        const dBR = lerp(leftBot, rightBot, bx);
+
+        for (let iy = 0; iy < NY; iy++) {
+          const ay = iy / NY;
+          const by = (iy + 1) / NY;
+
+          const v00 = lerp(sTL, sBL, ay);
+          const v10 = lerp(sTR, sBR, ay);
+          const v01 = lerp(sTL, sBL, by);
+          const v11 = lerp(sTR, sBR, by);
+
+          const y00 = lerp(dTL, dBL, ay);
+          const y10 = lerp(dTR, dBR, ay);
+          const y01 = lerp(dTL, dBL, by);
+          const y11 = lerp(dTR, dBR, by);
+
+          drawTexturedTri(sprite.canvas, uL, v00, uR, v10, uR, v11, dXL, y00, dXR, y10, dXR, y11);
+          drawTexturedTri(sprite.canvas, uL, v00, uR, v11, uL, v01, dXL, y00, dXR, y11, dXL, y01);
+        }
+      }
+
+      // Progressive directional darkening across the door face as it turns away from the room light
+      const turnShade = ctx.createLinearGradient(q.hx, 0, q.fx, 0);
+      const hDark = clamp(0.42 * q.sinA, 0, 0.44);
+      const fDark = clamp(0.22 * q.sinA, 0, 0.26);
+      turnShade.addColorStop(0, `rgba(22, 12, 5, ${hDark.toFixed(3)})`);
+      turnShade.addColorStop(0.85, `rgba(26, 15, 7, ${fDark.toFixed(3)})`);
+      turnShade.addColorStop(1, `rgba(255, 234, 180, ${(0.08 * q.sinA).toFixed(3)})`);
+      ctx.fillStyle = turnShade;
+      ctx.fillRect(Math.min(leftX, rightX) - 2, Math.min(leftTop, rightTop) - doorArchPad - 4, Math.abs(rightX - leftX) + 4, Math.max(leftBot, rightBot) - Math.min(leftTop, rightTop) + doorArchPad + 8);
+      ctx.restore();
+
+      // Hand-inked gouache sepia contour along top, free swinging stile, and bottom ONLY (no line down hinge axis q.hx!)
+      ctx.save();
+      ctx.strokeStyle = `rgba(36, 20, 9, ${clamp(0.32 + 0.45 * q.sinA, 0.32, 0.76).toFixed(3)})`;
+      ctx.lineWidth = 1.4;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(q.hx, q.hTop);
+      if (lf.arched) {
+        ctx.quadraticCurveTo((leftX + rightX) * 0.5, Math.min(leftTop, rightTop) - doorArchPad * 1.15, q.fx, q.fTop);
+      } else {
+        ctx.lineTo(q.fx, q.fTop);
+      }
+      ctx.lineTo(q.fx, q.fBot);
+      ctx.lineTo(q.hx, q.hBot);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawIsometricHingedDoor(roomImg, dr, door, destImg, progress) {
+    const lf = door.leaf;
+    if (!lf) return;
+    const swingEase = 1 - Math.pow(1 - Math.min(1, progress * 1.12), 2.5);
+    const maxAngle = lf.maxAngle || 1.18;
+    renderHeavyWoodenDoor(roomImg, dr, door, destImg, swingEase * maxAngle, swingEase);
   }
 
   function drawDoorAjarPreview(roomImg, dr, door, focusVal, pressVal) {
     const lf = door.leaf;
     if (!lf) return;
-    const sprite = getDoorLeafSprite(roomImg, door);
-    // ~24 deg ajar on hover, ~36 deg ajar on press so the glowing threshold crack is unmistakable
-    const ajarFrac = clamp(0.34 * focusVal + 0.18 * pressVal, 0, 0.54);
+    // Heavy door cracked clearly ajar (~24 deg on hover, ~34 deg on press) revealing recessed jamb, 3D stile edge & vista
+    const ajarFrac = clamp(0.35 * focusVal + 0.16 * pressVal, 0, 0.52);
     const maxAngle = lf.maxAngle || 1.18;
-    const q = computeSwungDoorQuad(dr, lf, ajarFrac * maxAngle);
-    const archScreenPad = lf.arched ? (q.ayBot0 - q.ayTop0) * 0.14 : 0;
-
-    // 1. Warm threshold glow inside the narrow doorway crack
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(q.ax0, q.ayTop0);
-    if (lf.arched) {
-      ctx.quadraticCurveTo((q.ax0 + q.ax1) * 0.5, Math.min(q.ayTop0, q.ayTop1) - archScreenPad * 1.15, q.ax1, q.ayTop1);
-    } else {
-      ctx.lineTo(q.ax1, q.ayTop1);
-    }
-    ctx.lineTo(q.ax1, q.ayBot1);
-    ctx.lineTo(q.ax0, q.ayBot0);
-    ctx.closePath();
-    ctx.clip();
-
-    const grad = ctx.createLinearGradient(q.ax0, (q.ayTop0 + q.ayBot0) * 0.5, q.ax1, (q.ayTop1 + q.ayBot1) * 0.5);
-    if (door.kind === 'portal-galaxy') {
-      grad.addColorStop(0, '#141d3d');
-      grad.addColorStop(0.5, '#2b3e78');
-      grad.addColorStop(1, '#f3cf82');
-    } else if (door.kind === 'portal-mountain') {
-      grad.addColorStop(0, '#a8cce6');
-      grad.addColorStop(0.6, '#e7f2fa');
-      grad.addColorStop(1, '#fff3cf');
-    } else {
-      grad.addColorStop(0, '#4f3119');
-      grad.addColorStop(0.55, '#c78c42');
-      grad.addColorStop(1, '#ffe8aa');
-    }
-    ctx.fillStyle = grad;
-    ctx.fillRect(q.ax0 - 6, Math.min(q.ayTop0, q.ayTop1) - archScreenPad - 6, (q.ax1 - q.ax0) + 12, (Math.max(q.ayBot0, q.ayBot1) - Math.min(q.ayTop0, q.ayTop1)) + archScreenPad + 12);
-    ctx.restore();
-
-    // 2. Warm golden light beam spilling onto the oak floorboards right outside the latch crack
-    ctx.save();
-    ctx.globalCompositeOperation = 'screen';
-    const spillGrad = ctx.createRadialGradient(q.fx0, q.fBot0, 2, q.fx0, q.fBot0, Math.abs(q.ax1 - q.ax0) * 1.45);
-    const spillColor = door.kind === 'portal-galaxy'
-      ? `rgba(186, 212, 255, ${(0.48 * focusVal + 0.18 * pressVal).toFixed(3)})`
-      : `rgba(255, 234, 166, ${(0.52 * focusVal + 0.18 * pressVal).toFixed(3)})`;
-    spillGrad.addColorStop(0, spillColor);
-    spillGrad.addColorStop(1, 'rgba(255, 232, 162, 0)');
-    ctx.fillStyle = spillGrad;
-    ctx.beginPath();
-    ctx.ellipse(q.fx0, q.fBot0 + 4, Math.abs(q.ax1 - q.ax0) * 1.35, Math.abs(q.ax1 - q.ax0) * 0.58, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // 3. Soft cast shadow under the cracked door leaf
-    ctx.save();
-    ctx.fillStyle = `rgba(34, 19, 8, ${(0.18 * focusVal + 0.08 * pressVal).toFixed(3)})`;
-    ctx.beginPath();
-    ctx.moveTo(q.hx, q.hBot);
-    ctx.lineTo(q.fx0, q.fBot0);
-    ctx.lineTo(q.fx, q.fBot);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-
-    // 4. Perspective-projected ajar wooden door leaf
-    drawPerspectiveDoorLeaf(sprite, q, `rgba(255, 236, 178, ${(0.11 * focusVal).toFixed(3)})`);
+    const destImg = loadedImageObjects.get(getDoorDestUrl(door)) || null;
+    renderHeavyWoodenDoor(roomImg, dr, door, destImg, ajarFrac * maxAngle, clamp(0.78 * focusVal + 0.22 * pressVal, 0, 1));
   }
 
   function drawCanvasFocusEffects(rec, dr, vw, vh, isFloorplan) {
@@ -1621,60 +1810,59 @@ async function initHouseV7() {
 
     let animActive = focusAnimating;
 
-    // Helper: on tall portrait viewports where dh < vh, extend painted architectural timber/floorboard surround
-    // seamlessly to top & bottom edges with warm candlelit vignette — ZERO flat beige void!
-    function drawPaintedSceneWithSurround(img, dr, isFloorplan) {
-      const iw = img.naturalWidth || IMG_W;
-      const ih = img.naturalHeight || IMG_H;
+    // Helper: rooms fill 100% full-bleed (dr.dy <= 0); on tall portrait 0.5x floorplan where all 4 rooms fit across 390px,
+    // paint warm sunlit gouache walnut drafting-table planks above & below (never stretching the house roof peak!)
+    function drawPaintedSceneWithSurround(img, dr) {
       if (dr.dy > 1 || dr.dy + dr.dh < vh - 1) {
-        // Painted wood / rafter surround stretched from top & bottom architectural bands of the gouache painting
-        const coverSc = Math.max(vw / iw, vh / ih);
-        const bgW = iw * coverSc;
-        const bgH = ih * coverSc;
-        const bgX = vw * 0.5 - state.panX * bgW;
-        const bgY = (vh - bgH) * 0.5;
-        ctx.save();
-        ctx.filter = isFloorplan
-          ? 'blur(12px) brightness(0.46) saturate(0.88)'
-          : 'blur(14px) brightness(0.44) saturate(0.90)';
-        ctx.drawImage(img, bgX, bgY, bgW, bgH);
-        ctx.restore();
+        const wg = ctx.createLinearGradient(0, 0, vw, vh);
+        wg.addColorStop(0, '#6e4727');
+        wg.addColorStop(0.35, '#865934');
+        wg.addColorStop(0.65, '#7c502d');
+        wg.addColorStop(1, '#59371d');
+        ctx.fillStyle = wg;
+        ctx.fillRect(0, 0, vw, vh);
 
-        // Warm walnut moulding shadow above & below the sharp painted stage
-        const topShade = ctx.createLinearGradient(0, 0, 0, Math.max(24, dr.dy + 16));
-        topShade.addColorStop(0, 'rgba(18, 10, 5, 0.62)');
-        topShade.addColorStop(0.75, 'rgba(28, 16, 8, 0.28)');
-        topShade.addColorStop(1, 'rgba(28, 16, 8, 0)');
-        ctx.fillStyle = topShade;
-        ctx.fillRect(0, 0, vw, Math.max(24, dr.dy + 16));
-
-        const botStart = Math.min(vh - 24, dr.dy + dr.dh - 16);
-        const botShade = ctx.createLinearGradient(0, botStart, 0, vh);
-        botShade.addColorStop(0, 'rgba(28, 16, 8, 0)');
-        botShade.addColorStop(0.25, 'rgba(28, 16, 8, 0.28)');
-        botShade.addColorStop(1, 'rgba(18, 10, 5, 0.66)');
-        ctx.fillStyle = botShade;
-        ctx.fillRect(0, botStart, vw, vh - botStart);
+        // Subtle hand-painted walnut plank grain lines & joints across the drafting table
+        ctx.strokeStyle = 'rgba(42, 24, 10, 0.22)';
+        ctx.lineWidth = 1.2;
+        for (let py = 28; py < vh; py += 54) {
+          ctx.beginPath();
+          ctx.moveTo(0, py);
+          ctx.bezierCurveTo(vw * 0.33, py + 3, vw * 0.66, py - 3, vw, py + 1);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(255, 224, 166, 0.08)';
+        for (let py = 14; py < vh; py += 27) {
+          ctx.beginPath();
+          ctx.moveTo(0, py);
+          ctx.quadraticCurveTo(vw * 0.5, py + 4, vw, py - 1);
+          ctx.stroke();
+        }
       }
 
       ctx.drawImage(img, dr.dx, dr.dy, dr.dw, dr.dh);
 
-      // Subtle painted brass trim & soft depth shadow framing top/bottom edges on portrait phones
+      // Soft feathered walnut-table blend over the top/bottom join on portrait 0.5x map
       if (dr.dy > 2) {
-        ctx.strokeStyle = 'rgba(207, 160, 72, 0.42)';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(0, dr.dy);
-        ctx.lineTo(vw, dr.dy);
-        ctx.moveTo(0, dr.dy + dr.dh);
-        ctx.lineTo(vw, dr.dy + dr.dh);
-        ctx.stroke();
+        const joinTop = ctx.createLinearGradient(0, dr.dy - 14, 0, dr.dy + 18);
+        joinTop.addColorStop(0, '#7c512e');
+        joinTop.addColorStop(0.45, 'rgba(124, 81, 46, 0.65)');
+        joinTop.addColorStop(1, 'rgba(124, 81, 46, 0)');
+        ctx.fillStyle = joinTop;
+        ctx.fillRect(0, dr.dy - 14, vw, 32);
+
+        const botEdge = dr.dy + dr.dh;
+        const joinBot = ctx.createLinearGradient(0, botEdge - 18, 0, botEdge + 14);
+        joinBot.addColorStop(0, 'rgba(116, 74, 42, 0)');
+        joinBot.addColorStop(0.55, 'rgba(116, 74, 42, 0.65)');
+        joinBot.addColorStop(1, '#6f4727');
+        ctx.fillStyle = joinBot;
+        ctx.fillRect(0, botEdge - 18, vw, 32);
       }
 
-      // Gentle ambient storybook corner vignette so every viewport reads as a candlelit scene
-      const vig = ctx.createRadialGradient(vw * 0.5, vh * 0.5, Math.min(vw, vh) * 0.36, vw * 0.5, vh * 0.5, Math.hypot(vw, vh) * 0.56);
+      const vig = ctx.createRadialGradient(vw * 0.5, vh * 0.5, Math.min(vw, vh) * 0.40, vw * 0.5, vh * 0.5, Math.hypot(vw, vh) * 0.58);
       vig.addColorStop(0, 'rgba(24, 14, 7, 0)');
-      vig.addColorStop(1, 'rgba(20, 11, 5, 0.24)');
+      vig.addColorStop(1, 'rgba(24, 14, 7, 0.18)');
       ctx.fillStyle = vig;
       ctx.fillRect(0, 0, vw, vh);
     }
