@@ -97,7 +97,78 @@ test('launched House homepage at / and /zh/ includes SEO, classic overview, hidd
     assert.ok(html.includes(`/assets/lab/${expectedBundles[num]}.js`));
   }
   const labHouseHtml = await fs.readFile(path.join(siteDir, 'lab/house/index.html'), 'utf8');
-  assert.equal(load(labHouseHtml)('meta[name="robots"]').attr('content'), 'noindex, nofollow');
+  const $v7 = load(labHouseHtml);
+  assert.equal($v7('meta[name="robots"]').attr('content'), 'noindex, nofollow');
+  assert.equal($v7('h1').length, 1);
+  assert.equal($v7('canvas#v7-canvas').length, 1);
+  assert.equal($v7('dialog').length, 0, '/lab/house/ v7 must have zero modal dialogs');
+  assert.equal($v7('.house-dock, .house-tuanzi-bubble, #house-bubble-avatar').length, 0, '/lab/house/ v7 must have zero bottom bar or bun mascot');
+  assert.equal($v7('#v7-sound-btn').attr('aria-pressed'), 'false', '/lab/house/ v7 sound must be muted by default');
+  assert.ok(labHouseHtml.includes('/assets/lab/v7/house-v7.js'));
+  assert.ok(labHouseHtml.includes('/assets/lab/v7/house-v7.css'));
+
+  const v7FallbackLinks = new Set($v7('#house-text-fallback a').map((_, a) => $v7(a).attr('href')).get());
+  for (const item of catalogJson.items) {
+    assert.ok(v7FallbackLinks.has(item.primaryLink.url), `/lab/house/ v7 text fallback must link ${item.id}`);
+  }
+
+  // Root homepage must remain untouched on v6 until owner approves switching root
+  const rootIndexHtml = await fs.readFile(path.join(siteDir, 'index.html'), 'utf8');
+  assert.equal(rootIndexHtml.includes('/assets/lab/v7/'), false, 'Launched root homepage must stay untouched while v7 lives on /lab/house/');
+
+  const houseV7Data = JSON.parse(await fs.readFile(path.join(siteDir, 'lab/house-v7-data.json'), 'utf8'));
+  assert.equal(houseV7Data.version, 7);
+  assert.equal(houseV7Data.floorplanArt, '/assets/lab/v7/art/floorplan-v7.webp');
+  await fs.access(path.join(siteDir, 'assets/lab/v7/art/floorplan-v7.webp'));
+  await fs.access(path.join(siteDir, 'assets/lab/v7/art/station-papers-lower.webp'));
+  assert.deepEqual(houseV7Data.rooms.map((r) => r.id), ['study', 'workshop', 'studio', 'factory']);
+  for (const rm of houseV7Data.rooms) {
+    assert.ok(rm.floorplanBox?.w > 0 && rm.floorplanBox?.h > 0, `Room ${rm.id} must define unified floorplanBox`);
+    assert.ok(rm.doors.length >= 2, `Room ${rm.id} must have connecting interior/portal doors`);
+    for (const door of rm.doors) {
+      assert.ok(typeof door.leaf?.x0 === 'number' && typeof door.leaf?.x1 === 'number' && door.leaf?.hinge, `Door ${door.id} must define isometric hinged leaf coordinates`);
+    }
+  }
+  // Every Study station must have its own 1-to-1 dedicated close-up illustration (no shared desk art)
+  const studyStations = houseV7Data.stations.filter((s) => s.room === 'study');
+  assert.equal(new Set(studyStations.map((s) => s.art)).size, studyStations.length, 'Every Study station must have unique artwork');
+  const papersStation = studyStations.find((s) => s.id === 'study-papers-cabinet');
+  assert.equal(papersStation?.artAlt, '/assets/lab/v7/art/station-papers-lower.webp', 'Papers cabinet must provide lower-open drawer artwork');
+  assert.equal(studyStations.at(-1)?.id, 'study-hidden-diary', 'Secret diary must be last in Study station order');
+  assert.equal(studyStations.at(-1)?.title.en, 'Window-Bench Wainscot Panel');
+  for (const fsSt of houseV7Data.stations.filter((s) => s.room === 'factory')) {
+    assert.equal(fsSt.art, '/assets/lab/v7/art/station-factory.webp', 'Factory stations must use dedicated factory scene');
+  }
+  // Sound button must not carry a mismatched aria-label that overrides visible text
+  assert.equal($v7('#v7-sound-btn').attr('aria-label'), undefined);
+
+  assert.equal(houseV7Data.publishedPapers.length, 5);
+  assert.equal(houseV7Data.workingPapers.length, 5);
+  assert.equal(houseV7Data.races.length, 9);
+  assert.equal(houseV7Data.races.filter((r) => r.isTriathlon).length, 1, 'Only Caofeidian in sports.json is a triathlon');
+  assert.equal(houseV7Data.travelPins.length, 12);
+  assert.ok(houseV7Data.ownerSupplyChecklist.length >= 6);
+
+  // Forbid invented races, gray-sea painting misattribution, invented podcast quotes, 6/7/3 schedule split, internal authoring notes, and checkmark dingbats in v7 visitor files
+  const v7BundlePaths = [
+    path.join(siteDir, 'lab/house/index.html'),
+    path.join(siteDir, 'lab/house-v7-data.json'),
+    path.join(siteDir, 'assets/lab/v7/house-v7.js'),
+    path.join(siteDir, 'assets/lab/v7/mountain-portal.js'),
+    path.join(siteDir, 'assets/lab/v7/globe-portal.js'),
+    path.join(siteDir, 'assets/lab/v7/stations-study-workshop.js'),
+    path.join(siteDir, 'assets/lab/v7/stations-studio-factory.js'),
+  ];
+  for (const vp of v7BundlePaths) {
+    const vtxt = await fs.readFile(vp, 'utf8');
+    assert.equal(/Beijing Changping|北京昌平|gray-sea\.webp|02:08\.6|Host intro \(monkey\)|Human 6 · Agent 7|✓/i.test(vtxt), false, `Forbidden non-source fact or dingbat in ${path.relative(siteDir, vp)}`);
+    if (!vp.endsWith('house-v7-data.json')) {
+      assert.equal(/sports\.json|papers\.json|owner checklist|Owner Supply|Owner Gap|awaiting owner|awaiting author|draft:\s*true|待作者/i.test(vtxt), false, `Forbidden internal/authoring note in visitor bundle ${path.relative(siteDir, vp)}`);
+    }
+    if (!vp.endsWith('house-v7-data.json') && !vp.endsWith('index.html')) {
+      assert.equal(/Ninghai|Xiamen|Shenzhen/.test(vtxt), false, `Forbidden non-sports.json race in ${path.relative(siteDir, vp)}`);
+    }
+  }
 
   // Verify data gaps stay in data while UI renderers filter them out and never render broken/placeholder copy
   assert.deepEqual(houseData.rooms.map((r) => r.id), ['study', 'sports', 'fun']);
@@ -138,6 +209,14 @@ test('launched House homepage at / and /zh/ includes SEO, classic overview, hidd
     path.join(siteDir, 'assets/lab/house-room-study.js'),
     path.join(siteDir, 'assets/lab/house-room-sports.js'),
     path.join(siteDir, 'assets/lab/house-room-fun.js'),
+    path.join(siteDir, 'lab/house-v7-data.json'),
+    path.join(siteDir, 'assets/lab/v7/house-v7.css'),
+    path.join(siteDir, 'assets/lab/v7/house-v7.js'),
+    path.join(siteDir, 'assets/lab/v7/sfx.js'),
+    path.join(siteDir, 'assets/lab/v7/globe-portal.js'),
+    path.join(siteDir, 'assets/lab/v7/mountain-portal.js'),
+    path.join(siteDir, 'assets/lab/v7/stations-study-workshop.js'),
+    path.join(siteDir, 'assets/lab/v7/stations-studio-factory.js'),
   ];
   for (const fp of houseFilesToScan) {
     const content = await fs.readFile(fp, 'utf8');

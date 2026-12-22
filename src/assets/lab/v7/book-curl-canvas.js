@@ -1,0 +1,1028 @@
+// High-DPI 2D Canvas Flexible Book Page-Curl & Letterpress Typesetting Engine
+// - True curved cylindrical/elastica paper bend (arch crest, curved foreshortening, specular paper highlight,
+//   deep roll crease shadow, and soft feathered cast shadows onto both underlying pages — never a flat skewed parallelogram)
+// - Clipped strictly to the open book's perspective page silhouette so text never bleeds or peeks outside the book
+// - Classic small-scale book letterpress typography in warm iron-gall sepia ink with synchronized accessible <a> & dog-ear buttons
+
+import { escapeHtml } from '../lab-common.js';
+
+function clamp(v, lo, hi) {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function lerp(a, b, t) {
+  return a + (b - a) * t;
+}
+
+function wrapTextLines(ctx, text, maxWidth) {
+  if (!text) return [];
+  const paragraphs = String(text).split(/\n+/);
+  const lines = [];
+  for (const para of paragraphs) {
+    const tokens = para.match(/[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]|[^\s\u4e00-\u9fff]+|\s+/g) || [];
+    let cur = '';
+    for (const tok of tokens) {
+      if (/^\s+$/.test(tok)) {
+        if (cur && !cur.endsWith(' ')) cur += ' ';
+        continue;
+      }
+      const next = cur + tok;
+      if (cur && ctx.measureText(next).width > maxWidth) {
+        lines.push(cur.trimEnd());
+        cur = tok;
+      } else {
+        cur = next;
+      }
+    }
+    if (cur.trim()) lines.push(cur.trimEnd());
+  }
+  return lines;
+}
+
+function drawPaperTexture(g, w, h, side, { transparentBase = false, ruled = false } = {}) {
+  g.clearRect(0, 0, w, h);
+  if (!transparentBase) {
+    const bg = g.createLinearGradient(0, 0, w, 0);
+    if (side === 'left') {
+      bg.addColorStop(0, '#eadbc0');
+      bg.addColorStop(0.14, '#f5ecda');
+      bg.addColorStop(0.86, '#f7f0df');
+      bg.addColorStop(1, '#e4d5b9');
+    } else {
+      bg.addColorStop(0, '#e4d5b9');
+      bg.addColorStop(0.14, '#f7f0df');
+      bg.addColorStop(0.86, '#f5ecda');
+      bg.addColorStop(1, '#eadbc0');
+    }
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+
+    // Subtle warm cotton fiber mottling
+    const wash = g.createRadialGradient(w * 0.45, h * 0.35, 10, w * 0.5, h * 0.5, Math.max(w, h) * 0.75);
+    wash.addColorStop(0, 'rgba(255, 252, 244, 0.24)');
+    wash.addColorStop(1, 'rgba(166, 134, 92, 0.08)');
+    g.fillStyle = wash;
+    g.fillRect(0, 0, w, h);
+  }
+
+  if (ruled) {
+    g.strokeStyle = 'rgba(154, 126, 90, 0.22)';
+    g.lineWidth = 1;
+    const step = Math.max(18, Math.round(h * 0.068));
+    for (let y = Math.round(h * 0.16); y < h * 0.88; y += step) {
+      g.beginPath();
+      g.moveTo(w * 0.10, y);
+      g.lineTo(w * 0.90, y);
+      g.stroke();
+    }
+  }
+}
+
+function renderBookPageOffscreen(pageSpec, {
+  pw,
+  ph,
+  dpr,
+  side,
+  folio,
+  isZh,
+  linkLabel,
+  canTurn,
+  transparentBase,
+  ruled,
+  perspectiveTaper,
+}) {
+  const c = document.createElement('canvas');
+  c.width = Math.max(64, Math.round(pw * dpr));
+  c.height = Math.max(64, Math.round(ph * dpr));
+  const g = c.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  drawPaperTexture(g, pw, ph, side, { transparentBase, ruled });
+
+  // Generous book-printed margins (extra outer top inset when overlaid on perspective desk book)
+  const taperPad = perspectiveTaper ? pw * 0.085 : 0;
+  const padOuter = Math.round(pw * 0.115 + taperPad);
+  const padInner = Math.round(pw * 0.105);
+  const padLeft = side === 'left' ? padOuter : padInner;
+  const padRight = side === 'right' ? padOuter : padInner;
+  const padTop = Math.round(ph * (perspectiveTaper ? 0.115 : 0.095));
+  const padBot = Math.round(ph * (perspectiveTaper ? 0.125 : 0.095));
+  const textW = Math.max(80, pw - padLeft - padRight);
+
+  const compact = pw < 210;
+  const kickerSize = compact ? 8.2 : 9.2;
+  const titleSize = compact ? 12.2 : 14.4;
+  const subSize = compact ? 10.2 : 11.4;
+  const bodySize = compact ? 10.4 : 12.0;
+  const folioSize = compact ? 9.2 : 10.2;
+
+  let curY = padTop;
+
+  // 1. Small-caps letterpress running header
+  const kicker = (pageSpec?.kicker ? pageSpec.kicker[isZh ? 'zh' : 'en'] : (pageSpec?.date || '')).trim();
+  if (kicker) {
+    g.font = `700 ${kickerSize}px ui-monospace, "SFMono-Regular", Menlo, monospace`;
+    g.fillStyle = '#7b2916';
+    const kLines = wrapTextLines(g, kicker.toUpperCase(), textW).slice(0, 2);
+    for (const kl of kLines) {
+      curY += kickerSize * 1.15;
+      g.fillText(kl, padLeft, curY);
+    }
+    curY += 6;
+  }
+
+  // 2. Classic book-scale chapter heading (never oversized web h2)
+  const heading = ((pageSpec?.heading || pageSpec?.title)?.[isZh ? 'zh' : 'en'] || '').trim();
+  if (heading) {
+    g.font = `700 ${titleSize}px "Newsreader", Georgia, "Songti SC", serif`;
+    g.fillStyle = '#281a11';
+    const hLines = wrapTextLines(g, heading, textW).slice(0, 3);
+    for (const hl of hLines) {
+      curY += titleSize * 1.26;
+      g.fillText(hl, padLeft, curY);
+    }
+    // Fine printer's rule ornament
+    curY += 7;
+    g.strokeStyle = 'rgba(84, 56, 34, 0.34)';
+    g.lineWidth = 0.9;
+    g.beginPath();
+    g.moveTo(padLeft, curY);
+    g.lineTo(padLeft + Math.min(44, textW * 0.35), curY);
+    g.stroke();
+    curY += 5;
+  }
+
+  // 3. Italic deck / author subline
+  const sub = (pageSpec?.sub?.[isZh ? 'zh' : 'en'] || '').trim();
+  if (sub) {
+    g.font = `italic 500 ${subSize}px "Newsreader", Georgia, serif`;
+    g.fillStyle = '#5a4332';
+    const sLines = wrapTextLines(g, sub, textW).slice(0, 2);
+    for (const sl of sLines) {
+      curY += subSize * 1.34;
+      g.fillText(sl, padLeft, curY);
+    }
+    curY += 4;
+  }
+
+  // 4. Printed iron-gall body prose
+  const body = (pageSpec?.body?.[isZh ? 'zh' : 'en'] || '').trim();
+  const maxBodyBottom = ph - padBot - (pageSpec?.url ? 28 : 14);
+  if (body) {
+    g.font = `400 ${bodySize}px "Newsreader", Georgia, "Songti SC", serif`;
+    g.fillStyle = '#312015';
+    const bLines = wrapTextLines(g, body, textW);
+    const lh = bodySize * 1.54;
+    for (const bl of bLines) {
+      if (curY + lh > maxBodyBottom) break;
+      curY += lh;
+      g.fillText(bl, padLeft, curY);
+    }
+  }
+
+  // 5. Subtle printed colophon reference (backed by accessible DOM <a> when resting)
+  let linkRect = null;
+  if (pageSpec?.url) {
+    const lbl = linkLabel || (isZh ? '查阅全文' : 'Read full note');
+    g.font = `italic 600 ${compact ? 10 : 11.2}px "Newsreader", Georgia, serif`;
+    g.fillStyle = '#1b4a56';
+    const ly = Math.min(ph - padBot - 16, curY + 18);
+    const lw = Math.min(textW, g.measureText(lbl).width);
+    g.fillText(lbl, padLeft, ly);
+    g.strokeStyle = 'rgba(27, 74, 86, 0.45)';
+    g.lineWidth = 0.8;
+    g.beginPath();
+    g.moveTo(padLeft, ly + 2);
+    g.lineTo(padLeft + lw, ly + 2);
+    g.stroke();
+    linkRect = {
+      url: pageSpec.url,
+      label: lbl.replace(/\s*→$/, ''),
+      x: padLeft - 4,
+      y: ly - 14,
+      w: lw + 10,
+      h: 22,
+    };
+  }
+
+  // 6. Centered italic book folio
+  if (folio) {
+    g.font = `italic 500 ${folioSize}px "Newsreader", Georgia, serif`;
+    g.fillStyle = '#654d3b';
+    const fw = g.measureText(folio).width;
+    g.fillText(folio, (pw - fw) * 0.5, ph - padBot + 4);
+  }
+
+  // 7. Soft curled corner dog-ear hint on outer bottom corner when turnable
+  if (canTurn) {
+    const cs = compact ? 15 : 19;
+    const cy = ph - padBot + 8;
+    g.save();
+    if (side === 'right') {
+      const cx = pw - padRight * 0.45;
+      g.fillStyle = 'rgba(43, 28, 16, 0.14)';
+      g.beginPath();
+      g.moveTo(cx, cy - cs);
+      g.lineTo(cx - cs * 1.05, cy);
+      g.lineTo(cx, cy);
+      g.closePath();
+      g.fill();
+
+      const cg = g.createLinearGradient(cx - cs, cy - cs, cx, cy);
+      cg.addColorStop(0, '#fbf4e2');
+      cg.addColorStop(0.55, '#e8d5b0');
+      cg.addColorStop(1, '#c8af82');
+      g.fillStyle = cg;
+      g.beginPath();
+      g.moveTo(cx, cy - cs);
+      g.quadraticCurveTo(cx - cs * 0.25, cy - cs * 0.25, cx - cs, cy);
+      g.lineTo(cx - cs * 0.12, cy - cs * 0.12);
+      g.closePath();
+      g.fill();
+    } else {
+      const cx = padLeft * 0.45;
+      g.fillStyle = 'rgba(43, 28, 16, 0.14)';
+      g.beginPath();
+      g.moveTo(cx, cy - cs);
+      g.lineTo(cx + cs * 1.05, cy);
+      g.lineTo(cx, cy);
+      g.closePath();
+      g.fill();
+
+      const cg = g.createLinearGradient(cx + cs, cy - cs, cx, cy);
+      cg.addColorStop(0, '#fbf4e2');
+      cg.addColorStop(0.55, '#e8d5b0');
+      cg.addColorStop(1, '#c8af82');
+      g.fillStyle = cg;
+      g.beginPath();
+      g.moveTo(cx, cy - cs);
+      g.quadraticCurveTo(cx + cs * 0.25, cy - cs * 0.25, cx + cs, cy);
+      g.lineTo(cx + cs * 0.12, cy - cs * 0.12);
+      g.closePath();
+      g.fill();
+    }
+    g.restore();
+  }
+
+  return { canvas: c, linkRect };
+}
+
+function buildBookClipPath(ctx, x0, y0, bw, bh, perspectiveTaper) {
+  const halfW = bw * 0.5;
+  const spX = x0 + halfW;
+  const topIn = perspectiveTaper ? bw * 0.046 : 0;
+  const topSpineDip = perspectiveTaper ? bh * 0.048 : bh * 0.012;
+  const outerDip = perspectiveTaper ? bh * 0.012 : bh * 0.005;
+  const archRise = perspectiveTaper ? bh * 0.016 : bh * 0.008;
+
+  ctx.beginPath();
+  ctx.moveTo(x0 + topIn, y0 + outerDip);
+  ctx.quadraticCurveTo(x0 + halfW * 0.52, y0 - archRise, spX, y0 + topSpineDip);
+  ctx.quadraticCurveTo(spX + halfW * 0.48, y0 - archRise, x0 + bw - topIn, y0 + outerDip);
+  ctx.lineTo(x0 + bw, y0 + bh - outerDip * 0.6);
+  ctx.quadraticCurveTo(spX + halfW * 0.48, y0 + bh - archRise * 1.1, spX, y0 + bh);
+  ctx.quadraticCurveTo(x0 + halfW * 0.52, y0 + bh - archRise * 1.1, x0, y0 + bh - outerDip * 0.6);
+  ctx.closePath();
+}
+
+export function mountCanvasBookSpread(bookRoot, {
+  spreads,
+  getSpreadIdx,
+  setSpreadIdx,
+  isZh,
+  linkLabel = null,
+  sfx,
+  signal,
+  reducedMotion,
+  perspectiveTaper = false,
+  transparentStatic = false,
+  ruled = false,
+  onSpreadChange = null,
+}) {
+  if (!bookRoot || !spreads?.length) return null;
+
+  bookRoot.innerHTML = `
+    <div class="v7-canvas-book-stage" data-canvas-book>
+      <canvas class="v7-book-curl-canvas" aria-hidden="true"></canvas>
+      <div class="v7-book-dom-overlay">
+        <div class="v7-book-links-slot"></div>
+        <span class="v7-sr-only v7-page-folio" data-folio-left></span>
+        <span class="v7-sr-only v7-page-folio" data-folio-right></span>
+        <button type="button" class="v7-dogear-hit is-left" data-curl-dir="-1">
+          <span class="v7-sr-only">${isZh ? '上一页' : 'Previous page'}</span>
+        </button>
+        <button type="button" class="v7-dogear-hit is-right" data-curl-dir="1">
+          <span class="v7-sr-only">${isZh ? '翻页' : 'Turn page'}</span>
+        </button>
+      </div>
+    </div>
+  `;
+
+  const stageEl = bookRoot.querySelector('.v7-canvas-book-stage');
+  const canvas = bookRoot.querySelector('.v7-book-curl-canvas');
+  const ctx = canvas.getContext('2d');
+  const linksSlot = bookRoot.querySelector('.v7-book-links-slot');
+  const folioLeftEl = bookRoot.querySelector('[data-folio-left]');
+  const folioRightEl = bookRoot.querySelector('[data-folio-right]');
+  const btnPrev = bookRoot.querySelector('[data-curl-dir="-1"]');
+  const btnNext = bookRoot.querySelector('[data-curl-dir="1"]');
+
+  // Generous headroom above and below the book block so the diagonal 3D corner arch never clips
+  const ARCH_PAD_TOP = 112;
+  const ARCH_PAD_BOT = 28;
+  let animId = 0;
+  let busy = false;
+  let dragCtx = null;
+  let curlState = null; // { dir: 1|-1, fromIdx, toIdx, progress: 0..1 }
+  let pageCache = null;
+
+  function invalidateCache() {
+    pageCache = null;
+  }
+
+  function ensureLayoutAndCache() {
+    const rect = stageEl.getBoundingClientRect();
+    const bw = Math.max(220, Math.round(rect.width));
+    const bh = Math.max(180, Math.round(rect.height));
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const cw = bw;
+    const ch = bh + ARCH_PAD_TOP + ARCH_PAD_BOT;
+
+    if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
+      canvas.width = Math.round(cw * dpr);
+      canvas.height = Math.round(ch * dpr);
+      canvas.style.width = `${cw}px`;
+      canvas.style.height = `${ch}px`;
+      canvas.style.top = `${-ARCH_PAD_TOP}px`;
+      pageCache = null;
+    }
+
+    const pw = bw * 0.5;
+    const ph = bh;
+    if (!pageCache || pageCache.bw !== bw || pageCache.bh !== bh || pageCache.dpr !== dpr) {
+      const staticSpreads = spreads.map((sp, idx) => ({
+        left: renderBookPageOffscreen(sp.left, {
+          pw, ph, dpr, side: 'left', folio: `p. ${idx * 2 + 1}`, isZh, linkLabel,
+          canTurn: idx > 0, transparentBase: transparentStatic, ruled, perspectiveTaper,
+        }),
+        right: renderBookPageOffscreen(sp.right, {
+          pw, ph, dpr, side: 'right', folio: `p. ${idx * 2 + 2}`, isZh, linkLabel,
+          canTurn: idx < spreads.length - 1, transparentBase: transparentStatic, ruled, perspectiveTaper,
+        }),
+      }));
+      const opaqueSpreads = spreads.map((sp, idx) => ({
+        left: renderBookPageOffscreen(sp.left, {
+          pw, ph, dpr, side: 'left', folio: `p. ${idx * 2 + 1}`, isZh, linkLabel,
+          canTurn: false, transparentBase: false, ruled, perspectiveTaper,
+        }),
+        right: renderBookPageOffscreen(sp.right, {
+          pw, ph, dpr, side: 'right', folio: `p. ${idx * 2 + 2}`, isZh, linkLabel,
+          canTurn: false, transparentBase: false, ruled, perspectiveTaper,
+        }),
+      }));
+      pageCache = { bw, bh, pw, ph, dpr, staticSpreads, opaqueSpreads };
+    }
+    return pageCache;
+  }
+
+  function syncRestingDom() {
+    const k = clamp(getSpreadIdx(), 0, spreads.length - 1);
+    const cache = ensureLayoutAndCache();
+    const cur = cache.staticSpreads[k];
+    const sp = spreads[k];
+
+    folioLeftEl.textContent = `p. ${k * 2 + 1}`;
+    folioRightEl.textContent = `p. ${k * 2 + 2}`;
+    btnPrev.disabled = k <= 0;
+    btnNext.disabled = k >= spreads.length - 1;
+
+    // Expose accessible sr-only headings/text + clickable positioned links
+    const lHead = ((sp.left?.heading || sp.left?.title)?.[isZh ? 'zh' : 'en'] || '').trim();
+    const rHead = ((sp.right?.heading || sp.right?.title)?.[isZh ? 'zh' : 'en'] || '').trim();
+    const lBody = (sp.left?.body?.[isZh ? 'zh' : 'en'] || '').trim();
+    const rBody = (sp.right?.body?.[isZh ? 'zh' : 'en'] || '').trim();
+
+    const linkHtml = [];
+    if (cur.left.linkRect) {
+      const lr = cur.left.linkRect;
+      linkHtml.push(`<a class="v7-ink-link v7-canvas-book-link" href="${escapeHtml(lr.url)}" style="left:${lr.x.toFixed(1)}px;top:${lr.y.toFixed(1)}px;width:${lr.w.toFixed(1)}px;height:${lr.h.toFixed(1)}px" aria-label="${escapeHtml(`${lHead || 'Left page'}: ${lr.label}`)}"><span class="v7-sr-only">${escapeHtml(lr.label)}</span></a>`);
+    }
+    if (cur.right.linkRect) {
+      const rr = cur.right.linkRect;
+      linkHtml.push(`<a class="v7-ink-link v7-canvas-book-link" href="${escapeHtml(rr.url)}" style="left:${(cache.pw + rr.x).toFixed(1)}px;top:${rr.y.toFixed(1)}px;width:${rr.w.toFixed(1)}px;height:${rr.h.toFixed(1)}px" aria-label="${escapeHtml(`${rHead || 'Right page'}: ${rr.label}`)}"><span class="v7-sr-only">${escapeHtml(rr.label)}</span></a>`);
+    }
+    linkHtml.push(`<div class="v7-sr-only">${escapeHtml(`${lHead} ${lBody} ${rHead} ${rBody}`)}</div>`);
+    linksSlot.innerHTML = linkHtml.join('');
+  }
+
+  function drawGutterShadow(pw, bh, y0) {
+    const gw = Math.max(24, pw * 0.14);
+    const gg = ctx.createLinearGradient(pw - gw, 0, pw + gw, 0);
+    gg.addColorStop(0, 'rgba(38, 23, 12, 0)');
+    gg.addColorStop(0.36, 'rgba(38, 23, 12, 0.09)');
+    gg.addColorStop(0.50, 'rgba(28, 16, 8, 0.28)');
+    gg.addColorStop(0.64, 'rgba(38, 23, 12, 0.09)');
+    gg.addColorStop(1, 'rgba(38, 23, 12, 0)');
+    ctx.fillStyle = gg;
+    ctx.fillRect(pw - gw, y0, gw * 2, bh);
+  }
+
+  // Affine textured triangle renderer with full 0.9px X & Y overlap padding (zero subpixel mesh seams!)
+  function drawBookTri(img, u0, v0, u1, v1, u2, v2, x0, y0, x1, y1, x2, y2) {
+    const du1 = u1 - u0;
+    const dv1 = v1 - v0;
+    const du2 = u2 - u0;
+    const dv2 = v2 - v0;
+    const det = du1 * dv2 - du2 * dv1;
+    if (Math.abs(det) < 1e-4) return;
+
+    const dx1 = x1 - x0;
+    const dy1 = y1 - y0;
+    const dx2 = x2 - x0;
+    const dy2 = y2 - y0;
+
+    const m11 = (dx1 * dv2 - dx2 * dv1) / det;
+    const m12 = (dx2 * du1 - dx1 * du2) / det;
+    const m21 = (dy1 * dv2 - dy2 * dv1) / det;
+    const m22 = (dy2 * du1 - dy1 * du2) / det;
+    const tx = x0 - m11 * u0 - m12 * v0;
+    const ty = y0 - m21 * u0 - m22 * v0;
+
+    const cx = (x0 + x1 + x2) / 3;
+    const cy = (y0 + y1 + y2) / 3;
+    const pad = (px, py) => {
+      const dx = px - cx;
+      const dy = py - cy;
+      return [
+        px + (Math.abs(dx) < 1e-4 ? 0 : (dx > 0 ? 0.95 : -0.95)),
+        py + (Math.abs(dy) < 1e-4 ? 0 : (dy > 0 ? 0.95 : -0.95)),
+      ];
+    };
+    const [p0x, p0y] = pad(x0, y0);
+    const [p1x, p1y] = pad(x1, y1);
+    const [p2x, p2y] = pad(x2, y2);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(p0x, p0y);
+    ctx.lineTo(p1x, p1y);
+    ctx.lineTo(p2x, p2y);
+    ctx.closePath();
+    ctx.clip();
+    ctx.transform(m11, m21, m12, m22, tx, ty);
+    ctx.drawImage(img, 0, 0);
+    ctx.restore();
+  }
+
+  // Sutherland-Hodgman half-plane clipper for sheet polygons in (u, v) rest space:
+  // Keeps points satisfying ((pw + u) * nx + v * ny - sThresh) * dirSign >= 0
+  function clipSheetPolyHalfPlane(poly, pw, nx, ny, sThresh, dirSign) {
+    const n = poly.length;
+    if (n === 0) return [];
+    const out = [];
+    const evalS = (pt) => ((pw + pt[0]) * nx + pt[1] * ny - sThresh) * dirSign;
+    for (let i = 0; i < n; i++) {
+      const a = poly[i];
+      const b = poly[(i + 1) % n];
+      const fa = evalS(a);
+      const fb = evalS(b);
+      if (fa >= -1e-5) out.push(a);
+      if ((fa >= -1e-5) !== (fb >= -1e-5)) {
+        const t = fa / (fa - fb);
+        out.push([lerp(a[0], b[0], t), lerp(a[1], b[1], t)]);
+      }
+    }
+    return out;
+  }
+
+  // True 100%-Opaque 3D Conical Diagonal Corner Book Page-Curl Projection:
+  // - Lifts the bottom-right corner along a ~25-deg diagonal roll cylinder of radius R, revealing p.4 ONLY in the
+  //   uncovered lower-right region behind the rounded cylinder crest!
+  // - Both the rising front face (p.2, phi <= pi/2) and the curled-over flap (p.3, phi >= pi/2) fill their exact
+  //   curved silhouettes with 100% solid opaque cream paper first, completely hiding everything beneath them!
+  // - Curved 2D triangle mesh wraps text smoothly into the 3D bend with continuous diagonal cylindrical specular
+  //   highlights, umber hollow bend shadow, and soft blurred 3D cast shadows onto both underlying pages!
+  function drawCurvedTurnFrame(cache, leftStaticIdx, rightStaticIdx, frontRightIdx, backLeftIdx, pRaw) {
+    const { bw, bh, pw, ph } = cache;
+    const y0 = ARCH_PAD_TOP;
+    const p = clamp(pRaw, 0.001, 0.999);
+    const curlBell = Math.sin(Math.PI * p);
+
+    ctx.clearRect(0, 0, bw, bh + ARCH_PAD_TOP + ARCH_PAD_BOT);
+
+    // Diagonal fold angle (~25 deg from vertical at mid-turn, easing cleanly to 0 deg at p=0 and p=1)
+    const alpha = ((25 * Math.PI) / 180) * Math.pow(curlBell, 0.72);
+    const nx = Math.cos(alpha);
+    const ny = Math.sin(alpha);
+
+    const sMax = bw * nx + ph * ny;
+    const sMin = pw * nx;
+    const sCrest = lerp(sMax, sMin, p);
+
+    // Plush 3D rolling paper cylinder radius R
+    const R = pw * (0.096 * curlBell + 0.006);
+    const sBend = sCrest - R;
+    const sHalf = sBend + Math.PI * 0.5 * R;
+
+    function mapSheetPoint(u, v) {
+      // Follow the book's subtle curved page arch along top/bottom in rest space
+      const xNorm = clamp((pw + u) / Math.max(1, bw), 0, 1);
+      const sideU = clamp((xNorm - 0.5) / 0.5, 0, 1);
+      const archOff = -Math.sin(Math.PI * sideU) * (perspectiveTaper ? bh * 0.015 : bh * 0.007);
+
+      const rx = pw + u;
+      const ry = v + archOff;
+      const d = rx * nx + v * ny - sBend;
+      if (d <= 0) {
+        return [rx, y0 + ry];
+      }
+      if (d <= Math.PI * R) {
+        const phi = d / Math.max(0.4, R);
+        const dispN = R * Math.sin(phi) - d;
+        const z = R * (1 - Math.cos(phi));
+        return [
+          rx + dispN * nx,
+          y0 + ry + dispN * ny - z * 0.24,
+        ];
+      }
+      const over = d - Math.PI * R;
+      const bowZ = 2 * R + Math.sin(clamp(over / Math.max(1, pw), 0, 1) * Math.PI) * R * 0.28;
+      const dispN = -Math.PI * R - 2 * over;
+      return [
+        rx + dispN * nx,
+        y0 + ry + dispN * ny - bowZ * 0.24,
+      ];
+    }
+
+    // Build densely sampled rest-space perimeter of [0, pw] x [0, ph] so curved roll loops render silky-smooth
+    const SEG = 36;
+    const sheetPerim = [];
+    for (let i = 0; i < SEG; i++) sheetPerim.push([(i / SEG) * pw, 0]);
+    for (let i = 0; i < SEG; i++) sheetPerim.push([pw, (i / SEG) * ph]);
+    for (let i = 0; i < SEG; i++) sheetPerim.push([((SEG - i) / SEG) * pw, ph]);
+    for (let i = 0; i < SEG; i++) sheetPerim.push([0, ((SEG - i) / SEG) * ph]);
+
+    function traceMappedPoly(restPts, dx = 0, dy = 0) {
+      if (restPts.length < 3) return false;
+      ctx.beginPath();
+      for (let i = 0; i < restPts.length; i++) {
+        const [sx, sy] = mapSheetPoint(restPts[i][0], restPts[i][1]);
+        if (i === 0) ctx.moveTo(sx + dx, sy + dy);
+        else ctx.lineTo(sx + dx, sy + dy);
+      }
+      ctx.closePath();
+      return true;
+    }
+
+    // Subdivide turning sheet into NU x NV quads for smooth curved mesh projection
+    const NU = 22;
+    const NV = 18;
+    const frontPolyRest = clipSheetPolyHalfPlane(sheetPerim, pw, nx, ny, sHalf, -1);
+    const backPolyRest = clipSheetPolyHalfPlane(sheetPerim, pw, nx, ny, sHalf, 1);
+
+    // Also subdivide the diagonal cut edge of frontPolyRest & backPolyRest so the 90-deg cylinder crest curves smoothly!
+    function densifyPoly(poly, maxStep) {
+      if (poly.length < 3) return poly;
+      const res = [];
+      for (let i = 0; i < poly.length; i++) {
+        const a = poly[i];
+        const b = poly[(i + 1) % poly.length];
+        const dist = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const steps = Math.max(1, Math.ceil(dist / maxStep));
+        for (let k = 0; k < steps; k++) {
+          const t = k / steps;
+          res.push([lerp(a[0], b[0], t), lerp(a[1], b[1], t)]);
+        }
+      }
+      return res;
+    }
+    const frontOutlineRest = densifyPoly(frontPolyRest, 10);
+    const backOutlineRest = densifyPoly(backPolyRest, 10);
+
+    // =========================================================================
+    // LAYER 1: Left Static Page (p.1) + Uncovered Portion ONLY of Next Right Page (p.4)
+    // =========================================================================
+    ctx.save();
+    buildBookClipPath(ctx, 0, y0, bw, bh, perspectiveTaper);
+    ctx.clip();
+
+    const leftUnder = cache.staticSpreads[leftStaticIdx].left.canvas;
+    ctx.drawImage(leftUnder, 0, y0, pw, ph);
+
+    // Draw p.4 STRICTLY in the uncovered lower-right half-plane beyond the diagonal roll crest { bx*nx + by*ny >= sCrest - 2 }!
+    // (When frontOutlineRest covers part of the right page, fill p.4 only in the uncovered half-plane!)
+    ctx.save();
+    const uncov = clipSheetPolyHalfPlane([[0, -20], [pw + 20, -20], [pw + 20, ph + 20], [0, ph + 20]], pw, nx, ny, sCrest - 3, 1);
+    if (uncov.length >= 3) {
+      ctx.beginPath();
+      for (let i = 0; i < uncov.length; i++) {
+        const ux = pw + uncov[i][0];
+        const uy = y0 + uncov[i][1];
+        if (i === 0) ctx.moveTo(ux, uy);
+        else ctx.lineTo(ux, uy);
+      }
+      ctx.closePath();
+      ctx.clip();
+      const rightUnder = cache.staticSpreads[rightStaticIdx].right.canvas;
+      ctx.drawImage(rightUnder, pw, y0, pw, ph);
+
+      // Diagonal cylinder cast shadow falling from sCrest outward across newly uncovered p.4
+      const shW = (34 + 32 * curlBell);
+      const gx0 = sCrest * nx;
+      const gy0 = y0 + sCrest * ny;
+      const sgR = ctx.createLinearGradient(gx0, gy0, gx0 + nx * shW, gy0 + ny * shW);
+      sgR.addColorStop(0, `rgba(22, 13, 5, ${(0.44 * curlBell).toFixed(3)})`);
+      sgR.addColorStop(0.42, `rgba(22, 13, 5, ${(0.18 * curlBell).toFixed(3)})`);
+      sgR.addColorStop(1, 'rgba(22, 13, 5, 0)');
+      ctx.fillStyle = sgR;
+      ctx.fillRect(pw, y0, pw, ph);
+    }
+    ctx.restore();
+
+    // =========================================================================
+    // LAYER 2: Front Face of Turning Right Page (p.2, flat -> rising into 90-deg diagonal crest)
+    // (Note: LAYER 1 already clipped p.4 strictly to >= sCrest, so p.4 NEVER exists under LAYER 2!)
+    // =========================================================================
+    if (frontOutlineRest.length >= 3) {
+      ctx.save();
+      traceMappedPoly(frontOutlineRest);
+      ctx.clip();
+
+      if (!transparentStatic) {
+        ctx.fillStyle = '#f5ecda';
+        ctx.fillRect(pw - 2, y0 - 40, pw + 4, ph + 80);
+      }
+
+      const frontTex = (transparentStatic ? cache.staticSpreads : cache.opaqueSpreads)[frontRightIdx].right.canvas;
+      const fW = frontTex.width;
+      const fH = frontTex.height;
+      for (let iu = 0; iu < NU; iu++) {
+        const u0 = (iu / NU) * pw;
+        const u1 = ((iu + 1) / NU) * pw;
+        for (let iv = 0; iv < NV; iv++) {
+          const v0 = (iv / NV) * ph;
+          const v1 = ((iv + 1) / NV) * ph;
+          const quad = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+          const sub = clipSheetPolyHalfPlane(quad, pw, nx, ny, sHalf, -1);
+          if (sub.length < 3) continue;
+          const p0 = mapSheetPoint(sub[0][0], sub[0][1]);
+          const su0 = (sub[0][0] / pw) * fW;
+          const sv0 = (sub[0][1] / ph) * fH;
+          for (let k = 1; k < sub.length - 1; k++) {
+            const p1 = mapSheetPoint(sub[k][0], sub[k][1]);
+            const p2 = mapSheetPoint(sub[k + 1][0], sub[k + 1][1]);
+            drawBookTri(
+              frontTex,
+              su0, sv0,
+              (sub[k][0] / pw) * fW, (sub[k][1] / ph) * fH,
+              (sub[k + 1][0] / pw) * fW, (sub[k + 1][1] / ph) * fH,
+              p0[0], p0[1], p1[0], p1[1], p2[0], p2[1]
+            );
+          }
+        }
+      }
+
+      // Continuous diagonal rising-curve shading on p.2 as it bends upward into the 90-deg crest
+      const rx0 = sBend * nx;
+      const ry0 = y0 + sBend * ny;
+      const rx1 = sCrest * nx;
+      const ry1 = y0 + sCrest * ny;
+      if (R > 1.5) {
+        const riseG = ctx.createLinearGradient(rx0, ry0, rx1, ry1);
+        riseG.addColorStop(0, 'rgba(46, 27, 11, 0)');
+        riseG.addColorStop(0.65, `rgba(46, 27, 11, ${(0.15 * curlBell).toFixed(3)})`);
+        riseG.addColorStop(1, `rgba(46, 27, 11, ${(0.28 * curlBell).toFixed(3)})`);
+        ctx.fillStyle = riseG;
+        ctx.fillRect(pw - 2, y0 - 40, pw + 4, ph + 80);
+      }
+      ctx.restore();
+    }
+
+    drawGutterShadow(pw, bh, y0);
+
+    // =========================================================================
+    // LAYER 3: Soft Blurred 3D Drop Shadow of the Curled Diagonal Corner Onto p.2 & p.1
+    // =========================================================================
+    if (backOutlineRest.length >= 3 && curlBell > 0.01) {
+      ctx.save();
+      ctx.filter = 'blur(11px)';
+      ctx.fillStyle = `rgba(20, 11, 4, ${(0.42 * curlBell).toFixed(3)})`;
+      traceMappedPoly(backOutlineRest, -9 * curlBell * nx, (11 * curlBell) - 5 * curlBell * ny);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // =========================================================================
+    // LAYER 4: 100% Opaque Curled-Over 3D Diagonal Flap (p.3, rolling over rounded bend!)
+    // =========================================================================
+    if (backOutlineRest.length >= 3) {
+      const backTex = cache.opaqueSpreads[backLeftIdx].left.canvas;
+      const bW = backTex.width;
+      const bH = backTex.height;
+
+      ctx.save();
+      // Left leather-cover safety bound as p -> 1 so the landing page fits inside perspective left cover cleanly
+      const topIn = perspectiveTaper ? bw * 0.044 * clamp(1 - curlBell * 0.75, 0, 1) : 0;
+      ctx.beginPath();
+      ctx.moveTo(topIn, 0);
+      ctx.lineTo(bw + 20, 0);
+      ctx.lineTo(bw + 20, bh + ARCH_PAD_TOP + ARCH_PAD_BOT);
+      ctx.lineTo(0, bh + ARCH_PAD_TOP + ARCH_PAD_BOT);
+      ctx.closePath();
+      ctx.clip();
+
+      traceMappedPoly(backOutlineRest);
+      // 1. SOLID 100% OPAQUE COTTON PAPER FILL FIRST — completely hides every single pixel of p.2 & p.4 underneath!
+      ctx.fillStyle = '#f3e7cf';
+      ctx.fill();
+      ctx.clip();
+
+      // 2. Curved 3D mesh of p.3 (inset by 0.38*R from the 90-deg grazing specular rim so grazing letters fade cleanly before the curved paper fold edge)
+      const sTextCut = sHalf + 0.38 * R * curlBell;
+      let minProjS = Infinity;
+      let maxProjS = -Infinity;
+      for (let i = 0; i < backOutlineRest.length; i++) {
+        const [sx, sy] = mapSheetPoint(backOutlineRest[i][0], backOutlineRest[i][1]);
+        const ps = sx * nx + (sy - y0) * ny;
+        if (ps < minProjS) minProjS = ps;
+        if (ps > maxProjS) maxProjS = ps;
+      }
+
+      for (let iu = 0; iu < NU; iu++) {
+        const u0 = (iu / NU) * pw;
+        const u1 = ((iu + 1) / NU) * pw;
+        for (let iv = 0; iv < NV; iv++) {
+          const v0 = (iv / NV) * ph;
+          const v1 = ((iv + 1) / NV) * ph;
+          const quad = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+          const sub = clipSheetPolyHalfPlane(quad, pw, nx, ny, sTextCut, 1);
+          if (sub.length < 3) continue;
+          const p0 = mapSheetPoint(sub[0][0], sub[0][1]);
+          // Back face texture coordinate: fore-edge u=pw -> left margin x=0 of p.3; spine u=0 -> gutter x=pw of p.3
+          const su0 = ((pw - sub[0][0]) / pw) * bW;
+          const sv0 = (sub[0][1] / ph) * bH;
+          for (let k = 1; k < sub.length - 1; k++) {
+            const p1 = mapSheetPoint(sub[k][0], sub[k][1]);
+            const p2 = mapSheetPoint(sub[k + 1][0], sub[k + 1][1]);
+            drawBookTri(
+              backTex,
+              su0, sv0,
+              ((pw - sub[k][0]) / pw) * bW, (sub[k][1] / ph) * bH,
+              ((pw - sub[k + 1][0]) / pw) * bW, (sub[k + 1][1] / ph) * bH,
+              p0[0], p0[1], p1[0], p1[1], p2[0], p2[1]
+            );
+          }
+        }
+      }
+
+      // 3. Continuous diagonal 3D cylindrical shading & warm ivory specular tube highlight perpendicular to the fold axis!
+      const spanS = Math.max(8, maxProjS - minProjS);
+      const gxMin = minProjS * nx;
+      const gyMin = y0 + minProjS * ny;
+      const gxMax = maxProjS * nx;
+      const gyMax = y0 + maxProjS * ny;
+      const rollFrac = clamp((2.1 * R) / spanS, 0.14, 0.62);
+      const bellyStop = clamp(1 - rollFrac * 0.85, 0.25, 0.82);
+      const crestStop = clamp(1 - rollFrac * 0.24, 0.68, 0.95);
+
+      const cylShade = ctx.createLinearGradient(gxMin, gyMin, gxMax, gyMax);
+      cylShade.addColorStop(0, 'rgba(46, 27, 11, 0)');
+      cylShade.addColorStop(clamp(bellyStop - 0.24, 0.05, 0.65), `rgba(46, 27, 11, ${(0.04 * curlBell).toFixed(3)})`);
+      cylShade.addColorStop(bellyStop, `rgba(46, 27, 11, ${(0.27 * curlBell).toFixed(3)})`);
+      cylShade.addColorStop(crestStop, 'rgba(46, 27, 11, 0)');
+      cylShade.addColorStop(1, `rgba(46, 27, 11, ${(0.24 * curlBell).toFixed(3)})`);
+      ctx.fillStyle = cylShade;
+      ctx.fillRect(0, 0, bw + 20, bh + ARCH_PAD_TOP + ARCH_PAD_BOT);
+
+      const cylHi = ctx.createLinearGradient(gxMin, gyMin, gxMax, gyMax);
+      cylHi.addColorStop(0, 'rgba(255, 253, 244, 0)');
+      cylHi.addColorStop(clamp(bellyStop + 0.03, 0.30, 0.86), 'rgba(255, 253, 244, 0)');
+      cylHi.addColorStop(crestStop, `rgba(255, 253, 244, ${(0.76 * curlBell).toFixed(3)})`);
+      cylHi.addColorStop(1, `rgba(255, 253, 244, ${(0.18 * curlBell).toFixed(3)})`);
+      ctx.fillStyle = cylHi;
+      ctx.fillRect(0, 0, bw + 20, bh + ARCH_PAD_TOP + ARCH_PAD_BOT);
+      ctx.restore();
+
+      // 4. Crisp hand-inked sepia paper deckle edge around the curved 3D diagonal flap
+      ctx.save();
+      ctx.strokeStyle = `rgba(78, 52, 29, ${(0.34 + 0.26 * curlBell).toFixed(3)})`;
+      ctx.lineWidth = 1.25;
+      ctx.lineJoin = 'round';
+      traceMappedPoly(backOutlineRest);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function render() {
+    if (signal?.aborted) return;
+    const cache = ensureLayoutAndCache();
+    ctx.setTransform(cache.dpr, 0, 0, cache.dpr, 0, 0);
+
+    if (!curlState) {
+      const k = clamp(getSpreadIdx(), 0, spreads.length - 1);
+      const y0 = ARCH_PAD_TOP;
+      ctx.clearRect(0, 0, cache.bw, cache.bh + ARCH_PAD_TOP + ARCH_PAD_BOT);
+      ctx.save();
+      buildBookClipPath(ctx, 0, y0, cache.bw, cache.bh, perspectiveTaper);
+      ctx.clip();
+      ctx.drawImage(cache.staticSpreads[k].left.canvas, 0, y0, cache.pw, cache.ph);
+      ctx.drawImage(cache.staticSpreads[k].right.canvas, cache.pw, y0, cache.pw, cache.ph);
+      drawGutterShadow(cache.pw, cache.bh, y0);
+      ctx.restore();
+      return;
+    }
+
+    const { dir, fromIdx, toIdx, progress } = curlState;
+    if (dir > 0) {
+      drawCurvedTurnFrame(cache, fromIdx, toIdx, fromIdx, toIdx, progress);
+    } else {
+      // Turning backward (left page lifting back over onto right page) = forward geometry played from 1 -> 0!
+      drawCurvedTurnFrame(cache, toIdx, fromIdx, toIdx, fromIdx, 1 - progress);
+    }
+  }
+
+  function stopAnim() {
+    if (animId) {
+      cancelAnimationFrame(animId);
+      animId = 0;
+    }
+  }
+
+  function runCurlTween(startP, endP, durationMs, onComplete) {
+    stopAnim();
+    busy = true;
+    linksSlot.style.pointerEvents = 'none';
+    const t0 = performance.now();
+
+    function step(now) {
+      animId = 0;
+      if (signal?.aborted) return;
+      const raw = clamp((now - t0) / Math.max(1, durationMs), 0, 1);
+      // Smooth damped ease-out cubic
+      const ease = 1 - Math.pow(1 - raw, 2.8);
+      if (curlState) {
+        curlState.progress = lerp(startP, endP, ease);
+      }
+      render();
+      if (raw < 1) {
+        animId = requestAnimationFrame(step);
+      } else {
+        busy = false;
+        linksSlot.style.pointerEvents = '';
+        onComplete();
+      }
+    }
+    animId = requestAnimationFrame(step);
+  }
+
+  function animateTurn(dir, fromProgress = null) {
+    if (busy) return;
+    const k = getSpreadIdx();
+    const target = k + dir;
+    if (target < 0 || target >= spreads.length) return;
+
+    if (reducedMotion) {
+      sfx.playPageTurn();
+      curlState = null;
+      setSpreadIdx(target);
+      syncRestingDom();
+      render();
+      if (onSpreadChange) onSpreadChange(target);
+      return;
+    }
+
+    const startP = fromProgress !== null ? fromProgress : 0.01;
+    curlState = { dir, fromIdx: k, toIdx: target, progress: startP };
+    sfx.playPageTurn();
+
+    const dist = Math.max(0.15, 1 - startP);
+    runCurlTween(startP, 1.0, Math.round(440 * dist), () => {
+      curlState = null;
+      setSpreadIdx(target);
+      syncRestingDom();
+      render();
+      if (onSpreadChange) onSpreadChange(target);
+    });
+  }
+
+  function springBack() {
+    if (!curlState) return;
+    const startP = curlState.progress;
+    runCurlTween(startP, 0.001, Math.round(310 * Math.max(0.25, startP)), () => {
+      curlState = null;
+      syncRestingDom();
+      render();
+    });
+  }
+
+  function settleDrag(e, isCancel = false) {
+    if (!dragCtx) return;
+    if (e?.pointerId !== undefined && dragCtx.pointerId !== undefined && e.pointerId !== dragCtx.pointerId) {
+      return;
+    }
+    const snap = dragCtx;
+    dragCtx = null;
+    if (snap.pointerId !== undefined) {
+      try { stageEl.releasePointerCapture(snap.pointerId); } catch {}
+    }
+
+    if (!snap.moved) {
+      curlState = null;
+      if (!isCancel && snap.fromButton) {
+        animateTurn(snap.dir);
+      } else {
+        render();
+      }
+      return;
+    }
+
+    const p = curlState?.progress || 0;
+    const commit = isCancel ? p >= 0.46 : p >= 0.24;
+    if (commit) {
+      animateTurn(snap.dir, p);
+    } else {
+      springBack();
+    }
+  }
+
+  stageEl.addEventListener('pointerdown', (e) => {
+    if (busy || reducedMotion) return;
+    if (e.target.closest('a')) return;
+    const btn = e.target.closest('[data-curl-dir]');
+    const rect = stageEl.getBoundingClientRect();
+    const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
+    const isTouch = e.pointerType === 'touch';
+
+    let dir = 0;
+    if (btn) {
+      if (btn.disabled) return;
+      dir = Number(btn.dataset.curlDir);
+    } else if (relX > (isTouch ? 0.52 : 0.68) && getSpreadIdx() < spreads.length - 1) {
+      dir = 1;
+    } else if (relX < (isTouch ? 0.48 : 0.32) && getSpreadIdx() > 0) {
+      dir = -1;
+    }
+    if (!dir) return;
+
+    try { stageEl.setPointerCapture(e.pointerId); } catch {}
+    dragCtx = {
+      pointerId: e.pointerId,
+      dir,
+      startX: e.clientX,
+      width: Math.max(180, rect.width),
+      moved: false,
+      fromButton: Boolean(btn),
+    };
+  }, { signal });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!dragCtx || busy) return;
+    if (e.pointerId !== undefined && dragCtx.pointerId !== undefined && e.pointerId !== dragCtx.pointerId) return;
+    const dx = e.clientX - dragCtx.startX;
+    if (Math.abs(dx) < 5 && !dragCtx.moved) return;
+
+    const k = getSpreadIdx();
+    const target = k + dragCtx.dir;
+    if (target < 0 || target >= spreads.length) {
+      dragCtx = null;
+      return;
+    }
+    dragCtx.moved = true;
+    const span = dragCtx.width * 0.62;
+    const rawP = dragCtx.dir > 0 ? -dx / span : dx / span;
+    curlState = {
+      dir: dragCtx.dir,
+      fromIdx: k,
+      toIdx: target,
+      progress: clamp(rawP, 0.02, 0.98),
+    };
+    render();
+  }, { signal });
+
+  window.addEventListener('pointerup', (e) => settleDrag(e, false), { signal });
+  window.addEventListener('pointercancel', (e) => settleDrag(e, true), { signal });
+  stageEl.addEventListener('lostpointercapture', (e) => settleDrag(e, true), { signal });
+
+  stageEl.querySelectorAll('[data-curl-dir]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      if (e.detail === 0 || reducedMotion) {
+        animateTurn(Number(btn.dataset.curlDir));
+      }
+    }, { signal });
+  });
+
+  const onResize = () => {
+    invalidateCache();
+    syncRestingDom();
+    render();
+  };
+  window.addEventListener('resize', onResize, { signal });
+  signal?.addEventListener('abort', stopAnim);
+
+  syncRestingDom();
+  render();
+
+  return { animateTurn, refresh: onResize };
+}

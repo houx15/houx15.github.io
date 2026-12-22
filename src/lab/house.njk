@@ -1,148 +1,82 @@
 ---
 layout: lab-layout.njk
 permalink: /lab/house/
-title: "Yuxin’s House · Interactive 3D World"
-description: Explore Yuxin Hou's lived-in 3D cutaway house — Study, Sports & Aid Station, and Fun Room — where every piece of furniture opens real AI tools, papers, essays, and 8 hidden secrets.
-bodyClass: house-body
+title: "Yuxin’s House v7 · An Interactive Place to Explore"
+description: Explore Yuxin Hou's architecturally grounded 4-room cutaway house — The Study, Geek Workshop, Painting Studio & Podcast Corner, AI Team Factory, Snowy Mountain Door, and Milky Way Travel Globe.
+bodyClass: house-body house-v7-body
 activeProto: house
-protoCss: /assets/lab/house.css
-protoJs: /assets/lab/house.js
+protoCss: /assets/lab/v7/house-v7.css
+protoJs: /assets/lab/v7/house-v7.js
 ---
-<section class="house-stage" aria-label="Interactive 3D cutaway house of Yuxin Hou">
-  <canvas id="house-canvas" width="1200" height="760" tabindex="-1" role="img" aria-label="Interactive 3D cutaway house with three rooms: Study, Sports and Aid Station, and Fun Room. Drag to tilt the room, click furniture or glowing doorways to explore, or use the room and object controls below."></canvas>
+<section class="v7-stage" id="v7-stage" aria-label="Interactive 4-room house of Yuxin Hou">
+  <h1 class="v7-sr-only" data-i18n-en="Yuxin’s House" data-i18n-zh="侯煜欣的小屋">Yuxin’s House</h1>
 
-  <div class="house-left-hud">
-    <h1 class="house-wordmark" data-i18n-en="Yuxin’s House" data-i18n-zh="侯煜欣的小屋">Yuxin’s House</h1>
-    <div class="house-floorplan" role="group" aria-label="Switch rooms">
-      <button type="button" class="house-room-btn" data-room="overview" data-i18n-en="House" data-i18n-zh="全屋">House</button>
-      <button type="button" class="house-room-btn is-active" data-room="study" data-i18n-en="Study" data-i18n-zh="书房">Study</button>
-      <button type="button" class="house-room-btn" data-room="sports" data-i18n-en="Sports" data-i18n-zh="运动房">Sports</button>
-      <button type="button" class="house-room-btn" data-room="fun" data-i18n-en="Fun" data-i18n-zh="游乐房">Fun</button>
-    </div>
-  </div>
+  <canvas id="v7-canvas" width="1280" height="720" tabindex="-1" role="img" aria-label="Hand-illustrated house with four connected rooms: Study, Geek Workshop, Painting Studio and Podcast Corner, and AI Team Factory, plus doors to Mt. Siguniang and a Milky Way Travel Globe."></canvas>
 
-  <div class="house-right-hud" role="group" aria-label="Journal, lighting, and sound">
-    <button type="button" id="house-collection-btn" class="house-collection-trigger" title="Open House Field Collection Journal">
-      <span class="house-secret-star" aria-hidden="true">
-        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="house-svg-ico"><path d="M3.5 4.5c2.2-.8 4.5-.6 6.5.6 2-1.2 4.3-1.4 6.5-.6v11c-2.2-.7-4.5-.5-6.5.7-2-1.2-4.3-1.4-6.5-.7z"/><path d="M10 5.2v10.9"/><path d="M5.5 8h2.5M5.5 10.8h2.5M12 8h2.5M12 10.8h2.5"/></svg>
-      </span>
-      <span class="lab-sr-only" data-i18n-en="Collection journal " data-i18n-zh="探索图鉴 ">Collection journal </span>
-      <span id="house-secret-count" aria-live="polite">0/31</span>
+  <div class="v7-diegetic-hud">
+    <button type="button" class="v7-hud-medallion v7-map-medallion" id="v7-map-token" data-v7-room="floorplan" aria-pressed="false" title="House floor plan (0)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" class="v7-medallion-ico" aria-hidden="true">
+        <circle cx="12" cy="12" r="9.2"/>
+        <path d="M7.2 7.2h9.6v9.6H7.2z"/>
+        <path d="M12 7.2v9.6M7.2 12h9.6"/>
+        <path d="M12 3.2v1.9M12 18.9v1.9M3.2 12h1.9M18.9 12h1.9"/>
+      </svg>
+      <span class="v7-sr-only" id="v7-map-token-label" data-i18n-en="Floor plan" data-i18n-zh="全屋总览">Floor plan</span>
     </button>
-    <button type="button" id="house-hint-btn" class="house-util-btn" data-i18n-en="Hint" data-i18n-zh="线索">Hint</button>
-    <button type="button" id="house-mood-cycle" class="house-util-btn" data-mood-current="sunlit" title="Cycle room lighting and weather">
-      <span id="house-mood-icon" class="house-ico-wrap" aria-hidden="true"></span>
-      <span class="lab-sr-only" data-i18n-en="Lighting: " data-i18n-zh="光线：">Lighting: </span>
-      <span id="house-mood-label">Sunlit</span>
-    </button>
-    <button type="button" id="house-sound-btn" class="house-sound-btn" aria-pressed="false" aria-label="Toggle cozy sound effects (currently off)">
-      <span aria-hidden="true" id="house-sound-icon" class="house-ico-wrap">
-        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="house-svg-ico"><path d="M3.5 7.8h3l4.2-3.4v11.2L6.5 12.2h-3z"/><path d="M13.5 7.8l3.6 4.4M17.1 7.8l-3.6 4.4"/></svg>
-      </span>
+
+    <button type="button" class="v7-hud-medallion v7-gramophone-medallion" id="v7-sound-btn" aria-pressed="false" title="Toggle sound">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" class="v7-medallion-ico" aria-hidden="true">
+        <path d="M6 18.5h9.5"/>
+        <path d="M7.5 18.5v-2.4h6.5v2.4"/>
+        <path d="M13 16.1c0-3.2 1.8-5.1 4.2-6.4"/>
+        <path d="M17.2 9.7L9.4 5.2c-1.8 1.6-2.2 4.6-.4 6.6l8.2-2.1z"/>
+        <path class="v7-gramophone-waves" d="M5.4 6.2c-1.3 1.5-1.3 3.9 0 5.4"/>
+      </svg>
+      <span class="v7-sr-only" id="v7-sound-label">Sound: Muted</span>
     </button>
   </div>
 
-  <div class="house-tuanzi-bubble is-quiet" id="house-tuanzi-bubble" aria-live="polite">
-    <span class="house-bubble-avatar" id="house-bubble-avatar">{% include 'dumpling.njk' %}</span>
-    <span id="house-tuanzi-text"></span>
-  </div>
+  <div class="v7-hotspot-layer" id="v7-hotspot-layer" role="group" aria-label="Interactive objects and doorways in current view"></div>
 
-  <button type="button" id="house-reset-cam" class="house-reset-floating" hidden data-i18n-en="Reset view" data-i18n-zh="重置视角">Reset view</button>
-
-  <div class="house-dock" id="house-dock" aria-label="Keyboard accessible objects and doorways in this room (Tab to reveal)"></div>
-
-  <div id="house-inworld-stage" class="house-medium-stage" role="region" aria-labelledby="house-panel-title" hidden>
-    <div id="house-medium-mount" class="house-medium-mount"></div>
-  </div>
-
-  <div id="house-collection" class="house-journal-stage" role="region" aria-labelledby="house-collection-title" hidden>
-    <div id="house-collection-mount" class="house-journal-book"></div>
+  <div id="v7-closeup-stage" class="v7-closeup-stage" role="region" aria-label="In-world object view" hidden>
+    <div id="v7-closeup-mount" class="v7-closeup-mount"></div>
   </div>
 </section>
 
-<div class="house-directory-shell" id="house-text-fallback" tabindex="-1">
-  <div class="house-directory-top">
-    <a class="house-back-link" href="#lab-main" data-i18n-en="↑ Back inside the 3D House" data-i18n-zh="↑ 返回 3D 小屋">↑ Back inside the 3D House</a>
-    <div class="house-fast-links" aria-label="Direct recruiter and collaborator shortcuts">
-      <a href="{{ labCatalog.identity.links.resumeEn }}" target="_blank" rel="noopener" data-i18n-en="CV / Resume (EN) ↗" data-i18n-zh="英文简历 ↗">CV / Resume (EN) ↗</a>
-      <a href="{{ labCatalog.identity.links.resumeZh }}" target="_blank" rel="noopener" data-i18n-en="Resume (ZH) ↗" data-i18n-zh="中文简历 ↗">Resume (ZH) ↗</a>
-      <a href="{{ labCatalog.identity.links.scholar }}" target="_blank" rel="noopener">Google Scholar ↗</a>
-      <a href="{{ labCatalog.identity.links.github }}" target="_blank" rel="noopener">GitHub ↗</a>
-      <a href="{{ labCatalog.identity.links.podcast }}" target="_blank" rel="noopener" data-i18n-en="Podcast · 涌现FM ↗" data-i18n-zh="播客 · 涌现FM ↗">Podcast · 涌现FM ↗</a>
-      <a href="{{ labCatalog.identity.links.email }}" data-i18n-en="Email ↗" data-i18n-zh="邮件联系 ↗">Email ↗</a>
+<div class="v7-directory-shell" id="house-text-fallback" tabindex="-1">
+  <header class="v7-dir-header">
+    <a class="v7-ink-link" href="#lab-main" data-i18n-en="Return inside the House" data-i18n-zh="返回小屋场景">Return inside the House</a>
+    <h2 data-i18n-en="Complete House v7 Index (Keyboard &amp; Screen-Reader Directory)" data-i18n-zh="小屋 v7 完整文字索引（键盘与屏幕阅读器无障碍目录）">Complete House v7 Index (Keyboard &amp; Screen-Reader Directory)</h2>
+    <p data-i18n-en="{{ labCatalog.identity.thesis.en }}" data-i18n-zh="{{ labCatalog.identity.thesis.zh }}">{{ labCatalog.identity.thesis.en }}</p>
+    <div class="v7-fast-links" aria-label="Direct academic and builder links">
+      <a href="{{ labCatalog.identity.links.resumeEn }}" target="_blank" rel="noopener">CV / Resume (EN PDF)</a>
+      <a href="{{ labCatalog.identity.links.resumeZh }}" target="_blank" rel="noopener">Resume (ZH PDF)</a>
+      <a href="{{ labCatalog.identity.links.scholar }}" target="_blank" rel="noopener">Google Scholar</a>
+      <a href="{{ labCatalog.identity.links.github }}" target="_blank" rel="noopener">GitHub</a>
+      <a href="{{ labCatalog.identity.links.podcast }}" target="_blank" rel="noopener" data-i18n-en="Podcast · Emergence FM" data-i18n-zh="播客 · 涌现FM">Podcast · Emergence FM</a>
+      <a href="{{ labCatalog.identity.links.email }}">Email</a>
     </div>
-  </div>
+  </header>
 
-  <section class="house-intro-card" aria-labelledby="house-dir-title">
-    <div>
-      <p class="house-kicker" data-i18n-en="YUXIN HOU · PKU SOCIOLOGY PHD · PRINCETON VSRC (2026–27) · AI BUILDER &amp; LEARNER" data-i18n-zh="侯煜欣 · 北京大学社会学博士生 · 普林斯顿访问 (2026–27) · AI 构建者与学习者">YUXIN HOU · PKU SOCIOLOGY PHD · PRINCETON VSRC (2026–27) · AI BUILDER &amp; LEARNER</p>
-      <h2 id="house-dir-title" data-i18n-en="Complete House Directory (Text &amp; Keyboard Fallback)" data-i18n-zh="小屋完整文字目录（快速索引与无障碍回退）">Complete House Directory (Text &amp; Keyboard Fallback)</h2>
-      <p class="house-thesis" data-i18n-en="{{ labCatalog.identity.thesis.en }}" data-i18n-zh="{{ labCatalog.identity.thesis.zh }}">{{ labCatalog.identity.thesis.en }}</p>
-    </div>
-    <div class="house-flagship-row">
-      <a class="house-flagship-btn is-accent" href="https://mind-web.uni-robot.cn/" target="_blank" rel="noopener">
-        <span data-i18n-en="Flagship AI App" data-i18n-zh="代表 AI 应用">Flagship AI App</span>
-        <strong>Mind Imprint ↗</strong>
-      </a>
-      <a class="house-flagship-btn" href="/research/#opinion-structures">
-        <span data-i18n-en="Flagship Research" data-i18n-zh="代表工作论文">Flagship Research</span>
-        <strong data-i18n-en="Opinion Structures →" data-i18n-zh="跨社会意见结构 →">Opinion Structures →</strong>
-      </a>
-    </div>
-  </section>
-
-  <section class="house-dir-section" aria-labelledby="dir-catalog-heading">
-    <h2 id="dir-catalog-heading" data-i18n-en="Every Object in the House (All {{ labCatalog.items.length }} Real Works)" data-i18n-zh="小屋物件与全部 {{ labCatalog.items.length }} 项真实作品对照">Every Object in the House (All {{ labCatalog.items.length }} Real Works)</h2>
-    <div class="house-dir-grid">
-      {% for obj in labHouse.objects %}
-        {% set matched = null %}
-        {% for item in labCatalog.items %}
-          {% if item.id == obj.catalogId %}{% set matched = item %}{% endif %}
-        {% endfor %}
-        {% if matched %}
-        <article class="house-dir-card">
-          <div class="house-dir-meta">
-            <span class="house-badge house-badge-{{ obj.room }}" data-i18n-en="{{ obj.room | capitalize }} · {{ obj.label.en }}" data-i18n-zh="{% if obj.room == 'study' %}书房{% elseif obj.room == 'sports' %}运动房{% else %}游乐房{% endif %} · {{ obj.label.zh }}">{{ obj.room | capitalize }} · {{ obj.label.en }}</span>
-            <span class="house-lang-badge" data-i18n-en="{{ matched.langBadge.en }}" data-i18n-zh="{{ matched.langBadge.zh }}">{{ matched.langBadge.en }}</span>
-          </div>
-          <h3><a href="{{ matched.primaryLink.url }}"{% if matched.primaryLink.external %} target="_blank" rel="noopener"{% endif %} data-i18n-en="{{ matched.title.en }}" data-i18n-zh="{{ matched.title.zh }}">{{ matched.title.en }}</a></h3>
-          <p class="house-dir-why" data-i18n-en="{{ obj.whyObject.en }}" data-i18n-zh="{{ obj.whyObject.zh }}">{{ obj.whyObject.en }}</p>
-          <p data-i18n-en="{{ matched.summary.en }}" data-i18n-zh="{{ matched.summary.zh }}">{{ matched.summary.en }}</p>
-          <p class="house-dir-date" data-i18n-en="{{ matched.dateLabel.en }}" data-i18n-zh="{{ matched.dateLabel.zh }}">{{ matched.dateLabel.en }}</p>
-        </article>
-        {% endif %}
+  <section aria-labelledby="v7-works-heading">
+    <h2 id="v7-works-heading" data-i18n-en="All {{ labCatalog.items.length }} Core Catalog Works &amp; Hardware / AI Team Projects" data-i18n-zh="全部 {{ labCatalog.items.length }} 项核心目录作品与硬件 / AI 团队项目">All {{ labCatalog.items.length }} Core Catalog Works &amp; Hardware / AI Team Projects</h2>
+    <div class="v7-dir-grid">
+      {% for item in labCatalog.items %}
+      <article class="v7-dir-card">
+        <span class="v7-ms-tag" data-i18n-en="{{ item.langBadge.en }}" data-i18n-zh="{{ item.langBadge.zh }}">{{ item.langBadge.en }}</span>
+        <h3><a href="{{ item.primaryLink.url }}"{% if item.primaryLink.external %} target="_blank" rel="noopener"{% endif %} data-i18n-en="{{ item.title.en }}" data-i18n-zh="{{ item.title.zh }}">{{ item.title.en }}</a></h3>
+        <p data-i18n-en="{{ item.summary.en }}" data-i18n-zh="{{ item.summary.zh }}">{{ item.summary.en }}</p>
+      </article>
       {% endfor %}
-    </div>
-  </section>
-
-  <section class="house-dir-section house-two-col" aria-label="Secrets and real race log">
-    <div class="house-subcard">
-      <h2 data-i18n-en="8 Hidden Entrances &amp; Secrets" data-i18n-zh="8 个可探索隐藏入口">8 Hidden Entrances &amp; Secrets</h2>
-      <ul class="house-plain-list">
-        {% for sec in labHouse.secrets %}
-        <li>
-          <strong data-i18n-en="{{ sec.title.en }}" data-i18n-zh="{{ sec.title.zh }}">{{ sec.title.en }}</strong>
-          <span class="house-muted" data-i18n-en=" — {{ sec.hint.en }}" data-i18n-zh=" — {{ sec.hint.zh }}"> — {{ sec.hint.en }}</span>
-        </li>
-        {% endfor %}
-      </ul>
-    </div>
-
-    <div class="house-subcard">
-      <h2 data-i18n-en="Sports Room · Real 2025–2026 Race Log" data-i18n-zh="运动房 · 2025–2026 真实参赛记录">Sports Room · Real 2025–2026 Race Log</h2>
-      <ul class="house-plain-list">
-        {% for race in labHouse.races %}
-        <li>
-          <code>{{ race.date }}</code> ·
-          {% if race.url %}
-          <a href="{{ race.url }}" target="_blank" rel="noopener" data-i18n-en="{{ race.name.en }}" data-i18n-zh="{{ race.name.zh }}">{{ race.name.en }}</a>
-          {% else %}
-          <strong data-i18n-en="{{ race.name.en }}" data-i18n-zh="{{ race.name.zh }}">{{ race.name.en }}</strong>
-          {% endif %}
-          (<span data-i18n-en="{{ race.distance.en }}" data-i18n-zh="{{ race.distance.zh }}">{{ race.distance.en }}</span>)
-        </li>
-        {% endfor %}
-      </ul>
+      {% for hw in labHouseV7.hardwareProjects %}
+      {% if not hw.isGap %}
+      <article class="v7-dir-card">
+        <span class="v7-ms-tag">{{ hw.code }} · Geek Workshop</span>
+        <h3><a href="{{ hw.url }}" data-i18n-en="{{ hw.name.en }}" data-i18n-zh="{{ hw.name.zh }}">{{ hw.name.en }}</a></h3>
+        <p data-i18n-en="{{ hw.summary.en }}" data-i18n-zh="{{ hw.summary.zh }}">{{ hw.summary.en }}</p>
+      </article>
+      {% endif %}
+      {% endfor %}
     </div>
   </section>
 </div>
