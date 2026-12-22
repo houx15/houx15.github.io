@@ -215,8 +215,8 @@ export default async function buildLabHouseV7() {
           kind: 'portal-mountain',
           shortTitle: { en: 'Snowy Mountains', zh: '雪山木门' },
           label: { en: 'Alpine Timber Door · Mt. Siguniang & Sports Rack', zh: '雪山木门 · 四姑娘山与运动装备架' },
-          box: { x: 0.81, y: 0.20, w: 0.14, h: 0.66 },
-          leaf: { x0: 0.822, yTop0: 0.248, yBot0: 0.816, x1: 0.935, yTop1: 0.236, yBot1: 0.858, wall: 'right', hinge: 'right' },
+          box: { x: 0.81, y: 0.20, w: 0.145, h: 0.66 },
+          leaf: { x0: 0.8315, yTop0: 0.258, yBot0: 0.811, x1: 0.9435, yTop1: 0.245, yBot1: 0.852, wall: 'right', hinge: 'right' },
         },
       ],
     },
@@ -240,7 +240,7 @@ export default async function buildLabHouseV7() {
           shortTitle: { en: 'To Study', zh: '回书房' },
           label: { en: 'Glass-Paned Door to The Study', zh: '返回书房的玻璃木门' },
           box: { x: 0.025, y: 0.24, w: 0.135, h: 0.61 },
-          leaf: { x0: 0.036, yTop0: 0.280, yBot0: 0.838, x1: 0.142, yTop1: 0.294, yBot1: 0.798, wall: 'left', hinge: 'left' },
+          leaf: { x0: 0.042, yTop0: 0.282, yBot0: 0.836, x1: 0.147, yTop1: 0.295, yBot1: 0.796, wall: 'left', hinge: 'left' },
         },
         {
           id: 'door-studio-to-factory',
@@ -249,7 +249,7 @@ export default async function buildLabHouseV7() {
           shortTitle: { en: 'To AI Factory', zh: '去小工厂' },
           label: { en: 'Oak Door to AI Team Factory', zh: '通往 AI 小工厂的橡木门' },
           box: { x: 0.675, y: 0.26, w: 0.115, h: 0.56 },
-          leaf: { x0: 0.688, yTop0: 0.298, yBot0: 0.778, x1: 0.776, yTop1: 0.288, yBot1: 0.808, wall: 'right', hinge: 'right' },
+          leaf: { x0: 0.694, yTop0: 0.298, yBot0: 0.778, x1: 0.779, yTop1: 0.288, yBot1: 0.808, wall: 'right', hinge: 'right' },
         },
         {
           id: 'door-galaxy',

@@ -44,23 +44,23 @@ function drawPaperTexture(g, w, h, side, { transparentBase = false, ruled = fals
   if (!transparentBase) {
     const bg = g.createLinearGradient(0, 0, w, 0);
     if (side === 'left') {
-      bg.addColorStop(0, '#e8d7b6');
-      bg.addColorStop(0.14, '#f3e7cd');
-      bg.addColorStop(0.86, '#f6ecd5');
-      bg.addColorStop(1, '#dfd0b0');
+      bg.addColorStop(0, '#eadbc0');
+      bg.addColorStop(0.14, '#f5ecda');
+      bg.addColorStop(0.86, '#f7f0df');
+      bg.addColorStop(1, '#e4d5b9');
     } else {
-      bg.addColorStop(0, '#dfd0b0');
-      bg.addColorStop(0.14, '#f6ecd5');
-      bg.addColorStop(0.86, '#f3e7cd');
-      bg.addColorStop(1, '#e8d7b6');
+      bg.addColorStop(0, '#e4d5b9');
+      bg.addColorStop(0.14, '#f7f0df');
+      bg.addColorStop(0.86, '#f5ecda');
+      bg.addColorStop(1, '#eadbc0');
     }
     g.fillStyle = bg;
     g.fillRect(0, 0, w, h);
 
     // Subtle warm cotton fiber mottling
     const wash = g.createRadialGradient(w * 0.45, h * 0.35, 10, w * 0.5, h * 0.5, Math.max(w, h) * 0.75);
-    wash.addColorStop(0, 'rgba(255, 251, 240, 0.22)');
-    wash.addColorStop(1, 'rgba(166, 134, 92, 0.10)');
+    wash.addColorStop(0, 'rgba(255, 252, 244, 0.24)');
+    wash.addColorStop(1, 'rgba(166, 134, 92, 0.08)');
     g.fillStyle = wash;
     g.fillRect(0, 0, w, h);
   }
@@ -271,16 +271,17 @@ function buildBookClipPath(ctx, x0, y0, bw, bh, perspectiveTaper) {
   const halfW = bw * 0.5;
   const spX = x0 + halfW;
   const topIn = perspectiveTaper ? bw * 0.046 : 0;
-  const archDip = perspectiveTaper ? bh * 0.022 : bh * 0.010;
-  const archRise = perspectiveTaper ? bh * 0.018 : bh * 0.008;
+  const topSpineDip = perspectiveTaper ? bh * 0.048 : bh * 0.012;
+  const outerDip = perspectiveTaper ? bh * 0.012 : bh * 0.005;
+  const archRise = perspectiveTaper ? bh * 0.016 : bh * 0.008;
 
   ctx.beginPath();
-  ctx.moveTo(x0 + topIn, y0 + archDip * 0.5);
-  ctx.quadraticCurveTo(x0 + halfW * 0.52, y0 - archRise, spX, y0 + archDip);
-  ctx.quadraticCurveTo(spX + halfW * 0.48, y0 - archRise, x0 + bw - topIn, y0 + archDip * 0.5);
-  ctx.lineTo(x0 + bw, y0 + bh - archDip * 0.4);
+  ctx.moveTo(x0 + topIn, y0 + outerDip);
+  ctx.quadraticCurveTo(x0 + halfW * 0.52, y0 - archRise, spX, y0 + topSpineDip);
+  ctx.quadraticCurveTo(spX + halfW * 0.48, y0 - archRise, x0 + bw - topIn, y0 + outerDip);
+  ctx.lineTo(x0 + bw, y0 + bh - outerDip * 0.6);
   ctx.quadraticCurveTo(spX + halfW * 0.48, y0 + bh - archRise * 1.1, spX, y0 + bh);
-  ctx.quadraticCurveTo(x0 + halfW * 0.52, y0 + bh - archRise * 1.1, x0, y0 + bh - archDip * 0.4);
+  ctx.quadraticCurveTo(x0 + halfW * 0.52, y0 + bh - archRise * 1.1, x0, y0 + bh - outerDip * 0.6);
   ctx.closePath();
 }
 
@@ -326,8 +327,9 @@ export function mountCanvasBookSpread(bookRoot, {
   const btnPrev = bookRoot.querySelector('[data-curl-dir="-1"]');
   const btnNext = bookRoot.querySelector('[data-curl-dir="1"]');
 
-  // Headroom above the book block so the arching 3D paper crest never clips flat across the top
-  const ARCH_PAD_TOP = 34;
+  // Generous headroom above and below the book block so the diagonal 3D corner arch never clips
+  const ARCH_PAD_TOP = 112;
+  const ARCH_PAD_BOT = 28;
   let animId = 0;
   let busy = false;
   let dragCtx = null;
@@ -344,7 +346,7 @@ export function mountCanvasBookSpread(bookRoot, {
     const bh = Math.max(180, Math.round(rect.height));
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const cw = bw;
-    const ch = bh + ARCH_PAD_TOP;
+    const ch = bh + ARCH_PAD_TOP + ARCH_PAD_BOT;
 
     if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
       canvas.width = Math.round(cw * dpr);
@@ -425,226 +427,389 @@ export function mountCanvasBookSpread(bookRoot, {
     ctx.fillRect(pw - gw, y0, gw * 2, bh);
   }
 
-  // Fore-edge-first flexible curved rolling cylinder book-leaf projection:
-  // Forward turn p in [0..1] peels the right page (frontRightIdx) from its right fore-edge (u=1) toward the spine (u=0):
-  // - Spine-side portion (u < uFold - wRoll) remains completely flat on the right page (theta = 0, z = 0)
-  // - Rolling bend (u around uFold) curves smoothly 0 -> 90 -> 180 deg around a rounded 3D paper cylinder crest
-  // - Peeled-over underside (backLeftIdx) sweeps leftward across the spread with continuous cylindrical gradient lighting
-  //   (ZERO per-strip alpha overlap pinstripes!) and soft feathered cast shadows onto both underlying pages!
+  // Affine textured triangle renderer with full 0.9px X & Y overlap padding (zero subpixel mesh seams!)
+  function drawBookTri(img, u0, v0, u1, v1, u2, v2, x0, y0, x1, y1, x2, y2) {
+    const du1 = u1 - u0;
+    const dv1 = v1 - v0;
+    const du2 = u2 - u0;
+    const dv2 = v2 - v0;
+    const det = du1 * dv2 - du2 * dv1;
+    if (Math.abs(det) < 1e-4) return;
+
+    const dx1 = x1 - x0;
+    const dy1 = y1 - y0;
+    const dx2 = x2 - x0;
+    const dy2 = y2 - y0;
+
+    const m11 = (dx1 * dv2 - dx2 * dv1) / det;
+    const m12 = (dx2 * du1 - dx1 * du2) / det;
+    const m21 = (dy1 * dv2 - dy2 * dv1) / det;
+    const m22 = (dy2 * du1 - dy1 * du2) / det;
+    const tx = x0 - m11 * u0 - m12 * v0;
+    const ty = y0 - m21 * u0 - m22 * v0;
+
+    const cx = (x0 + x1 + x2) / 3;
+    const cy = (y0 + y1 + y2) / 3;
+    const pad = (px, py) => {
+      const dx = px - cx;
+      const dy = py - cy;
+      return [
+        px + (Math.abs(dx) < 1e-4 ? 0 : (dx > 0 ? 0.95 : -0.95)),
+        py + (Math.abs(dy) < 1e-4 ? 0 : (dy > 0 ? 0.95 : -0.95)),
+      ];
+    };
+    const [p0x, p0y] = pad(x0, y0);
+    const [p1x, p1y] = pad(x1, y1);
+    const [p2x, p2y] = pad(x2, y2);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(p0x, p0y);
+    ctx.lineTo(p1x, p1y);
+    ctx.lineTo(p2x, p2y);
+    ctx.closePath();
+    ctx.clip();
+    ctx.transform(m11, m21, m12, m22, tx, ty);
+    ctx.drawImage(img, 0, 0);
+    ctx.restore();
+  }
+
+  // Sutherland-Hodgman half-plane clipper for sheet polygons in (u, v) rest space:
+  // Keeps points satisfying ((pw + u) * nx + v * ny - sThresh) * dirSign >= 0
+  function clipSheetPolyHalfPlane(poly, pw, nx, ny, sThresh, dirSign) {
+    const n = poly.length;
+    if (n === 0) return [];
+    const out = [];
+    const evalS = (pt) => ((pw + pt[0]) * nx + pt[1] * ny - sThresh) * dirSign;
+    for (let i = 0; i < n; i++) {
+      const a = poly[i];
+      const b = poly[(i + 1) % n];
+      const fa = evalS(a);
+      const fb = evalS(b);
+      if (fa >= -1e-5) out.push(a);
+      if ((fa >= -1e-5) !== (fb >= -1e-5)) {
+        const t = fa / (fa - fb);
+        out.push([lerp(a[0], b[0], t), lerp(a[1], b[1], t)]);
+      }
+    }
+    return out;
+  }
+
+  // True 100%-Opaque 3D Conical Diagonal Corner Book Page-Curl Projection:
+  // - Lifts the bottom-right corner along a ~25-deg diagonal roll cylinder of radius R, revealing p.4 ONLY in the
+  //   uncovered lower-right region behind the rounded cylinder crest!
+  // - Both the rising front face (p.2, phi <= pi/2) and the curled-over flap (p.3, phi >= pi/2) fill their exact
+  //   curved silhouettes with 100% solid opaque cream paper first, completely hiding everything beneath them!
+  // - Curved 2D triangle mesh wraps text smoothly into the 3D bend with continuous diagonal cylindrical specular
+  //   highlights, umber hollow bend shadow, and soft blurred 3D cast shadows onto both underlying pages!
   function drawCurvedTurnFrame(cache, leftStaticIdx, rightStaticIdx, frontRightIdx, backLeftIdx, pRaw) {
     const { bw, bh, pw, ph } = cache;
     const y0 = ARCH_PAD_TOP;
     const p = clamp(pRaw, 0.001, 0.999);
     const curlBell = Math.sin(Math.PI * p);
 
-    ctx.clearRect(0, 0, bw, bh + ARCH_PAD_TOP);
+    ctx.clearRect(0, 0, bw, bh + ARCH_PAD_TOP + ARCH_PAD_BOT);
 
-    // Integrate fore-edge-first rolling cylinder profile (xs[i], zs[i]) across M = 64 strips from spine (u=0) to fore-edge (u=1)
-    const M = 64;
-    const du = 1 / M;
-    const wRoll = 0.175;
-    const uFold = lerp(1 + wRoll * 0.45, -wRoll * 0.92, p);
+    // Diagonal fold angle (~25 deg from vertical at mid-turn, easing cleanly to 0 deg at p=0 and p=1)
+    const alpha = ((25 * Math.PI) / 180) * Math.pow(curlBell, 0.72);
+    const nx = Math.cos(alpha);
+    const ny = Math.sin(alpha);
 
-    const xs = new Float32Array(M + 1);
-    const zs = new Float32Array(M + 1);
-    xs[0] = pw;
-    zs[0] = 0;
+    const sMax = bw * nx + ph * ny;
+    const sMin = pw * nx;
+    const sCrest = lerp(sMax, sMin, p);
 
-    let maxX = pw;
-    let crestIdx = M;
-    let bendStartX = bw;
-    for (let i = 0; i < M; i++) {
-      const um = (i + 0.5) * du;
-      const t = clamp((um - (uFold - wRoll)) / (2 * wRoll), 0, 1);
-      if (t > 0.002 && xs[i] < bendStartX) bendStartX = xs[i];
-      // Smooth C1 cosine bend from 0 deg (flat on right) -> 90 deg (cylinder crest) -> 180 deg (curled over leftward)
-      const th = Math.PI * (0.5 - 0.5 * Math.cos(Math.PI * t));
-      const nextX = xs[i] + Math.cos(th) * pw * du;
-      const nextZ = zs[i] + Math.sin(th) * pw * du;
-      xs[i + 1] = nextX;
-      zs[i + 1] = nextZ;
-      if (nextX >= xs[i]) {
-        maxX = Math.max(maxX, nextX);
-        crestIdx = i + 1;
+    // Plush 3D rolling paper cylinder radius R
+    const R = pw * (0.096 * curlBell + 0.006);
+    const sBend = sCrest - R;
+    const sHalf = sBend + Math.PI * 0.5 * R;
+
+    function mapSheetPoint(u, v) {
+      // Follow the book's subtle curved page arch along top/bottom in rest space
+      const xNorm = clamp((pw + u) / Math.max(1, bw), 0, 1);
+      const sideU = clamp((xNorm - 0.5) / 0.5, 0, 1);
+      const archOff = -Math.sin(Math.PI * sideU) * (perspectiveTaper ? bh * 0.015 : bh * 0.007);
+
+      const rx = pw + u;
+      const ry = v + archOff;
+      const d = rx * nx + v * ny - sBend;
+      if (d <= 0) {
+        return [rx, y0 + ry];
       }
-    }
-    if (bendStartX > maxX) bendStartX = pw;
-    const tipX = xs[M];
-    const archScale = 0.25 * curlBell;
-
-    function pageEdgeY(xCoord, zVal) {
-      const xNorm = clamp(xCoord / Math.max(1, bw), 0, 1);
-      const sideU = xNorm < 0.5 ? (xNorm / 0.5) : ((xNorm - 0.5) / 0.5);
-      const topArch = Math.sin(Math.PI * sideU) * (perspectiveTaper ? bh * 0.016 : bh * 0.008);
-      const spineDip = (1 - Math.abs(xNorm - 0.5) * 2) * (perspectiveTaper ? bh * 0.018 : bh * 0.008);
-      const botArch = Math.sin(Math.PI * sideU) * (perspectiveTaper ? bh * 0.016 : bh * 0.008);
-
-      const baseTop = y0 + spineDip * 0.6 - topArch;
-      const baseBot = y0 + bh - botArch;
-      const liftY = -zVal * archScale;
-      const grow = (zVal / pw) * 0.028 * curlBell * ph;
-      return {
-        top: baseTop + liftY - grow * 0.45,
-        bot: baseBot + liftY + grow * 0.55,
-      };
+      if (d <= Math.PI * R) {
+        const phi = d / Math.max(0.4, R);
+        const dispN = R * Math.sin(phi) - d;
+        const z = R * (1 - Math.cos(phi));
+        return [
+          rx + dispN * nx,
+          y0 + ry + dispN * ny - z * 0.24,
+        ];
+      }
+      const over = d - Math.PI * R;
+      const bowZ = 2 * R + Math.sin(clamp(over / Math.max(1, pw), 0, 1) * Math.PI) * R * 0.28;
+      const dispN = -Math.PI * R - 2 * over;
+      return [
+        rx + dispN * nx,
+        y0 + ry + dispN * ny - bowZ * 0.24,
+      ];
     }
 
-    const topYs = new Float32Array(M + 1);
-    const botYs = new Float32Array(M + 1);
-    for (let i = 0; i <= M; i++) {
-      const ey = pageEdgeY(xs[i], zs[i]);
-      topYs[i] = ey.top;
-      botYs[i] = ey.bot;
+    // Build densely sampled rest-space perimeter of [0, pw] x [0, ph] so curved roll loops render silky-smooth
+    const SEG = 36;
+    const sheetPerim = [];
+    for (let i = 0; i < SEG; i++) sheetPerim.push([(i / SEG) * pw, 0]);
+    for (let i = 0; i < SEG; i++) sheetPerim.push([pw, (i / SEG) * ph]);
+    for (let i = 0; i < SEG; i++) sheetPerim.push([((SEG - i) / SEG) * pw, ph]);
+    for (let i = 0; i < SEG; i++) sheetPerim.push([0, ((SEG - i) / SEG) * ph]);
+
+    function traceMappedPoly(restPts, dx = 0, dy = 0) {
+      if (restPts.length < 3) return false;
+      ctx.beginPath();
+      for (let i = 0; i < restPts.length; i++) {
+        const [sx, sy] = mapSheetPoint(restPts[i][0], restPts[i][1]);
+        if (i === 0) ctx.moveTo(sx + dx, sy + dy);
+        else ctx.lineTo(sx + dx, sy + dy);
+      }
+      ctx.closePath();
+      return true;
     }
 
-    // 1. Base underlying pages (left p.1 and newly exposed right p.4 to the right of maxX), strictly clipped to book silhouette!
+    // Subdivide turning sheet into NU x NV quads for smooth curved mesh projection
+    const NU = 22;
+    const NV = 18;
+    const frontPolyRest = clipSheetPolyHalfPlane(sheetPerim, pw, nx, ny, sHalf, -1);
+    const backPolyRest = clipSheetPolyHalfPlane(sheetPerim, pw, nx, ny, sHalf, 1);
+
+    // Also subdivide the diagonal cut edge of frontPolyRest & backPolyRest so the 90-deg cylinder crest curves smoothly!
+    function densifyPoly(poly, maxStep) {
+      if (poly.length < 3) return poly;
+      const res = [];
+      for (let i = 0; i < poly.length; i++) {
+        const a = poly[i];
+        const b = poly[(i + 1) % poly.length];
+        const dist = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const steps = Math.max(1, Math.ceil(dist / maxStep));
+        for (let k = 0; k < steps; k++) {
+          const t = k / steps;
+          res.push([lerp(a[0], b[0], t), lerp(a[1], b[1], t)]);
+        }
+      }
+      return res;
+    }
+    const frontOutlineRest = densifyPoly(frontPolyRest, 10);
+    const backOutlineRest = densifyPoly(backPolyRest, 10);
+
+    // =========================================================================
+    // LAYER 1: Left Static Page (p.1) + Uncovered Portion ONLY of Next Right Page (p.4)
+    // =========================================================================
     ctx.save();
     buildBookClipPath(ctx, 0, y0, bw, bh, perspectiveTaper);
     ctx.clip();
 
     const leftUnder = cache.staticSpreads[leftStaticIdx].left.canvas;
-    const rightUnder = cache.staticSpreads[rightStaticIdx].right.canvas;
     ctx.drawImage(leftUnder, 0, y0, pw, ph);
-    if (maxX < bw - 0.5) {
-      // Only draw revealed p.4 to the right of the curl crest so text never double-prints under transparent static spreads
-      const revX = Math.max(pw, maxX - 1);
-      const srcRx = ((revX - pw) / pw) * rightUnder.width;
-      const srcRw = Math.max(1, rightUnder.width - srcRx);
-      ctx.drawImage(rightUnder, srcRx, 0, srcRw, rightUnder.height, revX, y0, bw - revX, ph);
-    }
 
-    // Pass A: Front face of turning right page (p.2: flat near spine -> rising smoothly into rounded cylinder crest at maxX)
-    const frontTex = cache.staticSpreads[frontRightIdx].right.canvas;
-    if (crestIdx > 0 && maxX > pw + 0.5) {
-      ctx.save();
+    // Draw p.4 STRICTLY in the uncovered lower-right half-plane beyond the diagonal roll crest { bx*nx + by*ny >= sCrest - 2 }!
+    // (When frontOutlineRest covers part of the right page, fill p.4 only in the uncovered half-plane!)
+    ctx.save();
+    const uncov = clipSheetPolyHalfPlane([[0, -20], [pw + 20, -20], [pw + 20, ph + 20], [0, ph + 20]], pw, nx, ny, sCrest - 3, 1);
+    if (uncov.length >= 3) {
       ctx.beginPath();
-      ctx.moveTo(xs[0], topYs[0]);
-      for (let i = 1; i <= crestIdx; i++) ctx.lineTo(xs[i], topYs[i]);
-      for (let i = crestIdx; i >= 0; i--) ctx.lineTo(xs[i], botYs[i]);
+      for (let i = 0; i < uncov.length; i++) {
+        const ux = pw + uncov[i][0];
+        const uy = y0 + uncov[i][1];
+        if (i === 0) ctx.moveTo(ux, uy);
+        else ctx.lineTo(ux, uy);
+      }
       ctx.closePath();
       ctx.clip();
+      const rightUnder = cache.staticSpreads[rightStaticIdx].right.canvas;
+      ctx.drawImage(rightUnder, pw, y0, pw, ph);
 
-      const fTexW = frontTex.width;
-      const fTexH = frontTex.height;
-      for (let i = 0; i < crestIdx; i++) {
-        const xA = xs[i];
-        const xB = xs[i + 1];
-        const dx = xB - xA;
-        if (dx < 0.12) continue;
-        const tMid = (topYs[i] + topYs[i + 1]) * 0.5;
-        const bMid = (botYs[i] + botYs[i + 1]) * 0.5;
-        const sx = i * du * fTexW;
-        const sw = Math.max(1, du * fTexW);
-        ctx.drawImage(frontTex, sx, 0, sw, fTexH, xA - 0.35, tMid, dx + 0.75, bMid - tMid);
+      // Diagonal cylinder cast shadow falling from sCrest outward across newly uncovered p.4
+      const shW = (34 + 32 * curlBell);
+      const gx0 = sCrest * nx;
+      const gy0 = y0 + sCrest * ny;
+      const sgR = ctx.createLinearGradient(gx0, gy0, gx0 + nx * shW, gy0 + ny * shW);
+      sgR.addColorStop(0, `rgba(22, 13, 5, ${(0.44 * curlBell).toFixed(3)})`);
+      sgR.addColorStop(0.42, `rgba(22, 13, 5, ${(0.18 * curlBell).toFixed(3)})`);
+      sgR.addColorStop(1, 'rgba(22, 13, 5, 0)');
+      ctx.fillStyle = sgR;
+      ctx.fillRect(pw, y0, pw, ph);
+    }
+    ctx.restore();
+
+    // =========================================================================
+    // LAYER 2: Front Face of Turning Right Page (p.2, flat -> rising into 90-deg diagonal crest)
+    // (Note: LAYER 1 already clipped p.4 strictly to >= sCrest, so p.4 NEVER exists under LAYER 2!)
+    // =========================================================================
+    if (frontOutlineRest.length >= 3) {
+      ctx.save();
+      traceMappedPoly(frontOutlineRest);
+      ctx.clip();
+
+      if (!transparentStatic) {
+        ctx.fillStyle = '#f5ecda';
+        ctx.fillRect(pw - 2, y0 - 40, pw + 4, ph + 80);
       }
 
-      // Single continuous rising-curve gradient before the 90-deg crest (ZERO per-strip overlap pinstripes!)
-      if (maxX - bendStartX > 3) {
-        const riseG = ctx.createLinearGradient(bendStartX, 0, maxX, 0);
+      const frontTex = (transparentStatic ? cache.staticSpreads : cache.opaqueSpreads)[frontRightIdx].right.canvas;
+      const fW = frontTex.width;
+      const fH = frontTex.height;
+      for (let iu = 0; iu < NU; iu++) {
+        const u0 = (iu / NU) * pw;
+        const u1 = ((iu + 1) / NU) * pw;
+        for (let iv = 0; iv < NV; iv++) {
+          const v0 = (iv / NV) * ph;
+          const v1 = ((iv + 1) / NV) * ph;
+          const quad = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+          const sub = clipSheetPolyHalfPlane(quad, pw, nx, ny, sHalf, -1);
+          if (sub.length < 3) continue;
+          const p0 = mapSheetPoint(sub[0][0], sub[0][1]);
+          const su0 = (sub[0][0] / pw) * fW;
+          const sv0 = (sub[0][1] / ph) * fH;
+          for (let k = 1; k < sub.length - 1; k++) {
+            const p1 = mapSheetPoint(sub[k][0], sub[k][1]);
+            const p2 = mapSheetPoint(sub[k + 1][0], sub[k + 1][1]);
+            drawBookTri(
+              frontTex,
+              su0, sv0,
+              (sub[k][0] / pw) * fW, (sub[k][1] / ph) * fH,
+              (sub[k + 1][0] / pw) * fW, (sub[k + 1][1] / ph) * fH,
+              p0[0], p0[1], p1[0], p1[1], p2[0], p2[1]
+            );
+          }
+        }
+      }
+
+      // Continuous diagonal rising-curve shading on p.2 as it bends upward into the 90-deg crest
+      const rx0 = sBend * nx;
+      const ry0 = y0 + sBend * ny;
+      const rx1 = sCrest * nx;
+      const ry1 = y0 + sCrest * ny;
+      if (R > 1.5) {
+        const riseG = ctx.createLinearGradient(rx0, ry0, rx1, ry1);
         riseG.addColorStop(0, 'rgba(46, 27, 11, 0)');
-        riseG.addColorStop(0.68, `rgba(46, 27, 11, ${(0.14 * curlBell).toFixed(3)})`);
-        riseG.addColorStop(1, `rgba(46, 27, 11, ${(0.24 * curlBell).toFixed(3)})`);
+        riseG.addColorStop(0.65, `rgba(46, 27, 11, ${(0.15 * curlBell).toFixed(3)})`);
+        riseG.addColorStop(1, `rgba(46, 27, 11, ${(0.28 * curlBell).toFixed(3)})`);
         ctx.fillStyle = riseG;
-        ctx.fillRect(bendStartX, y0 - ARCH_PAD_TOP, maxX - bendStartX + 2, bh + ARCH_PAD_TOP * 2);
+        ctx.fillRect(pw - 2, y0 - 40, pw + 4, ph + 80);
       }
       ctx.restore();
     }
 
     drawGutterShadow(pw, bh, y0);
 
-    // Pass B: Soft feathered cast shadows onto BOTH p.4 (right of maxX) and p.2/p.1 (left of curled-over tipX)!
-    const shadowAlpha = 0.34 * curlBell;
-    if (maxX < bw - 1.5 && shadowAlpha > 0.008) {
-      const swR = Math.min(76, (bw - maxX) * 0.72 + 22);
-      const sgR = ctx.createLinearGradient(maxX - 1, 0, maxX + swR, 0);
-      sgR.addColorStop(0, `rgba(24, 14, 6, ${(shadowAlpha * 0.92).toFixed(3)})`);
-      sgR.addColorStop(0.42, `rgba(24, 14, 6, ${(shadowAlpha * 0.36).toFixed(3)})`);
-      sgR.addColorStop(1, 'rgba(24, 14, 6, 0)');
-      ctx.fillStyle = sgR;
-      ctx.fillRect(maxX - 1, y0, swR + 4, bh);
-    }
-
-    if (crestIdx < M && shadowAlpha > 0.008) {
-      const swL = 34 + 34 * curlBell;
-      const shRight = Math.min(maxX, tipX + 14);
-      const sgL = ctx.createLinearGradient(tipX - swL, 0, shRight, 0);
-      sgL.addColorStop(0, 'rgba(24, 14, 6, 0)');
-      sgL.addColorStop(0.55, `rgba(24, 14, 6, ${(shadowAlpha * 0.34).toFixed(3)})`);
-      sgL.addColorStop(1, `rgba(24, 14, 6, ${(shadowAlpha * 0.88).toFixed(3)})`);
-      ctx.fillStyle = sgL;
-      ctx.fillRect(tipX - swL, y0, (shRight - (tipX - swL)) + 2, bh);
+    // =========================================================================
+    // LAYER 3: Soft Blurred 3D Drop Shadow of the Curled Diagonal Corner Onto p.2 & p.1
+    // =========================================================================
+    if (backOutlineRest.length >= 3 && curlBell > 0.01) {
+      ctx.save();
+      ctx.filter = 'blur(11px)';
+      ctx.fillStyle = `rgba(20, 11, 4, ${(0.42 * curlBell).toFixed(3)})`;
+      traceMappedPoly(backOutlineRest, -9 * curlBell * nx, (11 * curlBell) - 5 * curlBell * ny);
+      ctx.fill();
+      ctx.restore();
     }
     ctx.restore();
 
-    // Pass C: Peeled-over 3D curved reverse sheet (p.3, rolling from maxX crest leftward to tipX!)
-    if (crestIdx < M && maxX - tipX > 0.8) {
+    // =========================================================================
+    // LAYER 4: 100% Opaque Curled-Over 3D Diagonal Flap (p.3, rolling over rounded bend!)
+    // =========================================================================
+    if (backOutlineRest.length >= 3) {
       const backTex = cache.opaqueSpreads[backLeftIdx].left.canvas;
-      const bTexW = backTex.width;
-      const bTexH = backTex.height;
+      const bW = backTex.width;
+      const bH = backTex.height;
 
       ctx.save();
-      // Outer cover safety bound so even near p=0.98 the landing sheet hugs the book's perspective left edge cleanly
-      const topIn = perspectiveTaper ? bw * 0.044 * clamp(1 - curlBell * 0.6, 0, 1) : 0;
+      // Left leather-cover safety bound as p -> 1 so the landing page fits inside perspective left cover cleanly
+      const topIn = perspectiveTaper ? bw * 0.044 * clamp(1 - curlBell * 0.75, 0, 1) : 0;
       ctx.beginPath();
       ctx.moveTo(topIn, 0);
-      ctx.lineTo(bw, 0);
-      ctx.lineTo(bw, bh + ARCH_PAD_TOP * 2);
-      ctx.lineTo(0, bh + ARCH_PAD_TOP * 2);
+      ctx.lineTo(bw + 20, 0);
+      ctx.lineTo(bw + 20, bh + ARCH_PAD_TOP + ARCH_PAD_BOT);
+      ctx.lineTo(0, bh + ARCH_PAD_TOP + ARCH_PAD_BOT);
       ctx.closePath();
       ctx.clip();
 
-      ctx.beginPath();
-      ctx.moveTo(xs[crestIdx], topYs[crestIdx]);
-      for (let i = crestIdx + 1; i <= M; i++) ctx.lineTo(xs[i], topYs[i]);
-      for (let i = M; i >= crestIdx; i--) ctx.lineTo(xs[i], botYs[i]);
-      ctx.closePath();
+      traceMappedPoly(backOutlineRest);
+      // 1. SOLID 100% OPAQUE COTTON PAPER FILL FIRST — completely hides every single pixel of p.2 & p.4 underneath!
+      ctx.fillStyle = '#f3e7cf';
+      ctx.fill();
       ctx.clip();
 
-      for (let i = crestIdx; i < M; i++) {
-        const xA = xs[i];
-        const xB = xs[i + 1]; // xB < xA as sheet sweeps leftward
-        const wStrip = xA - xB;
-        if (wStrip < 0.12) continue;
-        const tMid = (topYs[i] + topYs[i + 1]) * 0.5;
-        const bMid = (botYs[i] + botYs[i + 1]) * 0.5;
-        // u=1 (fore-edge) maps to left margin x=0 of p.3; u=0 (spine) maps to gutter x=pw of p.3
-        const backU = 1 - (i + 1) * du;
-        const sx = clamp(backU * bTexW, 0, bTexW - 1);
-        const sw = Math.max(1, du * bTexW);
-        ctx.drawImage(backTex, sx, 0, sw, bTexH, xB - 0.38, tMid, wStrip + 0.76, bMid - tMid);
+      // 2. Curved 3D mesh of p.3 (inset by 0.38*R from the 90-deg grazing specular rim so grazing letters fade cleanly before the curved paper fold edge)
+      const sTextCut = sHalf + 0.38 * R * curlBell;
+      let minProjS = Infinity;
+      let maxProjS = -Infinity;
+      for (let i = 0; i < backOutlineRest.length; i++) {
+        const [sx, sy] = mapSheetPoint(backOutlineRest[i][0], backOutlineRest[i][1]);
+        const ps = sx * nx + (sy - y0) * ny;
+        if (ps < minProjS) minProjS = ps;
+        if (ps > maxProjS) maxProjS = ps;
       }
 
-      // Continuous cylindrical shadow pass (pure warm umber RGB, varying alpha only — ZERO muddy grey, ZERO pinstripes!)
-      const spanW = Math.max(4, maxX - tipX);
-      const cylShade = ctx.createLinearGradient(tipX, 0, maxX, 0);
-      cylShade.addColorStop(0, 'rgba(46, 27, 11, 0)');
-      cylShade.addColorStop(0.36, `rgba(46, 27, 11, ${(0.03 * curlBell).toFixed(3)})`);
-      cylShade.addColorStop(0.68, `rgba(46, 27, 11, ${(0.23 * curlBell).toFixed(3)})`);
-      cylShade.addColorStop(0.88, 'rgba(46, 27, 11, 0)');
-      cylShade.addColorStop(1, `rgba(46, 27, 11, ${(0.19 * curlBell).toFixed(3)})`);
-      ctx.fillStyle = cylShade;
-      ctx.fillRect(tipX - 2, 0, spanW + 4, bh + ARCH_PAD_TOP * 2);
+      for (let iu = 0; iu < NU; iu++) {
+        const u0 = (iu / NU) * pw;
+        const u1 = ((iu + 1) / NU) * pw;
+        for (let iv = 0; iv < NV; iv++) {
+          const v0 = (iv / NV) * ph;
+          const v1 = ((iv + 1) / NV) * ph;
+          const quad = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+          const sub = clipSheetPolyHalfPlane(quad, pw, nx, ny, sTextCut, 1);
+          if (sub.length < 3) continue;
+          const p0 = mapSheetPoint(sub[0][0], sub[0][1]);
+          // Back face texture coordinate: fore-edge u=pw -> left margin x=0 of p.3; spine u=0 -> gutter x=pw of p.3
+          const su0 = ((pw - sub[0][0]) / pw) * bW;
+          const sv0 = (sub[0][1] / ph) * bH;
+          for (let k = 1; k < sub.length - 1; k++) {
+            const p1 = mapSheetPoint(sub[k][0], sub[k][1]);
+            const p2 = mapSheetPoint(sub[k + 1][0], sub[k + 1][1]);
+            drawBookTri(
+              backTex,
+              su0, sv0,
+              ((pw - sub[k][0]) / pw) * bW, (sub[k][1] / ph) * bH,
+              ((pw - sub[k + 1][0]) / pw) * bW, (sub[k + 1][1] / ph) * bH,
+              p0[0], p0[1], p1[0], p1[1], p2[0], p2[1]
+            );
+          }
+        }
+      }
 
-      // Continuous warm ivory specular highlight right along the rounded 3D paper roll crest!
-      const cylHighlight = ctx.createLinearGradient(tipX, 0, maxX, 0);
-      cylHighlight.addColorStop(0, 'rgba(255, 252, 243, 0)');
-      cylHighlight.addColorStop(0.72, 'rgba(255, 252, 243, 0)');
-      cylHighlight.addColorStop(0.90, `rgba(255, 252, 243, ${(0.64 * curlBell).toFixed(3)})`);
-      cylHighlight.addColorStop(1, `rgba(255, 252, 243, ${(0.14 * curlBell).toFixed(3)})`);
-      ctx.fillStyle = cylHighlight;
-      ctx.fillRect(tipX - 2, 0, spanW + 4, bh + ARCH_PAD_TOP * 2);
+      // 3. Continuous diagonal 3D cylindrical shading & warm ivory specular tube highlight perpendicular to the fold axis!
+      const spanS = Math.max(8, maxProjS - minProjS);
+      const gxMin = minProjS * nx;
+      const gyMin = y0 + minProjS * ny;
+      const gxMax = maxProjS * nx;
+      const gyMax = y0 + maxProjS * ny;
+      const rollFrac = clamp((2.1 * R) / spanS, 0.14, 0.62);
+      const bellyStop = clamp(1 - rollFrac * 0.85, 0.25, 0.82);
+      const crestStop = clamp(1 - rollFrac * 0.24, 0.68, 0.95);
+
+      const cylShade = ctx.createLinearGradient(gxMin, gyMin, gxMax, gyMax);
+      cylShade.addColorStop(0, 'rgba(46, 27, 11, 0)');
+      cylShade.addColorStop(clamp(bellyStop - 0.24, 0.05, 0.65), `rgba(46, 27, 11, ${(0.04 * curlBell).toFixed(3)})`);
+      cylShade.addColorStop(bellyStop, `rgba(46, 27, 11, ${(0.27 * curlBell).toFixed(3)})`);
+      cylShade.addColorStop(crestStop, 'rgba(46, 27, 11, 0)');
+      cylShade.addColorStop(1, `rgba(46, 27, 11, ${(0.24 * curlBell).toFixed(3)})`);
+      ctx.fillStyle = cylShade;
+      ctx.fillRect(0, 0, bw + 20, bh + ARCH_PAD_TOP + ARCH_PAD_BOT);
+
+      const cylHi = ctx.createLinearGradient(gxMin, gyMin, gxMax, gyMax);
+      cylHi.addColorStop(0, 'rgba(255, 253, 244, 0)');
+      cylHi.addColorStop(clamp(bellyStop + 0.03, 0.30, 0.86), 'rgba(255, 253, 244, 0)');
+      cylHi.addColorStop(crestStop, `rgba(255, 253, 244, ${(0.76 * curlBell).toFixed(3)})`);
+      cylHi.addColorStop(1, `rgba(255, 253, 244, ${(0.18 * curlBell).toFixed(3)})`);
+      ctx.fillStyle = cylHi;
+      ctx.fillRect(0, 0, bw + 20, bh + ARCH_PAD_TOP + ARCH_PAD_BOT);
       ctx.restore();
 
-      // Smooth hand-inked paper deckle contour along the curled top edge, leading fore-edge, and bottom curve
+      // 4. Crisp hand-inked sepia paper deckle edge around the curved 3D diagonal flap
       ctx.save();
-      ctx.strokeStyle = `rgba(86, 58, 34, ${(0.26 + 0.24 * curlBell).toFixed(3)})`;
-      ctx.lineWidth = 1.15;
+      ctx.strokeStyle = `rgba(78, 52, 29, ${(0.34 + 0.26 * curlBell).toFixed(3)})`;
+      ctx.lineWidth = 1.25;
       ctx.lineJoin = 'round';
-      ctx.beginPath();
-      ctx.moveTo(xs[crestIdx], topYs[crestIdx]);
-      for (let i = crestIdx + 1; i <= M; i++) ctx.lineTo(xs[i], topYs[i]);
-      ctx.lineTo(xs[M], botYs[M]);
-      for (let i = M - 1; i >= crestIdx; i--) ctx.lineTo(xs[i], botYs[i]);
+      traceMappedPoly(backOutlineRest);
       ctx.stroke();
       ctx.restore();
     }
@@ -658,7 +823,7 @@ export function mountCanvasBookSpread(bookRoot, {
     if (!curlState) {
       const k = clamp(getSpreadIdx(), 0, spreads.length - 1);
       const y0 = ARCH_PAD_TOP;
-      ctx.clearRect(0, 0, cache.bw, cache.bh + ARCH_PAD_TOP);
+      ctx.clearRect(0, 0, cache.bw, cache.bh + ARCH_PAD_TOP + ARCH_PAD_BOT);
       ctx.save();
       buildBookClipPath(ctx, 0, y0, cache.bw, cache.bh, perspectiveTaper);
       ctx.clip();

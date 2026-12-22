@@ -405,6 +405,7 @@ async function initHouseV7() {
 
     if (door.to === 'galaxy') {
       preloadImageAsset('/assets/lab/v7/art/galaxy-globe-tex.webp');
+      preloadImageAsset('/assets/lab/v7/art/globe-stand.webp');
     }
 
     const finishDoor = () => {
@@ -463,14 +464,17 @@ async function initHouseV7() {
     const tx = x0 - m11 * u0 - m12 * v0;
     const ty = y0 - m21 * u0 - m22 * v0;
 
-    // Expand triangle clip by ~0.45px outward from centroid to prevent subpixel hairline seams between triangles
+    // Expand triangle clip by a full 0.9px in BOTH X and Y (never radial-only, which starves narrow tall column triangles!)
+    // so adjacent columns overlap cleanly by 1.8px with zero subpixel hairline seams!
     const cx = (x0 + x1 + x2) / 3;
     const cy = (y0 + y1 + y2) / 3;
     const padPt = (px, py) => {
-      const vx = px - cx;
-      const vy = py - cy;
-      const len = Math.hypot(vx, vy) || 1;
-      return [px + (vx / len) * 0.55, py + (vy / len) * 0.55];
+      const dx = px - cx;
+      const dy = py - cy;
+      return [
+        px + (Math.abs(dx) < 1e-4 ? 0 : (dx > 0 ? 0.9 : -0.9)),
+        py + (Math.abs(dy) < 1e-4 ? 0 : (dy > 0 ? 0.9 : -0.9)),
+      ];
     };
     const [p0x, p0y] = padPt(x0, y0);
     const [p1x, p1y] = padPt(x1, y1);
@@ -537,7 +541,9 @@ async function initHouseV7() {
     const openH = Math.max(24, openMaxY - openMinY);
     const openFrac = clamp(1 - q.cosA, 0, 1);
 
-    // 1. Recessed 3D Oak Doorframe Opening + Shaded Destination Vista (even on narrow hover crack!)
+    // 1. Recessed 3D Oak Doorframe Opening + Shaded Destination Vista (clipped strictly to the uncovered doorway gap!)
+    const gapLeft = q.hingeLeft ? Math.min(q.ax1, q.fx - 2) : q.ax0;
+    const gapRight = q.hingeLeft ? q.ax1 : Math.max(q.ax0, q.fx + 2);
     ctx.save();
     ctx.beginPath();
     ctx.moveTo(q.ax0, q.ayTop0);
@@ -549,6 +555,10 @@ async function initHouseV7() {
     ctx.lineTo(q.ax1, q.ayBot1);
     ctx.lineTo(q.ax0, q.ayBot0);
     ctx.closePath();
+    ctx.clip();
+
+    ctx.beginPath();
+    ctx.rect(gapLeft - 1, openMinY - 4, Math.max(1, gapRight - gapLeft + 2), openH + 8);
     ctx.clip();
 
     // Deep interior doorframe base
@@ -736,6 +746,10 @@ async function initHouseV7() {
       ctx.lineTo(leftX, leftBot);
       ctx.closePath();
       ctx.clip();
+
+      // Solid opaque dark walnut backing inside door clip so no background pixel can ever bleed through mesh seams
+      ctx.fillStyle = '#3b2312';
+      ctx.fillRect(Math.min(leftX, rightX) - 2, Math.min(leftTop, rightTop) - doorArchPad - 4, Math.abs(rightX - leftX) + 4, Math.max(leftBot, rightBot) - Math.min(leftTop, rightTop) + doorArchPad + 8);
 
       const NX = 8;
       const NY = 6;

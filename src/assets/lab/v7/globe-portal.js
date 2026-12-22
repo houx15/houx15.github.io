@@ -4,8 +4,16 @@
 
 import { escapeHtml } from '../lab-common.js';
 
-const AXLE_TILT = (23.4 * Math.PI) / 180;
+const AXLE_TILT = (25.2 * Math.PI) / 180;
 const VIEW_PITCH = (26 * Math.PI) / 180;
+
+function clamp(v, lo, hi) {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function lerp(a, b, t) {
+  return a + (b - a) * t;
+}
 
 function loadImage(src) {
   return new Promise((resolve, reject) => {
@@ -17,9 +25,10 @@ function loadImage(src) {
 }
 
 export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, signal, reducedMotion, onExit }) {
-  const [bgImg, texImg] = await Promise.all([
+  const [bgImg, texImg, standImg] = await Promise.all([
     loadImage('/assets/lab/v7/art/galaxy-bg.webp'),
     loadImage('/assets/lab/v7/art/galaxy-globe-tex.webp'),
+    loadImage('/assets/lab/v7/art/globe-stand.webp'),
   ]);
   if (signal?.aborted) return { refreshLang() {}, destroy() {} };
 
@@ -458,217 +467,60 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
 
     const isNarrow = w < 780;
     const gx = w * 0.50;
-    const baseGy = isNarrow ? Math.min(h * 0.30, 236) : h * 0.43;
+    const baseGy = isNarrow ? Math.min(h * 0.265, 224) : h * 0.388;
     const gy = baseGy + (1 - fallEase) * (h * 0.58);
     const baseRadius = isNarrow
-      ? Math.max(96, Math.min(136, w * 0.31))
-      : Math.max(152, Math.min(220, Math.min(w * 0.23, h * 0.31)));
+      ? Math.max(88, Math.min(116, Math.min(w * 0.285, h * 0.135)))
+      : Math.max(138, Math.min(186, Math.min(w * 0.20, h * 0.205)));
     const gRadius = baseRadius * zoomScale;
 
     renderSphereBuffer();
 
     // Soft starlight atmospheric halo behind the centered globe
-    const halo = ctx.createRadialGradient(gx, gy, gRadius * 0.65, gx, gy, gRadius * 1.45);
+    const halo = ctx.createRadialGradient(gx, gy, gRadius * 0.65, gx, gy, gRadius * 1.48);
     halo.addColorStop(0, 'rgba(238, 210, 148, 0.22)');
     halo.addColorStop(1, 'rgba(18, 25, 46, 0)');
     ctx.fillStyle = halo;
     ctx.beginPath();
-    ctx.arc(gx, gy, gRadius * 1.45, 0, Math.PI * 2);
+    ctx.arc(gx, gy, gRadius * 1.48, 0, Math.PI * 2);
     ctx.fill();
 
     // =========================================================================
-    // HAND-PAINTED GOUACHE & INK TURNED WALNUT PEDESTAL BASE + BRASS CRADLE
+    // SPHERE + HAND-PAINTED GOUACHE & INK TURNED WALNUT STAND & BRASS MERIDIAN
+    // (globe-stand.webp: ring center at (0.5000, 0.3750), inner radius 0.2545, base foot at 0.9545)
     // =========================================================================
-    const ringR = gRadius * 1.10;
-    const bandW = Math.max(8, gRadius * 0.056);
-    const standTopY = gy + ringR + bandW * 0.35;
-    const standFootY = gy + gRadius * 1.54;
-    const footRx = gRadius * 0.58;
-    const footRy = Math.max(12, gRadius * 0.12);
+    const standRingInnerR = gRadius * 1.052;
+    const standSize = standRingInnerR / 0.2545;
+    const standX = gx - standSize * 0.50;
+    const standY = gy - standSize * 0.375;
+    const standFootY = standY + standSize * 0.9545;
+    const footRx = gRadius * 0.82;
+    const footRy = Math.max(12, gRadius * 0.13);
 
+    // Soft cosmic ground shadow beneath the painted turned walnut base
     ctx.save();
-    // 1. Grounded cosmic shadow ellipse beneath the walnut pedestal foot
-    const baseShadow = ctx.createRadialGradient(gx, standFootY + 5, footRx * 0.18, gx, standFootY + 5, footRx * 1.25);
-    baseShadow.addColorStop(0, 'rgba(4, 7, 16, 0.72)');
+    const baseShadow = ctx.createRadialGradient(gx, standFootY + 4, footRx * 0.15, gx, standFootY + 4, footRx * 1.25);
+    baseShadow.addColorStop(0, 'rgba(4, 7, 16, 0.68)');
+    baseShadow.addColorStop(0.55, 'rgba(4, 7, 16, 0.26)');
     baseShadow.addColorStop(1, 'rgba(4, 7, 16, 0)');
     ctx.fillStyle = baseShadow;
+    ctx.translate(gx, standFootY + 4);
+    ctx.scale(1, footRy / Math.max(1, footRx));
     ctx.beginPath();
-    ctx.ellipse(gx, standFootY + 5, footRx * 1.22, footRy * 1.45, 0, 0, Math.PI * 2);
+    ctx.arc(0, 0, footRx * 1.25, 0, Math.PI * 2);
     ctx.fill();
-
-    // 2. Stepped lathe-turned dark walnut wooden base plinth
-    const woodGrad = ctx.createLinearGradient(gx - footRx, standFootY, gx + footRx, standFootY);
-    woodGrad.addColorStop(0, '#3a2211');
-    woodGrad.addColorStop(0.26, '#875631');
-    woodGrad.addColorStop(0.48, '#6e4323');
-    woodGrad.addColorStop(0.78, '#462914');
-    woodGrad.addColorStop(1, '#29170b');
-
-    // Lower wide walnut foot drum
-    ctx.fillStyle = woodGrad;
-    ctx.strokeStyle = '#1e1108';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(gx, standFootY, footRx, footRy, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Turned mid walnut tier
-    ctx.beginPath();
-    ctx.ellipse(gx, standFootY - footRy * 0.62, footRx * 0.80, footRy * 0.78, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Tapered lathe-turned walnut baluster column rising from foot to brass cradle socket
-    const colBotY = standFootY - footRy * 0.85;
-    const colTopY = standTopY + gRadius * 0.08;
-    const colWBot = gRadius * 0.19;
-    const colWTop = gRadius * 0.11;
-    ctx.beginPath();
-    ctx.moveTo(gx - colWBot, colBotY);
-    ctx.bezierCurveTo(gx - colWBot * 1.25, lerp(colBotY, colTopY, 0.45), gx - colWTop * 0.8, lerp(colBotY, colTopY, 0.75), gx - colWTop, colTopY);
-    ctx.lineTo(gx + colWTop, colTopY);
-    ctx.bezierCurveTo(gx + colWTop * 0.8, lerp(colBotY, colTopY, 0.75), gx + colWBot * 1.25, lerp(colBotY, colTopY, 0.45), gx + colWBot, colBotY);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Subtle gouache walnut highlight & turned ring grooves on the baluster
-    ctx.strokeStyle = 'rgba(244, 206, 148, 0.25)';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.ellipse(gx, standFootY - footRy * 0.62, footRx * 0.74, footRy * 0.66, 0, Math.PI * 1.12, Math.PI * 1.88);
-    ctx.stroke();
-
-    // 3. Turned antique-brass socket collar & U-cradle clamp holding the meridian ring
-    const brassGrad = ctx.createLinearGradient(gx - gRadius * 0.3, standTopY, gx + gRadius * 0.3, standTopY);
-    brassGrad.addColorStop(0, '#7c561d');
-    brassGrad.addColorStop(0.32, '#f2da99');
-    brassGrad.addColorStop(0.62, '#c8963e');
-    brassGrad.addColorStop(1, '#634315');
-    ctx.fillStyle = brassGrad;
-    ctx.strokeStyle = '#231409';
-    ctx.lineWidth = 1.8;
-
-    // Brass cradle saddle gripping the bottom of the meridian arc
-    ctx.beginPath();
-    ctx.arc(gx, gy, ringR + bandW * 0.62, Math.PI * 0.38, Math.PI * 0.62);
-    ctx.arc(gx, gy, ringR - bandW * 0.62, Math.PI * 0.62, Math.PI * 0.38, true);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Brass collar ring atop the walnut column
-    ctx.beginPath();
-    ctx.ellipse(gx, colTopY, colWTop * 1.32, Math.max(4, gRadius * 0.032), 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // 4. Back/inner shadow rim of the full 360-deg brass horizon/meridian carriage behind the sphere
-    ctx.save();
-    ctx.translate(gx, gy);
-    ctx.rotate(-AXLE_TILT);
-    ctx.strokeStyle = '#5e4219';
-    ctx.lineWidth = bandW * 0.72;
-    ctx.beginPath();
-    ctx.arc(0, 0, ringR, Math.PI * 0.58, Math.PI * 1.42);
-    ctx.stroke();
-    ctx.strokeStyle = '#231409';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(0, 0, ringR + bandW * 0.36, Math.PI * 0.58, Math.PI * 1.42);
-    ctx.stroke();
-    ctx.restore();
     ctx.restore();
 
-    // =========================================================================
-    // SPHERE + ENGRAVED ANTIQUE-BRASS MERIDIAN RING & TURNED POLAR FINIALS
-    // =========================================================================
+    // Rotating 3D gouache globe sphere
     ctx.drawImage(sphCanvas, gx - gRadius, gy - gRadius, gRadius * 2, gRadius * 2);
     ctx.strokeStyle = '#231409';
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2.0;
     ctx.beginPath();
     ctx.arc(gx, gy, gRadius, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.save();
-    ctx.translate(gx, gy);
-    ctx.rotate(-AXLE_TILT);
-
-    // Metallic shaded brass meridian band (right/front half from North finial through cradle to South finial)
-    const merGrad = ctx.createLinearGradient(-ringR * 0.4, -ringR, ringR, ringR);
-    merGrad.addColorStop(0, '#f4dd9e');
-    merGrad.addColorStop(0.35, '#d1a149');
-    merGrad.addColorStop(0.70, '#e8c474');
-    merGrad.addColorStop(1, '#8a6020');
-
-    const aStart = -Math.PI * 0.56;
-    const aEnd = Math.PI * 0.66;
-
-    // Outer & inner dark sepia ink borders + warm brass body
-    ctx.strokeStyle = '#231409';
-    ctx.lineWidth = bandW + 3.2;
-    ctx.lineCap = 'butt';
-    ctx.beginPath();
-    ctx.arc(0, 0, ringR, aStart, aEnd);
-    ctx.stroke();
-
-    ctx.strokeStyle = merGrad;
-    ctx.lineWidth = bandW;
-    ctx.beginPath();
-    ctx.arc(0, 0, ringR, aStart, aEnd);
-    ctx.stroke();
-
-    // Inner specular highlight bevel & engraved 10-degree latitude graduations along the brass meridian
-    ctx.strokeStyle = 'rgba(255, 248, 220, 0.45)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.arc(0, 0, ringR - bandW * 0.28, aStart + 0.03, aEnd - 0.03);
-    ctx.stroke();
-
-    ctx.strokeStyle = 'rgba(43, 26, 11, 0.62)';
-    ctx.lineWidth = 1.1;
-    for (let deg = -95; deg <= 115; deg += 10) {
-      const radA = (deg * Math.PI) / 180;
-      const tickLen = deg % 30 === 0 ? bandW * 0.48 : bandW * 0.28;
-      const r0 = ringR + bandW * 0.48;
-      const r1 = r0 - tickLen;
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(radA) * r0, Math.sin(radA) * r0);
-      ctx.lineTo(Math.cos(radA) * r1, Math.sin(radA) * r1);
-      ctx.stroke();
-    }
-
-    // Turned brass polar axle spindles & finial acorns piercing North and South poles
-    const poleY = Math.cos(VIEW_PITCH) * gRadius;
-    for (const dir of [-1, 1]) {
-      const py0 = dir * poleY;
-      const py1 = dir * (ringR + bandW * 0.52);
-      ctx.strokeStyle = '#231409';
-      ctx.lineWidth = 6.5;
-      ctx.beginPath();
-      ctx.moveTo(0, py0);
-      ctx.lineTo(0, py1);
-      ctx.stroke();
-
-      ctx.strokeStyle = '#e5be6d';
-      ctx.lineWidth = 3.8;
-      ctx.beginPath();
-      ctx.moveTo(0, py0);
-      ctx.lineTo(0, py1);
-      ctx.stroke();
-
-      // Turned brass finial knob outside the meridian ring at the North & South poles
-      const finY = dir * (ringR + bandW * 0.88);
-      ctx.fillStyle = merGrad;
-      ctx.strokeStyle = '#231409';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.arc(0, finY, Math.max(4.5, bandW * 0.48), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
-    ctx.restore();
+    // Hand-painted gouache & ink engraved antique-brass meridian ring, scroll cradle & turned walnut woodgrain stand
+    ctx.drawImage(standImg, standX, standY, standSize, standSize);
 
     const cosLon = Math.cos(rotLon);
     const sinLon = Math.sin(rotLon);

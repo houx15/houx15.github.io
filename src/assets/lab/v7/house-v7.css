@@ -2460,21 +2460,24 @@
   z-index: 3;
 }
 
-/* Taped Manila Tally Slip on the Slanted Oak Lever Pedestal */
+/* Riveted / Pinned Manila Dispatch Plate Anchored Flush Inside the Front Oak Panel of the Lever Desk */
 .v7-pedestal-tally-slip {
   position: absolute;
-  left: 4.8%;
-  top: 79.0%;
-  width: 19.2%;
+  left: 9.8%;
+  top: 80.2%;
+  width: 13.6%;
   z-index: 8;
-  padding: 6px 8px;
+  padding: 7px 9px 6px;
   box-sizing: border-box;
-  background: linear-gradient(174deg, #f5e7c6, #e4cea2);
-  border: 1px solid rgba(68, 44, 24, 0.58);
+  background:
+    radial-gradient(circle at 7px 7px, #cfa048 0 2px, #2b1a0c 2.2px 2.9px, transparent 3.1px),
+    radial-gradient(circle at calc(100% - 7px) 7px, #cfa048 0 2px, #2b1a0c 2.2px 2.9px, transparent 3.1px),
+    linear-gradient(176deg, #f4e5c3, #e2cba0);
+  border: 1px solid rgba(68, 44, 24, 0.68);
   border-radius: 2px;
-  transform: rotate(-1.6deg);
-  box-shadow: 0 6px 14px rgba(18, 10, 4, 0.32);
-  font: 600 9.8px/1.3 var(--lab-font-serif, Georgia, serif);
+  transform: rotate(-0.5deg);
+  box-shadow: 0 2px 4px rgba(18, 10, 4, 0.28), inset 0 1px 0 rgba(255, 250, 236, 0.55);
+  font: 600 9.4px/1.28 var(--lab-font-serif, Georgia, serif);
   color: #2b1c11;
 }
 
