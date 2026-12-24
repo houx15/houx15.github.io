@@ -7,7 +7,64 @@
 
 import { escapeHtml } from '../lab-common.js';
 import { mountCanvasBookSpread } from './book-curl-canvas.js';
-import { paginateProseByDomMeasurement, renderNoOrphanTitleHtml, tokenizeFlowTokens } from './text-layout.js';
+import {
+  paginateProseByDomMeasurement,
+  paginateStructuredBlocksByDom,
+  renderNoOrphanTitleHtml,
+  tokenizeFlowTokens,
+} from './text-layout.js';
+
+function renderStructuredPageBlocksHtml(pageBlocks, { isNotePortrait = false } = {}) {
+  if (!Array.isArray(pageBlocks) || pageBlocks.length === 0) return '';
+  const proseCls = isNotePortrait ? ' class="v7-note-single-prose"' : '';
+  const liCls = isNotePortrait ? 'v7-ink-li v7-note-single-prose' : 'v7-ink-li';
+  const html = [];
+  let i = 0;
+
+  while (i < pageBlocks.length) {
+    const b = pageBlocks[i];
+    if (!b) {
+      i++;
+      continue;
+    }
+    if (b.kind === 'li') {
+      const listTag = b.listKind === 'ol' ? 'ol' : 'ul';
+      const listId = b.listId;
+      const itemsHtml = [];
+      while (i < pageBlocks.length && pageBlocks[i]?.kind === 'li' && pageBlocks[i].listKind === b.listKind && pageBlocks[i].listId === listId) {
+        const item = pageBlocks[i];
+        let markerHtml = '';
+        if (!item.isContinuation && item.marker) {
+          if (item.listKind === 'ol') {
+            markerHtml = `<span class="v7-ink-num">${escapeHtml(item.marker)}</span> `;
+          } else {
+            markerHtml = `<span class="v7-ink-dot" aria-hidden="true"></span>`;
+          }
+        }
+        itemsHtml.push(`<li class="${liCls}" data-list-kind="${escapeHtml(item.listKind)}">${markerHtml}<span class="v7-ink-li-text">${escapeHtml(item.text)}</span></li>`);
+        i++;
+      }
+      html.push(`<${listTag} class="v7-ink-list is-${listTag}">${itemsHtml.join('')}</${listTag}>`);
+      continue;
+    }
+
+    if (b.kind === 'h2') {
+      html.push(`<h3 class="v7-flow-h2">${renderNoOrphanTitleHtml(b.text, escapeHtml)}</h3>`);
+    } else if (b.kind === 'h3') {
+      html.push(`<h4 class="v7-flow-h3">${renderNoOrphanTitleHtml(b.text, escapeHtml)}</h4>`);
+    } else if (b.kind === 'blockquote') {
+      html.push(`<blockquote class="v7-flow-quote"><p${proseCls}>${escapeHtml(b.text)}</p></blockquote>`);
+    } else if (b.kind === 'sourceLinks' && Array.isArray(b.links) && b.links.length > 0) {
+      html.push(`<div class="v7-note-source-links">${b.links.map((lk, idx) => `${idx > 0 ? '<span class="v7-note-source-sep" aria-hidden="true">·</span>' : ''}<a class="v7-ink-link v7-note-source-link" href="${escapeHtml(lk.url)}" target="_blank" rel="noopener">${escapeHtml(lk.label)}</a>`).join('')}</div>`);
+    } else if (b.kind === 'colophon' && b.url) {
+      html.push(`<div class="v7-note-single-colophon"><a class="v7-excerpt-full-link" href="${escapeHtml(b.url)}">${escapeHtml(b.label)}</a></div>`);
+    } else if (b.text) {
+      html.push(`<p${proseCls}>${escapeHtml(b.text)}</p>`);
+    }
+    i++;
+  }
+  return html.join('');
+}
 
 function fitSpanToMaxWidth(spanEl, maxPx, minFontPx = 11.0) {
   if (!spanEl || !(maxPx > 8)) return;
@@ -153,46 +210,31 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
     }, { push });
   }
 
-  const SOURCE_LINKS_TOKEN = 'V7SOURCELINKS0';
-
-  function renderPortraitNoteProseHtml(textSample, srcLinks) {
-    if (!textSample) return '';
-    return textSample
-      .split(/\n{2,}/)
-      .filter(Boolean)
-      .map((p) => {
-        if (p.trim() === SOURCE_LINKS_TOKEN) {
-          if (!srcLinks || srcLinks.length === 0) return '';
-          return `<div class="v7-note-source-links">${srcLinks.map((lk, idx) => `${idx > 0 ? '<span class="v7-note-source-sep" aria-hidden="true">·</span>' : ''}<a class="v7-ink-link v7-note-source-link" href="${escapeHtml(lk.url)}" target="_blank" rel="noopener">${escapeHtml(lk.label)}</a>`).join('')}</div>`;
-        }
-        return `<p class="v7-note-single-prose">${escapeHtml(p)}</p>`;
-      })
-      .join('');
-  }
-
-  function buildMeasuredSinglePages(book, langKey, bodyEl) {
+  function buildMeasuredSinglePages(book, langKey, isZh, bodyEl) {
     if (!book || !bodyEl) return [];
     const rawPages = book.pages || [];
     const out = [];
+    const colophonLabel = isZh ? '查阅全文' : 'Read full note';
 
     for (const pg of rawPages) {
       const kickerStr = pg.kicker?.[langKey] || '';
       const headStr = pg.heading?.[langKey] || '';
-      const rawBody = pg.body?.[langKey] || '';
       const srcLinks = Array.isArray(pg.sourceLinks?.[langKey]) ? pg.sourceLinks[langKey] : [];
-      let fullBody = rawBody;
-      if (srcLinks.length > 0) {
-        const paras = rawBody.split(/\n{2,}/).filter(Boolean);
-        if (paras.length > 0) {
-          fullBody = [paras[0], SOURCE_LINKS_TOKEN, ...paras.slice(1)].join('\n\n');
-        } else {
-          fullBody = SOURCE_LINKS_TOKEN;
-        }
-      }
+      const rawBlocks = Array.isArray(pg.blocks?.[langKey]) && pg.blocks[langKey].length > 0
+        ? pg.blocks[langKey]
+        : (pg.body?.[langKey] || '')
+            .split(/\n{2,}/)
+            .map((t) => t.trim())
+            .filter(Boolean)
+            .map((text) => ({ kind: 'p', text }));
 
-      const setDom = (textSample, isFirstChunk) => {
+      const colophon = (pg.url || book.url)
+        ? { url: pg.url || book.url, label: colophonLabel }
+        : null;
+
+      const setDom = (pageBlocks, isFirstChunk) => {
         const headHtml = renderNoOrphanTitleHtml(headStr, escapeHtml);
-        const proseHtml = renderPortraitNoteProseHtml(textSample, srcLinks);
+        const proseHtml = renderStructuredPageBlocksHtml(pageBlocks, { isNotePortrait: true });
         bodyEl.innerHTML = `
           ${isFirstChunk && kickerStr ? `<span class="v7-note-single-kicker">${escapeHtml(kickerStr)}</span>` : ''}
           ${isFirstChunk && headStr ? `<h2 class="v7-note-single-heading">${headHtml}</h2>` : ''}
@@ -200,21 +242,24 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
         `;
       };
 
-      const chunks = paginateProseByDomMeasurement(fullBody, (sample, chunkIdx) => {
-        setDom(sample, chunkIdx === 0);
-        return bodyEl.scrollHeight <= bodyEl.clientHeight + 1;
-      });
+      const chunks = paginateStructuredBlocksByDom(
+        rawBlocks,
+        (pageBlocks, chunkIdx) => {
+          setDom(pageBlocks, chunkIdx === 0);
+          return bodyEl.scrollHeight <= bodyEl.clientHeight + 1;
+        },
+        { sourceLinks: srcLinks, colophon }
+      );
 
       chunks.forEach((ch, idx) => {
         out.push({
           kicker: idx === 0 ? pg.kicker : null,
           heading: idx === 0 ? pg.heading : null,
-          prose: ch,
-          sourceLinks: srcLinks,
+          blocks: ch,
         });
       });
     }
-    return out.length > 0 ? out : [{ kicker: null, heading: book.title, prose: '', sourceLinks: [] }];
+    return out.length > 0 ? out : [{ kicker: null, heading: book.title, blocks: [] }];
   }
 
   function render(focusSelectors = null) {
@@ -262,11 +307,6 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
                 <div class="v7-note-single-leaf">
                   <div class="v7-note-single-body" id="v7-note-measure-body"></div>
                   <div class="v7-note-single-foot-stack">
-                    <div class="v7-note-single-link-row">
-                      <a class="v7-excerpt-full-link" href="${escapeHtml(book.url)}">
-                        ${isZh ? '阅读完整笔记' : 'Read full note'}
-                      </a>
-                    </div>
                     <footer class="v7-album-turn-bar" id="v7-note-turn-bar">
                       ${renderInkTurnArrow(-1, 'v7-note-prev-probe', 'prev')}
                       <span class="v7-album-folio">1 / 2</span>
@@ -283,15 +323,14 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
       if (book) {
         const bodyEl = mountEl.querySelector('#v7-note-measure-body');
         const turnBarEl = mountEl.querySelector('#v7-note-turn-bar');
-        const measured = buildMeasuredSinglePages(book, langKey, bodyEl);
+        const measured = buildMeasuredSinglePages(book, langKey, isZh, bodyEl);
         measuredSinglePagesCount = measured.length;
         if (pageCursor >= measured.length) pageCursor = Math.max(0, measured.length - 1);
         if (pageCursor < 0) pageCursor = 0;
         const cur = measured[pageCursor];
         const curHead = cur.heading ? cur.heading[langKey] : '';
         const curHeadHtml = renderNoOrphanTitleHtml(curHead, escapeHtml);
-
-        const curProseHtml = renderPortraitNoteProseHtml(cur.prose, cur.sourceLinks);
+        const curProseHtml = renderStructuredPageBlocksHtml(cur.blocks, { isNotePortrait: true });
 
         bodyEl.innerHTML = `
           ${cur.kicker ? `<span class="v7-note-single-kicker">${escapeHtml(cur.kicker[langKey])}</span>` : ''}
@@ -1171,6 +1210,9 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
     } else {
       const art = items[activeArticleIdx];
       const paras = art.opening[langKey] || [];
+      const openingBlocks = Array.isArray(art.openingBlocks?.[langKey]) && art.openingBlocks[langKey].length > 0
+        ? art.openingBlocks[langKey]
+        : paras.map((text) => ({ kind: 'p', text }));
       const fullUrl = art.url[langKey];
 
       mountEl.innerHTML = wrapScene(`
@@ -1201,28 +1243,23 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
       const titleEl = mountEl.querySelector('#v7-excerpt-title');
       const proseEl = mountEl.querySelector('#v7-excerpt-prose');
       const turnPairEl = mountEl.querySelector('#v7-excerpt-turn-pair');
-      const joinedOpening = paras.join('\n\n');
 
-      const setExcerptDom = (sample, leafIdx) => {
+      const setExcerptDom = (pageBlocks, leafIdx) => {
         titleEl.hidden = leafIdx > 0;
-        proseEl.innerHTML = sample
-          .split(/\n\n+/)
-          .filter(Boolean)
-          .map((p) => `<p>${escapeHtml(p)}</p>`)
-          .join('');
+        proseEl.innerHTML = renderStructuredPageBlocksHtml(pageBlocks, { isNotePortrait: false });
       };
 
-      const leaves = joinedOpening.trim()
-        ? paginateProseByDomMeasurement(joinedOpening, (sample, lfIdx) => {
-            setExcerptDom(sample, lfIdx);
+      const leaves = openingBlocks.length > 0
+        ? paginateStructuredBlocksByDom(openingBlocks, (pageBlocks, lfIdx) => {
+            setExcerptDom(pageBlocks, lfIdx);
             return proseEl.scrollHeight <= proseEl.clientHeight + 1;
           })
-        : [''];
+        : [[]];
       excerptLeavesCount = leaves.length;
       if (excerptLeafIdx >= leaves.length) excerptLeafIdx = leaves.length - 1;
       if (excerptLeafIdx < 0) excerptLeafIdx = 0;
 
-      setExcerptDom(leaves[excerptLeafIdx] || '', excerptLeafIdx);
+      setExcerptDom(leaves[excerptLeafIdx] || [], excerptLeafIdx);
 
       // Counter strictly counts the pages of THIS article's opening (never switching meaning to article count!)
       if (leaves.length > 1) {

@@ -47,75 +47,7 @@ function clipProseAtBoundary(text, budget) {
   return clean;
 }
 
-function extractParagraphsFromHtml(html, maxParas = 3, maxChars = 560, fallbackSummary = '') {
-  const $ = load(html || '');
-  const figureFallbacks = [];
-  $('figcaption').each((_, el) => {
-    const cap = $(el).text().replace(/\s+/g, ' ').trim();
-    if (cap) figureFallbacks.push(cap);
-  });
-  $('img[alt]').each((_, el) => {
-    const alt = ($(el).attr('alt') || '').replace(/\s+/g, ' ').trim();
-    if (alt) figureFallbacks.push(alt);
-  });
-
-  $('figure, style, script, pre, table, .katex-display, [data-chart], sup.footnote-ref, section.footnotes').remove();
-  $('br').replaceWith('\n');
-
-  const paras = [];
-  let total = 0;
-  const candidateNodes = $('p').toArray();
-  const blockNodes = candidateNodes.length > 0 ? candidateNodes : $('blockquote, li, h2, h3').toArray();
-
-  for (const el of blockNodes) {
-    const raw = $(el).text();
-    const lines = raw
-      .split('\n')
-      .map((ln) => ln.replace(/[ \t\r\u00a0]+/g, ' ').trim())
-      .filter(Boolean);
-    const txt = lines.join('\n').trim();
-    if (!txt) continue;
-
-    if (paras.length >= maxParas) break;
-    if (total + txt.length <= maxChars) {
-      paras.push(txt);
-      total += txt.length;
-      continue;
-    }
-
-    const remaining = maxChars - total;
-    if (paras.length > 0 && remaining < 120) break;
-
-    const clipped = clipProseAtBoundary(txt, Math.max(120, remaining));
-    if (paras.length === 0 || total + clipped.length <= maxChars + 45) {
-      paras.push(clipped);
-      total += clipped.length;
-    }
-    break;
-  }
-
-  if (paras.length === 0) {
-    const extraBlocks = $('blockquote, li, h2, h3')
-      .toArray()
-      .map((el) => $(el).text().replace(/[ \t\r\u00a0]+/g, ' ').trim())
-      .filter(Boolean)
-      .join(' ');
-    const fallback = (
-      $.text().replace(/[ \t\r\u00a0]+/g, ' ').trim()
-      || extraBlocks
-      || String(fallbackSummary || '').trim()
-      || figureFallbacks[0]
-      || ''
-    );
-    if (fallback) paras.push(clipProseAtBoundary(fallback, maxChars));
-  }
-  return paras;
-}
-
-function extractTrailingNoteActionLinks(html) {
-  const $ = load(html || '');
-  $('figure, style, script, pre, table, .katex-display, [data-chart], sup.footnote-ref, section.footnotes').remove();
-  const firstP = $('p').first();
+function cleanNoteTrailingActionLinks($, firstP) {
   const sourceLinks = [];
   if (firstP.length > 0) {
     const contents = firstP.contents().toArray();
@@ -129,7 +61,6 @@ function extractTrailingNoteActionLinks(html) {
       if (node.type === 'tag' && node.tagName === 'a') {
         const href = ($(node).attr('href') || '').trim();
         const label = $(node).text().replace(/\s+/g, ' ').trim();
-        // Match short trailing action links preceded by a separator like "·" or "|" (e.g. "· 在线全文 · PDF")
         let prevIdx = idx - 1;
         while (prevIdx >= 0 && contents[prevIdx].type === 'text' && !String(contents[prevIdx].data || '').trim()) {
           prevIdx--;
@@ -149,68 +80,293 @@ function extractTrailingNoteActionLinks(html) {
       }
       break;
     }
-    // If unlinked plain words like "· 在线全文 · PDF" appear without addresses, omit them cleanly
-    const cleanedFirst = firstP.text().replace(/(?:\s*[·|/｜]\s*(?:在线全文|PDF|HTML|Online full text))+\s*$/i, '').trim();
+    const rawFirst = firstP.text().trim();
+    const cleanedFirst = rawFirst.replace(/(?:\s*[·|/｜]\s*(?:在线全文|PDF|HTML|Online full text))+\s*$/i, '').trim();
     if (!cleanedFirst || /^(?:在线全文|PDF|HTML)(?:\s*[·|/｜]\s*(?:在线全文|PDF|HTML))*$/i.test(cleanedFirst)) {
       firstP.remove();
-    } else if (sourceLinks.length === 0 && cleanedFirst !== firstP.text().trim()) {
+    } else if (sourceLinks.length === 0 && cleanedFirst !== rawFirst) {
       firstP.text(cleanedFirst);
     }
   }
-  return { cleanedHtml: $.html(), sourceLinks };
+  return sourceLinks;
 }
 
-function buildNoteBookData(entry) {
-  const prepEn = extractTrailingNoteActionLinks(entry.html || '');
-  const $ = load(prepEn.cleanedHtml || '');
-  $('figure, style, script, pre, table, [data-chart], sup.footnote-ref, section.footnotes').remove();
+function parseSourceBlockStream(html, { extractNoteSourceLinks = false } = {}) {
+  const $ = load(html || '');
+  const figureFallbacks = [];
+  $('figcaption').each((_, el) => {
+    const cap = $(el).text().replace(/\s+/g, ' ').trim();
+    if (cap) figureFallbacks.push(cap);
+  });
+  $('img[alt]').each((_, el) => {
+    const alt = ($(el).attr('alt') || '').replace(/\s+/g, ' ').trim();
+    if (alt) figureFallbacks.push(alt);
+  });
 
-  const blocksEn = [];
-  const introParas = extractParagraphsFromHtml(prepEn.cleanedHtml, 3, 420);
-  const introEn = clipProseAtBoundary((introParas.join('\n\n') || entry.summary || '').trim(), 420);
-  if (introEn) blocksEn.push(introEn);
-
-  let totalLen = introEn.length;
-  const h2s = $('h2').toArray();
-  for (const h2 of h2s.slice(0, 5)) {
-    if (totalLen >= 920) break;
-    const heading = $(h2).text().replace(/\s+/g, ' ').trim();
-    const bodyParts = [];
-    let sib = h2.nextSibling;
-    while (sib) {
-      if (sib.type === 'tag' && sib.tagName === 'h2') break;
-      if (sib.type === 'tag' && (sib.tagName === 'p' || sib.tagName === 'ul' || sib.tagName === 'ol')) {
-        const t = $(sib).text().replace(/\s+/g, ' ').trim();
-        if (t) bodyParts.push(t);
-      }
-      sib = sib.nextSibling;
+  // Page navigation (<nav>) and footnote marks are not body text and stay out
+  $('style, script, link, noscript, nav, section.footnotes, a.footnote-backref, hr.footnotes-sep').remove();
+  $('sup').each((_, sup) => {
+    const $sup = $(sup);
+    if ($sup.hasClass('footnote-ref') || $sup.find('a[href^="#fn"], a[role="doc-noteref"]').length > 0) {
+      $sup.remove();
     }
-    const joined = bodyParts.join(' ').trim();
-    if (heading && joined) {
-      const budget = Math.max(180, 960 - totalLen);
-      const clipped = clipProseAtBoundary(joined, budget);
-      if (clipped) {
-        blocksEn.push(`${heading} — ${clipped}`);
-        totalLen += heading.length + clipped.length + 3;
+  });
+
+  const sourceLinks = extractNoteSourceLinks ? cleanNoteTrailingActionLinks($, $('p').first()) : [];
+  const stream = [];
+
+  const extractMultilineText = ($node) => {
+    const clone = $node.clone();
+    clone.find('br').replaceWith('\n');
+    const innerPs = clone.children('p');
+    if (innerPs.length > 1) {
+      return innerPs
+        .map((_, pEl) =>
+          $(pEl)
+            .text()
+            .split('\n')
+            .map((l) => l.replace(/[ \t\r\u00a0]+/g, ' ').trim())
+            .filter(Boolean)
+            .join('\n')
+        )
+        .get()
+        .filter(Boolean)
+        .join('\n');
+    }
+    return clone
+      .text()
+      .split('\n')
+      .map((l) => l.replace(/[ \t\r\u00a0]+/g, ' ').trim())
+      .filter(Boolean)
+      .join('\n')
+      .trim();
+  };
+
+  const walk = (parent) => {
+    parent.children().each((_, el) => {
+      const tag = (el.tagName || '').toLowerCase();
+      const cls = $(el).attr('class') || '';
+      const hasChart = $(el).attr('data-chart') !== undefined;
+
+      if (
+        ['table', 'figure', 'pre', 'svg', 'canvas', 'aside', 'details', 'iframe', 'video', 'audio', 'math', 'fieldset', 'form'].includes(tag)
+        || hasChart
+        || /\b(table-scroll|table-wrap|figure|mn-figure|katex-display|math-display|formula)\b/.test(cls)
+      ) {
+        const preview = $(el).text().replace(/\s+/g, ' ').trim().slice(0, 80);
+        stream.push({ kind: 'unsettable', tag, preview });
+        return;
       }
+
+      if (['div', 'section', 'article', 'main', 'header'].includes(tag)) {
+        walk($(el));
+        return;
+      }
+
+      if (tag === 'hr') {
+        stream.push({ kind: 'hr' });
+        return;
+      }
+
+      if (['h1', 'h2', 'h3', 'h4'].includes(tag)) {
+        const text = $(el).text().replace(/\s+/g, ' ').trim();
+        if (text) {
+          stream.push({ kind: (tag === 'h1' || tag === 'h2') ? 'h2' : 'h3', text });
+        }
+        return;
+      }
+
+      if (tag === 'ul' || tag === 'ol') {
+        if ($(el).find('table, figure, pre, svg, canvas, .katex-display').length > 0) {
+          stream.push({ kind: 'unsettable', tag: `${tag}>complex`, preview: '' });
+          return;
+        }
+        const items = $(el)
+          .children('li')
+          .map((__, li) => {
+            const clone = $(li).clone();
+            clone.find('ul, ol').remove();
+            return clone.text().replace(/\s+/g, ' ').trim();
+          })
+          .get()
+          .filter(Boolean);
+        if (items.length > 0) {
+          const startAttr = Number($(el).attr('start')) || 1;
+          const blk = { kind: tag, items };
+          if (tag === 'ol' && startAttr !== 1) blk.start = startAttr;
+          stream.push(blk);
+        }
+        return;
+      }
+
+      if (tag === 'p' || tag === 'blockquote') {
+        const hasBlockMedia = $(el).find('img, svg, canvas, iframe, video, table, .katex-display').length > 0;
+        const strippedText = $(el).clone().find('img, svg, canvas, iframe, video, table, .katex-display').remove().text().trim();
+        if (hasBlockMedia && !strippedText) {
+          stream.push({ kind: 'unsettable', tag: 'figure', preview: '' });
+          return;
+        }
+        const text = extractMultilineText($(el));
+        if (text) {
+          stream.push({ kind: tag, text });
+        }
+      }
+    });
+  };
+
+  walk($('body'));
+  return { stream, sourceLinks, figureFallbacks };
+}
+
+function blockCharLength(block) {
+  if (!block) return 0;
+  if (Array.isArray(block.items)) {
+    return block.items.reduce((sum, it) => sum + it.length, 0);
+  }
+  return (block.text || '').length;
+}
+
+function blockEndsWithColon(block) {
+  if (!block || (block.kind !== 'p' && block.kind !== 'blockquote')) return false;
+  return /[:：][”’"')\]]*$/.test(block.text.trim());
+}
+
+const UNSHOWN_VISUAL_ANNOUNCE_RE = /(?:下表|下图|如下表|如下图|见下表|见下图|下面的?(?:例子|示例|表格|图表|代码|公式|图示)|如下(?:所示|例子|示例|表格|代码|公式)|\b(?:table|figure|chart|diagram|code|example)\s+below\b|\bthe following (?:table|figure|chart|diagram|example|code)\b)/i;
+const UNSHOWN_SECTION_ANNOUNCE_RE = /(?:下面的?(?:产品|方案|章节|部分|讨论|分析|机制|路径|内容|框架)|以下(?:章节|部分|分析|讨论|路径|机制)|后文将|\bin the sections? below\b|\bin what follows\b)/i;
+
+function blockAnnouncesUnshownContent(block, followingShownBlocks = []) {
+  if (!block || (block.kind !== 'p' && block.kind !== 'blockquote')) return false;
+  const t = block.text.trim();
+  if (blockEndsWithColon(block) && followingShownBlocks.length === 0) return true;
+  if (UNSHOWN_VISUAL_ANNOUNCE_RE.test(t)) return true;
+  if (UNSHOWN_SECTION_ANNOUNCE_RE.test(t) && !followingShownBlocks.some((fb) => fb.kind === 'h2' || fb.kind === 'h3')) {
+    return true;
+  }
+  return false;
+}
+
+function selectUnbrokenOpeningBlocks(stream, { mode = 'article', maxChars = mode === 'note' ? 760 : 580 } = {}) {
+  const kept = [];
+  let chars = 0;
+  let proseOrListCount = 0;
+
+  for (let i = 0; i < stream.length; i++) {
+    const b = stream[i];
+    if (b.kind === 'unsettable') {
+      break;
+    }
+    if (b.kind === 'hr') {
+      if (proseOrListCount > 0) break;
+      continue;
+    }
+    if (mode === 'article' && b.kind === 'h2' && proseOrListCount > 0 && chars >= 100) {
+      break;
+    }
+    const len = blockCharLength(b);
+    if (proseOrListCount > 0 && chars + len > maxChars) {
+      break;
+    }
+    kept.push({ block: b, streamIdx: i });
+    chars += len;
+    if (b.kind === 'p' || b.kind === 'blockquote' || b.kind === 'ul' || b.kind === 'ol') {
+      proseOrListCount++;
     }
   }
 
-  const fullEn = blocksEn.join('\n\n').trim() || clipProseAtBoundary(entry.summary || entry.title, 420);
-  const prepZh = entry.zh?.html ? extractTrailingNoteActionLinks(entry.zh.html) : null;
-  const fullZh = prepZh
-    ? (() => {
-        const zhParas = extractParagraphsFromHtml(prepZh.cleanedHtml, 5, 860, entry.zh.summary || fullEn);
-        return zhParas.join('\n\n').trim() || fullEn;
-      })()
-    : fullEn;
-  const linksEn = prepEn.sourceLinks;
-  const linksZh = prepZh ? (prepZh.sourceLinks.length > 0 ? prepZh.sourceLinks : linksEn) : linksEn;
+  // Truncate before any block that announces unshown sections, tables, figures, code, or examples
+  for (let i = 1; i < kept.length; i++) {
+    const following = kept.slice(i + 1).map((x) => x.block);
+    if (blockAnnouncesUnshownContent(kept[i].block, following)) {
+      kept.length = i;
+      break;
+    }
+  }
+
+  // Never end on a heading, a colon, or a trailing announcement of unshown content
+  while (kept.length > 0) {
+    const last = kept[kept.length - 1].block;
+    if (last.kind === 'h2' || last.kind === 'h3') {
+      kept.pop();
+      continue;
+    }
+    if (blockEndsWithColon(last)) {
+      kept.pop();
+      continue;
+    }
+    if (kept.length > 1 && blockAnnouncesUnshownContent(last, [])) {
+      kept.pop();
+      continue;
+    }
+    break;
+  }
+
+  const blocks = kept.map((x) => x.block);
+  let nextIdx = kept.length > 0 ? kept[kept.length - 1].streamIdx + 1 : 0;
+  while (nextIdx < stream.length && stream[nextIdx].kind === 'hr') {
+    nextIdx++;
+  }
+  return {
+    blocks,
+    nextBlock: stream[nextIdx] || null,
+  };
+}
+
+function flattenBlocksToStrings(blocks) {
+  return (blocks || []).map((b) => {
+    if (b.kind === 'ul') {
+      return (b.items || []).map((it) => it).join('\n');
+    }
+    if (b.kind === 'ol') {
+      const start = Number(b.start) || 1;
+      return (b.items || []).map((it, idx) => `${start + idx}. ${it}`).join('\n');
+    }
+    return b.text || '';
+  }).filter(Boolean);
+}
+
+function extractOpeningBlocksFromHtml(html, { mode = 'article', maxChars = mode === 'note' ? 760 : 580, fallbackSummary = '', extractNoteSourceLinks = false } = {}) {
+  const { stream, sourceLinks, figureFallbacks } = parseSourceBlockStream(html, { extractNoteSourceLinks });
+  const { blocks, nextBlock } = selectUnbrokenOpeningBlocks(stream, { mode, maxChars });
+  if (blocks.length > 0) {
+    return { blocks, sourceLinks, nextBlock, usedFallback: false };
+  }
+  const fallback = (
+    String(fallbackSummary || '').trim()
+    || figureFallbacks[0]
+    || ''
+  );
+  const fallbackBlocks = fallback ? [{ kind: 'p', text: clipProseAtBoundary(fallback, maxChars) }] : [];
+  return { blocks: fallbackBlocks, sourceLinks, nextBlock, usedFallback: true };
+}
+
+function buildNoteBookData(entry) {
+  const resEn = extractOpeningBlocksFromHtml(entry.html || '', {
+    mode: 'note',
+    maxChars: 760,
+    fallbackSummary: entry.summary || entry.title,
+    extractNoteSourceLinks: true,
+  });
+  const resZh = entry.zh?.html
+    ? extractOpeningBlocksFromHtml(entry.zh.html, {
+        mode: 'note',
+        maxChars: 760,
+        fallbackSummary: entry.zh.summary || entry.summary || entry.zh.title || entry.title,
+        extractNoteSourceLinks: true,
+      })
+    : null;
+
+  const blocksEn = resEn.blocks;
+  const blocksZh = resZh && resZh.blocks.length > 0 ? resZh.blocks : blocksEn;
+  const fullEn = flattenBlocksToStrings(blocksEn).join('\n\n').trim();
+  const fullZh = flattenBlocksToStrings(blocksZh).join('\n\n').trim() || fullEn;
+  const linksEn = resEn.sourceLinks;
+  const linksZh = resZh ? (resZh.sourceLinks.length > 0 ? resZh.sourceLinks : linksEn) : linksEn;
 
   const singlePages = [
     {
       kicker: { en: entry.date, zh: entry.date },
       heading: { en: entry.title, zh: entry.zh?.title || entry.title },
+      blocks: { en: blocksEn, zh: blocksZh },
       body: { en: fullEn, zh: fullZh },
       sourceLinks: { en: linksEn, zh: linksZh },
       url: entry.url,
@@ -223,6 +379,7 @@ function buildNoteBookData(entry) {
       right: {
         kicker: null,
         heading: null,
+        blocks: { en: [], zh: [] },
         body: { en: '', zh: '' },
         sourceLinks: { en: [], zh: [] },
         url: null,
@@ -245,6 +402,11 @@ function classifyProjectGroup(entry) {
   }
   return 'agent-systems';
 }
+
+buildLabHouseV7.parseSourceBlockStream = parseSourceBlockStream;
+buildLabHouseV7.blockAnnouncesUnshownContent = blockAnnouncesUnshownContent;
+buildLabHouseV7.selectUnbrokenOpeningBlocks = selectUnbrokenOpeningBlocks;
+buildLabHouseV7.flattenBlocksToStrings = flattenBlocksToStrings;
 
 export default async function buildLabHouseV7(opts = {}) {
   const root = opts.root || process.cwd();
@@ -276,11 +438,22 @@ export default async function buildLabHouseV7(opts = {}) {
     .filter((e) => e.type === 'blog' || e.type === 'reports')
     .sort((a, b) => b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug))
     .map((e) => {
-      const enBudget = (e.lang && e.lang.startsWith('zh')) ? 450 : 545;
-      const openingEn = extractParagraphsFromHtml(e.html, 3, enBudget, e.summary || e.title);
-      const openingZh = e.zh
-        ? extractParagraphsFromHtml(e.zh.html, 3, 450, e.zh.summary || e.summary || e.zh.title)
-        : openingEn;
+      const resEn = extractOpeningBlocksFromHtml(e.html, {
+        mode: 'article',
+        maxChars: 580,
+        fallbackSummary: e.summary || e.title,
+      });
+      const resZh = e.zh
+        ? extractOpeningBlocksFromHtml(e.zh.html, {
+            mode: 'article',
+            maxChars: 580,
+            fallbackSummary: e.zh.summary || e.summary || e.zh.title,
+          })
+        : null;
+      const blocksEn = resEn.blocks;
+      const blocksZh = resZh && resZh.blocks.length > 0 ? resZh.blocks : blocksEn;
+      const openingEn = flattenBlocksToStrings(blocksEn);
+      const openingZh = flattenBlocksToStrings(blocksZh);
       return {
         id: `${e.type}-${e.slug}`,
         slug: e.slug,
@@ -297,6 +470,10 @@ export default async function buildLabHouseV7(opts = {}) {
         summary: {
           en: e.summary || '',
           zh: e.zh?.summary || e.summary || '',
+        },
+        openingBlocks: {
+          en: blocksEn,
+          zh: blocksZh,
         },
         opening: {
           en: openingEn,
@@ -324,6 +501,7 @@ export default async function buildLabHouseV7(opts = {}) {
       zh: '个人随笔',
     },
     summary: { en: '', zh: '' },
+    openingBlocks: { en: [], zh: [] },
     opening: { en: [], zh: [] },
     url: { en: '/writing/personal/', zh: '/zh/writing/personal/' },
     directUrl: { en: '/writing/personal/', zh: '/zh/writing/personal/' },

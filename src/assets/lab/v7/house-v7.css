@@ -825,6 +825,77 @@ html[data-v7-compact-text="1"] .house-skip,
   user-select: none;
 }
 
+.v7-note-single-colophon {
+  margin-top: 1.05em;
+  padding-top: 0.25em;
+  flex-shrink: 0;
+}
+
+.v7-flow-h2,
+.v7-flow-h3 {
+  margin: 2px 0 0;
+  font-family: var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  font-weight: 700;
+  color: #23140b;
+  line-break: strict;
+  overflow-wrap: break-word;
+}
+
+.v7-note-single-body .v7-flow-h2 {
+  font-size: clamp(15.2px, 1.95vw, 18.2px);
+  line-height: 1.32;
+}
+
+.v7-note-single-body .v7-flow-h3 {
+  font-size: clamp(14.5px, 1.85vw, 17.4px);
+  line-height: 1.34;
+}
+
+.v7-flow-quote {
+  margin: 0;
+  padding-left: 0.85em;
+  border-left: 1.5px solid rgba(104, 73, 47, 0.42);
+  font-style: italic;
+}
+
+.v7-ink-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.26em;
+}
+
+.v7-ink-li {
+  position: relative;
+  margin: 0;
+  padding-left: 1.24em;
+  line-break: strict;
+  overflow-wrap: break-word;
+}
+
+.v7-ink-dot {
+  position: absolute;
+  left: 0.22em;
+  top: 0.76em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 38%, #6d3d23 0%, #442817 70%, #2c180c 100%);
+  box-shadow: 0 0.5px 0 rgba(123, 41, 22, 0.2);
+  transform: translateY(-50%);
+}
+
+.v7-ink-num {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-weight: 600;
+  color: #5a3921;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ==========================================================================
    2. PAPERS CABINET -> RESEARCH PAPERS (Published / Working)
    - Proportional trapezoid shape-outside tapers across Desktop (16:9), Square (3:4), and Portrait (9:16)
@@ -1356,11 +1427,22 @@ html[data-v7-compact-text="1"] .house-skip,
   gap: 12px;
 }
 
-.v7-excerpt-prose p {
+.v7-excerpt-prose p,
+.v7-excerpt-prose .v7-ink-li {
   margin: 0;
   font: 400 clamp(14.5px, 1.12vw, 21.5px)/1.62 var(--lab-font-serif, Georgia, "Songti SC", serif);
   color: #301f14;
   white-space: pre-line;
+}
+
+.v7-excerpt-prose .v7-flow-h2 {
+  font-size: clamp(15.6px, 1.22vw, 23px);
+  line-height: 1.34;
+}
+
+.v7-excerpt-prose .v7-flow-h3 {
+  font-size: clamp(15.0px, 1.16vw, 22px);
+  line-height: 1.36;
 }
 
 .v7-stack-folio-foot {
@@ -1431,9 +1513,18 @@ html[data-v7-compact-text="1"] .house-skip,
   gap: 14px;
 }
 
-.v7-articles-desk-scene.is-square-art .v7-excerpt-prose p {
+.v7-articles-desk-scene.is-square-art .v7-excerpt-prose p,
+.v7-articles-desk-scene.is-square-art .v7-excerpt-prose .v7-ink-li {
   font-size: 17.5px;
   line-height: 1.66;
+}
+
+.v7-articles-desk-scene.is-square-art .v7-excerpt-prose .v7-flow-h2 {
+  font-size: 19px;
+}
+
+.v7-articles-desk-scene.is-square-art .v7-excerpt-prose .v7-flow-h3 {
+  font-size: 18px;
 }
 
 .v7-articles-desk-scene.is-square-art .v7-excerpt-full-link {
@@ -1478,9 +1569,18 @@ html[data-v7-compact-text="1"] .house-skip,
   gap: 8px;
 }
 
-.v7-articles-desk-scene.is-portrait-art .v7-excerpt-prose p {
+.v7-articles-desk-scene.is-portrait-art .v7-excerpt-prose p,
+.v7-articles-desk-scene.is-portrait-art .v7-excerpt-prose .v7-ink-li {
   font-size: 14.2px;
   line-height: 1.52;
+}
+
+.v7-articles-desk-scene.is-portrait-art .v7-excerpt-prose .v7-flow-h2 {
+  font-size: 15.2px;
+}
+
+.v7-articles-desk-scene.is-portrait-art .v7-excerpt-prose .v7-flow-h3 {
+  font-size: 14.6px;
 }
 
 /* ==========================================================================

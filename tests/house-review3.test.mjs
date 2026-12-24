@@ -5,7 +5,11 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { load } from 'cheerio';
 import { chromium } from 'playwright';
+import { loadContent } from '../lib/content.mjs';
+import buildLabHouseV7 from '../src/_data/labHouseV7.js';
+const { blockAnnouncesUnshownContent } = buildLabHouseV7;
 import { computeBookPageMetrics } from '../src/assets/lab/v7/text-layout.js';
 
 const ROOT = path.resolve('.');
@@ -73,13 +77,28 @@ function expectedNoteFullText(note, langKey) {
     const kicker = (pg.kicker ? pg.kicker[langKey] : (pg.date || '')).trim();
     const heading = ((pg.heading || pg.title)?.[langKey] || '').trim();
     const sub = (pg.sub?.[langKey] || '').trim();
+    const blocks = Array.isArray(pg.blocks?.[langKey]) ? pg.blocks[langKey] : null;
     const body = (pg.body?.[langKey] || '').trim();
     const srcLinks = Array.isArray(pg.sourceLinks?.[langKey]) ? pg.sourceLinks[langKey] : [];
 
     if (kicker) parts.push(kicker.toUpperCase());
     if (heading) parts.push(heading);
     if (sub) parts.push(sub);
-    if (body) {
+    if (blocks && blocks.length > 0) {
+      blocks.forEach((blk, idx) => {
+        if (blk.kind === 'ul') {
+          (blk.items || []).forEach((it) => parts.push(it));
+        } else if (blk.kind === 'ol') {
+          const startNum = Number(blk.start) || 1;
+          (blk.items || []).forEach((it, itemIdx) => parts.push(`${startNum + itemIdx}. ${it}`));
+        } else if (blk.text) {
+          parts.push(blk.text);
+        }
+        if (idx === 0 && srcLinks.length > 0) {
+          parts.push(srcLinks.map((l) => l.label).join(' · '));
+        }
+      });
+    } else if (body) {
       const paras = body.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
       paras.forEach((p, idx) => {
         parts.push(p);
@@ -227,6 +246,47 @@ test(
             );
 
             if (note.slug === 'mass-multi-agent-self-supervision') {
+              if (vp.height >= 800) {
+                assert.ok(
+                  report.contentPageCount >= 2 && report.contentPageCount <= 6,
+                  `[${vp.width}x${vp.height} ${langKey}] MASS note content pages must be 2..6 (got ${report.contentPageCount})`
+                );
+                assert.ok(
+                  report.spreadCount >= 1 && report.spreadCount <= 2,
+                  `[${vp.width}x${vp.height} ${langKey}] MASS note must fit within 2 spreads (got ${report.spreadCount})`
+                );
+              }
+              const allDrawn = report.pages.flatMap((p) => p.drawnLines);
+              const dotLines = allDrawn.filter((l) => l.type === 'listItem' && l.hasDot);
+              assert.equal(dotLines.length, 3, `[${vp.width}x${vp.height} ${langKey}] MASS note must draw 3 painted-ink bullet dots`);
+              assert.ok(
+                allDrawn.some((l) => l.type === 'h2' && l.text.includes('第一部分')),
+                `[${vp.width}x${vp.height} ${langKey}] MASS note must render h2 subheading on its own line`
+              );
+              assert.ok(
+                allDrawn.some((l) => l.type === 'h3' && l.text.includes('1. 研究问题')),
+                `[${vp.width}x${vp.height} ${langKey}] MASS note must render h3 subheading on its own line`
+              );
+
+              // Item 3: "查阅全文" stays strictly on the last content page and has >= 1 full line of air above it
+              for (let pIdx = 0; pIdx < report.pages.length - 1; pIdx++) {
+                assert.equal(
+                  report.pages[pIdx].links.some((lk) => lk.isColophon),
+                  false,
+                  `[${vp.width}x${vp.height} ${langKey}] Colophon link must not appear before last page (found on p.${pIdx + 1})`
+                );
+              }
+              const lastPg = report.pages[report.pages.length - 1];
+              assert.equal(
+                lastPg.links.some((lk) => lk.isColophon),
+                true,
+                `[${vp.width}x${vp.height} ${langKey}] Colophon link must appear on last content page`
+              );
+              assert.ok(
+                lastPg.colophonAirPx !== null && lastPg.colophonAirPx >= lastPg.bodyLh - 1.5,
+                `[${vp.width}x${vp.height} ${langKey}] "查阅全文" must have >= 1 line of air above it (got ${lastPg.colophonAirPx?.toFixed(1)}px vs bodyLh=${lastPg.bodyLh?.toFixed(1)}px)`
+              );
+
               const domLinks = await page.evaluate(() =>
                 [...document.querySelectorAll('.v7-canvas-book-link')].map((a) => {
                   const r = a.getBoundingClientRect();
@@ -254,16 +314,29 @@ test(
             const collected = [];
             let sawHtmlLink = false;
             let sawPdfLink = false;
+            let dotCount = 0;
+            let portraitPages = 0;
             for (let guard = 0; guard < 24; guard++) {
+              portraitPages++;
+              const hasNextPage = (await page.locator('#v7-note-next').count()) > 0;
               const snap = await page.evaluate(() => {
                 const body = document.getElementById('v7-note-measure-body');
                 const parts = [];
+                let pageDots = 0;
                 for (const ch of body.children) {
+                  if (ch.classList.contains('v7-note-single-colophon')) {
+                    continue;
+                  }
                   if (ch.classList.contains('v7-note-single-kicker')) {
                     parts.push(ch.textContent.trim().toUpperCase());
                   } else if (ch.classList.contains('v7-note-source-links')) {
                     const labels = [...ch.querySelectorAll('a')].map((a) => a.textContent.trim());
                     parts.push(labels.join(' · '));
+                  } else if (ch.classList.contains('v7-ink-list')) {
+                    for (const li of ch.querySelectorAll('li')) {
+                      if (li.querySelector('.v7-ink-dot')) pageDots++;
+                      parts.push(li.textContent.trim());
+                    }
                   } else {
                     parts.push(ch.textContent.trim());
                   }
@@ -272,16 +345,51 @@ test(
                   const r = a.getBoundingClientRect();
                   return { href: a.getAttribute('href'), text: a.textContent.trim(), w: r.width, h: r.height, left: r.left, right: r.right };
                 });
+                const colophonEl = body.querySelector('.v7-note-single-colophon a');
+                let colophonAir = null;
+                let proseLh = 22;
+                const sampleProse = body.querySelector('.v7-note-single-prose');
+                if (sampleProse) {
+                  proseLh = parseFloat(getComputedStyle(sampleProse).lineHeight) || 22;
+                }
+                if (colophonEl) {
+                  const colWrap = body.querySelector('.v7-note-single-colophon');
+                  const prev = colWrap.previousElementSibling;
+                  if (prev) {
+                    const rng = document.createRange();
+                    rng.selectNodeContents(colophonEl);
+                    const glyphRect = rng.getBoundingClientRect();
+                    colophonAir = glyphRect.top - prev.getBoundingClientRect().bottom;
+                  }
+                }
                 const lineOverflow = [...body.children].some((el) => el.scrollWidth > body.clientWidth + 1);
                 return {
                   parts,
                   links,
+                  pageDots,
+                  hasColophon: Boolean(colophonEl),
+                  colophonText: colophonEl ? colophonEl.textContent.trim() : '',
+                  colophonAir,
+                  proseLh,
                   overflowY: body.scrollHeight > body.clientHeight + 1,
                   lineOverflow,
                 };
               });
               assert.equal(snap.overflowY, false, `[${note.slug} ${langKey} ${vp.width}x${vp.height}] Portrait note page overflowed vertically`);
               assert.equal(snap.lineOverflow, false, `[${note.slug} ${langKey} ${vp.width}x${vp.height}] Portrait note line wider than page`);
+              if (hasNextPage) {
+                assert.equal(snap.hasColophon, false, `[${note.slug} ${langKey} ${vp.width}x${vp.height}] Colophon must stay on the last page only`);
+              } else {
+                assert.equal(snap.hasColophon, true, `[${note.slug} ${langKey} ${vp.width}x${vp.height}] Last page must show colophon link`);
+                assert.equal(snap.colophonText, langKey === 'zh' ? '查阅全文' : 'Read full note');
+                if (snap.colophonAir !== null) {
+                  assert.ok(
+                    snap.colophonAir >= snap.proseLh * 0.95,
+                    `[${note.slug} ${langKey} ${vp.width}x${vp.height}] Portrait colophon needs >= 1 line of air (got ${snap.colophonAir.toFixed(1)}px vs lh=${snap.proseLh.toFixed(1)}px)`
+                  );
+                }
+              }
+              dotCount += snap.pageDots;
               collected.push(...snap.parts);
               if (snap.links.some((l) => l.text === '在线全文' && l.href === 'https://arxiv.org/html/2610.12176v1' && l.w >= 43.5 && l.h >= 43.5)) {
                 sawHtmlLink = true;
@@ -293,9 +401,8 @@ test(
                 assert.ok(snap.links[0].right <= snap.links[1].left + 0.5, 'Portrait 在线全文 and PDF links must not overlap');
               }
 
-              const nextBtn = page.locator('#v7-note-next');
-              if ((await nextBtn.count()) === 0) break;
-              await nextBtn.click();
+              if (!hasNextPage) break;
+              await page.locator('#v7-note-next').click();
             }
 
             const actualWords = extractOrderedWords(collected.join(' '));
@@ -306,6 +413,8 @@ test(
             );
             if (note.slug === 'mass-multi-agent-self-supervision') {
               assert.ok(sawHtmlLink && sawPdfLink, 'Portrait MASS note must render real 在线全文 and PDF links');
+              assert.equal(dotCount, 3, 'Portrait MASS note must render 3 painted-ink bullet dots');
+              assert.ok(portraitPages >= 2 && portraitPages <= 6, `Portrait MASS note must take 2..6 pages (got ${portraitPages})`);
             }
           }
         }
@@ -315,6 +424,7 @@ test(
     await page.close();
   }
 );
+
 
 test(
   'Audit of all other paged views (Articles excerpt, Papers offprint, Album, Projects summary, Places postcard) + Beijing postcard provenance',
@@ -351,7 +461,7 @@ test(
           const snap = await page.evaluate(() => {
             const el = document.getElementById('v7-excerpt-prose');
             return {
-              text: [...el.querySelectorAll('p')].map((p) => p.textContent).join('\n\n'),
+              text: [...el.children].map((c) => c.textContent).join('\n\n'),
               overW: el.scrollWidth > el.clientWidth + 1,
               overH: el.scrollHeight > el.clientHeight + 1,
             };
@@ -431,6 +541,7 @@ test(
     await page.close();
   }
 );
+
 
 test(
   'Item 2: phone 390x664 and 390x844 round brass edge arrow buttons show only where there is more, never cover objects/plates, have >=44px targets & SR labels with no visible words, bring every object/door whole, and honor reduced motion',
@@ -658,3 +769,265 @@ test(
     await page.close();
   }
 );
+
+// Independent raw-HTML block parser (written in the test without calling labHouseV7's selector)
+// to verify Must-hold #5: shown blocks equal the exact first N blocks of the source for every note and post (en & zh).
+function independentExtractSourceBlocks(rawHtml, { isNote = false } = {}) {
+  const $ = load(rawHtml || '');
+  $('style, script, link, noscript, nav, section.footnotes, a.footnote-backref, hr.footnotes-sep').remove();
+  $('sup').each((_, sup) => {
+    const $s = $(sup);
+    if ($s.hasClass('footnote-ref') || $s.find('a[href^="#fn"], a[role="doc-noteref"]').length > 0) {
+      $s.remove();
+    }
+  });
+
+  if (isNote) {
+    const firstP = $('p').first();
+    if (firstP.length > 0) {
+      const nodes = firstP.contents().toArray();
+      let idx = nodes.length - 1;
+      while (idx >= 0) {
+        const n = nodes[idx];
+        if (n.type === 'text' && !String(n.data || '').trim()) {
+          idx--;
+          continue;
+        }
+        if (n.type === 'tag' && n.tagName === 'a') {
+          const href = ($(n).attr('href') || '').trim();
+          const label = $(n).text().replace(/\s+/g, ' ').trim();
+          let pIdx = idx - 1;
+          while (pIdx >= 0 && nodes[pIdx].type === 'text' && !String(nodes[pIdx].data || '').trim()) pIdx--;
+          const prev = pIdx >= 0 ? nodes[pIdx] : null;
+          const prevTxt = prev?.type === 'text' ? String(prev.data || '') : '';
+          if (/[·|/｜]\s*$/.test(prevTxt) && label && label.length <= 24 && (/^https?:\/\//i.test(href) || href.startsWith('/'))) {
+            $(n).remove();
+            if (prev?.type === 'text') prev.data = prevTxt.replace(/\s*[·|/｜]\s*$/, '');
+            idx = pIdx;
+            continue;
+          }
+        }
+        break;
+      }
+      const rawTxt = firstP.text().trim();
+      const cleaned = rawTxt.replace(/(?:\s*[·|/｜]\s*(?:在线全文|PDF|HTML|Online full text))+\s*$/i, '').trim();
+      if (!cleaned || /^(?:在线全文|PDF|HTML)(?:\s*[·|/｜]\s*(?:在线全文|PDF|HTML))*$/i.test(cleaned)) {
+        firstP.remove();
+      } else if (cleaned !== rawTxt) {
+        firstP.text(cleaned);
+      }
+    }
+  }
+
+  const blocks = [];
+  const walk = (parent) => {
+    parent.children().each((_, el) => {
+      const tag = (el.tagName || '').toLowerCase();
+      const cls = $(el).attr('class') || '';
+      const hasChart = $(el).attr('data-chart') !== undefined;
+
+      if (
+        ['table', 'figure', 'pre', 'svg', 'canvas', 'aside', 'details', 'iframe', 'video', 'audio', 'math', 'fieldset', 'form'].includes(tag)
+        || hasChart
+        || /\b(table-scroll|table-wrap|figure|mn-figure|katex-display|math-display|formula)\b/.test(cls)
+      ) {
+        blocks.push({ kind: 'unsettable', tag });
+        return;
+      }
+      if (['div', 'section', 'article', 'main', 'header'].includes(tag)) {
+        walk($(el));
+        return;
+      }
+      if (tag === 'hr') return;
+      if (['h1', 'h2', 'h3', 'h4'].includes(tag)) {
+        const text = $(el).text().replace(/\s+/g, ' ').trim();
+        if (text) blocks.push({ kind: (tag === 'h1' || tag === 'h2') ? 'h2' : 'h3', text });
+        return;
+      }
+      if (tag === 'ul' || tag === 'ol') {
+        const items = $(el).children('li').map((__, li) => {
+          const c = $(li).clone();
+          c.find('ul, ol').remove();
+          return c.text().replace(/\s+/g, ' ').trim();
+        }).get().filter(Boolean);
+        if (items.length > 0) {
+          const start = Number($(el).attr('start')) || 1;
+          const b = { kind: tag, items };
+          if (tag === 'ol' && start !== 1) b.start = start;
+          blocks.push(b);
+        }
+        return;
+      }
+      if (tag === 'p' || tag === 'blockquote') {
+        const hasMedia = $(el).find('img, svg, canvas, iframe, video, table, .katex-display').length > 0;
+        const stripped = $(el).clone().find('img, svg, canvas, iframe, video, table, .katex-display').remove().text().trim();
+        if (hasMedia && !stripped) {
+          blocks.push({ kind: 'unsettable', tag: 'figure' });
+          return;
+        }
+        const c = $(el).clone();
+        c.find('br').replaceWith('\n');
+        const innerPs = c.children('p');
+        const text = (innerPs.length > 1
+          ? innerPs.map((__, pEl) => $(pEl).text().split('\n').map((l) => l.replace(/[ \t\r\u00a0]+/g, ' ').trim()).filter(Boolean).join('\n')).get().filter(Boolean).join('\n')
+          : c.text().split('\n').map((l) => l.replace(/[ \t\r\u00a0]+/g, ' ').trim()).filter(Boolean).join('\n')
+        ).trim();
+        if (text) blocks.push({ kind: tag, text });
+      }
+    });
+  };
+  walk($('body'));
+  return blocks;
+}
+
+test('Block-equality test: shown blocks equal the unbroken first N blocks of the source for every note and post in en and zh, stopping cleanly without colons, headings, cut sentences, or unshown announcements', async (t) => {
+  const [entries, house] = await Promise.all([
+    loadContent(ROOT, { drafts: false }),
+    buildLabHouseV7({ root: ROOT, drafts: false }),
+  ]);
+
+  const verifyEntryBlocks = (entry, shownByLang, isNote) => {
+    for (const lang of ['en', 'zh']) {
+      const srcHtml = (lang === 'zh' && entry.zh?.html) ? entry.zh.html : entry.html;
+      const sourceBlocks = independentExtractSourceBlocks(srcHtml, { isNote });
+      const shown = shownByLang[lang];
+
+      assert.ok(
+        Array.isArray(shown) && shown.length >= 1,
+        `[${entry.type}/${entry.slug} ${lang}] Must show at least 1 block`
+      );
+      assert.deepEqual(
+        shown,
+        sourceBlocks.slice(0, shown.length),
+        `[${entry.type}/${entry.slug} ${lang}] Shown blocks must equal the exact unbroken first ${shown.length} blocks of the source`
+      );
+
+      for (let i = 0; i < shown.length; i++) {
+        const blk = shown[i];
+        assert.notEqual(blk.kind, 'unsettable', `[${entry.type}/${entry.slug} ${lang}] Unsettable block leaked at index ${i}`);
+        assert.equal(
+          blockAnnouncesUnshownContent(blk, shown.slice(i + 1)),
+          false,
+          `[${entry.type}/${entry.slug} ${lang}] Block ${i} announces content that is not shown: ${JSON.stringify(blk)}`
+        );
+      }
+
+      const last = shown[shown.length - 1];
+      assert.ok(
+        last.kind !== 'h2' && last.kind !== 'h3',
+        `[${entry.type}/${entry.slug} ${lang}] Must never end on a heading (${last.kind}: "${last.text}")`
+      );
+      if (last.text) {
+        assert.equal(
+          /[:：][”’"')\]]*$/.test(last.text.trim()),
+          false,
+          `[${entry.type}/${entry.slug} ${lang}] Must never end on a colon ("${last.text}")`
+        );
+      }
+    }
+  };
+
+  const publishedNotes = entries.filter((e) => e.type === 'notes');
+  assert.equal(house.bookshelfBooks.length, publishedNotes.length);
+  for (const book of house.bookshelfBooks) {
+    const entry = publishedNotes.find((e) => e.slug === book.slug);
+    assert.ok(entry, `Missing note source for ${book.slug}`);
+    verifyEntryBlocks(entry, book.pages[0].blocks, true);
+  }
+
+  const publishedPosts = entries.filter((e) => e.type === 'blog' || e.type === 'reports');
+  const shownPosts = house.articlesStack.items.filter((a) => !a.directUrl);
+  assert.equal(shownPosts.length, publishedPosts.length);
+  for (const art of shownPosts) {
+    const entry = publishedPosts.find((e) => e.slug === art.slug && e.type === art.type);
+    assert.ok(entry, `Missing post source for ${art.slug}`);
+    verifyEntryBlocks(entry, art.openingBlocks, false);
+  }
+
+  // Also test synthetic bilingual posts & notes containing ul/ol lists, nav, footnotes, and colon intros before tables/code
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'house-blocks-eq-'));
+  t.after(() => fs.rm(tmpDir, { recursive: true, force: true }));
+  for (const rel of ['content', 'src/_data']) {
+    await fs.cp(path.join(ROOT, rel), path.join(tmpDir, rel), { recursive: true });
+  }
+
+  const listPostDir = path.join(tmpDir, 'content/blog/synthetic-list-colon-table');
+  await fs.mkdir(listPostDir, { recursive: true });
+  await fs.writeFile(
+    path.join(listPostDir, 'index.md'),
+    [
+      '---',
+      'title: "Structured Evaluation Checklist"',
+      'summary: "Verifies ordered and bullet lists in article excerpts."',
+      'date: "2026-11-25"',
+      'draft: false',
+      'lang: en',
+      '---',
+      '',
+      '<nav aria-label="Jump links"><a href="#s1">Jump</a></nav>',
+      '',
+      'Three questions guide our empirical audit[^1]:',
+      '',
+      '1. Does the workflow produce reusable trajectories across tasks?',
+      '2. Does fine-tuning preserve calibration under distribution shift?',
+      '3. Does the gain justify wall-clock compute cost?',
+      '',
+      'The results are summarized in the table below:',
+      '',
+      '| Metric | Score |',
+      '| --- | --- |',
+      '| Pass@1 | 0.74 |',
+      '',
+      '[^1]: Footnote text that must stay out of the opening sheet.',
+      '',
+    ].join('\n'),
+    'utf8'
+  );
+  await fs.writeFile(
+    path.join(listPostDir, 'index.zh.md'),
+    [
+      '---',
+      'title: "结构化评估核对清单"',
+      'summary: "验证文章摘录中的列表、导航剔除与冒号回退边界。"',
+      'date: "2026-11-25"',
+      'draft: false',
+      'lang: zh-CN',
+      '---',
+      '',
+      '<nav aria-label="阅读跳转"><a href="#s1">跳至结论</a></nav>',
+      '',
+      '经验核查围绕三个具体问题展开：',
+      '',
+      '- 工作流能否跨任务产生可复用的执行轨迹？',
+      '- 微调后在分布偏移下能否保持校准？',
+      '- 性能提升是否足以抵消计算成本？',
+      '',
+      '下面是一个说明性例子：',
+      '',
+      '```js',
+      'console.log("example");',
+      '```',
+      '',
+    ].join('\n'),
+    'utf8'
+  );
+
+  const [synEntries, synHouse] = await Promise.all([
+    loadContent(tmpDir, { drafts: false }),
+    buildLabHouseV7({ root: tmpDir, drafts: false }),
+  ]);
+  const synEntry = synEntries.find((e) => e.slug === 'synthetic-list-colon-table');
+  const synArt = synHouse.articlesStack.items.find((a) => a.slug === 'synthetic-list-colon-table');
+  assert.ok(synEntry && synArt);
+  verifyEntryBlocks(synEntry, synArt.openingBlocks, false);
+  assert.deepEqual(
+    synArt.openingBlocks.en.map((b) => b.kind),
+    ['p', 'ol'],
+    'English synthetic post must include opening paragraph + ordered list and stop before colon+table'
+  );
+  assert.deepEqual(
+    synArt.openingBlocks.zh.map((b) => b.kind),
+    ['p', 'ul'],
+    'Chinese synthetic post must include opening paragraph + bullet list and stop before colon+code'
+  );
+});
