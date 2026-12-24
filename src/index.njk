@@ -242,6 +242,15 @@ eleventyComputed:
       {% endfor %}
     </ul>
 
+    {% if labHouseV7.pictureWorks and labHouseV7.pictureWorks.series.length > 0 %}
+    <h3 data-i18n-en="Picture Works (Studio Portfolio Box)" data-i18n-zh="图片作品（画室画匣）">{{ '图片作品（画室画匣）' if isZh else 'Picture Works (Studio Portfolio Box)' }}</h3>
+    <ul>
+      {% for s in labHouseV7.pictureWorks.series %}
+      <li><a href="{{ ui.prefix }}/#works/{{ s.id }}" data-href-en="/#works/{{ s.id }}" data-href-zh="/zh/#works/{{ s.id }}" data-i18n-en="{{ s.name.en }}" data-i18n-zh="{{ s.name.zh }}">{{ s.name.zh if isZh else s.name.en }}</a> ({{ s.works.length }})</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+
     <h3 data-i18n-en="Podcast (Studio Tape Deck)" data-i18n-zh="播客（画室开盘机）">{{ '播客（画室开盘机）' if isZh else 'Podcast (Studio Tape Deck)' }}</h3>
     <p><a href="{{ labHouseV7.podcastDeck.podcastUrl }}" target="_blank" rel="noopener" data-i18n-en="{{ labHouseV7.podcastDeck.title.en }}" data-i18n-zh="{{ labHouseV7.podcastDeck.title.zh }}">{{ labHouseV7.podcastDeck.title.zh if isZh else labHouseV7.podcastDeck.title.en }}</a></p>
 

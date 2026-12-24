@@ -1,0 +1,9 @@
+# Read-only public picture Worker (deployed via local `wrangler` login; no account_id or secrets stored here).
+name = "houx15-pictures"
+main = "src/index.mjs"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+[[r2_buckets]]
+binding = "PUBLIC_PICTURES"
+bucket_name = "houx15-pictures-public"

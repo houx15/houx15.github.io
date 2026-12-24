@@ -3,6 +3,7 @@ _site/
 _preview/
 .DS_Store
 .cache/
+.wrangler/
 .verification/
 *.log
 .env

@@ -1,26 +1,26 @@
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import buildLabHouseV7 from '../src/_data/labHouseV7.js';
 import { CHINA_PROVINCE_RINGS } from '../src/assets/lab/v7/china-provinces-geo.js';
+import { acquireSharedTestSite } from './helpers/site-build.mjs';
 
 const ROOT = path.resolve('.');
 
-let sharedBuiltSitePromise = null;
+let sharedLeasePromise = null;
 function getBuiltSiteDir() {
-  if (!sharedBuiltSitePromise) {
-    sharedBuiltSitePromise = (async () => {
-      execFileSync(process.execPath, [path.join(ROOT, 'node_modules/@11ty/eleventy/cmd.cjs')], {
-        cwd: ROOT,
-        stdio: 'pipe',
-      });
-      return path.join(ROOT, '_site');
-    })();
+  if (!sharedLeasePromise) {
+    sharedLeasePromise = acquireSharedTestSite(ROOT);
   }
-  return sharedBuiltSitePromise;
+  return sharedLeasePromise.then((l) => l.siteDir);
 }
+after(async () => {
+  if (sharedLeasePromise) {
+    const l = await sharedLeasePromise.catch(() => null);
+    await l?.release();
+  }
+});
 
 test('places.json contains every owner-named place and province exactly once, in exact journey order, with correct spellings and zero duplicate regional cards', async () => {
   const rawPlaces = JSON.parse(await fs.readFile(path.join(ROOT, 'src/_data/places.json'), 'utf8'));

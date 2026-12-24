@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { chromium } from 'playwright';
 import buildLabHouseV7 from '../src/_data/labHouseV7.js';
+import { acquireSharedTestSite } from './helpers/site-build.mjs';
 
 const ROOT = path.resolve('.');
 const MIME = {
@@ -73,11 +73,9 @@ test(
       'Knoweia must keep only GitHub in externalLinks'
     );
 
-    execFileSync(process.execPath, [path.join(ROOT, 'node_modules/@11ty/eleventy/cmd.cjs')], {
-      cwd: ROOT,
-      stdio: 'pipe',
-    });
-    const siteDir = path.join(ROOT, '_site');
+    const lease = await acquireSharedTestSite(ROOT);
+    t.after(() => lease.release());
+    const siteDir = lease.siteDir;
 
     // 1. Search EVERY file in built _site for knoweia.com and race.leiut.cn (and text files for 待刊 / WP-0): strictly zero hits!
     const allFiles = await walkAllSiteFiles(siteDir);
@@ -109,10 +107,14 @@ test(
       { label: 'zh-390', urlPath: '/zh/', vp: { width: 390, height: 844 }, minPx: 12 },
     ];
 
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+    ctx.setDefaultTimeout(60000);
+    t.after(() => ctx.close());
+    const page = await ctx.newPage();
+
     for (const c of CASES) {
-      const ctx = await browser.newContext({ viewport: c.vp, deviceScaleFactor: 1 });
-      try {
-        const page = await ctx.newPage();
+      await page.setViewportSize(c.vp);
+      {
         await page.goto(`http://127.0.0.1:${port}${c.urlPath}`, { waitUntil: 'networkidle' });
         await page.waitForFunction(() => Boolean(window.__v7Debug));
         await page.evaluate(() => window.__v7Debug.openPortal('mountains'));
@@ -249,8 +251,6 @@ test(
           return row ? Boolean(row.querySelector('a')) : true;
         });
         assert.equal(dalianRowHasAnchor, false, `${c.label}: About #sports 2025-05 Dalian row must be plain text with no anchor`);
-      } finally {
-        await ctx.close();
       }
     }
   }

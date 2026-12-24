@@ -1,9 +1,8 @@
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import matter from 'gray-matter';
 import { load } from 'cheerio';
 import { chromium } from 'playwright';
@@ -12,6 +11,7 @@ import { markdown } from '../lib/markdown.mjs';
 import buildLabHouseV7 from '../src/_data/labHouseV7.js';
 const { blockAnnouncesUnshownContent } = buildLabHouseV7;
 import { computeBookPageMetrics } from '../src/assets/lab/v7/text-layout.js';
+import { acquireSharedTestSite } from './helpers/site-build.mjs';
 
 const ROOT = path.resolve('.');
 const MIME = {
@@ -26,19 +26,19 @@ const MIME = {
   '.woff2': 'font/woff2',
 };
 
-let builtSiteDirPromise = null;
+let builtSiteLeasePromise = null;
 function ensureInPlaceSiteBuild() {
-  if (!builtSiteDirPromise) {
-    builtSiteDirPromise = Promise.resolve().then(() => {
-      execFileSync(process.execPath, [path.join(ROOT, 'node_modules/@11ty/eleventy/cmd.cjs')], {
-        cwd: ROOT,
-        stdio: 'pipe',
-      });
-      return path.join(ROOT, '_site');
-    });
+  if (!builtSiteLeasePromise) {
+    builtSiteLeasePromise = acquireSharedTestSite(ROOT);
   }
-  return builtSiteDirPromise;
+  return builtSiteLeasePromise.then((l) => l.siteDir);
 }
+after(async () => {
+  if (builtSiteLeasePromise) {
+    const l = await builtSiteLeasePromise.catch(() => null);
+    await l?.release();
+  }
+});
 
 function makeSyntheticEntry({ type, slug, mdEn, mdZh = null }) {
   const parsedEn = matter(mdEn);

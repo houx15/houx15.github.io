@@ -104,6 +104,7 @@ const VIEW_TO_STATION = {
   papers: 'study-papers-cabinet',
   notes: 'study-bookshelf',
   projects: 'workshop-computer',
+  works: 'studio-portfolio',
   podcast: 'studio-podcast',
 };
 
@@ -114,6 +115,7 @@ const STATION_TO_VIEW = {
   'study-papers-cabinet': 'papers',
   'study-bookshelf': 'notes',
   'workshop-computer': 'projects',
+  'studio-portfolio': 'works',
   'studio-podcast': 'podcast',
 };
 
@@ -193,6 +195,38 @@ function parseRouteHash(rawHash) {
       slug: segs[2] || null,
     };
   }
+  if (head === 'works') {
+    if (segs[1] === 'p' && segs[2]) {
+      return {
+        kind: 'station',
+        view: 'works',
+        stationId: VIEW_TO_STATION.works,
+        seriesId: null,
+        workId: null,
+        page: Number(segs[2]) || 1,
+      };
+    }
+    const seriesId = segs[1] || null;
+    if (seriesId && segs[2] === 'p' && segs[3]) {
+      return {
+        kind: 'station',
+        view: 'works',
+        stationId: VIEW_TO_STATION.works,
+        seriesId,
+        workId: null,
+        page: Number(segs[3]) || 1,
+      };
+    }
+    const workId = (seriesId && segs[2]) ? segs[2] : null;
+    return {
+      kind: 'station',
+      view: 'works',
+      stationId: VIEW_TO_STATION.works,
+      seriesId,
+      workId,
+      page: 1,
+    };
+  }
   if (head === 'podcast') {
     return { kind: 'station', view: 'podcast', stationId: VIEW_TO_STATION.podcast };
   }
@@ -248,6 +282,13 @@ function formatRouteHash(rt) {
     if (rt.groupId && rt.slug) return `#projects/${enc(rt.groupId)}/${enc(rt.slug)}`;
     if (rt.groupId) return `#projects/${enc(rt.groupId)}`;
     return '#projects';
+  }
+  if (view === 'works') {
+    if (rt.seriesId && rt.workId) return `#works/${enc(rt.seriesId)}/${enc(rt.workId)}`;
+    if (rt.seriesId) {
+      return (rt.page && rt.page > 1) ? `#works/${enc(rt.seriesId)}/p/${rt.page}` : `#works/${enc(rt.seriesId)}`;
+    }
+    return (rt.page && rt.page > 1) ? `#works/p/${rt.page}` : '#works';
   }
   if (view === 'podcast') return '#podcast';
   if (view === 'sport') {
@@ -1475,14 +1516,27 @@ async function initHouseV7() {
       : (isSquareWin && station.artSquare)
         ? station.artSquare
         : station.art;
-    const altArt = (isPhonePort && station.artAltPortrait)
+    let altArt = (isPhonePort && station.artAltPortrait)
       ? station.artAltPortrait
       : (isSquareWin && station.artAltSquare)
         ? station.artAltSquare
         : station.artAlt;
-    // B3: Papers loads ONLY the open drawer's painting first!
-    const wantAltFirst = station.id === 'study-papers-cabinet' && initialRoute?.drawer === 'working' && altArt;
+    if (isPhonePort && station.id === 'studio-portfolio' && initialRoute?.seriesId && initialRoute?.workId && station.artAltPortraitMid) {
+      const ser = (data.pictureWorks?.series || []).find((s) => s.id === initialRoute.seriesId);
+      const wk = ser?.works?.find((w) => w.id === initialRoute.workId);
+      if (wk && (wk.width / Math.max(1, wk.height)) > 1.15) {
+        altArt = station.artAltPortraitMid;
+      }
+    }
+    // B3: Papers loads ONLY the open drawer's painting first; Works loads easel painting first when opening a work directly!
+    const wantAltFirst = (
+      (station.id === 'study-papers-cabinet' && initialRoute?.drawer === 'working')
+      || (station.id === 'studio-portfolio' && Boolean(initialRoute?.workId))
+    ) && Boolean(altArt);
     const preloads = [preloadImageAsset(wantAltFirst ? altArt : primaryArt)];
+    if (station.id === 'studio-portfolio' && initialRoute?.workId && station.labelArt) {
+      preloads.push(preloadImageAsset(station.labelArt));
+    }
     const modPromise = (station.room === 'study' || station.room === 'workshop')
       ? import('./stations-study-workshop.js')
       : import('./stations-studio-factory.js');
@@ -1678,6 +1732,11 @@ async function initHouseV7() {
     lastAppliedHash = curHash;
     let parsed = parseRouteHash(curHash);
     if (parsed.kind === 'directory') return;
+
+    // If a conditional station (such as #works when no series exist yet) is absent, land quietly in its room
+    if (parsed.kind === 'station' && !stationsById.has(parsed.stationId)) {
+      parsed = { kind: 'room', room: parsed.view === 'works' ? 'studio' : 'study' };
+    }
 
     // Legacy #desk?line=<personal-slug> or #desk/<personal-slug> links open the personal journal at that essay
     if (parsed.kind === 'station' && parsed.view === 'desk') {
