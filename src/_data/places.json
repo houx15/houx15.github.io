@@ -23,7 +23,7 @@
       "aliases": ["pin-beijing", "pin-zunyi"],
       "lat": 34.8,
       "lon": 105.5,
-      "zoom": 1.34,
+      "zoom": 1.28,
       "place": {
         "en": "China",
         "zh-CN": "中国"
@@ -74,7 +74,7 @@
       "region": "global",
       "lat": 39.2,
       "lon": 56.5,
-      "zoom": 1.38,
+      "zoom": 1.32,
       "place": {
         "en": "Doha — Urumqi",
         "zh-CN": "多哈 — 乌鲁木齐"
@@ -105,7 +105,7 @@
       "region": "global",
       "lat": 3.8,
       "lon": 101.8,
-      "zoom": 3.10,
+      "zoom": 1.52,
       "place": {
         "en": "Singapore — Langkawi",
         "zh-CN": "新加坡 — 兰卡威"
@@ -127,7 +127,7 @@
       "aliases": ["pin-oxford"],
       "lat": 52.55,
       "lon": -1.20,
-      "zoom": 4.65,
+      "zoom": 1.58,
       "place": {
         "en": "United Kingdom",
         "zh-CN": "英国"
@@ -155,7 +155,7 @@
       "region": "global",
       "lat": 33.3800,
       "lon": 126.5300,
-      "zoom": 1.60,
+      "zoom": 1.42,
       "place": {
         "en": "Jeju Island · South Korea",
         "zh-CN": "韩国 · 济州岛"

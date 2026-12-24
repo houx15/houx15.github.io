@@ -1770,6 +1770,10 @@ html[data-v7-compact-text="1"] .house-skip,
   display: flex;
 }
 
+.v7-dot-clause-b {
+  white-space: nowrap;
+}
+
 .v7-badge-ink-link {
   display: inline-flex;
   align-items: center;
@@ -1780,8 +1784,10 @@ html[data-v7-compact-text="1"] .house-skip,
   box-sizing: border-box;
   color: #26170d;
   font: 400 clamp(14.8px, 1.12vw, 23px)/1.22 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
-  text-decoration: none;
-  border-bottom: 1px solid transparent;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: rgba(86, 58, 36, 0.42);
+  text-underline-offset: 3.5px;
   overflow-wrap: anywhere;
 }
 
@@ -1789,13 +1795,18 @@ html[data-v7-compact-text="1"] .house-skip,
 .v7-badge-ink-link:focus-visible {
   color: #7b2613;
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration-color: currentColor;
+  text-underline-offset: 3.5px;
 }
 
+/* Anchored directly to the lower-right corner of the leather badge holder across all window sizes */
 .v7-badge-flip-medallion {
   position: absolute;
-  right: max(16px, calc(50vw - max(22.5vw, 315px)));
-  bottom: clamp(18px, 8dvh, 84px);
+  left: 65.2%;
+  top: 84.8%;
+  right: auto;
+  bottom: auto;
+  transform: translate(-50%, -50%);
   z-index: 20;
 }
 
@@ -1874,8 +1885,10 @@ html[data-v7-compact-text="1"] .house-skip,
 }
 
 .v7-badge-scene.is-square-art .v7-badge-flip-medallion {
-  right: 16px;
-  bottom: 16px;
+  left: 79.0%;
+  top: 84.2%;
+  right: auto;
+  bottom: auto;
 }
 
 .v7-badge-scene.is-square-art .v7-badge-name {
@@ -1909,8 +1922,10 @@ html[data-v7-compact-text="1"] .house-skip,
 }
 
 .v7-badge-scene.is-portrait-art .v7-badge-flip-medallion {
-  right: 14px;
-  bottom: 12px;
+  left: 86.2%;
+  top: 83.4%;
+  right: auto;
+  bottom: auto;
 }
 
 .v7-badge-scene.is-portrait-art .v7-badge-photo-frame.v7-badge-passepartout {
@@ -2713,6 +2728,9 @@ html[data-v7-compact-text="1"] .house-skip,
   grid-area: 1 / 1;
   position: relative;
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   box-sizing: border-box;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
@@ -2759,6 +2777,8 @@ html[data-v7-compact-text="1"] .house-skip,
 .v7-postcard-static-head {
   position: relative;
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   box-sizing: border-box;
   border: none;
   background: transparent;
@@ -2777,15 +2797,111 @@ html[data-v7-compact-text="1"] .house-skip,
   cursor: pointer;
 }
 
+.v7-postcard-route-box {
+  display: block;
+  width: 100%;
+  margin: 1px 0 2px;
+  padding: 2px 4px;
+  box-sizing: border-box;
+  border: 1px solid rgba(92, 66, 40, 0.26);
+  border-radius: 3px;
+  background: rgba(255, 250, 238, 0.56);
+}
+
+.v7-postcard-route-svg {
+  display: block;
+  width: 100%;
+  height: 118px;
+}
+
+.v7-route-svg-label {
+  font: 600 11.4px/1 var(--lab-font-serif, Georgia, "Songti SC", serif);
+  fill: #26160b;
+  paint-order: stroke;
+  stroke: rgba(251, 243, 224, 0.92);
+  stroke-width: 2.8px;
+  stroke-linejoin: round;
+}
+
+.v7-route-country-caption {
+  display: block;
+  font: 500 13px/1.25 var(--lab-font-serif, Georgia, "Songti SC", serif);
+  color: #5c432c;
+}
+
 .v7-postcard-places {
   display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
   margin: 0;
-  font: 450 clamp(13.8px, 0.96vw, 16.5px)/1.36 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  font: 450 clamp(13.5px, 0.94vw, 15.8px)/1.36 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
   color: #352315;
 }
 
 .v7-place-chip {
   white-space: nowrap;
+}
+
+.v7-packed-place-line {
+  display: block;
+  white-space: nowrap;
+}
+
+.v7-mid-sep {
+  color: rgba(92, 66, 40, 0.72);
+}
+
+.v7-postcard-country-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5px;
+}
+
+.v7-country-row {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: baseline;
+}
+
+.v7-country-lead {
+  font-weight: 700;
+  color: #24150a;
+  min-width: 4.1em;
+}
+
+.v7-country-stops {
+  display: block;
+  min-width: 0;
+}
+
+.v7-china-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.v7-china-featured {
+  display: block;
+  padding-bottom: 3px;
+  border-bottom: 1px dotted rgba(92, 66, 40, 0.28);
+}
+
+.v7-china-feat-name {
+  font-weight: 700;
+  color: #231409;
+}
+
+.v7-china-feat-role {
+  font-style: normal;
+  font-size: 0.90em;
+  color: #6d3a24;
+}
+
+.v7-china-others,
+.v7-stops-pack {
+  display: block;
 }
 
 .v7-luggage-grommet {
@@ -2876,12 +2992,18 @@ html[data-v7-compact-text="1"] .house-skip,
 }
 
 .v7-postcard-body {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   margin: 0;
-  height: 124px;
+  height: 204px;
   overflow: hidden;
-  font: italic 450 clamp(14px, 1.0vw, 17.5px)/1.40 var(--lab-font-serif, Georgia, "Songti SC", serif);
+  font: 450 clamp(13.0px, 0.90vw, 14.6px)/1.33 var(--lab-font-serif, Georgia, "Songti SC", serif);
   color: #2d1e13;
+}
+
+.v7-postcard-station-line {
+  display: block;
 }
 
 .v7-postcard-ink-link {
@@ -2913,19 +3035,33 @@ html[data-v7-compact-text="1"] .house-skip,
   }
 
   .v7-globe-hud {
-    left: 10px;
-    right: 10px;
+    left: 12px;
+    right: 12px;
     bottom: 10px;
     width: auto;
   }
 
+  .v7-vintage-postcard {
+    transform: rotate(-0.6deg);
+  }
+
+  .v7-postcard-front {
+    padding: 9px 12px 6px 26px;
+  }
+
   .v7-postcard-places {
-    font-size: 13.6px;
-    line-height: 1.32;
+    font-size: 13.0px;
+    line-height: 1.30;
+  }
+
+  .v7-postcard-route-svg {
+    height: 106px;
   }
 
   .v7-postcard-body {
-    height: 92px;
+    height: 112px;
+    font-size: 12.8px;
+    line-height: 1.30;
   }
 }
 
@@ -3010,8 +3146,10 @@ html[data-v7-compact-text="1"] .house-skip,
   }
 
   .v7-badge-flip-medallion {
-    right: 12px;
-    bottom: 12px;
+    left: 65.2%;
+    top: 83.2%;
+    right: auto;
+    bottom: auto;
   }
 
   .v7-badge-card-mount {
@@ -3219,10 +3357,14 @@ html[data-v7-compact-text="1"] .house-skip,
     line-height: 1.18;
   }
 
+  .v7-postcard-route-svg {
+    height: 64px;
+  }
+
   .v7-postcard-body {
-    height: 58px;
-    font-size: 14px;
-    line-height: 1.32;
+    height: 64px;
+    font-size: 13.2px;
+    line-height: 1.28;
   }
 }
 

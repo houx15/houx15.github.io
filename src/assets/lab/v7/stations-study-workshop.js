@@ -1548,6 +1548,19 @@ function mountPersonalBadge(mountEl, { station, data, getLang, sfx, signal, redu
       const nowLines = String(front.now?.[langKey] || '').split('\n').map((s) => s.trim()).filter(Boolean);
       const portraitSrc = badge.portrait || '/assets/portrait.jpg';
 
+      const renderDotBreakableClauseHtml = (rawLine, cls = '') => {
+        const sepIdx = rawLine.indexOf(' · ');
+        if (sepIdx > 0) {
+          const partA = rawLine.slice(0, sepIdx).trim();
+          const partB = rawLine.slice(sepIdx + 3).trim();
+          const clsAttr = cls ? ` class="${cls}"` : '';
+          return `<span${clsAttr} data-dot-breakable><span class="v7-dot-clause-a">${escapeHtml(partA)}</span><span class="v7-dot-sep"> · </span><span class="v7-dot-clause-b">${escapeHtml(partB)}</span></span>`;
+        }
+        return cls
+          ? `<span class="${cls}">${renderNoOrphanTitleHtml(rawLine, escapeHtml)}</span>`
+          : renderNoOrphanTitleHtml(rawLine, escapeHtml);
+      };
+
       mountEl.innerHTML = `
         <div class="v7-object-scene v7-badge-scene${sceneModeClass}" data-station="badge" data-badge-face="front">
           ${renderPaperCornerBack(station.returnLabel[langKey])}
@@ -1559,26 +1572,38 @@ function mountPersonalBadge(mountEl, { station, data, getLang, sfx, signal, redu
                   <img src="${escapeHtml(portraitSrc)}" alt="${escapeHtml(isZh ? '侯煜欣头像' : 'Portrait of Yuxin Hou')}" />
                 </div>
                 <h2 class="v7-badge-name">${escapeHtml(mainName)} <span class="v7-badge-alt-name" lang="${altLang}">${escapeHtml(altName)}</span></h2>
-                <p class="v7-badge-role">${renderNoOrphanTitleHtml(roleStr, escapeHtml)}</p>
+                <p class="v7-badge-role">${renderDotBreakableClauseHtml(roleStr)}</p>
                 <span class="v7-badge-quiet-rule" aria-hidden="true"></span>
                 <p class="v7-badge-now-place">
                   ${nowLines.map((ln, idx) => {
                     if (idx === 0) return `<strong class="v7-badge-now-inst">${renderNoOrphanTitleHtml(ln, escapeHtml)}</strong>`;
-                    const sepIdx = ln.lastIndexOf(' · ');
-                    if (sepIdx > 0) {
-                      const partA = ln.slice(0, sepIdx).trim();
-                      const partB = ln.slice(sepIdx + 3).trim();
-                      return `<span class="v7-badge-now-role">${escapeHtml(partA)} <span class="v7-place-chip">· ${escapeHtml(partB)}</span></span>`;
-                    }
-                    return `<span class="v7-badge-now-role">${renderNoOrphanTitleHtml(ln, escapeHtml)}</span>`;
+                    return renderDotBreakableClauseHtml(ln, 'v7-badge-now-role');
                   }).join('<br/>')}
                 </p>
               </div>
             </article>
+            ${renderBrassFlipButton('v7-badge-to-back', isZh ? '翻到工牌背面' : 'Turn badge to back')}
           </div>
-          ${renderBrassFlipButton('v7-badge-to-back', isZh ? '翻到工牌背面' : 'Turn badge to back')}
         </div>
       `;
+
+      // Whenever a "clauseA · clauseB" line wraps onto two lines (e.g. phone 390x844),
+      // break cleanly at the dot and drop the visible dot so "Peking University" never tears
+      // and no line ever starts or ends with "·".
+      mountEl.querySelectorAll('[data-dot-breakable]').forEach((wrapEl) => {
+        const aEl = wrapEl.querySelector('.v7-dot-clause-a');
+        const bEl = wrapEl.querySelector('.v7-dot-clause-b');
+        const sepEl = wrapEl.querySelector('.v7-dot-sep');
+        if (!aEl || !bEl || !sepEl) return;
+        const aRects = aEl.getClientRects();
+        const bRects = bEl.getClientRects();
+        const wrapped = aRects.length > 1
+          || bRects.length > 1
+          || (aRects[0] && bRects[0] && Math.abs(bRects[0].top - aRects[0].top) > 4);
+        if (wrapped) {
+          sepEl.replaceWith(document.createElement('br'));
+        }
+      });
       backPagesCount = 1;
     } else {
       const introText = (back.intro?.[langKey] || '').trim();
@@ -1593,8 +1618,8 @@ function mountPersonalBadge(mountEl, { station, data, getLang, sfx, signal, redu
               <div class="v7-badge-back-body" id="v7-badge-back-body"></div>
               <footer class="v7-badge-foot is-back-foot" id="v7-badge-back-foot" hidden></footer>
             </article>
+            ${renderBrassFlipButton('v7-badge-to-front', isZh ? '翻回工牌正面' : 'Turn badge to front')}
           </div>
-          ${renderBrassFlipButton('v7-badge-to-front', isZh ? '翻回工牌正面' : 'Turn badge to front')}
         </div>
       `;
 

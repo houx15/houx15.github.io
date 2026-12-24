@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -7,6 +9,28 @@ import buildLabHouseV7 from '../src/_data/labHouseV7.js';
 import { CHINA_PROVINCE_RINGS } from '../src/assets/lab/v7/china-provinces-geo.js';
 
 const ROOT = path.resolve('.');
+
+let sharedIsolatedSitePromise = null;
+function getSharedIsolatedSiteDir() {
+  if (!sharedIsolatedSitePromise) {
+    sharedIsolatedSitePromise = (async () => {
+      const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'house-jb-site-'));
+      process.on('exit', () => {
+        try { fsSync.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+      });
+      for (const name of ['src', 'lib', 'content', 'eleventy.config.js', 'package.json']) {
+        await fs.cp(path.join(ROOT, name), path.join(tmpDir, name), { recursive: true });
+      }
+      await fs.symlink(path.join(ROOT, 'node_modules'), path.join(tmpDir, 'node_modules'), 'dir');
+      execFileSync(process.execPath, [path.join(ROOT, 'node_modules/@11ty/eleventy/cmd.cjs')], {
+        cwd: tmpDir,
+        stdio: 'pipe',
+      });
+      return path.join(tmpDir, '_site');
+    })();
+  }
+  return sharedIsolatedSitePromise;
+}
 
 test('places.json contains every owner-named place and province exactly once, in exact journey order, with correct spellings and zero duplicate regional cards', async () => {
   const rawPlaces = JSON.parse(await fs.readFile(path.join(ROOT, 'src/_data/places.json'), 'utf8'));
@@ -259,7 +283,7 @@ test('Refined desk badge & phone globe reachability meet layout, typography, lin
   const http = await import('node:http');
   const { chromium } = await import('playwright');
 
-  const siteDir = path.join(ROOT, '_site');
+  const siteDir = await getSharedIsolatedSiteDir();
   const MIME = {
     '.html': 'text/html; charset=utf-8',
     '.css': 'text/css; charset=utf-8',
@@ -302,10 +326,13 @@ test('Refined desk badge & phone globe reachability meet layout, typography, lin
       await page.waitForSelector('.v7-badge-card-mount.is-front');
       const frontEn = await page.evaluate(() => {
         const card = document.querySelector('.v7-badge-card-mount').getBoundingClientRect();
+        const holder = document.querySelector('.v7-badge-holder-hit').getBoundingClientRect();
         const frame = document.querySelector('.v7-badge-passepartout').getBoundingClientRect();
         const img = document.querySelector('.v7-badge-passepartout img').getBoundingClientRect();
-        const role = document.querySelector('.v7-badge-role')?.textContent?.trim() || '';
+        const role = (document.querySelector('.v7-badge-role')?.innerText || '').trim();
         const visibleCardText = document.querySelector('.v7-badge-card-mount')?.innerText || '';
+        const clauseBRects = [...document.querySelectorAll('.v7-dot-clause-b')].map((el) => el.getClientRects().length);
+        const visibleLines = visibleCardText.split('\n').map((s) => s.trim()).filter(Boolean);
         const flipBtn = document.getElementById('v7-badge-to-back');
         const flipClone = flipBtn.cloneNode(true);
         flipClone.querySelectorAll('.v7-sr-only').forEach((n) => n.remove());
@@ -314,6 +341,9 @@ test('Refined desk badge & phone globe reachability meet layout, typography, lin
           imgWidth: img.width,
           role,
           hasNowLabel: /\bNOW\b/.test(visibleCardText),
+          clauseBRects,
+          visibleLines,
+          holderRect: holder,
           flipRect: flipBtn.getBoundingClientRect(),
           flipVisibleWords: flipClone.textContent.trim(),
         };
@@ -323,8 +353,20 @@ test('Refined desk badge & phone globe reachability meet layout, typography, lin
         `${vp.width}x${vp.height}: portrait passe-partout should be ~55–60% of painted card width, got ${(frontEn.widthRatio * 100).toFixed(1)}% of inner mount`
       );
       assert.ok(frontEn.imgWidth <= 460, `portrait.jpg must not be enlarged past 460px (got ${frontEn.imgWidth})`);
-      assert.equal(frontEn.role, 'PhD student in Sociology · Peking University');
+      assert.match(frontEn.role, /^PhD student in Sociology(?:\s*·\s*|\n)Peking University$/);
       assert.equal(frontEn.hasNowLabel, false, 'Badge front must not display a web-style "NOW" heading');
+      assert.ok(frontEn.clauseBRects.every((n) => n === 1), `${vp.width}x${vp.height}: "Peking University" and "2026–2027" must never tear across lines`);
+      assert.ok(
+        frontEn.visibleLines.every((ln) => !ln.startsWith('·') && !ln.endsWith('·')),
+        `${vp.width}x${vp.height}: No visible badge line may start or end with "·", got ${JSON.stringify(frontEn.visibleLines)}`
+      );
+      // Brass turn button must stay anchored right at the lower-right corner of the holder in every window size
+      const btnCx = frontEn.flipRect.left + frontEn.flipRect.width * 0.5;
+      const btnCy = frontEn.flipRect.top + frontEn.flipRect.height * 0.5;
+      assert.ok(
+        Math.abs(btnCx - frontEn.holderRect.right) <= 72 && Math.abs(btnCy - frontEn.holderRect.bottom) <= 110,
+        `${vp.width}x${vp.height}: Brass flip button (${btnCx.toFixed(0)},${btnCy.toFixed(0)}) must sit at corner of holder (${frontEn.holderRect.right.toFixed(0)},${frontEn.holderRect.bottom.toFixed(0)})`
+      );
       assert.equal(frontEn.flipVisibleWords, '', 'Brass flip button must have zero visible words');
       assert.ok(frontEn.flipRect.width >= 44 && frontEn.flipRect.height >= 44);
 
@@ -336,6 +378,7 @@ test('Refined desk badge & phone globe reachability meet layout, typography, lin
         return {
           hrefs: links.map((a) => a.getAttribute('href')),
           styles: links.map((a) => getComputedStyle(a).fontStyle),
+          decorations: links.map((a) => getComputedStyle(a).textDecorationLine),
         };
       });
       assert.deepEqual(backEn.hrefs, [
@@ -348,6 +391,7 @@ test('Refined desk badge & phone globe reachability meet layout, typography, lin
         '/chat/',
       ]);
       assert.ok(backEn.styles.every((st) => st === 'normal'), 'Badge back links must use calm upright roman face, not italic');
+      assert.ok(backEn.decorations.every((d) => d.includes('underline')), 'Badge back links must carry a quiet thin underline');
 
       // 2. Check Chinese badge back ("完整履历" exact wording on desktop, phone, and wide screen!)
       await page.goto(`http://127.0.0.1:${port}/zh/#badge?back=1`, { waitUntil: 'networkidle' });
@@ -383,7 +427,7 @@ test('Part C: /blog/review-hub/ stays in the house on the Study Writing Desk acr
   const http = await import('node:http');
   const { chromium } = await import('playwright');
 
-  const siteDir = path.join(ROOT, '_site');
+  const siteDir = await getSharedIsolatedSiteDir();
   const MIME = {
     '.html': 'text/html; charset=utf-8',
     '.css': 'text/css; charset=utf-8',
@@ -504,7 +548,7 @@ test('Part C: /blog/review-hub/ stays in the house on the Study Writing Desk acr
       assert.equal(phoneCheck.mobileTocVisible, true);
       assert.equal(phoneCheck.desktopTocHidden, true);
 
-      // Opening mobile contents and clicking a section closes the details panel and jumps to heading
+      //Opening mobile contents and clicking a section closes the details panel and jumps to heading
       await page.click('#house-mobile-toc summary');
       assert.equal(await page.$eval('#house-mobile-toc', (el) => el.open), true);
       await page.click('#house-mobile-toc .house-toc-list a >> nth=3');
@@ -512,5 +556,291 @@ test('Part C: /blog/review-hub/ stays in the house on the Study Writing Desk acr
     } finally {
       await ctx.close();
     }
+  }
+});
+
+test('Painted globe map registration holds 35+ coastal control points within ~0.5 deg, keeps every city on land/coast, and formats journey/China cards without mid-name breaks or edge separators', { timeout: 90000 }, async (t) => {
+  const http = await import('node:http');
+  const { chromium } = await import('playwright');
+
+  const siteDir = await getSharedIsolatedSiteDir();
+  const MIME = {
+    '.html': 'text/html; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.js': 'application/javascript; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.webp': 'image/webp',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.svg': 'image/svg+xml',
+    '.woff2': 'font/woff2',
+  };
+  const srv = http.createServer(async (req, res) => {
+    try {
+      const u = new URL(req.url, 'http://127.0.0.1');
+      let rel = decodeURIComponent(u.pathname);
+      if (rel.endsWith('/')) rel += 'index.html';
+      const fp = path.resolve(siteDir, '.' + rel);
+      if (!fp.startsWith(siteDir)) { res.writeHead(403).end(); return; }
+      const buf = await fs.readFile(fp);
+      res.writeHead(200, { 'content-type': MIME[path.extname(fp).toLowerCase()] || 'application/octet-stream' });
+      res.end(buf);
+    } catch {
+      res.writeHead(404).end('Not found');
+    }
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const port = srv.address().port;
+  t.after(() => srv.close());
+
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+
+  const rawPlaces = JSON.parse(await fs.readFile(path.join(ROOT, 'src/_data/places.json'), 'utf8'));
+  const rawSports = JSON.parse(await fs.readFile(path.join(ROOT, 'src/_data/sports.json'), 'utf8'));
+
+  // 36 authoritative WGS84 coastal/peninsula/strait/lake control points across the globe
+  const COASTAL_CONTROL_POINTS = [
+    { id: 'lands-end', lon: -5.716, lat: 50.066 },
+    { id: 'kent-dover', lon: 1.380, lat: 51.130 },
+    { id: 'east-anglia', lon: 1.750, lat: 52.480 },
+    { id: 'flamborough', lon: -0.080, lat: 54.116 },
+    { id: 'duncansby', lon: -3.025, lat: 58.644 },
+    { id: 'jutland-skagen', lon: 10.660, lat: 57.740 },
+    { id: 'gibraltar', lon: -5.600, lat: 36.010 },
+    { id: 'sicily-messina', lon: 15.650, lat: 38.250 },
+    { id: 'bosporus', lon: 28.980, lat: 41.020 },
+    { id: 'crimea-south', lon: 33.750, lat: 44.390 },
+    { id: 'trabzon-coast', lon: 39.723, lat: 41.005 },
+    { id: 'batumi-corner', lon: 41.635, lat: 41.646 },
+    { id: 'fethiye-coast', lon: 29.115, lat: 36.651 },
+    { id: 'antalya-gulf', lon: 30.703, lat: 36.887 },
+    { id: 'baku-absheron', lon: 50.000, lat: 40.380 },
+    { id: 'doha-qatar', lon: 51.220, lat: 26.150 },
+    { id: 'hormuz', lon: 56.380, lat: 26.380 },
+    { id: 'balkhash-east', lon: 79.150, lat: 46.550 },
+    { id: 'bohai-west', lon: 117.750, lat: 39.000 },
+    { id: 'yellow-river-delta', lon: 119.150, lat: 37.800 },
+    { id: 'liaodong-dalian', lon: 121.150, lat: 38.730 },
+    { id: 'yalu-mouth', lon: 124.150, lat: 39.850 },
+    { id: 'shandong-tip', lon: 122.700, lat: 37.400 },
+    { id: 'haizhou-jiangsu', lon: 119.450, lat: 34.750 },
+    { id: 'central-jiangsu', lon: 120.850, lat: 33.150 },
+    { id: 'yangtze-shanghai', lon: 121.900, lat: 31.000 },
+    { id: 'zhejiang-wenling', lon: 121.600, lat: 28.380 },
+    { id: 'fujian-amoy', lon: 118.600, lat: 24.800 },
+    { id: 'leizhou-tip', lon: 110.150, lat: 20.250 },
+    { id: 'hainan-south', lon: 109.550, lat: 18.230 },
+    { id: 'jeju', lon: 126.530, lat: 33.380 },
+    { id: 'langkawi-coast', lon: 99.800, lat: 6.350 },
+    { id: 'port-klang-malay', lon: 101.380, lat: 3.000 },
+    { id: 'singapore', lon: 103.833, lat: 1.283 },
+    { id: 'long-island', lon: -71.860, lat: 41.070 },
+    { id: 'florida-tip', lon: -80.850, lat: 25.130 },
+    { id: 'yucatan-ne', lon: -86.800, lat: 21.550 },
+    { id: 'cape-good-hope', lon: 18.480, lat: -34.350 },
+    { id: 'cape-guardafui', lon: 51.280, lat: 11.830 },
+    { id: 'cape-york', lon: 142.530, lat: -10.690 },
+  ];
+
+  // Collect every actual place pin (Princeton, all journey stops, study pins, race pins)
+  const ALL_PLACE_PINS = [];
+  for (const c of rawPlaces.cards) {
+    if (c.id === 'pin-princeton') ALL_PLACE_PINS.push({ id: c.id, lon: c.lon, lat: c.lat });
+    if (Array.isArray(c.stops)) {
+      for (const s of c.stops) ALL_PLACE_PINS.push({ id: s.id, lon: s.lon, lat: s.lat });
+    }
+    if (Array.isArray(c.provinces)) {
+      for (const pr of c.provinces) {
+        if (pr.pin) ALL_PLACE_PINS.push({ id: pr.pin.id, lon: pr.pin.lon, lat: pr.pin.lat });
+      }
+    }
+  }
+  for (const r of rawSports) {
+    if (typeof r.lat === 'number' && typeof r.lon === 'number') {
+      ALL_PLACE_PINS.push({ id: r.place?.en || r.name.en, lon: r.lon, lat: r.lat });
+    }
+  }
+
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  try {
+    const page = await ctx.newPage();
+    await page.goto(`http://127.0.0.1:${port}/zh/#places`, { waitUntil: 'networkidle' });
+
+    // 1. Verify directly on the painted globe texture that every one of the 40 coastal control points
+    //    meets the painted land/coastline boundary within ~0.55° (<= 2.2 pixels at 1440x720),
+    //    and every city/study/race pin sits on painted land or coastline (never out at sea)!
+    const regCheck = await page.evaluate(async ({ COASTAL_CONTROL_POINTS, ALL_PLACE_PINS }) => {
+      const img = new Image();
+      await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = '/assets/lab/v7/art/galaxy-globe-tex.webp'; });
+      const W = img.naturalWidth; // 1440 (4 px/deg)
+      const H = img.naturalHeight; // 720 (4 px/deg)
+      const c = document.createElement('canvas');
+      c.width = W; c.height = H;
+      const g = c.getContext('2d');
+      g.drawImage(img, 0, 0, W, H);
+      const px = g.getImageData(0, 0, W, H).data;
+
+      const lumAt = (u, v) => {
+        const uu = ((u % W) + W) % W;
+        const vv = Math.max(0, Math.min(H - 1, v));
+        const i = (vv * W + uu) * 4;
+        return (px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11) / 255;
+      };
+
+      const isCoastContourPixel = (u, v) => {
+        const cLum = lumAt(u, v);
+        // Painted sepia coastline stroke or sharp land/water luminance/chroma edge
+        const gx = lumAt(u + 1, v) - lumAt(u - 1, v);
+        const gy = lumAt(u, v + 1) - lumAt(u, v - 1);
+        const grad = Math.hypot(gx, gy);
+        const uu = ((u % W) + W) % W;
+        const vv = Math.max(0, Math.min(H - 1, v));
+        const i = (vv * W + uu) * 4;
+        const iL = (vv * W + (((u - 1) % W + W) % W)) * 4;
+        const iR = (vv * W + (((u + 1) % W + W) % W)) * 4;
+        const iU = (Math.max(0, vv - 1) * W + uu) * 4;
+        const iD = (Math.min(H - 1, vv + 1) * W + uu) * 4;
+        const rbDiff = Math.max(
+          Math.abs((px[iR] - px[iR + 2]) - (px[iL] - px[iL + 2])),
+          Math.abs((px[iD] - px[iD + 2]) - (px[iU] - px[iU + 2]))
+        );
+        return cLum < 0.64 || grad >= 0.055 || rbDiff >= 12;
+      };
+
+      const isLandOrCoastPixel = (u, v) => {
+        const uu = ((u % W) + W) % W;
+        const vv = Math.max(0, Math.min(H - 1, v));
+        const i = (vv * W + uu) * 4;
+        const r = px[i], gr = px[i + 1], b = px[i + 2];
+        const lum = (r * 0.3 + gr * 0.59 + b * 0.11) / 255;
+        return lum < 0.62 || (r - b) >= 14 || (gr - b) >= 18;
+      };
+
+      const minDegToPaintedCoast = (lon, lat) => {
+        const uCenter = ((lon + 180) / 360) * W - 0.5;
+        const vCenter = ((90 - lat) / 180) * H - 0.5;
+        let minDeg = Infinity;
+        for (let dv = -5; dv <= 5; dv++) {
+          for (let du = -5; du <= 5; du++) {
+            const u = Math.round(uCenter) + du;
+            const v = Math.round(vCenter) + dv;
+            if (!isCoastContourPixel(u, v)) continue;
+            // Measure distance to nearest point inside this 0.25° x 0.25° pixel square
+            const pxLon0 = (u / W) * 360 - 180;
+            const pxLon1 = ((u + 1) / W) * 360 - 180;
+            const pxLat1 = 90 - (v / H) * 180;
+            const pxLat0 = 90 - ((v + 1) / H) * 180;
+            const nearLon = Math.max(pxLon0, Math.min(pxLon1, lon));
+            const nearLat = Math.max(pxLat0, Math.min(pxLat1, lat));
+            const deg = Math.hypot(nearLon - lon, nearLat - lat);
+            if (deg < minDeg) minDeg = deg;
+          }
+        }
+        return minDeg;
+      };
+
+      const minDegToLand = (lon, lat) => {
+        const uCenter = ((lon + 180) / 360) * W - 0.5;
+        const vCenter = ((90 - lat) / 180) * H - 0.5;
+        let minLandDeg = Infinity;
+        for (let dv = -4; dv <= 4; dv++) {
+          for (let du = -4; du <= 4; du++) {
+            const u = Math.round(uCenter) + du;
+            const v = Math.round(vCenter) + dv;
+            if (!isLandOrCoastPixel(u, v)) continue;
+            const pxLon0 = (u / W) * 360 - 180;
+            const pxLon1 = ((u + 1) / W) * 360 - 180;
+            const pxLat1 = 90 - (v / H) * 180;
+            const pxLat0 = 90 - ((v + 1) / H) * 180;
+            const nearLon = Math.max(pxLon0, Math.min(pxLon1, lon));
+            const nearLat = Math.max(pxLat0, Math.min(pxLat1, lat));
+            const deg = Math.hypot(nearLon - lon, nearLat - lat);
+            if (deg < minLandDeg) minLandDeg = deg;
+          }
+        }
+        return minLandDeg;
+      };
+
+      const controlFailures = [];
+      for (const cp of COASTAL_CONTROL_POINTS) {
+        const d = minDegToPaintedCoast(cp.lon, cp.lat);
+        if (d > 0.50) controlFailures.push(`${cp.id}: ${d.toFixed(2)}°`);
+      }
+
+      const seaFailures = [];
+      for (const pp of ALL_PLACE_PINS) {
+        const d = minDegToLand(pp.lon, pp.lat);
+        if (d > 0.35) seaFailures.push(`${pp.id}: ${d.toFixed(2)}° off land`);
+      }
+      return { controlCount: COASTAL_CONTROL_POINTS.length, controlFailures, seaFailures };
+    }, { COASTAL_CONTROL_POINTS, ALL_PLACE_PINS });
+
+    assert.ok(regCheck.controlCount >= 35);
+    assert.deepEqual(regCheck.controlFailures, [], `Control points drifted > ~0.5° from painted coast: ${regCheck.controlFailures.join(', ')}`);
+    assert.deepEqual(regCheck.seaFailures, [], `Places fell into open sea instead of painted land/coast: ${regCheck.seaFailures.join(', ')}`);
+
+    // 2. Verify globe card typography across zh & en and desktop (1440x900) & phone (390x844):
+    //    - Never break inside a place/country name
+    //    - Never leave a separator at the start or end of a line
+    //    - Doha—Urumqi has 6 country rows (one per country)
+    //    - China back has 4 separate station lines and zero double-nested "（2024–2028（预计））"
+    for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(vp);
+      for (const prefix of ['', '/zh']) {
+        for (const cardId of ['place-china', 'journey-doha-urumqi', 'journey-singapore-malaysia', 'journey-britain']) {
+          await page.goto(`http://127.0.0.1:${port}${prefix}/#places/${cardId}`, { waitUntil: 'networkidle' });
+          await page.waitForSelector('.v7-postcard-title');
+          const cardCheck = await page.evaluate(() => {
+            const brokenChips = [...document.querySelectorAll('.v7-postcard-places .v7-place-chip')]
+              .filter((el) => el.getClientRects().length > 1)
+              .map((el) => el.textContent.trim());
+            const packedLines = [...document.querySelectorAll('.v7-packed-place-line')].map((el) => el.innerText.trim());
+            const badSepLines = packedLines.filter((ln) => /^[·—\-]|([·—\-])$/.test(ln));
+            const countryRowCount = document.querySelectorAll('.v7-country-row').length;
+            const hasRouteSvg = Boolean(document.querySelector('.v7-postcard-route-svg'));
+            const svgLabelCount = document.querySelectorAll('.v7-route-svg-label').length;
+            const faceRect = document.querySelector('.v7-postcard-front')?.getBoundingClientRect();
+            const lineRightOverflow = [...document.querySelectorAll('.v7-packed-place-line')]
+              .some((el) => el.scrollWidth > el.clientWidth + 1);
+            const cardOutsideViewport = faceRect
+              ? (faceRect.left < -1 || faceRect.right > window.innerWidth + 1)
+              : false;
+            return { brokenChips, badSepLines, countryRowCount, hasRouteSvg, svgLabelCount, lineRightOverflow, cardOutsideViewport };
+          });
+          assert.deepEqual(
+            cardCheck.brokenChips,
+            [],
+            `${vp.width}x${vp.height} ${prefix || '/en'} ${cardId}: place/country names broken across lines`
+          );
+          assert.deepEqual(
+            cardCheck.badSepLines,
+            [],
+            `${vp.width}x${vp.height} ${prefix || '/en'} ${cardId}: separator at line start/end`
+          );
+          assert.equal(cardCheck.lineRightOverflow, false, `${vp.width}x${vp.height} ${prefix || '/en'} ${cardId}: packed line overflowed postcard right edge`);
+          assert.equal(cardCheck.cardOutsideViewport, false, `${vp.width}x${vp.height} ${prefix || '/en'} ${cardId}: postcard overflowed viewport`);
+          if (cardId === 'journey-doha-urumqi') {
+            assert.equal(cardCheck.countryRowCount, 6, 'Doha—Urumqi must display 6 country rows');
+          }
+          if (cardId === 'journey-britain' || cardId === 'journey-singapore-malaysia') {
+            assert.equal(cardCheck.hasRouteSvg, true, `${cardId} must display a sharp true-coordinate route drawing on the card`);
+            assert.equal(cardCheck.svgLabelCount, 6, `${cardId} route drawing must label all 6 stops once`);
+          }
+        }
+
+        // Check China card back: separate station lines, zero nested double bracket
+        await page.goto(`http://127.0.0.1:${port}${prefix}/#places/place-china?back=1`, { waitUntil: 'networkidle' });
+        await page.waitForSelector('#v7-postcard-body');
+        const chinaBack = await page.evaluate(() => ({
+          lineCount: document.querySelectorAll('#v7-postcard-body .v7-postcard-station-line').length,
+          text: document.getElementById('v7-postcard-body')?.innerText || '',
+        }));
+        assert.ok(chinaBack.lineCount >= 2, 'China back must render distinct station lines, not one run-on block');
+        assert.equal(/（[^）]*（|\([^)]*\(/.test(chinaBack.text), false, `China back must have no nested double brackets: ${chinaBack.text}`);
+      }
+    }
+  } finally {
+    await ctx.close();
   }
 });

@@ -1724,7 +1724,7 @@ export default async function buildLabHouseV7(opts = {}) {
   const CHINA_ROLE_LABELS = {
     home: { en: 'home', zh: '家乡' },
     favourite: { en: 'favourite', zh: '最爱' },
-    'study-work': { en: 'studied & worked', zh: '求学与曾工作' },
+    'study-work': { en: 'study & work', zh: '求学与工作' },
   };
 
   const formatChinaProvinces = (provinces, lang) => {
@@ -1734,10 +1734,45 @@ export default async function buildLabHouseV7(opts = {}) {
         const nm = lang === 'zh' ? (pr.name?.['zh-CN'] || pr.name?.zh || pr.name?.en) : pr.name?.en;
         const roleObj = pr.role ? CHINA_ROLE_LABELS[pr.role] : null;
         if (!roleObj) return nm;
-        return lang === 'zh' ? `${nm}（${roleObj.zh}）` : `${nm} (${roleObj.en})`;
+        return `${nm} ${roleObj[lang]}`;
       })
       .filter(Boolean)
       .join(' · ');
+  };
+
+  const buildJourneyCountryRows = (rawStops) => {
+    const groups = [];
+    for (const st of rawStops) {
+      const cEn = st.country?.en || '';
+      const cZh = st.country?.['zh-CN'] || st.country?.zh || cEn;
+      const sEn = st.name?.en || st.id;
+      const sZh = st.name?.['zh-CN'] || st.name?.zh || sEn;
+      const last = groups[groups.length - 1];
+      if (cEn && last && last.country.en === cEn) {
+        last.stops.push({ en: sEn, zh: sZh });
+      } else {
+        groups.push({
+          country: { en: cEn, zh: cZh },
+          stops: [{ en: sEn, zh: sZh }],
+        });
+      }
+    }
+    return groups.map((g) => {
+      // Avoid repeating city-state names like "Singapore  Singapore"
+      if (g.stops.length === 1 && g.country.en && g.stops[0].en === g.country.en) {
+        return { country: g.country, stops: [] };
+      }
+      return g;
+    });
+  };
+
+  const formatMilestoneStationLine = (m, lang) => {
+    if (lang === 'zh') {
+      const item = m['zh-CN'];
+      return `${item.period} · ${item.title}：${item.description}`;
+    }
+    const item = m.en;
+    return `${item.period} · ${item.title}: ${item.description}`;
   };
 
   const chinaWashProvinces = [];
@@ -1747,10 +1782,14 @@ export default async function buildLabHouseV7(opts = {}) {
     const cardId = pl.id || `pin-place-${idx + 1}`;
     const mIds = Array.isArray(pl.milestoneIds) ? pl.milestoneIds : [];
     const linked = mIds.map((id) => milestoneMap.get(id)).filter(Boolean);
-    const noteEn = pl.note?.en
-      || linked.map((m) => `${m.en.title} (${m.en.period}): ${m.en.description}`).join(' ');
-    const noteZh = pl.note?.['zh-CN'] || pl.note?.zh
-      || linked.map((m) => `${m['zh-CN'].title}（${m['zh-CN'].period}）：${m['zh-CN'].description}`).join(' ');
+    const noteLinesEn = pl.note?.en
+      ? String(pl.note.en).split('\n').map((s) => s.trim()).filter(Boolean)
+      : linked.map((m) => formatMilestoneStationLine(m, 'en'));
+    const noteLinesZh = (pl.note?.['zh-CN'] || pl.note?.zh)
+      ? String(pl.note['zh-CN'] || pl.note.zh).split('\n').map((s) => s.trim()).filter(Boolean)
+      : linked.map((m) => formatMilestoneStationLine(m, 'zh'));
+    const noteEn = noteLinesEn.join('\n');
+    const noteZh = noteLinesZh.join('\n');
 
     const stops = Array.isArray(pl.stops)
       ? pl.stops.map((st) => {
@@ -1789,6 +1828,32 @@ export default async function buildLabHouseV7(opts = {}) {
       }
     }
 
+    let frontLayout = null;
+    if (stops.length > 1) {
+      const hasCountry = pl.stops.some((s) => s.country);
+      frontLayout = hasCountry
+        ? { mode: 'countries', rows: buildJourneyCountryRows(pl.stops) }
+        : { mode: 'stops', items: stops.map((s) => s.name) };
+    } else if (provinces.length > 0) {
+      const featured = [];
+      const others = [];
+      for (const pr of provinces) {
+        const nm = {
+          en: pr.name?.en || pr.id,
+          zh: pr.name?.['zh-CN'] || pr.name?.zh || pr.name?.en || pr.id,
+        };
+        const roleObj = pr.role ? CHINA_ROLE_LABELS[pr.role] : null;
+        if (roleObj) {
+          featured.push({ name: nm, role: roleObj });
+        } else {
+          others.push(nm);
+        }
+      }
+      frontLayout = { mode: 'china', featured, others };
+    }
+
+    const showRouteDrawing = cardId === 'journey-britain' || cardId === 'journey-singapore-malaysia';
+
     const frontPlacesEn = stops.length > 1
       ? formatJourneyStops(pl.stops, 'en')
       : provinces.length > 0
@@ -1801,8 +1866,8 @@ export default async function buildLabHouseV7(opts = {}) {
         : '';
 
     const hasBack = Boolean(noteEn || noteZh || pl.url);
-    const dirNoteEn = [frontPlacesEn, noteEn].filter(Boolean).join(' — ');
-    const dirNoteZh = [frontPlacesZh, noteZh].filter(Boolean).join(' — ');
+    const dirNoteEn = [frontPlacesEn, noteLinesEn.join(' ')].filter(Boolean).join(' — ');
+    const dirNoteZh = [frontPlacesZh, noteLinesZh.join(' ')].filter(Boolean).join(' — ');
 
     return {
       id: cardId,
@@ -1821,10 +1886,16 @@ export default async function buildLabHouseV7(opts = {}) {
         en: frontPlacesEn,
         zh: frontPlacesZh,
       },
+      ...(frontLayout ? { frontLayout } : {}),
+      ...(showRouteDrawing ? { showRouteDrawing: true } : {}),
       hasBack,
       note: {
         en: noteEn || '',
         zh: noteZh || '',
+      },
+      noteLines: {
+        en: noteLinesEn,
+        zh: noteLinesZh,
       },
       dirNote: {
         en: dirNoteEn,

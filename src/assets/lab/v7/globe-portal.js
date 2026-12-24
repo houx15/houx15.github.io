@@ -123,10 +123,10 @@ function paintChinaWatercolorWash(texCtx, texW, texH, chinaWashProvinces) {
     return true;
   };
 
-  // Pass 1: Soft watercolor edge bloom across all named provinces
+  // Unified soft watercolor wash across all 21 visited provinces (no harsh administrative border strokes)
   wCtx.save();
-  try { wCtx.filter = 'blur(1.35px)'; } catch {}
-  wCtx.fillStyle = 'rgba(204, 88, 56, 0.48)';
+  try { wCtx.filter = 'blur(1.5px)'; } catch {}
+  wCtx.fillStyle = 'rgba(196, 114, 92, 0.52)';
   wCtx.beginPath();
   for (const item of entries) {
     traceProvince(typeof item === 'string' ? item : item.id);
@@ -134,57 +134,314 @@ function paintChinaWatercolorWash(texCtx, texW, texH, chinaWashProvinces) {
   wCtx.fill();
   wCtx.restore();
 
-  // Pass 2: Translucent mineral-cinnabar wash body + delicate wet-brush pigment edge
-  wCtx.fillStyle = 'rgba(204, 88, 56, 0.34)';
-  wCtx.strokeStyle = 'rgba(164, 58, 34, 0.24)';
-  wCtx.lineWidth = 0.85;
-  wCtx.lineJoin = 'round';
+  // Gentle inner body so wash stays even and soft
+  wCtx.fillStyle = 'rgba(196, 114, 92, 0.24)';
   wCtx.beginPath();
   for (const item of entries) {
     traceProvince(typeof item === 'string' ? item : item.id);
   }
   wCtx.fill();
-  wCtx.stroke();
 
-  // Pass 3: Slightly warmer second brush glaze for Guizhou (home) & Yunnan (favourite)
+  // Guizhou (home) & Yunnan (favourite): just one subtle shade warmer, no more
   const accented = entries.filter((it) => typeof it === 'object' && (it.role === 'home' || it.role === 'favourite'));
   if (accented.length > 0) {
-    wCtx.fillStyle = 'rgba(194, 70, 44, 0.22)';
+    wCtx.save();
+    try { wCtx.filter = 'blur(1.0px)'; } catch {}
+    wCtx.fillStyle = 'rgba(186, 94, 72, 0.22)';
     wCtx.beginPath();
     for (const item of accented) {
       traceProvince(item.id);
     }
     wCtx.fill();
+    wCtx.restore();
   }
 
   const baseImg = texCtx.getImageData(0, 0, texW, texH);
   const basePx = baseImg.data;
+  const origPx = new Uint8ClampedArray(basePx);
   const washPx = wCtx.getImageData(0, 0, texW, texH).data;
 
-  // Glaze watercolor pigment onto painted land pixels while keeping celadon sea & dark sepia ink lines crisp
-  for (let i = 0; i < basePx.length; i += 4) {
-    const wa = washPx[i + 3];
-    if (wa === 0) continue;
-    const r = basePx[i];
-    const g = basePx[i + 1];
-    const b = basePx[i + 2];
-    // Mask out celadon ocean pixels (where blue exceeds red on galaxy-globe-tex.webp)
-    const seaDelta = b - r;
-    if (seaDelta > 10) continue;
-    const landMask = seaDelta > -4 ? clamp((10 - seaDelta) / 14, 0, 1) : 1;
-    const strength = (wa / 255) * landMask;
-    if (strength <= 0.004) continue;
+  // Strict painted-land detector: painted celadon sea & coastal water have low warmth (r - b < 15),
+  // whereas painted ochre/olive land has warm yellow-green/tan pigment (r - b >= 20 or g - b >= 24).
+  const landFactorAt = (u, v) => {
+    const uu = ((u % texW) + texW) % texW;
+    const vv = v < 0 ? 0 : (v >= texH ? texH - 1 : v);
+    const idx = (vv * texW + uu) * 4;
+    const r = origPx[idx];
+    const g = origPx[idx + 1];
+    const b = origPx[idx + 2];
+    const rb = r - b;
+    const gb = g - b;
+    if (rb < 14 && gb < 20) return 0;
+    const warm = Math.max(rb, gb * 0.82);
+    return clamp((warm - 15) / 11, 0, 1);
+  };
 
-    // Preserve dark sepia ink rivers/coastlines while glazing warm mineral terracotta onto parchment/olive land
-    const lum = (r * 0.3 + g * 0.59 + b * 0.11) / 255;
-    const inkKeep = clamp((lum - 0.22) / 0.35, 0.25, 1);
-    const s = strength * inkKeep;
+  // Glaze soft warm ochre-rose tint at ~half strength onto painted land only; zero wash over water,
+  // and dark sepia rivers, coastlines & mountain relief remain clearly visible.
+  for (let v = 0; v < texH; v++) {
+    for (let u = 0; u < texW; u++) {
+      const i = (v * texW + u) * 4;
+      const wa = washPx[i + 3];
+      if (wa === 0) continue;
 
-    basePx[i] = clamp(Math.round(lerp(r, Math.min(244, r * 1.04 + 18), s * 0.78)), 0, 255);
-    basePx[i + 1] = clamp(Math.round(g * (1 - s * 0.34)), 0, 255);
-    basePx[i + 2] = clamp(Math.round(b * (1 - s * 0.42)), 0, 255);
+      const lfCenter = landFactorAt(u, v);
+      if (lfCenter <= 0.01) continue;
+      // Feather off cleanly before crossing coastline ink onto water
+      const lfMinNeighbor = Math.min(
+        lfCenter,
+        landFactorAt(u - 1, v),
+        landFactorAt(u + 1, v),
+        landFactorAt(u, v - 1),
+        landFactorAt(u, v + 1)
+      );
+      const landMask = lfCenter * (0.35 + 0.65 * lfMinNeighbor);
+      if (landMask <= 0.02) continue;
+
+      const r = origPx[i];
+      const g = origPx[i + 1];
+      const b = origPx[i + 2];
+
+      // Preserve dark ink rivers, coastlines & relief shading
+      const lum = (r * 0.3 + g * 0.59 + b * 0.11) / 255;
+      const inkKeep = clamp((lum - 0.26) / 0.34, 0.20, 1);
+      // True ~half-strength warm ochre-rose watercolour tint (clear against unpainted neighbours, never loud)
+      const s = clamp((wa / 255) * landMask * inkKeep * 0.82, 0, 0.62);
+      if (s <= 0.005) continue;
+
+      const targetR = Math.min(242, r * 1.06 + 18);
+      const targetG = g * 0.72 + 8;
+      const targetB = b * 0.65 + 6;
+
+      basePx[i] = clamp(Math.round(lerp(r, targetR, s)), 0, 255);
+      basePx[i + 1] = clamp(Math.round(lerp(g, targetG, s)), 0, 255);
+      basePx[i + 2] = clamp(Math.round(lerp(b, targetB, s)), 0, 255);
+    }
   }
   texCtx.putImageData(baseImg, 0, 0);
+}
+
+function buildPostcardRouteDrawingSvg(stops, studyStopIds, langKey = 'en') {
+  if (!Array.isArray(stops) || stops.length < 2) return '';
+  const lats = stops.map((s) => s.lat);
+  const lons = stops.map((s) => s.lon);
+  const minLat = Math.min(...lats), maxLat = Math.max(...lats);
+  const minLon = Math.min(...lons), maxLon = Math.max(...lons);
+  const midLat = (minLat + maxLat) * 0.5;
+  const midLon = (minLon + maxLon) * 0.5;
+  const cosLat = Math.max(0.35, Math.cos((midLat * Math.PI) / 180));
+
+  const rawPts = stops.map((s) => ({
+    id: s.id,
+    label: s.name?.[langKey] || s.name?.en || s.id,
+    x: (s.lon - midLon) * cosLat,
+    y: -(s.lat - midLat),
+  }));
+  const rx0 = Math.min(...rawPts.map((p) => p.x)), rx1 = Math.max(...rawPts.map((p) => p.x));
+  const ry0 = Math.min(...rawPts.map((p) => p.y)), ry1 = Math.max(...rawPts.map((p) => p.y));
+  const spanX = Math.max(0.25, rx1 - rx0);
+  const spanY = Math.max(0.25, ry1 - ry0);
+
+  const W = 324;
+  const H = 122;
+  const plotX0 = 64, plotX1 = 258;
+  const plotY0 = 18, plotY1 = 104;
+  const uniScale = Math.min((plotX1 - plotX0) / spanX, (plotY1 - plotY0) / spanY);
+  // Allow modest 1.35x horizontal breathing room for tall narrow regions while keeping true compass geometry
+  const scaleX = Math.min((plotX1 - plotX0) / spanX, uniScale * 1.38);
+  const scaleY = uniScale;
+  const cx = (plotX0 + plotX1) * 0.5;
+  const cy = (plotY0 + plotY1) * 0.5;
+
+  const pts = rawPts.map((p) => {
+    const px = cx + (p.x - (rx0 + rx1) * 0.5) * scaleX;
+    const py = cy + (p.y - (ry0 + ry1) * 0.5) * scaleY;
+    return { id: p.id, label: p.label, x0: px, y0: py, x: px, y: py };
+  });
+
+  // Ensure every pair of stop dots has at least 20px clear daylight while preserving true compass directions
+  const MIN_D = 20.5;
+  for (let iter = 0; iter < 24; iter++) {
+    for (let i = 0; i < pts.length; i++) {
+      for (let j = i + 1; j < pts.length; j++) {
+        const dx = pts[j].x - pts[i].x;
+        const dy = pts[j].y - pts[i].y;
+        const d = Math.hypot(dx, dy);
+        if (d < MIN_D) {
+          const ux = d > 1e-4 ? dx / d : 1;
+          const uy = d > 1e-4 ? dy / d : 0;
+          const push = (MIN_D - d) * 0.52;
+          pts[i].x -= ux * push;
+          pts[i].y -= uy * push;
+          pts[j].x += ux * push;
+          pts[j].y += uy * push;
+        }
+      }
+    }
+    for (const p of pts) {
+      p.x = clamp(lerp(p.x, p.x0, 0.14), 52, W - 56);
+      p.y = clamp(lerp(p.y, p.y0, 0.14), 16, H - 16);
+    }
+  }
+
+  const polyPoints = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const chevrons = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1];
+    const segLen = Math.hypot(b.x - a.x, b.y - a.y);
+    if (segLen < 22) continue;
+    const mx = a.x + (b.x - a.x) * 0.54;
+    const my = a.y + (b.y - a.y) * 0.54;
+    const ang = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+    chevrons.push(`<path d="M-2.8,-2.3 L2.1,0 L-2.8,2.3" transform="translate(${mx.toFixed(1)},${my.toFixed(1)}) rotate(${ang.toFixed(1)})" fill="none" stroke="#8a2c17" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>`);
+  }
+
+  const dots = pts.map((p, idx) => {
+    const isFirst = idx === 0;
+    const isLast = idx === pts.length - 1;
+    const isStudy = studyStopIds?.has(p.id);
+    if (isFirst) {
+      return `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.8" fill="#faf0da" stroke="#8a2c17" stroke-width="1.7"/><circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="2.1" fill="#c43f22"/>`;
+    }
+    if (isLast) {
+      return `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.2" fill="#c43f22" stroke="#26160b" stroke-width="1.4"/>`;
+    }
+    if (isStudy) {
+      return `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.2" fill="#1b5a6a" stroke="#26160b" stroke-width="1.35"/><circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="2.1" fill="none" stroke="#f2cf7d" stroke-width="1.0"/>`;
+    }
+    return `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.5" fill="#fff6df" stroke="#2e1c10" stroke-width="1.4"/>`;
+  }).join('');
+
+  // Place each stop's name cleanly beside its dot with zero overlap against dots, segments, or sibling labels
+  const estTextW = (str) => {
+    let w = 0;
+    for (const ch of str) {
+      w += ch.charCodeAt(0) > 255 ? 12.2 : 6.6;
+    }
+    return w + 4;
+  };
+  const occupied = pts.map((p) => ({ x0: p.x - 6.5, y0: p.y - 6.5, x1: p.x + 6.5, y1: p.y + 6.5 }));
+  const segDistBox = (bx, a, b) => {
+    const mx = (bx.x0 + bx.x1) * 0.5;
+    const my = (bx.y0 + bx.y1) * 0.5;
+    return distToSegment(mx, my, a.x, a.y, b.x, b.y);
+  };
+
+  const labelsSvg = pts.map((p) => {
+    const tw = estTextW(p.label);
+    const th = 13;
+    const cands = [
+      { anchor: 'start', tx: p.x + 8, ty: p.y + 4, x0: p.x + 7, y0: p.y - 8, x1: p.x + 8 + tw, y1: p.y + 5 },
+      { anchor: 'end', tx: p.x - 8, ty: p.y + 4, x0: p.x - 8 - tw, y0: p.y - 8, x1: p.x - 7, y1: p.y + 5 },
+      { anchor: 'middle', tx: p.x, ty: p.y - 8, x0: p.x - tw * 0.5, y0: p.y - 8 - th + 2, x1: p.x + tw * 0.5, y1: p.y - 6 },
+      { anchor: 'middle', tx: p.x, ty: p.y + 15, x0: p.x - tw * 0.5, y0: p.y + 5, x1: p.x + tw * 0.5, y1: p.y + 17 },
+      { anchor: 'start', tx: p.x + 6, ty: p.y - 6, x0: p.x + 5, y0: p.y - 17, x1: p.x + 6 + tw, y1: p.y - 4 },
+      { anchor: 'end', tx: p.x - 6, ty: p.y - 6, x0: p.x - 6 - tw, y0: p.y - 17, x1: p.x - 5, y1: p.y - 4 },
+      { anchor: 'start', tx: p.x + 6, ty: p.y + 14, x0: p.x + 5, y0: p.y + 3, x1: p.x + 6 + tw, y1: p.y + 16 },
+      { anchor: 'end', tx: p.x - 6, ty: p.y + 14, x0: p.x - 6 - tw, y0: p.y + 3, x1: p.x - 5, y1: p.y + 16 },
+    ];
+    let best = cands[0];
+    let bestScore = Infinity;
+    for (const c of cands) {
+      let score = 0;
+      if (c.x0 < 22) score += (22 - c.x0) * 40;
+      if (c.x1 > W - 6) score += (c.x1 - (W - 6)) * 40;
+      if (c.y0 < 3) score += (3 - c.y0) * 40;
+      if (c.y1 > H - 3) score += (c.y1 - (H - 3)) * 40;
+      for (const ob of occupied) {
+        const ix = Math.max(0, Math.min(c.x1, ob.x1) - Math.max(c.x0, ob.x0));
+        const iy = Math.max(0, Math.min(c.y1, ob.y1) - Math.max(c.y0, ob.y0));
+        score += ix * iy * 50;
+      }
+      for (let s = 0; s < pts.length - 1; s++) {
+        const dSeg = segDistBox(c, pts[s], pts[s + 1]);
+        if (dSeg < 6) score += (6 - dSeg) * 8;
+      }
+      if (score < bestScore) {
+        bestScore = score;
+        best = c;
+      }
+    }
+    occupied.push({ x0: best.x0 - 2, y0: best.y0 - 1, x1: best.x1 + 2, y1: best.y1 + 1 });
+    return `<text x="${best.tx.toFixed(1)}" y="${best.ty.toFixed(1)}" text-anchor="${best.anchor}" class="v7-route-svg-label">${escapeHtml(p.label)}</text>`;
+  }).join('');
+
+  return `
+    <span class="v7-postcard-route-box">
+      <svg class="v7-postcard-route-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(pts.map((p) => p.label).join(' → '))}">
+        <g stroke="rgba(92,66,40,0.16)" stroke-width="0.75">
+          <line x1="12" y1="${(H * 0.5).toFixed(1)}" x2="${W - 12}" y2="${(H * 0.5).toFixed(1)}" stroke-dasharray="2 3"/>
+          <line x1="${(W * 0.5).toFixed(1)}" y1="8" x2="${(W * 0.5).toFixed(1)}" y2="${H - 8}" stroke-dasharray="2 3"/>
+        </g>
+        <g transform="translate(13, 16)" stroke="#6d5035" stroke-width="1.15" fill="none" stroke-linecap="round">
+          <line x1="0" y1="6" x2="0" y2="-5"/>
+          <path d="M-2.5,-2 L0,-5.5 L2.5,-2"/>
+        </g>
+        <polyline points="${polyPoints}" fill="none" stroke="rgba(42,24,12,0.30)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <polyline points="${polyPoints}" fill="none" stroke="#b53d22" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        ${chevrons.join('')}
+        ${dots}
+        ${labelsSvg}
+      </svg>
+    </span>
+  `;
+}
+
+function packTokenPackElements(rootEl) {
+  if (!rootEl) return;
+  const packs = [...rootEl.querySelectorAll('.v7-token-pack')];
+  if (packs.length === 0) return;
+
+  // Clear initial fallback spans first so long unwrapped token rows never stretch button/card min-content width!
+  for (const packEl of packs) {
+    packEl.innerHTML = '';
+  }
+
+  for (const packEl of packs) {
+    const rawJson = packEl.getAttribute('data-pack-tokens');
+    if (!rawJson) continue;
+    let tokens;
+    try {
+      tokens = JSON.parse(rawJson);
+    } catch {
+      continue;
+    }
+    if (!Array.isArray(tokens) || tokens.length === 0) continue;
+
+    // Use unrotated layout clientWidth minus safety pad so rotated (-1.4deg / -0.6deg) postcard never clips a single glyph
+    const availW = Math.floor(packEl.clientWidth) - 6;
+    if (availW <= 20) {
+      packEl.innerHTML = tokens.map((t) => `<span class="v7-place-chip">${t}</span>`).join('<span class="v7-mid-sep" aria-hidden="true"> · </span>');
+      continue;
+    }
+
+    const formatLineHtml = (arr) =>
+      arr.map((t) => `<span class="v7-place-chip">${t}</span>`).join('<span class="v7-mid-sep" aria-hidden="true"> · </span>');
+
+    const probe = document.createElement('span');
+    probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;pointer-events:none;font:inherit;letter-spacing:inherit;';
+    packEl.appendChild(probe);
+
+    const lines = [];
+    let curLine = [];
+    for (let i = 0; i < tokens.length; i++) {
+      const cand = [...curLine, tokens[i]];
+      probe.innerHTML = formatLineHtml(cand);
+      const candW = Math.ceil(probe.getBoundingClientRect().width);
+      if (curLine.length > 0 && candW > availW) {
+        lines.push(curLine);
+        curLine = [tokens[i]];
+      } else {
+        curLine = cand;
+      }
+    }
+    if (curLine.length > 0) lines.push(curLine);
+    probe.remove();
+
+    packEl.innerHTML = lines
+      .map((ln) => `<span class="v7-packed-place-line">${formatLineHtml(ln)}</span>`)
+      .join('');
+  }
 }
 
 export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, signal, reducedMotion, onExit, initialRoute, onRouteChange }) {
@@ -465,16 +722,58 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
     const placeName = pin.place[langKey];
     const placeTitleHtml = renderNoOrphanTitleHtml(placeName, escapeHtml);
     const frontPlacesText = (pin.frontPlaces?.[langKey] || '').trim();
-    const renderFrontPlacesHtml = (rawTxt) => {
-      if (!rawTxt) return '';
-      if (rawTxt.includes(' · ') && !rawTxt.includes(' — ')) {
-        const parts = rawTxt.split(' · ').map((s) => s.trim()).filter(Boolean);
-        return parts
-          .map((p, idx) => `<span class="v7-place-chip">${escapeHtml(p)}${idx < parts.length - 1 ? ' ·' : ''}</span>`)
-          .join(' ');
+    const studyStopIds = new Set(
+      studyPins
+        .filter((sp) => sp.cardId === pin.id && Array.isArray(pin.stops))
+        .map((sp) => pin.stops.find((st) => Math.hypot(st.lat - sp.lat, st.lon - sp.lon) < 0.08)?.id)
+        .filter(Boolean)
+    );
+    const routeDrawingHtml = (pin.showRouteDrawing && Array.isArray(pin.stops) && pin.stops.length > 1)
+      ? buildPostcardRouteDrawingSvg(pin.stops, studyStopIds, langKey)
+      : '';
+
+    const encodeTokensAttr = (arr) => escapeHtml(JSON.stringify(arr));
+    const renderStructuredFrontPlaces = () => {
+      // When the true-coordinate route drawing already names each stop directly on the map, never repeat the town list twice!
+      if (routeDrawingHtml) {
+        if (pin.id === 'journey-singapore-malaysia') {
+          const countryNote = isZh ? '新加坡 · 马来西亚' : 'Singapore · Malaysia';
+          return `<span class="v7-route-country-caption">${escapeHtml(countryNote)}</span>`;
+        }
+        return '';
       }
-      return escapeHtml(rawTxt);
+      const fl = pin.frontLayout;
+      if (fl?.mode === 'countries' && Array.isArray(fl.rows)) {
+        return `<span class="v7-postcard-country-list">${fl.rows.map((row) => {
+          const cName = escapeHtml(row.country?.[langKey] || '');
+          const stopTokens = (row.stops || []).map((s) => escapeHtml(s[langKey] || '')).filter(Boolean);
+          if (stopTokens.length === 0) {
+            return `<span class="v7-country-row"><strong class="v7-country-lead v7-place-chip">${cName}</strong></span>`;
+          }
+          return `<span class="v7-country-row"><strong class="v7-country-lead v7-place-chip">${cName}</strong><span class="v7-country-stops v7-token-pack" data-pack-tokens="${encodeTokensAttr(stopTokens)}">${stopTokens.map((t) => `<span class="v7-place-chip">${t}</span>`).join(' ')}</span></span>`;
+        }).join('')}</span>`;
+      }
+      if (fl?.mode === 'china') {
+        const featTokens = (fl.featured || []).map(
+          (f) => `<strong class="v7-china-feat-name">${escapeHtml(f.name[langKey])}</strong> <em class="v7-china-feat-role">${escapeHtml(f.role[langKey])}</em>`
+        );
+        const otherTokens = (fl.others || []).map((o) => escapeHtml(o[langKey] || '')).filter(Boolean);
+        return `
+          <span class="v7-china-groups">
+            <span class="v7-china-featured v7-token-pack" data-pack-tokens="${encodeTokensAttr(featTokens)}">${featTokens.join(' ')}</span>
+            <span class="v7-china-others v7-token-pack" data-pack-tokens="${encodeTokensAttr(otherTokens)}">${otherTokens.join(' ')}</span>
+          </span>
+        `;
+      }
+      if (fl?.mode === 'stops' && Array.isArray(fl.items)) {
+        const stopTokens = fl.items.map((it) => escapeHtml(it[langKey] || '')).filter(Boolean);
+        return `<span class="v7-stops-pack v7-token-pack" data-pack-tokens="${encodeTokensAttr(stopTokens)}">${stopTokens.join(' ')}</span>`;
+      }
+      if (!frontPlacesText) return '';
+      const fallbackParts = frontPlacesText.split(' · ').map((s) => escapeHtml(s.trim())).filter(Boolean);
+      return `<span class="v7-stops-pack v7-token-pack" data-pack-tokens="${encodeTokensAttr(fallbackParts)}">${fallbackParts.join(' ')}</span>`;
     };
+    const frontPlacesHtml = renderStructuredFrontPlaces();
     const hasBack = pin.hasBack !== false;
 
     const renderPinArrow = (dir, id, label) => {
@@ -496,7 +795,8 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
         <span class="v7-postmark-seal">${escapeHtml(stampNo)}</span>
       </span>
       <strong class="v7-postcard-title">${placeTitleHtml}</strong>
-      ${frontPlacesText ? `<span class="v7-postcard-places">${renderFrontPlacesHtml(frontPlacesText)}</span>` : ''}
+      ${routeDrawingHtml}
+      ${frontPlacesHtml ? `<span class="v7-postcard-places">${frontPlacesHtml}</span>` : ''}
     `;
 
     const stampYear = pin.period ? pin.period.slice(0, 4) : stampNo;
@@ -546,24 +846,78 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
       </div>
     `;
 
-    const fullNote = (pin.note?.[langKey] || '').trim();
+    // Pack front place tokens line-by-line so zero name breaks and zero separator ever starts/ends a line
+    if (!cardFlipped) {
+      packTokenPackElements(postcardEl);
+    }
+
+    const stationLines = Array.isArray(pin.noteLines?.[langKey]) && pin.noteLines[langKey].length > 0
+      ? pin.noteLines[langKey]
+      : ((pin.note?.[langKey] || '').trim() ? [(pin.note?.[langKey] || '').trim()] : []);
+    const renderStationLinesHtml = (linesArr) =>
+      linesArr.map((ln) => `<span class="v7-postcard-station-line">${escapeHtml(ln)}</span>`).join('');
+
     const bodyEl = postcardEl.querySelector('#v7-postcard-body');
     const backControlsEl = postcardEl.querySelector('#v7-postcard-back-controls');
     if (bodyEl) {
       if (!cardFlipped) {
-        bodyEl.textContent = fullNote;
+        bodyEl.innerHTML = renderStationLinesHtml(stationLines);
         notePagesCount = 1;
+      } else if (stationLines.length > 1) {
+        // Pack whole stations per page so each station stays on its own crisp line
+        const pages = [];
+        let cur = [];
+        for (const stLine of stationLines) {
+          const cand = [...cur, stLine];
+          bodyEl.innerHTML = renderStationLinesHtml(cand);
+          if (cur.length > 0 && bodyEl.scrollHeight > bodyEl.clientHeight + 1) {
+            pages.push(cur);
+            cur = [stLine];
+          } else {
+            cur = cand;
+          }
+        }
+        if (cur.length > 0) {
+          // If a single long station alone exceeds clientHeight on a tiny screen, split that single station cleanly
+          const expandedPages = [];
+          for (const pgLines of [...pages, cur]) {
+            bodyEl.innerHTML = renderStationLinesHtml(pgLines);
+            if (pgLines.length === 1 && bodyEl.scrollHeight > bodyEl.clientHeight + 1) {
+              const splitChunks = paginateProseByDomMeasurement(pgLines[0], (sample) => {
+                bodyEl.innerHTML = renderStationLinesHtml([sample]);
+                return bodyEl.scrollHeight <= bodyEl.clientHeight + 1;
+              });
+              for (const ch of splitChunks) expandedPages.push([ch]);
+            } else {
+              expandedPages.push(pgLines);
+            }
+          }
+          pages.length = 0;
+          pages.push(...expandedPages);
+        }
+        notePagesCount = Math.max(1, pages.length);
+        if (notePage >= notePagesCount) notePage = notePagesCount - 1;
+        if (notePage < 0) notePage = 0;
+        bodyEl.innerHTML = renderStationLinesHtml(pages[notePage] || []);
+        if (notePagesCount > 1 && backControlsEl) {
+          backControlsEl.innerHTML = `
+            ${notePage > 0 ? renderPinArrow(-1, 'v7-postcard-page-prev', isZh ? '上一页' : 'Previous page') : ''}
+            <span class="v7-folio-num">${notePage + 1} / ${notePagesCount}</span>
+            ${notePage < notePagesCount - 1 ? renderPinArrow(1, 'v7-postcard-page-next', isZh ? '下一页' : 'Next page') : ''}
+          `;
+        }
       } else {
-        const measuredPages = fullNote
-          ? paginateProseByDomMeasurement(fullNote, (sample) => {
-              bodyEl.textContent = sample;
+        const singleNote = stationLines[0] || '';
+        const measuredPages = singleNote
+          ? paginateProseByDomMeasurement(singleNote, (sample) => {
+              bodyEl.innerHTML = renderStationLinesHtml([sample]);
               return bodyEl.scrollHeight <= bodyEl.clientHeight + 1;
             })
           : [''];
         notePagesCount = Math.max(1, measuredPages.length);
         if (notePage >= notePagesCount) notePage = notePagesCount - 1;
         if (notePage < 0) notePage = 0;
-        bodyEl.textContent = measuredPages[notePage] || '';
+        bodyEl.innerHTML = renderStationLinesHtml([measuredPages[notePage] || '']);
         if (notePagesCount > 1 && backControlsEl) {
           backControlsEl.innerHTML = `
             ${notePage > 0 ? renderPinArrow(-1, 'v7-postcard-page-prev', isZh ? '上一页' : 'Previous page') : ''}
