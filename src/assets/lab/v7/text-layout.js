@@ -1,13 +1,14 @@
-// Pure Isomorphic Typography Helpers for House v7 Opened Views
+// Pure Isomorphic Typography & Measured-Pagination Helpers for House v7 Opened Views
 // - Chinese & mixed-script Kinsoku line-wrapping for Canvas book spreads (never starting a line
 //   with a closing mark or ending a line with an opening mark)
-// - Strict full-sentence abstract pagination for Research Paper offprints (never slicing mid-word)
+// - Atomic sentence & word-safe splitter for live DOM-measured sheet pagination (never slicing mid-word,
+//   adapting page counts automatically to any window height from 360x640 and 844x390 up to 1920x1080)
 
 const CJK_NO_LINE_START_RE = /^[，。、；：！？）》」』】”’〉》〕〗〙〛—…·,.;:!?)\]}%‰℃°]+/;
 const CJK_NO_LINE_END_RE = /[（《「『【“‘〈《〔〖〘〚(\[{]+$/;
 
-function tokenizeKinsokuUnits(para) {
-  const raw = String(para).match(/\s+|[A-Za-z0-9]+(?:[._/-][A-Za-z0-9]+)*|./gu) || [];
+export function tokenizeKinsokuUnits(para) {
+  const raw = String(para).match(/\s+|[A-Za-z0-9]+(?:[._/'’-][A-Za-z0-9]+)*|./gu) || [];
   const units = [];
   let pendingOpen = '';
 
@@ -81,17 +82,51 @@ export function wrapTextLines(ctx, text, maxWidth) {
   return lines;
 }
 
+export function splitIntoAtomicSentences(text) {
+  const clean = String(text || '').trim();
+  if (!clean) return [];
+  const paragraphs = clean.split(/\n{2,}/);
+  const out = [];
+
+  for (let pIdx = 0; pIdx < paragraphs.length; pIdx++) {
+    const para = paragraphs[pIdx].trim();
+    if (!para) continue;
+    const paraSep = out.length === 0 ? '' : '\n\n';
+
+    if (para.includes('\n')) {
+      // Preserve explicit author line breaks (verse / poetry)
+      const lines = para.split('\n').map((l) => l.trim()).filter(Boolean);
+      for (let i = 0; i < lines.length; i++) {
+        out.push({ text: lines[i], sepBefore: i === 0 ? paraSep : '\n' });
+      }
+      continue;
+    }
+
+    const matches = para.match(/(?:[^.!?。！？\n]|\.(?=[0-9A-Za-z]))+(?:[。！？]+|[.!?]+(?![0-9A-Za-z]))(?:["'”’）)\]]+)?|.+/g) || [para];
+    let firstInPara = true;
+    for (const m of matches) {
+      const s = m.trim();
+      if (!s) continue;
+      const prev = out.length > 0 ? out[out.length - 1].text : '';
+      const sep = firstInPara
+        ? paraSep
+        : (!prev ? '' : (/[\u3000-\u303f\uff00-\uffef\u4e00-\u9fff]$/.test(prev) ? '' : ' '));
+      out.push({ text: s, sepBefore: sep });
+      firstInPara = false;
+    }
+  }
+  return out;
+}
+
 export function paginateFullSentences(text, firstMaxChars, nextMaxChars = firstMaxChars) {
   const clean = String(text || '').trim();
   if (!clean) return [''];
   if (clean.length <= firstMaxChars) return [clean];
 
-  const rawSentences = clean.match(/(?:[^.!?。！？\n]|\.(?=[0-9A-Za-z]))+(?:[。！？]+|[.!?]+(?![0-9A-Za-z]))(?:["'”’）)\]]+)?|.+/g) || [clean];
+  const rawSentences = splitIntoAtomicSentences(clean);
   const leaves = [];
   let cur = '';
-  for (const piece of rawSentences) {
-    const s = piece.trim();
-    if (!s) continue;
+  for (const { text: s } of rawSentences) {
     const limit = leaves.length === 0 ? firstMaxChars : nextMaxChars;
     const joiner = !cur
       ? ''
@@ -106,4 +141,85 @@ export function paginateFullSentences(text, firstMaxChars, nextMaxChars = firstM
   }
   if (cur) leaves.push(cur);
   return leaves.length > 0 ? leaves : [clean];
+}
+
+// Live DOM-measured prose paginator:
+// packs complete sentences onto each page while fitsFn(candidateText, pageIndex) returns true.
+// If a single extraordinarily long sentence exceeds an entire empty page, splits that sentence
+// strictly on word / kinsoku boundaries (never mid-word).
+export function paginateProseByDomMeasurement(text, fitsFn) {
+  const clean = String(text || '').trim();
+  if (!clean) return [''];
+  if (fitsFn(clean, 0)) return [clean];
+
+  const queue = splitIntoAtomicSentences(clean);
+  const pages = [];
+  let cur = '';
+
+  while (queue.length > 0) {
+    const pageIdx = pages.length;
+    const nextUnit = queue[0];
+    const joiner = !cur
+      ? ''
+      : (nextUnit.sepBefore === '\n\n'
+          ? '\n\n'
+          : nextUnit.sepBefore === '\n'
+            ? '\n'
+            : (/[\u3000-\u303f\uff00-\uffef\u4e00-\u9fff]$/.test(cur) ? '' : ' '));
+    const candidate = cur ? `${cur}${joiner}${nextUnit.text}` : nextUnit.text;
+
+    if (fitsFn(candidate, pageIdx)) {
+      cur = candidate;
+      queue.shift();
+      continue;
+    }
+
+    if (cur) {
+      pages.push(cur);
+      cur = '';
+      continue;
+    }
+
+    // Single sentence exceeds an empty page (or page 0 header leaves no room for a line of prose)
+    const tokens = tokenizeKinsokuUnits(nextUnit.text);
+    let firstEnd = 1;
+    while (firstEnd < tokens.length && !tokens.slice(0, firstEnd).join('').trim()) {
+      firstEnd++;
+    }
+    const firstTokSample = tokens.slice(0, firstEnd).join('').trim();
+    if (pageIdx === 0 && firstTokSample && !fitsFn(firstTokSample, 0) && fitsFn('', 0)) {
+      pages.push('');
+      continue;
+    }
+
+    queue.shift();
+    if (tokens.length <= 1) {
+      pages.push(nextUnit.text);
+      continue;
+    }
+
+    // Binary search largest non-whitespace token prefix that fits pageIdx
+    let lo = 1;
+    let hi = tokens.length;
+    let best = 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const prefix = tokens.slice(0, mid).join('').trim();
+      if (!prefix || fitsFn(prefix, pageIdx)) {
+        best = Math.max(1, mid);
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    const fitChunk = tokens.slice(0, best).join('').trim();
+    const restChunk = tokens.slice(best).join('').trim();
+    pages.push(fitChunk || nextUnit.text);
+    if (restChunk) {
+      queue.unshift({ text: restChunk, sepBefore: ' ' });
+    }
+  }
+
+  if (cur) pages.push(cur);
+  return pages.length > 0 ? pages : [clean];
 }

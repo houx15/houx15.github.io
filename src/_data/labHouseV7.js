@@ -36,31 +36,14 @@ function clipProseAtBoundary(text, budget) {
         : (/[\u3000-\u303f\uff00-\uffef\u4e00-\u9fff]$/.test(acc) ? '' : ' ');
       const next = acc ? `${acc}${joiner}${s}` : s;
       if (acc && next.length > budget) break;
-      if (!acc && s.length > budget + 60) break;
       acc = next;
+      if (acc.length >= budget) break;
     }
-    if (acc.length >= 36) return acc;
+    if (acc.length > 0) return acc;
   }
 
-  // 3. Fallback for an extra-long single sentence: stop at last clause punctuation or whole word boundary
-  const slice = clean.slice(0, budget);
-  const clauseMatch = Math.max(
-    slice.lastIndexOf('，'),
-    slice.lastIndexOf('；'),
-    slice.lastIndexOf('：'),
-    slice.lastIndexOf('、'),
-    slice.lastIndexOf(', '),
-    slice.lastIndexOf('; '),
-    slice.lastIndexOf(' — ')
-  );
-  if (clauseMatch >= Math.floor(budget * 0.55)) {
-    return `${slice.slice(0, clauseMatch).trimEnd()}…`;
-  }
-  const lastSpace = slice.lastIndexOf(' ');
-  if (lastSpace >= Math.floor(budget * 0.6)) {
-    return `${slice.slice(0, lastSpace).replace(/[.,;:!?-]+$/, '').trimEnd()}…`;
-  }
-  return `${slice.trimEnd()}…`;
+  // 3. Single sentence without terminal punctuation: keep complete words intact without mid-word ellipsis
+  return clean;
 }
 
 function extractParagraphsFromHtml(html, maxParas = 3, maxChars = 560) {
@@ -194,14 +177,16 @@ function classifyProjectGroup(entry) {
 
 export default async function buildLabHouseV7(opts = {}) {
   const root = opts.root || process.cwd();
-  const [sportsRaw, papersRaw, siteRaw, publishedEntries] = await Promise.all([
+  const [sportsRaw, placesRaw, papersRaw, siteRaw, publishedEntries] = await Promise.all([
     fs.readFile(path.join(root, 'src/_data/sports.json'), 'utf8'),
+    fs.readFile(path.join(root, 'src/_data/places.json'), 'utf8').catch(() => '[]'),
     fs.readFile(path.join(root, 'src/_data/papers.json'), 'utf8'),
     fs.readFile(path.join(root, 'src/_data/site.json'), 'utf8'),
     loadContent(root, { drafts: false }),
   ]);
 
   const rawSports = JSON.parse(sportsRaw);
+  const rawPlaces = JSON.parse(placesRaw);
   const rawPapers = JSON.parse(papersRaw);
   const site = JSON.parse(siteRaw);
   const uiEn = locales[0];
@@ -352,13 +337,7 @@ export default async function buildLabHouseV7(opts = {}) {
       {
         id: 'album-p5-community',
         heading: { en: 'Nonprofits & Fieldwork (2016–2024)', zh: '公益机构与乡村夏令营（2016–2024）' },
-        entries: communityMilestones.map((c) => ({
-          ...c,
-          detail: {
-            en: c.detail.en.length > 140 ? `${c.detail.en.slice(0, 139).trimEnd()}…` : c.detail.en,
-            zh: c.detail.zh.length > 82 ? `${c.detail.zh.slice(0, 81).trimEnd()}…` : c.detail.zh,
-          },
-        })),
+        entries: communityMilestones,
         links: [],
       },
       {
@@ -593,197 +572,99 @@ export default async function buildLabHouseV7(opts = {}) {
   // CATEGORY 8: SPORT -> Alpine Mountain Door (strictly sports.json + disciplines, zero blog duplication!)
   // -------------------------------------------------------------------------
   const races = rawSports.map((r, idx) => {
-    const brokenTls = typeof r.url === 'string' && r.url.includes('race.leiut.cn');
-    const isTri = /铁人三项|Triathlon/i.test(r.name.en + r.name['zh-CN']);
-    const parsedKm = Number((r.distance.en.match(/(\d+(?:\.\d+)?)\s*km/i) || [])[1] || 0);
+    const isTri = /铁人三项|Triathlon/i.test((r.name?.en || '') + (r.name?.['zh-CN'] || ''));
+    const parsedKm = Number(((r.distance?.en || '').match(/(\d+(?:\.\d+)?)\s*km/i) || [])[1] || 0);
     return {
       id: `race-${idx + 1}`,
       date: r.date,
-      name: { en: r.name.en, zh: r.name['zh-CN'] },
-      distance: { en: r.distance.en, zh: r.distance['zh-CN'] },
+      name: { en: r.name.en, zh: r.name['zh-CN'] || r.name.en },
+      distance: { en: r.distance.en, zh: r.distance['zh-CN'] || r.distance.en },
       discipline: isTri
         ? { en: 'Standard Triathlon', zh: '标准距离铁三' }
         : { en: 'Trail Run', zh: '山野越野跑' },
       isTriathlon: isTri,
-      url: brokenTls ? null : r.url,
+      url: r.url || null,
       km: parsedKm,
-      dnf: /DNF/i.test(r.distance.en),
+      dnf: /DNF/i.test(r.distance?.en || ''),
     };
   });
 
   // -------------------------------------------------------------------------
-  // CATEGORY 9: PLACES -> Milky Way Travel Globe (strictly biography.js + sports.json)
+  // CATEGORY 9: PLACES -> Milky Way Travel Globe (dynamically built from places.json + biography.js + sports.json!)
   // -------------------------------------------------------------------------
-  const travelPins = [
-    {
-      id: 'pin-beijing',
-      lat: 40.00,
-      lon: 116.32,
-      region: 'china',
-      kind: 'campus',
-      place: { en: 'Beijing · Tsinghua & Peking University', zh: '北京 · 清华大学与北京大学' },
-      period: '2015 — 2028',
-      note: {
-        en: 'Tsinghua Mechanical Engineering B.E. (2015–21) & Education M.A. (2021–24); Higgz Co-founder & CTO (2016–22); UNICEF China intern (2023); Peking University Sociology PhD (2024–28).',
-        zh: '清华大学机械工程学士（2015–21）与教育硕士（2021–24）、悉之教育联合创始人兼 CTO（2016–22）、联合国儿童基金会实习（2023）、北京大学社会研究中心博士生（2024–28）。',
+  const milestoneMap = new Map(milestones.map((m) => [m.id, m]));
+  const basePins = (Array.isArray(rawPlaces) ? rawPlaces : []).map((pl, idx) => {
+    const mIds = Array.isArray(pl.milestoneIds) ? pl.milestoneIds : [];
+    const linked = mIds.map((id) => milestoneMap.get(id)).filter(Boolean);
+    const noteEn = pl.note?.en
+      || linked.map((m) => `${m.en.title} (${m.en.period}): ${m.en.description}`).join(' ');
+    const noteZh = pl.note?.['zh-CN'] || pl.note?.zh
+      || linked.map((m) => `${m['zh-CN'].title}（${m['zh-CN'].period}）：${m['zh-CN'].description}`).join(' ');
+    return {
+      id: pl.id || `pin-place-${idx + 1}`,
+      lat: typeof pl.lat === 'number' ? pl.lat : 35.0,
+      lon: typeof pl.lon === 'number' ? pl.lon : 105.0,
+      region: pl.region || (pl.lon >= 73 && pl.lon <= 136 && pl.lat >= 18 && pl.lat <= 54 ? 'china' : 'global'),
+      kind: pl.kind || 'campus',
+      place: {
+        en: pl.place?.en || pl.id,
+        zh: pl.place?.['zh-CN'] || pl.place?.zh || pl.place?.en || pl.id,
       },
-      url: null,
-    },
-    {
-      id: 'pin-princeton',
-      lat: 40.35,
-      lon: -74.66,
-      region: 'global',
-      kind: 'campus',
-      place: { en: 'Princeton, New Jersey · USA', zh: '美国新泽西 · 普林斯顿大学' },
-      period: '2026 — 2027',
+      period: pl.period || '',
       note: {
-        en: 'Visiting Student Research Collaborator (VSRC) at Princeton University.',
-        zh: '普林斯顿大学访问学生研究合作者（VSRC，2026–2027）。',
+        en: noteEn || pl.place?.en || '',
+        zh: noteZh || pl.place?.['zh-CN'] || pl.place?.en || '',
       },
-      url: null,
-    },
-    {
-      id: 'pin-oxford',
-      lat: 51.75,
-      lon: -1.25,
-      region: 'global',
-      kind: 'campus',
-      place: { en: 'Oxford · United Kingdom', zh: '英国 · 牛津大学' },
-      period: '2016.07',
-      note: {
-        en: 'University of Oxford summer exchange program in English communication and writing.',
-        zh: '2016 年 7 月牛津大学暑期交流项目（英语交流与写作课程）。',
-      },
-      url: null,
-    },
-    {
-      id: 'pin-zunyi',
-      lat: 27.70,
-      lon: 106.93,
-      region: 'china',
-      kind: 'community',
-      place: { en: 'Zunyi, Guizhou', zh: '贵州遵义 · 乡村夏令营' },
-      period: '2016 — 2017',
-      note: {
-        en: 'Two 21-day rural summer camps with Tsinghua volunteer teaching team as curriculum lead and team lead.',
-        zh: '两次随清华大学支教团赴贵州遵义参与 21 天乡村夏令营，先后任课程组组长与支队长。',
-      },
-      url: null,
-    },
-    {
-      id: 'pin-siguniang',
-      lat: 31.11,
-      lon: 102.90,
-      region: 'china',
+      url: pl.url || null,
+    };
+  });
+
+  const racePlaceGroups = new Map();
+  rawSports.forEach((r, idx) => {
+    const key = r.placeId || (r.place?.en ? `pin-${r.place.en.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : `pin-race-${idx + 1}`);
+    if (!racePlaceGroups.has(key)) {
+      const lat = typeof r.lat === 'number' ? r.lat : (30.5 + ((idx * 3.7) % 12));
+      const lon = typeof r.lon === 'number' ? r.lon : (103.0 + ((idx * 5.3) % 19));
+      racePlaceGroups.set(key, {
+        id: key,
+        lat,
+        lon,
+        region: r.region || (lon >= 73 && lon <= 136 && lat >= 18 && lat <= 54 ? 'china' : 'global'),
+        kind: 'mountain',
+        place: {
+          en: r.place?.en || r.name?.en || `Course ${idx + 1}`,
+          zh: r.place?.['zh-CN'] || r.place?.zh || r.name?.['zh-CN'] || r.name?.en || `赛道 ${idx + 1}`,
+        },
+        races: [],
+      });
+    }
+    racePlaceGroups.get(key).races.push(r);
+  });
+
+  const sportPins = [...racePlaceGroups.values()].map((grp) => {
+    const ordered = [...grp.races].sort((a, b) => a.date.localeCompare(b.date));
+    const period = ordered.map((x) => x.date).join(' & ');
+    const noteEn = ordered
+      .map((x) => `${x.name.en} (${x.distance.en}, ${x.date})`)
+      .join('; ') + '.';
+    const noteZh = ordered
+      .map((x) => `${x.date} ${x.name['zh-CN'] || x.name.en}（${x.distance['zh-CN'] || x.distance.en}）`)
+      .join('；') + '。';
+    const firstWithUrl = grp.races.find((x) => x.url);
+    return {
+      id: grp.id,
+      lat: grp.lat,
+      lon: grp.lon,
+      region: grp.region,
       kind: 'mountain',
-      place: { en: 'Mt. Siguniang · Sichuan', zh: '四川 · 四姑娘山' },
-      period: '2025-11 & 2026-05',
-      note: {
-        en: 'Ultra Tour Mt. Siguniang KLNZ35 (35 km, 2025-11) and Yun Jian Hua Jing Trail Run (29 km, 2026-05).',
-        zh: '2025-11 环四姑娘山超级越野跑（35 km）与 2026-05 四姑娘山云间花径越野跑（29 km）。',
-      },
-      url: 'https://www.sgns.cn/info/5a/20-news/6406-2025-11-01-09-22-10',
-    },
-    {
-      id: 'pin-shennongjia',
-      lat: 31.74,
-      lon: 110.68,
-      region: 'china',
-      kind: 'mountain',
-      place: { en: 'Shennongjia · Hubei', zh: '湖北 · 神农架' },
-      period: '2025-09',
-      note: {
-        en: 'UTSS Shennongjia Forest Trail Run — 70 km.',
-        zh: '2025-09 UTSS 神农架森林越野跑（70 km）。',
-      },
-      url: 'https://itra.run/Races/RaceResults/UTSS.Shennongjia.Forest.Trail.Run.70km/2025/109225',
-    },
-    {
-      id: 'pin-songhua',
-      lat: 43.72,
-      lon: 126.68,
-      region: 'china',
-      kind: 'mountain',
-      place: { en: 'Songhua Lake · Jilin', zh: '吉林松花湖 · 东北100' },
-      period: '2025-08',
-      note: {
-        en: 'Northeast 100 Songhua Lake Trail Race — 50 km · DNF.',
-        zh: '2025-08 东北 100 松花湖跑山赛（50 km · DNF）。',
-      },
-      url: null,
-    },
-    {
-      id: 'pin-caofeidian',
-      lat: 39.27,
-      lon: 118.46,
-      region: 'china',
-      kind: 'mountain',
-      place: { en: 'Caofeidian · Hebei', zh: '河北曹妃甸 · 铁人三项赛' },
-      period: '2025-07',
-      note: {
-        en: 'Caofeidian International Triathlon Open — Standard distance.',
-        zh: '2025-07 曹妃甸国际铁人三项公开赛（标准距离）。',
-      },
-      url: 'https://sport.hebei.gov.cn/jingjitiyu/sshd/2025/0721/29575.html',
-    },
-    {
-      id: 'pin-dalian',
-      lat: 38.91,
-      lon: 121.61,
-      region: 'china',
-      kind: 'mountain',
-      place: { en: 'Dalian · Liaoning', zh: '辽宁大连 · 大连100' },
-      period: '2025-05',
-      note: {
-        en: 'Dalian 100 Ultra Trail — 50 km.',
-        zh: '2025-05 大连 100 越野赛（50 km）。',
-      },
-      url: null,
-    },
-    {
-      id: 'pin-mountyun',
-      lat: 35.55,
-      lon: 111.02,
-      region: 'china',
-      kind: 'mountain',
-      place: { en: 'Mount Yun · Shanxi', zh: '山西乡宁 · 云丘山 by UTMB' },
-      period: '2025-04',
-      note: {
-        en: 'Mount Yun by UTMB — 50 km.',
-        zh: '2025-04 云丘山越野赛 by UTMB（50 km）。',
-      },
-      url: 'https://live.utmb.world/mountyun/2025/TMY',
-    },
-    {
-      id: 'pin-wenling',
-      lat: 28.37,
-      lon: 121.38,
-      region: 'china',
-      kind: 'mountain',
-      place: { en: 'Wenling Golden Coast · Zhejiang', zh: '浙江温岭 · 黄金海岸跑山赛' },
-      period: '2025-03',
-      note: {
-        en: 'Wenling Golden Coast Trail Race — 25 km.',
-        zh: '2025-03 温岭黄金海岸跑山赛（25 km）。',
-      },
-      url: 'https://www.haimont.cn/news/haimont-wenling-trail-running-race.html',
-    },
-    {
-      id: 'pin-chimu',
-      lat: 27.97,
-      lon: 119.63,
-      region: 'china',
-      kind: 'mountain',
-      place: { en: 'Mt. Chimu, Jingning · Zhejiang', zh: '浙江景宁 · 环敕木山越野赛' },
-      period: '2026-04',
-      note: {
-        en: 'Chimu Mountain Trail Race — 42 km.',
-        zh: '2026-04 环敕木山越野赛（42 km）。',
-      },
-      url: null,
-    },
-  ];
+      place: grp.place,
+      period,
+      note: { en: noteEn, zh: noteZh },
+      url: firstWithUrl?.url || null,
+    };
+  });
+
+  const travelPins = [...basePins, ...sportPins];
 
   // -------------------------------------------------------------------------
   // ROOMS & STATIONS (3 Active Wings; AI Factory Doors Stay Closed as Scenery)
@@ -975,7 +856,7 @@ export default async function buildLabHouseV7(opts = {}) {
       art: '/assets/lab/v7/art/closeup-computer.webp',
       artPortrait: '/assets/lab/v7/art/closeup-computer-portrait.webp',
       box: { x: 0.495, y: 0.41, w: 0.165, h: 0.37 },
-      plate: { x: 0.588, y: 0.615, angle: 4.5, material: 'brass', text: { en: 'Projects', zh: '项目' } },
+      plate: { x: 0.596, y: 0.615, angle: 4.5, material: 'brass', text: { en: 'Projects', zh: '项目' } },
       shortTitle: { en: 'Projects', zh: '项目' },
       title: { en: 'Workshop Computer · Projects', zh: '工坊电脑 · 全部项目' },
       returnLabel: { en: 'Back to Workshop', zh: '返回工坊' },

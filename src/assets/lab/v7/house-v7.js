@@ -1,12 +1,11 @@
 // Homepage Spatial World Engine (v7/v8)
 // - Complete Painting Stillness (Rule A): zero parallax, zero hover lift/scale/tilt, zero door ajar hover,
 //   zero arrival pulse or zoom drift, zero glowing pulse dots, zero idle rAF ticks.
-//   Hover/focus changes only warm light/colour in place inside that object's own bounds;
-//   movement happens exclusively on click or tap (a drawer slides, a page turns, a door swings).
-// - Strict 1-to-1 Category Objects (Rule B): each category object carries a physical in-room name
-//   (engraved brass plate, drawer paper card, bookmark slip, or painted newsprint masthead) with zero floating labels.
-// - Native Browser Sideways Scroll on Portrait Phones: #v7-scroll-viewport uses native overflow-x scrolling,
-//   with default scroll stops framed so adjacent interactive objects visibly enter at the screen edges.
+// - Strict 1-to-1 Category Objects (Rule B): each category object carries a physical in-room name.
+// - Universal Sideways Scroll (S1-3): whenever the 16:9 painting at viewport height is wider than the window,
+//   native sideways scroll + mouse-wheel / drag / keyboard panning is active so all doors are always reachable.
+// - Full Browser History & URL Addresses (S1-1): every room, floorplan, and opened view/item/page has its own
+//   #hash address; Back closes what was opened last, Forward reopens it, Reload & shared links restore it.
 
 import { escapeHtml, getLabLang } from '../lab-common.js';
 import { createHouseV7Sfx } from './sfx.js';
@@ -91,19 +90,165 @@ function getDoorLeafSprite(roomImg, door) {
   return sprite;
 }
 
-function roundedRectPath(ctx, x, y, w, h, r) {
-  const rr = Math.min(r, w * 0.5, h * 0.5);
-  ctx.beginPath();
-  ctx.moveTo(x + rr, y);
-  ctx.lineTo(x + w - rr, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
-  ctx.lineTo(x + w, y + h - rr);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
-  ctx.lineTo(x + rr, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
-  ctx.lineTo(x, y + rr);
-  ctx.quadraticCurveTo(x, y, x + rr, y);
-  ctx.closePath();
+// ---------------------------------------------------------------------------
+// Canonical URL Hash Router (#study, #workshop, #studio, #plan, #desk/<slug>,
+// #papers/<drawer>/<id>/p/<n>, #album/<n>, #notes/<slug>/p/<n>, #projects/<grp>/<slug>,
+// #podcast, #sport/p/<n>, #places/<pinId>)
+// ---------------------------------------------------------------------------
+const VIEW_TO_STATION = {
+  desk: 'study-desk-articles',
+  album: 'study-album',
+  papers: 'study-papers-cabinet',
+  notes: 'study-bookshelf',
+  projects: 'workshop-computer',
+  podcast: 'studio-podcast',
+};
+
+const STATION_TO_VIEW = Object.fromEntries(
+  Object.entries(VIEW_TO_STATION).map(([k, v]) => [v, k])
+);
+
+const PORTAL_TO_ROOM = {
+  mountains: 'workshop',
+  galaxy: 'studio',
+};
+
+function parseRouteHash(rawHash) {
+  const clean = String(rawHash || '').replace(/^#/, '').trim();
+  if (!clean || clean === 'v7-stage') {
+    return { kind: 'room', room: 'study' };
+  }
+  if (clean === 'classic-view' || clean === 'house-text-fallback') {
+    return { kind: 'directory' };
+  }
+
+  const [pathPart, queryPart = ''] = clean.split('?');
+  const params = new URLSearchParams(queryPart);
+  const segs = pathPart.split('/').filter(Boolean).map((s) => {
+    try { return decodeURIComponent(s); } catch { return s; }
+  });
+  const head = segs[0] || 'study';
+
+  if (head === 'plan' || head === 'floorplan') {
+    return { kind: 'floorplan' };
+  }
+  if (head === 'study' || head === 'workshop' || head === 'studio') {
+    return { kind: 'room', room: head };
+  }
+  if (head === 'desk') {
+    const lineSlug = params.get('line') || null;
+    if (segs[1] === 'p' && segs[2]) {
+      return { kind: 'station', view: 'desk', stationId: VIEW_TO_STATION.desk, page: Number(segs[2]) || 1, lineSlug };
+    }
+    if (segs[1]) {
+      const leaf = (segs[2] === 'p' && segs[3]) ? (Number(segs[3]) || 1) : 1;
+      return { kind: 'station', view: 'desk', stationId: VIEW_TO_STATION.desk, slug: segs[1], leaf };
+    }
+    return { kind: 'station', view: 'desk', stationId: VIEW_TO_STATION.desk, page: 1, lineSlug };
+  }
+  if (head === 'album') {
+    return { kind: 'station', view: 'album', stationId: VIEW_TO_STATION.album, page: Number(segs[1]) || 1 };
+  }
+  if (head === 'papers') {
+    const drawer = segs[1] === 'working' ? 'working' : 'published';
+    const paperId = (segs[2] && segs[2] !== 'p') ? segs[2] : null;
+    let page = 1;
+    const pPos = segs.indexOf('p');
+    if (pPos >= 1 && segs[pPos + 1]) page = Number(segs[pPos + 1]) || 1;
+    return { kind: 'station', view: 'papers', stationId: VIEW_TO_STATION.papers, drawer, paperId, page };
+  }
+  if (head === 'notes') {
+    const slug = (segs[1] && segs[1] !== 'p') ? segs[1] : null;
+    let page = 1;
+    const pPos = segs.indexOf('p');
+    if (pPos >= 1 && segs[pPos + 1]) page = Number(segs[pPos + 1]) || 1;
+    return { kind: 'station', view: 'notes', stationId: VIEW_TO_STATION.notes, slug, page };
+  }
+  if (head === 'projects') {
+    return {
+      kind: 'station',
+      view: 'projects',
+      stationId: VIEW_TO_STATION.projects,
+      groupId: segs[1] || null,
+      slug: segs[2] || null,
+    };
+  }
+  if (head === 'podcast') {
+    return { kind: 'station', view: 'podcast', stationId: VIEW_TO_STATION.podcast };
+  }
+  if (head === 'sport' || head === 'mountains') {
+    if (segs[1] === 'p' && segs[2]) {
+      return { kind: 'portal', view: 'sport', portalId: 'mountains', page: Number(segs[2]) || 1 };
+    }
+    return { kind: 'portal', view: 'sport', portalId: 'mountains', raceId: segs[1] || null, page: 1 };
+  }
+  if (head === 'places' || head === 'galaxy') {
+    return { kind: 'portal', view: 'places', portalId: 'galaxy', pinId: segs[1] || null };
+  }
+  return { kind: 'room', room: 'study' };
+}
+
+function formatRouteHash(rt) {
+  if (!rt || rt.kind === 'room') {
+    const rm = rt?.room || 'study';
+    return rm === 'study' ? '#study' : `#${rm}`;
+  }
+  if (rt.kind === 'floorplan') return '#plan';
+
+  const view = rt.view || STATION_TO_VIEW[rt.stationId] || (rt.portalId === 'mountains' ? 'sport' : 'places');
+  const enc = (s) => encodeURIComponent(String(s));
+
+  if (view === 'desk') {
+    if (rt.slug) {
+      return (rt.leaf && rt.leaf > 1) ? `#desk/${enc(rt.slug)}/p/${rt.leaf}` : `#desk/${enc(rt.slug)}`;
+    }
+    if (rt.lineSlug) return `#desk?line=${enc(rt.lineSlug)}`;
+    return (rt.page && rt.page > 1) ? `#desk/p/${rt.page}` : '#desk';
+  }
+  if (view === 'album') {
+    return (rt.page && rt.page > 1) ? `#album/${rt.page}` : '#album';
+  }
+  if (view === 'papers') {
+    const dr = rt.drawer === 'working' ? 'working' : 'published';
+    const base = rt.paperId ? `#papers/${dr}/${enc(rt.paperId)}` : `#papers/${dr}`;
+    return (rt.page && rt.page > 1) ? `${base}/p/${rt.page}` : base;
+  }
+  if (view === 'notes') {
+    const base = rt.slug ? `#notes/${enc(rt.slug)}` : '#notes';
+    return (rt.page && rt.page > 1) ? `${base}/p/${rt.page}` : base;
+  }
+  if (view === 'projects') {
+    if (rt.groupId && rt.slug) return `#projects/${enc(rt.groupId)}/${enc(rt.slug)}`;
+    if (rt.groupId) return `#projects/${enc(rt.groupId)}`;
+    return '#projects';
+  }
+  if (view === 'podcast') return '#podcast';
+  if (view === 'sport') {
+    if (rt.raceId) return `#sport/${enc(rt.raceId)}`;
+    return (rt.page && rt.page > 1) ? `#sport/p/${rt.page}` : '#sport';
+  }
+  if (view === 'places') {
+    return rt.pinId ? `#places/${enc(rt.pinId)}` : '#places';
+  }
+  return '#study';
+}
+
+function revealFallbackDirectoryOnFailure() {
+  const stageEl = document.getElementById('v7-stage');
+  const dirEl = document.getElementById('classic-view');
+  if (stageEl) stageEl.hidden = true;
+  if (dirEl) {
+    dirEl.style.position = 'static';
+    dirEl.style.width = 'auto';
+    dirEl.style.height = 'auto';
+    dirEl.style.margin = '0 auto';
+    dirEl.style.maxWidth = '920px';
+    dirEl.style.padding = '32px 20px 56px';
+    dirEl.style.overflow = 'visible';
+    dirEl.style.clip = 'auto';
+    dirEl.style.clipPath = 'none';
+    dirEl.style.whiteSpace = 'normal';
+  }
 }
 
 async function initHouseV7() {
@@ -115,17 +260,25 @@ async function initHouseV7() {
   const closeupStage = document.getElementById('v7-closeup-stage');
   const closeupMount = document.getElementById('v7-closeup-mount');
   const mapTokenBtn = document.getElementById('v7-map-token');
+  const langSwitchEl = document.getElementById('language-switch');
   const soundBtn = document.getElementById('v7-sound-btn');
   const soundLabel = document.getElementById('v7-sound-label');
   if (!stageEl || !canvas || !hotspotLayer || !closeupStage || !closeupMount) return;
 
-  const inlineJsonEl = document.getElementById('v7-inline-data');
-  const data = inlineJsonEl
-    ? JSON.parse(inlineJsonEl.textContent)
-    : await fetch('/lab/house-v7-data.json').then((r) => {
-        if (!r.ok) throw new Error(`Failed to load house-v7-data.json (${r.status})`);
-        return r.json();
-      });
+  let data = null;
+  try {
+    const inlineJsonEl = document.getElementById('v7-inline-data');
+    data = inlineJsonEl
+      ? JSON.parse(inlineJsonEl.textContent)
+      : await fetch('/lab/house-v7-data.json').then((r) => {
+          if (!r.ok) throw new Error(`Failed to load house-v7-data.json (${r.status})`);
+          return r.json();
+        });
+  } catch (err) {
+    console.error('House data unavailable, revealing accessible directory:', err);
+    revealFallbackDirectoryOnFailure();
+    return;
+  }
 
   const ctx = canvas.getContext('2d');
   const sfx = createHouseV7Sfx();
@@ -145,13 +298,17 @@ async function initHouseV7() {
   function ensureArtRecord(key, url) {
     if (!url) return null;
     const rec = roomImages.get(key);
-    if (rec) return rec.ready ? rec : null;
+    if (rec) return rec.ready ? rec : (rec.failed ? rec : null);
     const img = new Image();
-    const entry = { img, ready: false };
+    const entry = { img, ready: false, failed: false };
     img.onload = () => {
       entry.ready = true;
       state.hotspotsDirty = true;
       syncTrackAndHotspots(true, false);
+      requestRender();
+    };
+    img.onerror = () => {
+      entry.failed = true;
       requestRender();
     };
     img.src = url;
@@ -176,20 +333,14 @@ async function initHouseV7() {
     };
   }
 
-  function isPortraitPhoneSize(vpW, vpH) {
-    return vpW < vpH * 0.82;
-  }
-
-  function computeTrackLayout(vpW, vpH, isFloorplan) {
-    const portrait = isPortraitPhoneSize(vpW, vpH);
-    if (portrait) {
-      const trackH = vpH;
-      const trackW = isFloorplan
-        ? Math.round(vpH * (IMG_W / IMG_H))
-        : Math.round(vpH * (IMG_W / IMG_H));
-      return { portrait: true, trackW, trackH };
+  // S1-3: Whenever the 16:9 painting at full viewport height is wider than the window,
+  // allow horizontal movement regardless of window aspect ratio!
+  function computeTrackLayout(vpW, vpH) {
+    const naturalW = Math.round(vpH * (IMG_W / IMG_H));
+    if (naturalW > vpW + 2) {
+      return { scrollable: true, trackW: naturalW, trackH: vpH };
     }
-    return { portrait: false, trackW: vpW, trackH: vpH };
+    return { scrollable: false, trackW: vpW, trackH: vpH };
   }
 
   function computeCoverDrawRect(cw, ch) {
@@ -219,6 +370,45 @@ async function initHouseV7() {
     hotspotsDirty: true,
     needsInitialScroll: true,
   };
+
+  // In-session navigation stack so UI Back/Escape pops browser history cleanly when possible
+  // without ever throwing a direct-link visitor out of their tab!
+  const navStack = [];
+  let navIdx = 0;
+  let suppressPopState = false;
+  let pendingSubViewBackTarget = null;
+
+  function syncLanguageSwitchHash() {
+    if (!langSwitchEl) return;
+    const base = getLabLang() === 'zh' ? '/' : '/zh/';
+    const h = window.location.hash;
+    langSwitchEl.setAttribute('href', h && h !== '#study' ? `${base}${h}` : base);
+  }
+
+  function normalizeHashEquiv(h) {
+    return (!h || h === '#' || h === '#study') ? '#study' : h;
+  }
+
+  function recordHistoryRoute(rt, { push = true } = {}) {
+    const nextHash = formatRouteHash(rt);
+    const curNorm = normalizeHashEquiv(window.location.hash);
+    const nextNorm = normalizeHashEquiv(nextHash);
+    const urlBase = window.location.pathname + window.location.search;
+
+    if (!push || curNorm === nextNorm) {
+      const targetUrl = (nextNorm === '#study' && !window.location.hash) ? urlBase : `${urlBase}${nextHash}`;
+      navStack[navIdx] = nextNorm;
+      window.history.replaceState({ v7Idx: navIdx }, '', targetUrl);
+      lastAppliedHash = window.location.hash || '';
+    } else {
+      navIdx++;
+      navStack.length = navIdx;
+      navStack[navIdx] = nextNorm;
+      window.history.pushState({ v7Idx: navIdx }, '', `${urlBase}${nextHash}`);
+      lastAppliedHash = window.location.hash || '';
+    }
+    syncLanguageSwitchHash();
+  }
 
   window.addEventListener('pointerdown', () => {
     state.lastInputWasKeyboard = false;
@@ -262,26 +452,44 @@ async function initHouseV7() {
     }
   }
 
-  function applyDefaultScrollForCurrentView(vpW, trackW, portrait) {
+  function applyDefaultScrollForCurrentView(vpW, trackW, scrollable) {
     if (!scrollViewport || scrollViewport === stageEl) return;
-    if (!portrait || trackW <= vpW + 2) {
+    if (!scrollable || trackW <= vpW + 2) {
       scrollViewport.scrollLeft = 0;
       return;
     }
     const maxScroll = Math.max(0, trackW - vpW);
-    let frac = 0.5;
+    const visFrac = vpW / trackW;
+
+    // Wide or tablet-landscape windows (visFrac >= 0.70, e.g. 1440x900, 1180x820, 1024x768):
+    // centering shows BOTH left and right doors / plaques at the screen edges simultaneously!
+    if (visFrac >= 0.70) {
+      scrollViewport.scrollLeft = Math.round(maxScroll * 0.5);
+      return;
+    }
+
+    let leftFrac = (1 - visFrac) * 0.5;
     if (state.mode === 'floorplan') {
-      frac = 0.205;
+      leftFrac = visFrac >= 0.42 ? 0.13 : 0.152;
+    } else if (visFrac >= 0.42) {
+      // Squarish / half-screen windows (e.g. 960x990, 768x1024): frame main objects + entire right door & sign!
+      if (state.room === 'study') leftFrac = 0.935 - visFrac;
+      else if (state.room === 'workshop') leftFrac = 0.945 - visFrac;
+      else if (state.room === 'studio') leftFrac = 0.945 - visFrac;
     } else {
-      const rm = roomsById.get(state.room);
-      if (typeof rm?.defaultMobileScrollFrac === 'number') {
-        frac = rm.defaultMobileScrollFrac;
+      // Portrait phones (390x844, 390x664, 360x740, 360x640): whole main object & whole plate + working door at right edge!
+      if (state.room === 'study') {
+        leftFrac = clamp(0.790 - visFrac, 0.475, 0.530);
+      } else if (state.room === 'workshop') {
+        leftFrac = clamp(0.842 - visFrac, 0.495, 0.552);
+      } else if (state.room === 'studio') {
+        leftFrac = clamp(0.858 - visFrac, 0.500, 0.562);
       }
     }
-    scrollViewport.scrollLeft = Math.round(clamp(frac, 0, 1) * maxScroll);
+    scrollViewport.scrollLeft = Math.round(clamp(leftFrac * trackW, 0, maxScroll));
   }
 
-  function enterFloorPlan() {
+  function enterFloorPlan({ pushHistory = true } = {}) {
     closeActiveOverlay(false);
     stageEl.classList.remove('is-focusing-object');
     state.hoveredId = null;
@@ -291,10 +499,14 @@ async function initHouseV7() {
     updateRoomTabsUI();
     syncTrackAndHotspots(true, true);
     requestRender();
+    if (pushHistory) {
+      recordHistoryRoute({ kind: 'floorplan' }, { push: true });
+    }
   }
 
-  function enterRoom(roomId) {
+  function enterRoom(roomId, { pushHistory = true, focusFirst = false } = {}) {
     if (!roomsById.has(roomId)) return;
+    const roomChanged = state.room !== roomId || state.mode === 'floorplan';
     closeActiveOverlay(false);
     stageEl.classList.remove('is-focusing-object');
     state.hoveredId = null;
@@ -304,8 +516,16 @@ async function initHouseV7() {
     state.mode = 'room';
     state.room = roomId;
     updateRoomTabsUI();
-    syncTrackAndHotspots(true, true);
+    syncTrackAndHotspots(true, roomChanged);
     requestRender();
+    if (pushHistory) {
+      recordHistoryRoute({ kind: 'room', room: roomId }, { push: true });
+    }
+    if (focusFirst && state.lastInputWasKeyboard) {
+      requestAnimationFrame(() => {
+        hotspotLayer.querySelector('.v7-hotspot')?.focus({ preventScroll: false });
+      });
+    }
   }
 
   async function activateDoor(door) {
@@ -329,9 +549,9 @@ async function initHouseV7() {
     const finishDoor = () => {
       state.doorSwing = null;
       if (door.to === 'mountains' || door.to === 'galaxy') {
-        openPortal(door.to);
+        openPortal(door.to, { pushHistory: true });
       } else {
-        enterRoom(door.to);
+        enterRoom(door.to, { pushHistory: true, focusFirst: true });
       }
     };
 
@@ -559,8 +779,6 @@ async function initHouseV7() {
     return { x: cx - lw * 0.5, y: cy - lh * 0.5, w: lw, h: lh, cx, cy };
   }
 
-  // Hand-painted in-world physical category plates with organic gouache wear, tarnish, directional window light,
-  // variable-weight sepia ink outlines, oxidized slotted screws, and grounded shadows matching the brass desk lamp.
   function hashSeed(str) {
     let h = 2166136261;
     for (let i = 0; i < str.length; i++) {
@@ -606,7 +824,6 @@ async function initHouseV7() {
       ctx.rotate(angleRad);
     }
 
-    // 1. Direct letterpress ink onto already-painted upper drawer brass card holder in study-v7.webp
     if (mat === 'paper-drawer-ink') {
       const fPx = clamp((isZh ? 8.6 : 9.4) * dr.scale, 8.8, 11.2);
       ctx.font = `700 ${fPx.toFixed(1)}px ${fontFamily}`;
@@ -620,7 +837,6 @@ async function initHouseV7() {
       return;
     }
 
-    // 2. Direct sepia ink onto already-painted cream cotton bookmark slip coming out of the album in study-v7.webp
     if (mat === 'bookmark-ink') {
       const fPx = clamp((isZh ? 9.0 : 8.6) * dr.scale, 8.8, 11.0);
       ctx.font = `${isZh ? '' : 'italic '}700 ${fPx.toFixed(1)}px ${fontFamily}`;
@@ -645,7 +861,6 @@ async function initHouseV7() {
     const x0 = -w * 0.5;
     const y0 = -h * 0.5;
 
-    // Grounded two-stage warm umber shadow (soft ambient + tight contact crease, matching the brass lamp base)
     ctx.save();
     ctx.fillStyle = 'rgba(34, 19, 7, 0.19)';
     traceOrganicPlatePath(ctx, x0 + 1.8, y0 + 2.7, w, h, 2.4, seed);
@@ -655,13 +870,11 @@ async function initHouseV7() {
     ctx.fill();
     ctx.restore();
 
-    // Clip interior gouache brushwork & patina blotches to the organic hand-drawn plate contour
     ctx.save();
     traceOrganicPlatePath(ctx, x0, y0, w, h, 2.3, seed);
     ctx.clip();
 
     if (mat === 'wall-plaque') {
-      // Aged warm limewash-and-ochre wall nameplate with rubbed brass bevel
       const wg = ctx.createLinearGradient(x0, y0, x0 + w * 0.8, y0 + h);
       wg.addColorStop(0, '#efe1c2');
       wg.addColorStop(0.55, '#d9c093');
@@ -669,7 +882,6 @@ async function initHouseV7() {
       ctx.fillStyle = wg;
       ctx.fillRect(x0 - 2, y0 - 2, w + 4, h + 4);
     } else if (mat === 'enamel') {
-      // Weathered stone-cream trailhead enamel plaque with aged edge patina
       const eg = ctx.createLinearGradient(x0, y0, x0 + w * 0.5, y0 + h);
       eg.addColorStop(0, '#eee2c8');
       eg.addColorStop(0.6, '#dac7a2');
@@ -677,7 +889,6 @@ async function initHouseV7() {
       ctx.fillStyle = eg;
       ctx.fillRect(x0 - 2, y0 - 2, w + 4, h + 4);
     } else {
-      // Worn antique gouache brass (exact warm olive-ochre-umber palette of the Study's painted brass desk lamp!)
       const sunShift = ((seed % 7) - 3) * 0.04;
       const bg = ctx.createLinearGradient(x0 + w * (0.15 + sunShift), y0, x0 + w * 0.85, y0 + h);
       bg.addColorStop(0, '#d8b772');
@@ -687,7 +898,6 @@ async function initHouseV7() {
       ctx.fillStyle = bg;
       ctx.fillRect(x0 - 2, y0 - 2, w + 4, h + 4);
 
-      // Soft off-center window-light sheen patch (worn rubbed metal, never a uniform shiny rectangle!)
       const sheenX = x0 + w * (0.28 + ((seed % 5) * 0.06));
       const sheen = ctx.createRadialGradient(sheenX, y0 + h * 0.30, 1, sheenX, y0 + h * 0.35, w * 0.46);
       sheen.addColorStop(0, 'rgba(248, 226, 168, 0.38)');
@@ -696,7 +906,6 @@ async function initHouseV7() {
       ctx.fillRect(x0 - 2, y0 - 2, w + 4, h + 4);
     }
 
-    // Deterministic organic tarnish & wear mottling around corners and lower rim
     for (let k = 0; k < 4; k++) {
       const bx = k % 2 === 0 ? x0 + ((seed >> k) % 7) : x0 + w - ((seed >> (k + 2)) % 8);
       const by = k < 2 ? y0 + h - 2 : y0 + 2;
@@ -708,7 +917,6 @@ async function initHouseV7() {
       ctx.fillRect(x0 - 2, y0 - 2, w + 4, h + 4);
     }
 
-    // Subtle upper sunlit bevel hairline & lower inner tarnish crease
     ctx.strokeStyle = 'rgba(252, 239, 204, 0.40)';
     ctx.lineWidth = 0.8;
     ctx.beginPath();
@@ -731,7 +939,6 @@ async function initHouseV7() {
     }
     ctx.restore();
 
-    // Variable-weight hand-inked sepia outline (lighter warm sepia top-left, deeper umber bottom-right)
     ctx.lineWidth = 1.15;
     ctx.strokeStyle = '#3b2514';
     traceOrganicPlatePath(ctx, x0, y0, w, h, 2.3, seed);
@@ -747,7 +954,6 @@ async function initHouseV7() {
     ctx.stroke();
     ctx.restore();
 
-    // Two tiny oxidized slotted mounting screws (each rotated slightly differently like real hand-driven brass screws!)
     const screwOff = mat === 'wall-plaque' ? 5.8 : 5.2;
     [-w * 0.5 + screwOff, w * 0.5 - screwOff].forEach((rx, idx) => {
       ctx.beginPath();
@@ -767,7 +973,6 @@ async function initHouseV7() {
       ctx.stroke();
     });
 
-    // Etched / stamped engraving ink with subtle lower catchlight
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = 'rgba(248, 228, 178, 0.34)';
@@ -802,9 +1007,6 @@ async function initHouseV7() {
     }
   }
 
-  // Strictly in-place light/colour reaction when pointer is on an object (Rule A):
-  // - Clipped strictly to the active object's hotspot bounds so ZERO pixels outside that object ever change!
-  // - Zero lift, zero scale, zero rotation, zero offset.
   function drawInPlaceActiveLight(dr, isFloorplan) {
     const activeId = state.hoveredId || state.focusedId;
     if (!activeId) return;
@@ -842,9 +1044,25 @@ async function initHouseV7() {
     ctx.restore();
   }
 
-  async function openStation(stationId) {
+  function handleSubViewBackViaHistory(targetTocRoute) {
+    if (navIdx > 0 && /^#desk(\/p\/\d+|\?line=.*)?$/.test(navStack[navIdx - 1] || '')) {
+      pendingSubViewBackTarget = targetTocRoute;
+      window.history.back();
+      return true;
+    }
+    return false;
+  }
+
+  async function openStation(stationId, { pushHistory = true, initialRoute = null } = {}) {
     const station = stationsById.get(stationId);
     if (!station || station.href) return;
+
+    if (station.room && roomsById.has(station.room) && state.room !== station.room) {
+      state.room = station.room;
+      ensureRoomArt(station.room);
+      preloadRoomDoorDestinations(station.room);
+    }
+
     closeActiveOverlay(false);
 
     const seq = ++state.openSeq;
@@ -860,7 +1078,13 @@ async function initHouseV7() {
     syncTrackAndHotspots(true, false);
     requestRender();
 
-    const isPortrait = window.innerWidth <= 820;
+    if (pushHistory) {
+      const routePayload = initialRoute || { kind: 'station', stationId, view: STATION_TO_VIEW[stationId] };
+      recordHistoryRoute(routePayload, { push: true });
+    }
+
+    const isPortrait = (window.innerWidth <= 820 && window.innerHeight >= 521)
+      || (window.innerWidth <= 1000 && window.innerHeight > window.innerWidth);
     const primaryArt = (isPortrait && station.artPortrait) ? station.artPortrait : station.art;
     const preloads = [preloadImageAsset(primaryArt)];
     if (station.artAlt) preloads.push(preloadImageAsset(station.artAlt));
@@ -884,7 +1108,14 @@ async function initHouseV7() {
       sfx,
       signal: abortCtrl.signal,
       reducedMotion: state.reducedMotion,
-      onExit: () => stepBackToRoom(),
+      initialRoute,
+      onRouteChange: (subRoute, { push = true } = {}) => {
+        if (!suppressPopState) {
+          recordHistoryRoute({ kind: 'station', stationId, ...subRoute }, { push });
+        }
+      },
+      onStepBackSubView: handleSubViewBackViaHistory,
+      onExit: () => stepBackToRoom({ viaUi: true }),
     };
 
     if (station.room === 'study' || station.room === 'workshop') {
@@ -893,10 +1124,19 @@ async function initHouseV7() {
       state.mountedView = mod.mountStudioOrFactoryStation(closeupMount, commonOpts);
     }
 
-    closeupMount.querySelector('button, [href], input, [tabindex="0"]')?.focus({ preventScroll: true });
+    if (!initialRoute?.lineSlug) {
+      closeupMount.querySelector('button:not(#v7-station-back), [href], input, [tabindex="0"], #v7-station-back')?.focus({ preventScroll: true });
+    }
   }
 
-  async function openPortal(portalId) {
+  async function openPortal(portalId, { pushHistory = true, initialRoute = null } = {}) {
+    const parentRoom = PORTAL_TO_ROOM[portalId];
+    if (parentRoom && state.room !== parentRoom) {
+      state.room = parentRoom;
+      ensureRoomArt(parentRoom);
+      preloadRoomDoorDestinations(parentRoom);
+    }
+
     closeActiveOverlay(false);
 
     const seq = ++state.openSeq;
@@ -906,13 +1146,21 @@ async function initHouseV7() {
     state.hoveredId = null;
     state.mode = 'portal';
     state.activePortalId = portalId;
+    state.lastFocusedHotspotId = portalId === 'mountains' ? 'door-mountains' : 'door-galaxy';
     state.stationFullyOpaque = false;
     stageEl.classList.add('is-focusing-object');
     syncTrackAndHotspots(true, false);
 
+    if (pushHistory) {
+      const routePayload = initialRoute || { kind: 'portal', portalId, view: portalId === 'mountains' ? 'sport' : 'places' };
+      recordHistoryRoute(routePayload, { push: true });
+    }
+
     if (portalId === 'mountains') {
+      const isPortrait = (window.innerWidth <= 820 && window.innerHeight >= 521)
+      || (window.innerWidth <= 1000 && window.innerHeight > window.innerWidth);
       const [, mod] = await Promise.all([
-        preloadImageAsset('/assets/lab/v7/art/mountains-v7.webp'),
+        preloadImageAsset(isPortrait ? '/assets/lab/v7/art/mountains-v7-portrait.webp' : '/assets/lab/v7/art/mountains-v7.webp'),
         import('./mountain-portal.js'),
       ]);
       if (abortCtrl.signal.aborted || state.openSeq !== seq) return;
@@ -925,7 +1173,13 @@ async function initHouseV7() {
         sfx,
         signal: abortCtrl.signal,
         reducedMotion: state.reducedMotion,
-        onExit: () => stepBackToRoom(),
+        initialRoute,
+        onRouteChange: (subRoute, { push = true } = {}) => {
+          if (!suppressPopState) {
+            recordHistoryRoute({ kind: 'portal', portalId, ...subRoute }, { push });
+          }
+        },
+        onExit: () => stepBackToRoom({ viaUi: true }),
       });
     } else if (portalId === 'galaxy') {
       const mod = await import('./globe-portal.js');
@@ -939,13 +1193,19 @@ async function initHouseV7() {
         sfx,
         signal: abortCtrl.signal,
         reducedMotion: state.reducedMotion,
-        onExit: () => stepBackToRoom(),
+        initialRoute,
+        onRouteChange: (subRoute, { push = true } = {}) => {
+          if (!suppressPopState) {
+            recordHistoryRoute({ kind: 'portal', portalId, ...subRoute }, { push });
+          }
+        },
+        onExit: () => stepBackToRoom({ viaUi: true }),
       });
     }
 
     if (abortCtrl.signal.aborted || state.openSeq !== seq) return;
     state.stationFullyOpaque = true;
-    closeupMount.querySelector('button, [tabindex="0"]')?.focus({ preventScroll: true });
+    closeupMount.querySelector('button:not(#v7-mountain-back):not(#v7-galaxy-back), [tabindex="0"], button')?.focus({ preventScroll: true });
   }
 
   function closeActiveOverlay(restoreFocus = true) {
@@ -966,7 +1226,7 @@ async function initHouseV7() {
     closeupStage.hidden = true;
     closeupMount.innerHTML = '';
 
-    if (restoreFocus && state.lastInputWasKeyboard && state.lastFocusedHotspotId) {
+    if (restoreFocus && state.lastFocusedHotspotId) {
       const focusId = state.lastFocusedHotspotId;
       requestAnimationFrame(() => {
         hotspotLayer.querySelector(`[data-hotspot-id="${focusId}"]`)?.focus({ preventScroll: true });
@@ -976,33 +1236,112 @@ async function initHouseV7() {
     }
   }
 
-  function stepBackToRoom() {
+  function stepBackToRoom({ viaUi = false, pushHistory = true } = {}) {
+    if (viaUi && navIdx > 0) {
+      const prevNorm = navStack[navIdx - 1];
+      const expectedRoomNorm = normalizeHashEquiv(formatRouteHash({ kind: 'room', room: state.room }));
+      if (prevNorm === expectedRoomNorm) {
+        window.history.back();
+        return;
+      }
+    }
     stageEl.classList.remove('is-focusing-object');
     closeActiveOverlay(true);
     state.mode = 'room';
     updateRoomTabsUI();
-    // Preserve current scroll position when returning from an object close-up!
     syncTrackAndHotspots(true, false);
     requestRender();
+    if (pushHistory) {
+      recordHistoryRoute({ kind: 'room', room: state.room }, { push: true });
+    }
   }
+
+  let lastAppliedHash = null;
+  function applyLocationRoute({ isInitial = false, force = false } = {}) {
+    syncLanguageSwitchHash();
+    const curHash = window.location.hash || '';
+    if (!isInitial && !force && curHash === lastAppliedHash && !pendingSubViewBackTarget) {
+      return;
+    }
+    lastAppliedHash = curHash;
+    const parsed = parseRouteHash(curHash);
+    if (parsed.kind === 'directory') return;
+
+    if (pendingSubViewBackTarget && parsed.kind === 'station' && parsed.view === 'desk' && !parsed.slug) {
+      parsed.lineSlug = parsed.lineSlug || pendingSubViewBackTarget.lineSlug || null;
+    }
+    pendingSubViewBackTarget = null;
+
+    suppressPopState = true;
+    try {
+      if (parsed.kind === 'floorplan') {
+        enterFloorPlan({ pushHistory: false });
+      } else if (parsed.kind === 'room') {
+        if ((state.mode === 'station' || state.mode === 'portal') && state.room === parsed.room) {
+          stepBackToRoom({ viaUi: false, pushHistory: false });
+        } else {
+          enterRoom(parsed.room, { pushHistory: false });
+        }
+      } else if (parsed.kind === 'station') {
+        if (state.mode === 'station' && state.activeStationId === parsed.stationId && state.mountedView?.applyRoute) {
+          state.mountedView.applyRoute(parsed);
+        } else {
+          openStation(parsed.stationId, { pushHistory: false, initialRoute: parsed });
+        }
+      } else if (parsed.kind === 'portal') {
+        if (state.mode === 'portal' && state.activePortalId === parsed.portalId && state.mountedView?.applyRoute) {
+          state.mountedView.applyRoute(parsed);
+        } else {
+          openPortal(parsed.portalId, { pushHistory: false, initialRoute: parsed });
+        }
+      }
+    } finally {
+      suppressPopState = false;
+    }
+
+    if (isInitial) {
+      navIdx = 0;
+      navStack.length = 0;
+      navStack[0] = normalizeHashEquiv(window.location.hash);
+      window.history.replaceState({ v7Idx: 0 }, '', window.location.pathname + window.location.search + window.location.hash);
+    }
+  }
+
+  window.addEventListener('popstate', (e) => {
+    if (typeof e.state?.v7Idx === 'number') {
+      navIdx = e.state.v7Idx;
+    }
+    applyLocationRoute({ isInitial: false });
+  });
+
+  window.addEventListener('hashchange', () => {
+    applyLocationRoute({ isInitial: false });
+  });
+
+  // WebKit / Safari bfcache restoration after navigating to a full article and pressing Back!
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) {
+      applyLocationRoute({ isInitial: false, force: true });
+    }
+  });
 
   function syncTrackAndHotspots(rebuildDom = false, resetScroll = false) {
     const { vpW, vpH } = getViewportSize();
     if (!vpW || !vpH) return;
     const isFloorplan = state.mode === 'floorplan';
-    const { portrait, trackW, trackH } = computeTrackLayout(vpW, vpH, isFloorplan);
+    const { scrollable, trackW, trackH } = computeTrackLayout(vpW, vpH);
 
     if (sceneTrack !== stageEl) {
       sceneTrack.style.width = `${trackW}px`;
       sceneTrack.style.height = `${trackH}px`;
     }
     if (scrollViewport !== stageEl) {
-      scrollViewport.classList.toggle('is-native-x-scroll', portrait && (state.mode === 'room' || state.mode === 'floorplan'));
+      scrollViewport.classList.toggle('is-native-x-scroll', scrollable && (state.mode === 'room' || state.mode === 'floorplan'));
     }
 
     if (resetScroll || state.needsInitialScroll) {
       state.needsInitialScroll = false;
-      applyDefaultScrollForCurrentView(vpW, trackW, portrait);
+      applyDefaultScrollForCurrentView(vpW, trackW, scrollable);
     }
 
     const isZh = getLabLang() === 'zh';
@@ -1025,7 +1364,7 @@ async function initHouseV7() {
         `).join('');
         hotspotLayer.querySelectorAll('[data-wing-id]').forEach((btn) => {
           const wid = btn.dataset.wingId;
-          btn.addEventListener('click', () => enterRoom(wid));
+          btn.addEventListener('click', () => enterRoom(wid, { pushHistory: true, focusFirst: true }));
           btn.addEventListener('mouseenter', () => {
             state.hoveredId = wid;
             sfx.playHoverBrush();
@@ -1039,6 +1378,7 @@ async function initHouseV7() {
           });
           btn.addEventListener('focus', () => {
             state.focusedId = wid;
+            btn.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
             requestRender();
           });
           btn.addEventListener('blur', () => {
@@ -1106,6 +1446,7 @@ async function initHouseV7() {
         });
         el.addEventListener('focus', () => {
           state.focusedId = id;
+          el.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
           if (found?.item.art) preloadImageAsset(found.item.art);
           requestRender();
         });
@@ -1118,7 +1459,7 @@ async function initHouseV7() {
         if (kind !== 'link') {
           el.addEventListener('click', () => {
             if (state.doorSwing) return;
-            if (kind === 'station') openStation(id);
+            if (kind === 'station') openStation(id, { pushHistory: true });
             else if (found) activateDoor(found.item);
           });
         }
@@ -1136,21 +1477,49 @@ async function initHouseV7() {
     }
   }
 
+  // Desktop mouse wheel & drag-pan ergonomics whenever the room painting is wider than the window (S1-3)
+  scrollViewport?.addEventListener('wheel', (e) => {
+    if (state.mode !== 'room' && state.mode !== 'floorplan') return;
+    if (scrollViewport.scrollWidth <= scrollViewport.clientWidth + 2) return;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && e.deltaX === 0) {
+      scrollViewport.scrollLeft += e.deltaY;
+      e.preventDefault();
+    }
+  }, { passive: false });
+
+  let panStart = null;
+  scrollViewport?.addEventListener('pointerdown', (e) => {
+    if (state.mode !== 'room' && state.mode !== 'floorplan') return;
+    if (e.pointerType === 'touch') return; // native touch scroll handles touch
+    if (e.button !== 0 || e.target.closest('button, a')) return;
+    if (scrollViewport.scrollWidth <= scrollViewport.clientWidth + 2) return;
+    panStart = { x: e.clientX, sl: scrollViewport.scrollLeft, id: e.pointerId };
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!panStart || e.pointerId !== panStart.id) return;
+    const dx = e.clientX - panStart.x;
+    if (Math.abs(dx) > 4) {
+      scrollViewport.scrollLeft = panStart.sl - dx;
+    }
+  });
+  window.addEventListener('pointerup', () => { panStart = null; });
+  window.addEventListener('pointercancel', () => { panStart = null; });
+
   mapTokenBtn?.addEventListener('click', () => {
     sfx.playSwitchSnap();
     if (state.mode === 'floorplan') {
-      enterRoom(state.room);
+      enterRoom(state.room, { pushHistory: true });
     } else {
-      enterFloorPlan();
+      enterFloorPlan({ pushHistory: true });
     }
   });
 
   window.__v7Debug = {
-    enterRoom: (id) => enterRoom(id),
-    enterFloorPlan: () => enterFloorPlan(),
-    openStation: (id) => openStation(id),
-    openPortal: (id) => openPortal(id),
-    stepBackToRoom: () => stepBackToRoom(),
+    enterRoom: (id) => enterRoom(id, { pushHistory: true }),
+    enterFloorPlan: () => enterFloorPlan({ pushHistory: true }),
+    openStation: (id) => openStation(id, { pushHistory: true }),
+    openPortal: (id) => openPortal(id, { pushHistory: true }),
+    stepBackToRoom: () => stepBackToRoom({ viaUi: true }),
     setScrollLeft: (px) => {
       if (scrollViewport) scrollViewport.scrollLeft = px;
     },
@@ -1164,6 +1533,7 @@ async function initHouseV7() {
       room: state.room,
       activeStationId: state.activeStationId,
       activePortalId: state.activePortalId,
+      hash: window.location.hash,
       scrollLeft: scrollViewport?.scrollLeft || 0,
       scrollWidth: scrollViewport?.scrollWidth || 0,
       clientWidth: scrollViewport?.clientWidth || 0,
@@ -1190,24 +1560,44 @@ async function initHouseV7() {
   window.addEventListener('keydown', (e) => {
     const inField = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '');
     if (e.key === 'Escape') {
-      if (state.mode === 'station' || state.mode === 'portal') {
+      if (state.mode === 'station') {
         e.preventDefault();
-        stepBackToRoom();
+        if (state.mountedView?.handleBack?.()) return;
+        stepBackToRoom({ viaUi: true });
+      } else if (state.mode === 'portal') {
+        e.preventDefault();
+        stepBackToRoom({ viaUi: true });
       } else if (state.mode === 'floorplan') {
         e.preventDefault();
-        enterRoom(state.room);
+        enterRoom(state.room, { pushHistory: true });
       }
       return;
     }
     if (inField || state.mode === 'station' || state.mode === 'portal') return;
-    if (e.key === '0' || e.key === 'm' || e.key === 'M') { e.preventDefault(); enterFloorPlan(); }
-    else if (e.key === '1') { e.preventDefault(); enterRoom('study'); }
-    else if (e.key === '2') { e.preventDefault(); enterRoom('workshop'); }
-    else if (e.key === '3') { e.preventDefault(); enterRoom('studio'); }
+    if (e.key === 'ArrowLeft' && scrollViewport && scrollViewport.scrollWidth > scrollViewport.clientWidth + 2) {
+      e.preventDefault();
+      scrollViewport.scrollLeft -= 160;
+    } else if (e.key === 'ArrowRight' && scrollViewport && scrollViewport.scrollWidth > scrollViewport.clientWidth + 2) {
+      e.preventDefault();
+      scrollViewport.scrollLeft += 160;
+    } else if (e.key === '0' || e.key === 'm' || e.key === 'M') {
+      e.preventDefault();
+      enterFloorPlan({ pushHistory: true });
+    } else if (e.key === '1') {
+      e.preventDefault();
+      enterRoom('study', { pushHistory: true });
+    } else if (e.key === '2') {
+      e.preventDefault();
+      enterRoom('workshop', { pushHistory: true });
+    } else if (e.key === '3') {
+      e.preventDefault();
+      enterRoom('studio', { pushHistory: true });
+    }
   });
 
   window.addEventListener('lab:langchange', () => {
     syncSoundButton();
+    syncLanguageSwitchHash();
     syncTrackAndHotspots(true, false);
     if (state.mountedView?.refreshLang) state.mountedView.refreshLang();
     requestRender();
@@ -1223,7 +1613,7 @@ async function initHouseV7() {
     const { vpW, vpH } = getViewportSize();
     if (!vpW || !vpH) return;
     const isFloorplan = state.mode === 'floorplan';
-    const { trackW, trackH } = computeTrackLayout(vpW, vpH, isFloorplan);
+    const { trackW, trackH } = computeTrackLayout(vpW, vpH);
     const dpr = Math.min(2, window.devicePixelRatio || 1);
 
     if (canvas.width !== Math.round(trackW * dpr) || canvas.height !== Math.round(trackH * dpr)) {
@@ -1250,7 +1640,7 @@ async function initHouseV7() {
         ctx.drawImage(fpRec.img, dr.dx, dr.dy, dr.dw, dr.dh);
         drawPhysicalRoomPlates(dr, true);
         drawInPlaceActiveLight(dr, true);
-      } else {
+      } else if (!fpRec?.failed) {
         animActive = true;
       }
     } else {
@@ -1261,7 +1651,7 @@ async function initHouseV7() {
         if (!state.doorSwing) {
           drawInPlaceActiveLight(dr, false);
         }
-      } else {
+      } else if (!rec?.failed) {
         animActive = true;
       }
 
@@ -1283,24 +1673,25 @@ async function initHouseV7() {
     }
   }
 
-  let prevPortraitMode = null;
+  let prevScrollable = null;
   window.addEventListener('resize', () => {
     const { vpW, vpH } = getViewportSize();
-    const nowPortrait = isPortraitPhoneSize(vpW, vpH);
-    const modeChanged = prevPortraitMode !== null && prevPortraitMode !== nowPortrait;
-    prevPortraitMode = nowPortrait;
+    const { scrollable } = computeTrackLayout(vpW, vpH);
+    const modeChanged = prevScrollable !== null && prevScrollable !== scrollable;
+    prevScrollable = scrollable;
     state.hotspotsDirty = true;
     syncTrackAndHotspots(false, modeChanged);
-    if (state.mountedView?.refreshLang) state.mountedView.refreshLang();
     requestRender();
   });
 
   syncSoundButton();
   updateRoomTabsUI();
   syncTrackAndHotspots(true, true);
+  applyLocationRoute({ isInitial: true });
   requestRender();
 }
 
 initHouseV7().catch((err) => {
   console.error('Failed to initialize House v7:', err);
+  revealFallbackDirectoryOnFailure();
 });

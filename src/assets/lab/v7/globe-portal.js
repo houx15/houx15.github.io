@@ -24,7 +24,7 @@ function loadImage(src) {
   });
 }
 
-export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, signal, reducedMotion, onExit }) {
+export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, signal, reducedMotion, onExit, initialRoute, onRouteChange }) {
   const [bgImg, texImg, standImg] = await Promise.all([
     loadImage('/assets/lab/v7/art/galaxy-bg.webp'),
     loadImage('/assets/lab/v7/art/galaxy-globe-tex.webp'),
@@ -42,8 +42,13 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
   const texPixels = texCtx.getImageData(0, 0, texW, texH).data;
 
   let activeIdx = 0;
-  let cardFlipped = false;
-  let rotLon = (114 * Math.PI) / 180;
+  if (initialRoute?.pinId) {
+    const foundIdx = (data.travelPins || []).findIndex((p) => p.id === initialRoute.pinId);
+    if (foundIdx >= 0) activeIdx = foundIdx;
+  }
+  let cardFlipped = Boolean(initialRoute?.flipped);
+  const initPin = data.travelPins[activeIdx] || data.travelPins[0];
+  let rotLon = ((initPin ? initPin.lon : 114) * Math.PI) / 180;
   let velLon = 0;
   let targetLon = null;
   let clusterZoom = false;
@@ -141,7 +146,7 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
     }
   }
 
-  function selectPinByIndex(idx, spinTo = true) {
+  function selectPinByIndex(idx, spinTo = true, pushRoute = true) {
     const count = data.travelPins.length;
     activeIdx = ((idx % count) + count) % count;
     const pin = data.travelPins[activeIdx];
@@ -157,6 +162,9 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
     }
     renderDomCopy();
     requestGlobeFrame();
+    if (pushRoute && pin) {
+      onRouteChange?.({ view: 'places', pinId: pin.id }, { push: true });
+    }
   }
 
   function toggleClusterZoom(forceVal = null) {
@@ -611,6 +619,15 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
 
   return {
     refreshLang: renderDomCopy,
+    applyRoute(rt) {
+      if (rt?.pinId) {
+        const idx = (data.travelPins || []).findIndex((p) => p.id === rt.pinId);
+        if (idx >= 0 && idx !== activeIdx) {
+          cardFlipped = false;
+          selectPinByIndex(idx, true, false);
+        }
+      }
+    },
     destroy() {
       if (rafId) {
         cancelAnimationFrame(rafId);

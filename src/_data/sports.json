@@ -9,7 +9,14 @@
       "zh-CN": "29 km",
       "en": "29 km"
     },
-    "url": "https://www.sgns.cn/info/news/6535-2026-05-31-01-42-53"
+    "url": "https://www.sgns.cn/info/news/6535-2026-05-31-01-42-53",
+    "placeId": "pin-siguniang",
+    "place": {
+      "en": "Mt. Siguniang · Sichuan",
+      "zh-CN": "四川 · 四姑娘山"
+    },
+    "lat": 31.11,
+    "lon": 102.90
   },
   {
     "date": "2026-04",
@@ -21,7 +28,14 @@
       "zh-CN": "42 km",
       "en": "42 km"
     },
-    "url": null
+    "url": null,
+    "placeId": "pin-chimu",
+    "place": {
+      "en": "Mt. Chimu, Jingning · Zhejiang",
+      "zh-CN": "浙江景宁 · 环敕木山越野赛"
+    },
+    "lat": 27.97,
+    "lon": 119.63
   },
   {
     "date": "2025-11",
@@ -33,7 +47,14 @@
       "zh-CN": "35 km",
       "en": "35 km"
     },
-    "url": "https://www.sgns.cn/info/5a/20-news/6406-2025-11-01-09-22-10"
+    "url": "https://www.sgns.cn/info/5a/20-news/6406-2025-11-01-09-22-10",
+    "placeId": "pin-siguniang",
+    "place": {
+      "en": "Mt. Siguniang · Sichuan",
+      "zh-CN": "四川 · 四姑娘山"
+    },
+    "lat": 31.11,
+    "lon": 102.90
   },
   {
     "date": "2025-09",
@@ -45,7 +66,14 @@
       "zh-CN": "70 km",
       "en": "70 km"
     },
-    "url": "https://itra.run/Races/RaceResults/UTSS.Shennongjia.Forest.Trail.Run.70km/2025/109225"
+    "url": "https://itra.run/Races/RaceResults/UTSS.Shennongjia.Forest.Trail.Run.70km/2025/109225",
+    "placeId": "pin-shennongjia",
+    "place": {
+      "en": "Shennongjia · Hubei",
+      "zh-CN": "湖北 · 神农架"
+    },
+    "lat": 31.74,
+    "lon": 110.68
   },
   {
     "date": "2025-08",
@@ -57,7 +85,14 @@
       "zh-CN": "50 km · DNF",
       "en": "50 km · DNF"
     },
-    "url": null
+    "url": null,
+    "placeId": "pin-songhua",
+    "place": {
+      "en": "Songhua Lake · Jilin",
+      "zh-CN": "吉林松花湖 · 东北100"
+    },
+    "lat": 43.72,
+    "lon": 126.68
   },
   {
     "date": "2025-07",
@@ -69,7 +104,14 @@
       "zh-CN": "标准距离",
       "en": "Standard distance"
     },
-    "url": "https://sport.hebei.gov.cn/jingjitiyu/sshd/2025/0721/29575.html"
+    "url": "https://sport.hebei.gov.cn/jingjitiyu/sshd/2025/0721/29575.html",
+    "placeId": "pin-caofeidian",
+    "place": {
+      "en": "Caofeidian · Hebei",
+      "zh-CN": "河北曹妃甸 · 铁人三项赛"
+    },
+    "lat": 39.27,
+    "lon": 118.46
   },
   {
     "date": "2025-05",
@@ -81,7 +123,14 @@
       "zh-CN": "50 km",
       "en": "50 km"
     },
-    "url": "https://race.leiut.cn/m/article?id=67852&mid=45349"
+    "url": "https://race.leiut.cn/m/article?id=67852&mid=45349",
+    "placeId": "pin-dalian",
+    "place": {
+      "en": "Dalian · Liaoning",
+      "zh-CN": "辽宁大连 · 大连100"
+    },
+    "lat": 38.91,
+    "lon": 121.61
   },
   {
     "date": "2025-04",
@@ -93,7 +142,14 @@
       "zh-CN": "50 km",
       "en": "50 km"
     },
-    "url": "https://live.utmb.world/mountyun/2025/TMY"
+    "url": "https://live.utmb.world/mountyun/2025/TMY",
+    "placeId": "pin-mountyun",
+    "place": {
+      "en": "Mount Yun · Shanxi",
+      "zh-CN": "山西乡宁 · 云丘山 by UTMB"
+    },
+    "lat": 35.55,
+    "lon": 111.02
   },
   {
     "date": "2025-03",
@@ -105,6 +161,13 @@
       "zh-CN": "25 km",
       "en": "25 km"
     },
-    "url": "https://www.haimont.cn/news/haimont-wenling-trail-running-race.html"
+    "url": "https://www.haimont.cn/news/haimont-wenling-trail-running-race.html",
+    "placeId": "pin-wenling",
+    "place": {
+      "en": "Wenling Golden Coast · Zhejiang",
+      "zh-CN": "浙江温岭 · 黄金海岸跑山赛"
+    },
+    "lat": 28.37,
+    "lon": 121.38
   }
 ]

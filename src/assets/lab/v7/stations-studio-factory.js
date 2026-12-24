@@ -40,10 +40,15 @@ function wireBackdropDismiss(mountEl, onExit, signal) {
 }
 
 function mountPodcastBooth(mountEl, { station, data, getLang, sfx, signal, onExit }) {
+  function isPortraitViewport() {
+    return (window.innerWidth <= 820 && window.innerHeight >= 521)
+      || (window.innerWidth <= 1000 && window.innerHeight > window.innerWidth);
+  }
+
   function render() {
     const isZh = getLang() === 'zh';
     const deck = data.podcastDeck;
-    const isPortrait = window.innerWidth <= 820;
+    const isPortrait = isPortraitViewport();
     const artUrl = (isPortrait && station.artPortrait) ? station.artPortrait : station.art;
 
     const cardHtml = `
@@ -77,6 +82,15 @@ function mountPodcastBooth(mountEl, { station, data, getLang, sfx, signal, onExi
     mountEl.querySelector('#v7-station-back').addEventListener('click', () => onExit(), { signal });
     wireBackdropDismiss(mountEl, onExit, signal);
   }
+
+  let lastPortrait = isPortraitViewport();
+  window.addEventListener('resize', () => {
+    const nowP = isPortraitViewport();
+    if (nowP !== lastPortrait) {
+      lastPortrait = nowP;
+      render();
+    }
+  }, { signal });
 
   mountEl.addEventListener('v7:lang', render, { signal });
   sfx.playTapeClunk();

@@ -86,11 +86,11 @@ function renderBookPageOffscreen(pageSpec, {
   const textW = Math.max(80, pw - padLeft - padRight);
 
   const compact = pw < 210;
-  const kickerSize = compact ? 8.2 : 9.2;
-  const titleSize = compact ? 12.2 : 14.4;
-  const subSize = compact ? 10.2 : 11.4;
-  const bodySize = compact ? 10.4 : 12.0;
-  const folioSize = compact ? 9.2 : 10.2;
+  const kickerSize = 12.0;
+  const titleSize = compact ? 15.0 : 16.5;
+  const subSize = 13.0;
+  const bodySize = 14.0;
+  const folioSize = 12.0;
 
   let curY = padTop;
 
@@ -160,9 +160,9 @@ function renderBookPageOffscreen(pageSpec, {
   let linkRect = null;
   if (pageSpec?.url) {
     const lbl = linkLabel || (isZh ? '查阅全文' : 'Read full note');
-    g.font = `italic 600 ${compact ? 10 : 11.2}px "Newsreader", Georgia, serif`;
+    g.font = `italic 600 14px "Newsreader", Georgia, "Songti SC", serif`;
     g.fillStyle = '#1b4a56';
-    const ly = Math.min(ph - padBot - 16, curY + 18);
+    const ly = Math.min(ph - padBot - 16, curY + 20);
     const lw = Math.min(textW, g.measureText(lbl).width);
     g.fillText(lbl, padLeft, ly);
     g.strokeStyle = 'rgba(27, 74, 86, 0.45)';
@@ -175,9 +175,9 @@ function renderBookPageOffscreen(pageSpec, {
       url: pageSpec.url,
       label: lbl.replace(/\s*→$/, ''),
       x: padLeft - 4,
-      y: ly - 14,
-      w: lw + 10,
-      h: 22,
+      y: ly - 16,
+      w: lw + 12,
+      h: 26,
     };
   }
 
@@ -191,8 +191,8 @@ function renderBookPageOffscreen(pageSpec, {
 
   // 7. Quiet hand-inked sepia turn arrow in outer bottom margin when turnable (zero gesture words!)
   if (canTurn) {
-    const arrowLen = compact ? 11 : 13;
-    const headLen = compact ? 3.4 : 4.0;
+    const arrowLen = 13;
+    const headLen = 4.0;
     const ay = ph - padBot + 0.5;
     g.save();
     g.strokeStyle = '#563e2c';
@@ -318,17 +318,102 @@ export function mountCanvasBookSpread(bookRoot, {
     const ph = bh;
     if (!pageCache || pageCache.bw !== bw || pageCache.bh !== bh || pageCache.dpr !== dpr) {
       const fmtFolio = (n) => (isZh ? `${n}` : `p. ${n}`);
-      const staticSpreads = spreads.map((sp, idx) => ({
+
+      // Reflow raw spread pages by measuring actual wrapped lines at 14px so ZERO lines ever get cut off!
+      const mCanvas = document.createElement('canvas');
+      const mg = mCanvas.getContext('2d');
+      const compact = pw < 210;
+      const titleSize = compact ? 15.0 : 16.5;
+      const bodySize = 14.0;
+      const bodyLh = bodySize * 1.54;
+      const taperPad = perspectiveTaper ? pw * 0.085 : 0;
+      const padOuter = Math.round(pw * 0.115 + taperPad);
+      const padInner = Math.round(pw * 0.105);
+      const textW = Math.max(80, pw - padOuter - padInner);
+      const padTop = Math.round(ph * (perspectiveTaper ? 0.115 : 0.095));
+      const padBot = Math.round(ph * (perspectiveTaper ? 0.125 : 0.095));
+
+      const rawPages = [];
+      for (const sp of spreads) {
+        if (sp.left) rawPages.push(sp.left);
+        if (sp.right) rawPages.push(sp.right);
+      }
+
+      const reflowedPages = [];
+      for (const pg of rawPages) {
+        const langKey = isZh ? 'zh' : 'en';
+        const kicker = (pg?.kicker ? pg.kicker[langKey] : (pg?.date || '')).trim();
+        const heading = ((pg?.heading || pg?.title)?.[langKey] || '').trim();
+        const sub = (pg?.sub?.[langKey] || '').trim();
+        const body = (pg?.body?.[langKey] || '').trim();
+
+        let headerH = padTop;
+        if (kicker) {
+          mg.font = '700 12px ui-monospace, "SFMono-Regular", Menlo, monospace';
+          const kl = wrapTextLines(mg, kicker.toUpperCase(), textW).slice(0, 2);
+          headerH += kl.length * (12 * 1.15) + 6;
+        }
+        if (heading) {
+          mg.font = `700 ${titleSize}px "Newsreader", Georgia, "Songti SC", serif`;
+          const hl = wrapTextLines(mg, heading, textW).slice(0, 3);
+          headerH += hl.length * (titleSize * 1.26) + 12;
+        }
+        if (sub) {
+          mg.font = 'italic 500 13px "Newsreader", Georgia, serif';
+          const sl = wrapTextLines(mg, sub, textW).slice(0, 2);
+          headerH += sl.length * (13 * 1.34) + 4;
+        }
+
+        mg.font = `400 ${bodySize}px "Newsreader", Georgia, "Songti SC", serif`;
+        const allLines = body ? wrapTextLines(mg, body, textW) : [];
+        const maxBottomWithUrl = ph - padBot - (pg?.url ? 30 : 14);
+        const firstCap = Math.max(1, Math.floor((maxBottomWithUrl - headerH) / bodyLh));
+
+        if (allLines.length <= firstCap) {
+          reflowedPages.push(pg);
+        } else {
+          let offset = 0;
+          let chunkIdx = 0;
+          while (offset < allLines.length) {
+            const cap = chunkIdx === 0
+              ? firstCap
+              : Math.max(1, Math.floor((maxBottomWithUrl - padTop) / bodyLh));
+            const slice = allLines.slice(offset, offset + cap);
+            const isLast = offset + cap >= allLines.length;
+            const chunkBody = slice.join('\n');
+            reflowedPages.push({
+              kicker: chunkIdx === 0 ? pg.kicker : null,
+              heading: chunkIdx === 0 ? pg.heading : null,
+              title: chunkIdx === 0 ? pg.title : null,
+              sub: chunkIdx === 0 ? pg.sub : null,
+              body: { en: chunkBody, zh: chunkBody },
+              url: isLast ? pg.url : null,
+            });
+            offset += cap;
+            chunkIdx++;
+          }
+        }
+      }
+
+      if (reflowedPages.length % 2 === 1) {
+        reflowedPages.push({ kicker: null, heading: null, body: { en: '', zh: '' }, url: null });
+      }
+      const effectiveSpreads = [];
+      for (let i = 0; i < reflowedPages.length; i += 2) {
+        effectiveSpreads.push({ left: reflowedPages[i], right: reflowedPages[i + 1] });
+      }
+
+      const staticSpreads = effectiveSpreads.map((sp, idx) => ({
         left: renderBookPageOffscreen(sp.left, {
           pw, ph, dpr, side: 'left', folio: fmtFolio(idx * 2 + 1), isZh, linkLabel,
           canTurn: idx > 0, transparentBase: transparentStatic, ruled, perspectiveTaper,
         }),
         right: renderBookPageOffscreen(sp.right, {
           pw, ph, dpr, side: 'right', folio: fmtFolio(idx * 2 + 2), isZh, linkLabel,
-          canTurn: idx < spreads.length - 1, transparentBase: transparentStatic, ruled, perspectiveTaper,
+          canTurn: idx < effectiveSpreads.length - 1, transparentBase: transparentStatic, ruled, perspectiveTaper,
         }),
       }));
-      const opaqueSpreads = spreads.map((sp, idx) => ({
+      const opaqueSpreads = effectiveSpreads.map((sp, idx) => ({
         left: renderBookPageOffscreen(sp.left, {
           pw, ph, dpr, side: 'left', folio: fmtFolio(idx * 2 + 1), isZh, linkLabel,
           canTurn: false, transparentBase: false, ruled, perspectiveTaper,
@@ -338,21 +423,23 @@ export function mountCanvasBookSpread(bookRoot, {
           canTurn: false, transparentBase: false, ruled, perspectiveTaper,
         }),
       }));
-      pageCache = { bw, bh, pw, ph, dpr, staticSpreads, opaqueSpreads };
+      pageCache = { bw, bh, pw, ph, dpr, effectiveSpreads, staticSpreads, opaqueSpreads };
     }
     return pageCache;
   }
 
   function syncRestingDom() {
-    const k = clamp(getSpreadIdx(), 0, spreads.length - 1);
     const cache = ensureLayoutAndCache();
+    const eff = cache.effectiveSpreads;
+    const k = clamp(getSpreadIdx(), 0, eff.length - 1);
+    if (k !== getSpreadIdx()) setSpreadIdx(k);
     const cur = cache.staticSpreads[k];
-    const sp = spreads[k];
+    const sp = eff[k];
 
     folioLeftEl.textContent = isZh ? `第 ${k * 2 + 1} 页` : `p. ${k * 2 + 1}`;
     folioRightEl.textContent = isZh ? `第 ${k * 2 + 2} 页` : `p. ${k * 2 + 2}`;
     btnPrev.disabled = k <= 0;
-    btnNext.disabled = k >= spreads.length - 1;
+    btnNext.disabled = k >= eff.length - 1;
 
     // Expose accessible sr-only headings/text + clickable positioned links
     const lHead = ((sp.left?.heading || sp.left?.title)?.[isZh ? 'zh' : 'en'] || '').trim();
@@ -779,7 +866,7 @@ export function mountCanvasBookSpread(bookRoot, {
     ctx.setTransform(cache.dpr, 0, 0, cache.dpr, 0, 0);
 
     if (!curlState) {
-      const k = clamp(getSpreadIdx(), 0, spreads.length - 1);
+      const k = clamp(getSpreadIdx(), 0, cache.effectiveSpreads.length - 1);
       const y0 = ARCH_PAD_TOP;
       ctx.clearRect(0, 0, cache.bw, cache.bh + ARCH_PAD_TOP + ARCH_PAD_BOT);
       ctx.save();
@@ -837,9 +924,10 @@ export function mountCanvasBookSpread(bookRoot, {
 
   function animateTurn(dir, fromProgress = null) {
     if (busy) return;
+    const cache = ensureLayoutAndCache();
     const k = getSpreadIdx();
     const target = k + dir;
-    if (target < 0 || target >= spreads.length) return;
+    if (target < 0 || target >= cache.effectiveSpreads.length) return;
 
     if (reducedMotion) {
       sfx.playPageTurn();
@@ -913,11 +1001,12 @@ export function mountCanvasBookSpread(bookRoot, {
     const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
     const isTouch = e.pointerType === 'touch';
 
+    const maxSpread = ensureLayoutAndCache().effectiveSpreads.length - 1;
     let dir = 0;
     if (btn) {
       if (btn.disabled) return;
       dir = Number(btn.dataset.curlDir);
-    } else if (relX > (isTouch ? 0.52 : 0.68) && getSpreadIdx() < spreads.length - 1) {
+    } else if (relX > (isTouch ? 0.52 : 0.68) && getSpreadIdx() < maxSpread) {
       dir = 1;
     } else if (relX < (isTouch ? 0.48 : 0.32) && getSpreadIdx() > 0) {
       dir = -1;
@@ -943,7 +1032,7 @@ export function mountCanvasBookSpread(bookRoot, {
 
     const k = getSpreadIdx();
     const target = k + dragCtx.dir;
-    if (target < 0 || target >= spreads.length) {
+    if (target < 0 || target >= ensureLayoutAndCache().effectiveSpreads.length) {
       dragCtx = null;
       return;
     }
