@@ -8,7 +8,7 @@ permalink: "{{ locale.prefix }}/research/"
 section: research
 eleventyComputed:
   lang: "{{ locale.lang }}"
-  title: "{{ locale.research }}"
+  title: "{{ locale.research | safe }}"
 ---
 {% set ui = locale %}
 {% from 'papers.njk' import paperList %}

@@ -9,7 +9,7 @@ section: about
 pageClass: about-page
 eleventyComputed:
   lang: "{{ locale.lang }}"
-  title: "{{ locale.about }}"
+  title: "{{ locale.about | safe }}"
 ---
 {% set ui = locale %}
 {% if ui.prefix %}

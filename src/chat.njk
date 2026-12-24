@@ -8,7 +8,7 @@ permalink: "{{ locale.prefix }}/chat/"
 pageClass: chat-page
 eleventyComputed:
   lang: "{{ locale.lang }}"
-  title: "{{ locale.chat }}"
+  title: "{{ locale.chat | safe }}"
 ---
 {% set ui = locale %}
 <div class="comic-page"><a class="comic-back" href="{{ ui.prefix }}/">← {{ '回到网站' if ui.prefix else 'Back to the website' }}</a>

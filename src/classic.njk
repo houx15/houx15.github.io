@@ -8,8 +8,8 @@ permalink: "{{ locale.prefix }}/classic/"
 pageClass: home-page
 eleventyComputed:
   lang: "{{ locale.lang }}"
-  title: "{{ '简洁概览' if locale.prefix else 'Classic Overview' }}"
-  description: "{{ locale.heroText }}"
+  title: "{{ ('简洁概览' if locale.prefix else 'Classic Overview') | safe }}"
+  description: "{{ locale.heroText | safe }}"
 ---
 {% set ui = locale %}
 <link rel="stylesheet" href="/assets/home-profile.css?v={{ stylesheetVersion }}">

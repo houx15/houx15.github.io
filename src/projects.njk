@@ -8,7 +8,7 @@ permalink: "{{ locale.prefix }}/projects/"
 section: projects
 eleventyComputed:
   lang: "{{ locale.lang }}"
-  title: "{{ locale.projects }}"
+  title: "{{ locale.projects | safe }}"
 ---
 {% set ui = locale %}
 {% from 'product-gallery.njk' import productCard %}

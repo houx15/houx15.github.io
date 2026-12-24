@@ -8,7 +8,7 @@ permalink: "{{ locale.prefix }}/blog/"
 section: writing
 eleventyComputed:
   lang: "{{ locale.lang }}"
-  title: "{{ locale.writing }}"
+  title: "{{ locale.writing | safe }}"
 ---
 {% set ui = locale %}
 {% include 'writing-list.njk' %}

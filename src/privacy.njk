@@ -7,7 +7,7 @@ pagination:
 permalink: "{{ locale.prefix }}/privacy/"
 eleventyComputed:
   lang: "{{ locale.lang }}"
-  title: "{{ 'AI 助手与对话数据' if locale.prefix else 'AI assistant and conversation data' }}"
+  title: "{{ ('AI 助手与对话数据' if locale.prefix else 'AI assistant and conversation data') | safe }}"
 ---
 {% set ui = locale %}
 <header class="page-heading"><h1>{{ 'AI 助手与对话数据' if ui.prefix else 'AI assistant and conversation data' }}</h1></header>
