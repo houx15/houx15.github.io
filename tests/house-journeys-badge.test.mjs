@@ -900,15 +900,20 @@ test('Repair 1: china-provinces-geo.js uses Natural Earth Public Domain Admin-1 
   }
 });
 
-test('Shared reader rule: review-hub is listed in one shared module rather than hardcoded in base.njk and entry.njk', async () => {
+test('Shared reader rule: every entry kind and page route resolves through one Table of Kinds without hardcoded page slugs in templates', async () => {
   const baseRaw = await fs.readFile(path.join(ROOT, 'src/_includes/base.njk'), 'utf8');
   const entryRaw = await fs.readFile(path.join(ROOT, 'src/entry.njk'), 'utf8');
   assert.equal(baseRaw.includes('review-hub'), false, 'base.njk must not hardcode review-hub');
   assert.equal(entryRaw.includes('review-hub'), false, 'entry.njk must not hardcode review-hub');
 
   const readerMod = await import('../src/_data/houseReader.js');
-  assert.equal(readerMod.isHouseReaderEntry({ type: 'blog', slug: 'review-hub' }), true);
-  assert.equal(readerMod.isHouseReaderEntry({ type: 'notes', slug: 'other' }), false);
+  assert.equal(readerMod.resolveEntryReaderConfig({ type: 'blog', slug: 'review-hub' })?.kind, 'desk');
+  assert.equal(readerMod.resolveEntryReaderConfig({ type: 'blog', slug: 'time', category: 'personal' })?.kind, 'journal');
+  assert.equal(readerMod.resolveEntryReaderConfig({ type: 'notes', slug: 'note-a' })?.kind, 'notes');
+  assert.equal(readerMod.resolveEntryReaderConfig({ type: 'projects', slug: 'mind-imprint' })?.kind, 'projects');
+  assert.equal(readerMod.resolvePageReaderConfig({ pageUrl: '/research/', section: 'research' })?.kind, 'papers');
+  assert.equal(readerMod.resolvePageReaderConfig({ pageUrl: '/about/', section: 'about' })?.backHash, '#badge?back=1');
+  assert.equal(readerMod.resolvePageReaderConfig({ pageUrl: '/chat/', pageClass: 'chat-page' })?.kind, 'chat');
 });
 
 test('Repair 2: article translation button on /blog/review-hub/ translates title, summary, prose, and both TOCs, and handles original, cancel, and error', { timeout: 90000 }, async (t) => {
@@ -1655,6 +1660,154 @@ test('Personal writing journal & desk note-pad companion: category-driven split,
     assert.ok(layout.lBg >= 0.35 && layout.lBg <= 0.78, `Evening lamp sheet must be dimmed warm paper (not a black panel), got luminance ${layout.lBg.toFixed(3)}`);
     assert.ok(layout.contrast >= 4.5, `Evening lamp prose contrast must be >= 4.5:1, got ${layout.contrast.toFixed(2)}:1`);
     assert.ok(layout.lPadBg >= 0.35 && layout.padContrast >= 4.5, `Evening lamp companion note pad must also be warm paper with >= 4.5:1 contrast`);
+  }
+
+  assert.deepEqual(errors, []);
+});
+
+test('Part D: All site pages resolve through Table of Kinds with single-object colophon, zero cards on lists, paired locale switches, and clean mobile byline wrapping', async (t) => {
+  const http = await import('node:http');
+  const { chromium } = await import('playwright');
+  const siteDir = await getBuiltSiteDir();
+  const MIME = {
+    '.html': 'text/html; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.js': 'application/javascript; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.webp': 'image/webp',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.svg': 'image/svg+xml',
+    '.woff2': 'font/woff2',
+  };
+  const srv = http.createServer(async (req, res) => {
+    try {
+      const u = new URL(req.url, 'http://127.0.0.1');
+      let rel = decodeURIComponent(u.pathname);
+      if (rel.endsWith('/')) rel += 'index.html';
+      const fp = path.resolve(siteDir, '.' + rel);
+      if (!fp.startsWith(siteDir)) { res.writeHead(403).end(); return; }
+      const buf = await fs.readFile(fp);
+      res.writeHead(200, { 'content-type': MIME[path.extname(fp).toLowerCase()] || 'application/octet-stream' });
+      res.end(buf);
+    } catch {
+      res.writeHead(404).end('Not found');
+    }
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const port = srv.address().port;
+  t.after(() => srv.close());
+
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  await ctx.route('https://**', (route) => route.abort());
+  t.after(() => ctx.close());
+
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  // 1. All 6 reader kinds render their painted surface, single-object bottom colophon, and exact way-back hash
+  const kindExpectations = [
+    ['/blog/review-hub/?ui=en', 'desk', 'station-articles-desk.webp', '/#desk?line=review-hub', 2],
+    ['/blog/this-is-how-i-learn-about-time/?ui=en', 'journal', 'journal-bench-backdrop.webp', '/#journal?line=this-is-how-i-learn-about-time', 2],
+    ['/notes/mass-multi-agent-self-supervision/?ui=en', 'notes', 'station-bookshelf.webp', '/#notes/mass-multi-agent-self-supervision', 2],
+    ['/research/', 'papers', 'station-papers-cabinet.webp', '/#papers', 2],
+    ['/projects/mind-imprint/', 'projects', 'station-workshop-bench.webp', '/#projects/learning-apps/mind-imprint', 2],
+    ['/about/', 'desk', 'station-articles-desk.webp', '/#badge?back=1', 2],
+    ['/404.html', 'desk', 'station-articles-desk.webp', '/#study', 2],
+  ];
+
+  for (const [route, expectedKind, expectedArt, expectedBackHref, expectedColophonLinks] of kindExpectations) {
+    await page.goto(`http://127.0.0.1:${port}${route}`, { waitUntil: 'load' });
+    const info = await page.evaluate(() => ({
+      isReader: document.body.classList.contains('house-desk-reader'),
+      kind: document.body.dataset.houseKind,
+      style: document.body.getAttribute('style') || '',
+      backHref: document.getElementById('house-back-desk')?.getAttribute('href'),
+      colophonLinks: [...document.querySelectorAll('.house-manuscript-colophon .house-colophon-nav a')].map((a) => a.getAttribute('href')),
+      hasLegacyHeader: Boolean(document.querySelector('body > header.site-header')),
+    }));
+    assert.equal(info.isReader, true, `${route} must render inside house-desk-reader`);
+    assert.equal(info.hasLegacyHeader, false, `${route} must never render the old outer site-header`);
+    assert.equal(info.kind, expectedKind, `${route} kind mismatch`);
+    assert.ok(info.style.includes(expectedArt), `${route} must use painted backdrop ${expectedArt}`);
+    assert.equal(info.backHref, expectedBackHref, `${route} back button must target ${expectedBackHref}`);
+    assert.equal(info.colophonLinks.length, expectedColophonLinks, `${route} colophon must keep only object way-back + privacy link (got ${JSON.stringify(info.colophonLinks)})`);
+    assert.equal(info.colophonLinks[0], expectedBackHref, `${route} colophon way-back must match object hash`);
+  }
+
+  // 2. Bilingual paired project entries switch cleanly between /projects/<slug>/ and /zh/projects/<slug>/
+  await page.goto(`http://127.0.0.1:${port}/projects/mind-imprint/`, { waitUntil: 'load' });
+  const enPair = await page.evaluate(() => {
+    const sw = document.getElementById('language-switch');
+    return { text: sw?.textContent?.trim(), href: sw?.getAttribute('href'), hreflang: sw?.getAttribute('hreflang') };
+  });
+  assert.deepEqual(enPair, { text: '中', href: '/zh/projects/mind-imprint/', hreflang: 'zh-CN' });
+
+  await page.click('#language-switch');
+  await page.waitForURL(`**/zh/projects/mind-imprint/`);
+  const zhPair = await page.evaluate(() => {
+    const sw = document.getElementById('language-switch');
+    return { text: sw?.textContent?.trim(), href: sw?.getAttribute('href'), hreflang: sw?.getAttribute('hreflang') };
+  });
+  assert.deepEqual(zhPair, { text: 'EN', href: '/projects/mind-imprint/', hreflang: 'en' });
+
+  // 3. List pages show zero visual cards while keeping search and tag filters live
+  for (const listRoute of ['/projects/', '/writing/', '/writing/personal/', '/notes/', '/research/']) {
+    await page.goto(`http://127.0.0.1:${port}${listRoute}`, { waitUntil: 'load' });
+    const visibleCards = await page.evaluate(() => {
+      const thumbs = [...document.querySelectorAll('.product-cover, .essay-list-image')];
+      return thumbs.filter((el) => getComputedStyle(el).display !== 'none').length;
+    });
+    assert.equal(visibleCards, 0, `${listRoute} must display zero card thumbnails`);
+  }
+
+  // 4. /about/ omits badge-repeated identity and heroText lines while keeping CV PDFs and timeline; /chat/ omits redundant companion dialog trigger
+  const locales = (await import('../src/_data/locales.js')).default;
+  await page.goto(`http://127.0.0.1:${port}/about/`, { waitUntil: 'load' });
+  const aboutCheck = await page.evaluate((enLocale) => ({
+    hasProfileIdentity: Boolean(document.querySelector('.profile-identity')),
+    mainText: document.querySelector('main')?.textContent || '',
+    hasHeroText: (document.querySelector('main')?.textContent || '').includes(enLocale.heroText),
+    pdfLinks: document.querySelectorAll('.resume-links a[href$=".pdf"]').length,
+    groups: document.querySelectorAll('.biography-group').length,
+  }), locales[0]);
+  assert.equal(aboutCheck.hasProfileIdentity, false, '/about/ must not repeat the badge front identity line');
+  assert.equal(aboutCheck.hasHeroText, false, '/about/ must not repeat the badge back heroText paragraph');
+  assert.equal(aboutCheck.pdfLinks, 2);
+  assert.equal(aboutCheck.groups, 3);
+
+  await page.goto(`http://127.0.0.1:${port}/chat/`, { waitUntil: 'load' });
+  assert.equal(await page.locator('#house-companion-btn').count(), 0, '/chat/ must not render a duplicate companion dialog button');
+  assert.equal(await page.locator('[data-companion-form]').count(), 1, '/chat/ must preserve full companion chat form');
+
+  // 5. Wrapped .house-article-byline at 390x844 and 320x800 never begins a new row with "·" and never overflows horizontally
+  for (const [w, h] of [[390, 844], [320, 800]]) {
+    await page.setViewportSize({ width: w, height: h });
+    for (const r of ['/zh/projects/mind-imprint/', '/blog/ai-software-entry-level-evidence/?ui=zh']) {
+      await page.goto(`http://127.0.0.1:${port}${r}`, { waitUntil: 'load' });
+      const check = await page.evaluate(() => {
+        const overflow = document.documentElement.scrollWidth - window.innerWidth;
+        const byline = document.querySelector('.house-article-byline');
+        const items = byline ? [...byline.children].filter((el) => el.offsetParent !== null) : [];
+        let prevTop = null;
+        const bad = [];
+        for (const el of items) {
+          const top = Math.round(el.getBoundingClientRect().top);
+          const isRowStart = prevTop === null || top > prevTop + 4;
+          const before = getComputedStyle(el, '::before').content;
+          if (isRowStart && before && before !== 'none' && before !== 'normal') {
+            bad.push({ text: el.textContent.trim(), before });
+          }
+          prevTop = top;
+        }
+        return { overflow, bad };
+      });
+      assert.ok(check.overflow <= 1, `No horizontal overflow allowed on ${r} at ${w}x${h} (got +${check.overflow}px)`);
+      assert.deepEqual(check.bad, [], `No wrapped byline row may start with middot on ${r} at ${w}x${h}`);
+    }
   }
 
   assert.deepEqual(errors, []);

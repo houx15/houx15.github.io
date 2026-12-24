@@ -170,8 +170,29 @@ function initHouseDeskReader() {
           : 'Machine translation, not reviewed by the author. Code, equations and images remain unchanged. You can return to the original and continue chatting with the AI.';
       }
     }
+    syncBylineWrapDots();
   }
+
+  function syncBylineWrapDots() {
+    document.querySelectorAll('.house-article-byline').forEach((byline) => {
+      const items = [...byline.children].filter((el) => el.offsetParent !== null);
+      items.forEach((el) => el.classList.remove('is-row-start'));
+      let prevTop = null;
+      items.forEach((el, idx) => {
+        const top = Math.round(el.getBoundingClientRect().top);
+        if (idx === 0 || (prevTop !== null && top > prevTop + 4)) {
+          el.classList.add('is-row-start');
+          prevTop = Math.round(el.getBoundingClientRect().top);
+        } else {
+          prevTop = top;
+        }
+      });
+    });
+  }
+
   applyUiLang(uiLang);
+  window.addEventListener('resize', syncBylineWrapDots, { passive: true });
+  document.fonts?.ready?.then?.(syncBylineWrapDots);
 
   langBtn?.addEventListener('click', (e) => {
     const next = uiLang === 'zh' ? 'en' : 'zh';

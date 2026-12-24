@@ -13,7 +13,8 @@ eleventyComputed:
   pageClass: "reading-page{{ ' personal-essay' if entry.type == 'blog' and entry.category == 'personal' else '' }}"
 article: true
 ---
-{% set ui = locales[1] if (page.url | isChinese) or entry.lang == 'zh-CN' else locales[0] %}
+{% set readerCfg = entry.readerConfig %}
+{% set ui = (locales[1] if (page.url | isChinese) else locales[0]) if (readerCfg and readerCfg.hasLocalePair) else (locales[1] if (page.url | isChinese) or entry.lang == 'zh-CN' else locales[0]) %}
 {% set personalWriting = entry.category == 'personal' and entry.type != 'projects' %}
 {% set listing = 'writing/personal' if personalWriting else ('projects' if entry.type == 'projects' else 'writing') %}
 {% set listingLabel = ('个人随笔' if ui.prefix else 'Personal writing') if personalWriting else (ui.projects if entry.type == 'projects' else ui.writing) %}
@@ -21,7 +22,6 @@ article: true
 {% set articleTags %}
 {% if listing == 'writing' or entry.tags.length %}<ul class="article-tags" aria-label="{{ '主题' if ui.prefix else 'Topics' }}">{% if listing == 'writing' %}<li><a href="{{ ui.prefix }}/writing/?type={{ writingCategory }}">{% if writingCategory == 'ideas' %}{{ '想法' if ui.prefix else 'Ideas' }}{% elif writingCategory == 'findings' %}{{ '发现' if ui.prefix else 'Findings' }}{% else %}{{ '笔记' if ui.prefix else 'Notes' }}{% endif %}</a></li>{% endif %}{% for tag in entry.tags %}<li><a href="{{ ui.prefix }}/{{ listing }}/?tag={{ tag | urlencode }}">{{ tag }}</a></li>{% endfor %}</ul>{% endif %}
 {% endset %}
-{% set readerCfg = entry.readerConfig %}
 {% set isHouseDeskReader = true if readerCfg else false %}
 {% if isHouseDeskReader %}
 {% set listingHrefEn = '/' + listing + '/' %}
@@ -127,11 +127,10 @@ article: true
     {% if entry.relatedReport %}<p class="related-reading"><a href="{{ ui.prefix }}{{ entry.relatedReport }}" data-href-en="{{ entry.relatedReport }}" data-href-zh="/zh{{ entry.relatedReport }}" data-i18n-en="{{ locales[0].relatedNote }}" data-i18n-zh="{{ locales[1].relatedNote }}">{{ ui.relatedNote }}</a></p>{% endif %}
     {% if entry.assistantTopic %}<p class="related-reading"><a href="{{ ui.prefix }}/chat/#topic={{ entry.assistantTopic }}" data-href-en="/chat/#topic={{ entry.assistantTopic }}" data-href-zh="/zh/chat/#topic={{ entry.assistantTopic }}" data-i18n-en="{{ locales[0].askProject }}" data-i18n-zh="{{ locales[1].askProject }}">{{ ui.askProject }}</a></p>{% endif %}
 
+    {% if personalWriting %}<a class="back-link" href="{{ ui.prefix }}/{{ listing }}/" hidden>{{ listingLabel }}</a>{% endif %}
     <footer class="house-manuscript-colophon site-footer">
       <nav class="house-colophon-nav" aria-label="{{ '文末导航' if ui.prefix else 'Article footer navigation' }}" data-aria-en="Article footer navigation" data-aria-zh="文末导航">
         <a href="{{ ui.prefix }}/" data-desk-link data-i18n-en="{{ readerCfg.returnLabel.en }}" data-i18n-zh="{{ readerCfg.returnLabel.zh }}">{{ readerCfg.returnLabel.zh if ui.prefix else readerCfg.returnLabel.en }}</a>
-        <a href="{{ ui.prefix }}/" data-house-link data-i18n-en="Enter the House" data-i18n-zh="进入手绘小屋">{{ '进入手绘小屋' if ui.prefix else 'Enter the House' }}</a>
-        <a{% if personalWriting %} class="back-link"{% endif %} href="{{ ui.prefix }}/{{ listing }}/" data-listing-link data-href-en="{{ listingHrefEn }}" data-href-zh="{{ listingHrefZh }}" data-i18n-en="{{ 'All personal writing' if personalWriting else listingEn }}" data-i18n-zh="{{ '全部随笔' if personalWriting else listingZh }}">{{ ('全部随笔' if ui.prefix else 'All personal writing') if personalWriting else listingLabel }}</a>
         <a class="privacy-link" href="{{ ui.prefix }}/privacy/" data-privacy-open data-href-en="/privacy/" data-href-zh="/zh/privacy/" data-i18n-en="Privacy policy" data-i18n-zh="隐私条款">{{ '隐私条款' if ui.prefix else 'Privacy policy' }}</a>
       </nav>
       <span class="house-colophon-copy">© {{ year }} {{ entry.author or ui.name }}</span>

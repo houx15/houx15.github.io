@@ -1,6 +1,6 @@
-{% set ui = locales[1] if lang == 'zh-CN' or (page.url | isChinese) else locales[0] %}
-{% set pageName = entry.author if article and entry.author else ui.name %}
 {% set readerCfg = entry.readerConfig if (article and entry and entry.readerConfig) else houseReader.resolvePageReaderConfig({ pageUrl: page.url, article: article, entry: entry, section: section, pageClass: pageClass, personalWriting: personalWriting }) %}
+{% set ui = (locales[1] if (page.url | isChinese) else locales[0]) if (readerCfg and readerCfg.hasLocalePair) else (locales[1] if lang == 'zh-CN' or (page.url | isChinese) else locales[0]) %}
+{% set pageName = entry.author if article and entry.author else ui.name %}
 {% set isHouseDeskReader = true if readerCfg else false %}
 <!doctype html>
 <html lang="{{ lang or ui.lang }}">
@@ -41,6 +41,7 @@
   </div>
   <div class="house-desk-hud-right">
     <a class="house-brass-medallion" id="language-switch" href="{{ page.url | switchLanguage(entries, ui.lang) }}" hreflang="{{ 'en' if ui.prefix else 'zh-CN' }}" lang="{{ 'en' if ui.prefix else 'zh-CN' }}" aria-label="{{ ui.languageLabel }}">{{ 'EN' if ui.prefix else '中' }}</a>
+    {% if pageClass != 'chat-page' %}
     <button type="button" class="house-brass-medallion" id="house-companion-btn" hidden
       data-companion-open data-companion-still aria-haspopup="dialog" aria-controls="companion-dialog" aria-expanded="false"
       aria-label="{{ '打开团子的纸页，一起读' if ui.prefix or lang == 'zh-CN' else 'Open the guide’s page and read together' }}"
@@ -53,6 +54,7 @@
       </svg>
       <span class="sr-only">{{ '一起读？' if ui.prefix or lang == 'zh-CN' else 'Read together?' }}</span>
     </button>
+    {% endif %}
     <button type="button" class="house-brass-medallion" id="house-lamp-btn" hidden aria-pressed="false"
       aria-label="{{ '台灯夜间阅读' if ui.prefix else 'Evening desk lamp' }}"
       data-aria-en="Evening desk lamp"
@@ -66,8 +68,47 @@
     </button>
   </div>
   <main id="main" tabindex="-1">
-    {% if preview %}<p class="preview-notice">{{ ui.preview }}</p>{% endif %}
-    {{ content | safe }}
+    {% if article or pageClass == 'chat-page' %}
+      {% if preview %}<p class="preview-notice">{{ ui.preview }}</p>{% endif %}
+      {{ content | safe }}
+    {% else %}
+      {% set isJournalPage = (readerCfg.kind == 'journal') %}
+      <div class="house-desk-layout is-no-toc house-page-sheet-layout{% if isJournalPage %} is-journal-book-layout{% endif %}">
+        {% if isJournalPage %}
+        <div class="house-journal-book">
+          <div class="house-journal-cap house-journal-cap--top" aria-hidden="true"></div>
+          <div class="house-journal-mid" data-tile-ratio="0.566576">
+        {% endif %}
+        <div class="house-desk-manuscript house-page-manuscript{% if isJournalPage %} house-journal-manuscript{% endif %}">
+          <header class="house-folio-bar site-header">
+            <nav class="house-folio-crumbs" aria-label="{{ '位置导航' if ui.prefix else 'Breadcrumb' }}" data-aria-en="Breadcrumb" data-aria-zh="位置导航">
+              <a class="house-folio-crumb" href="{{ ui.prefix }}/" data-desk-link data-i18n-en="{{ readerCfg.objectLabel.en }}" data-i18n-zh="{{ readerCfg.objectLabel.zh }}">{{ readerCfg.objectLabel.zh if ui.prefix else readerCfg.objectLabel.en }}</a>
+              {% if section == 'writing' and not personalWriting %}
+              <span class="house-folio-sep" aria-hidden="true">·</span>
+              <a class="house-folio-crumb" href="{{ ui.prefix }}/writing/">{{ ui.writing }}</a>
+              {% elif not personalWriting %}
+              <span class="house-folio-sep" aria-hidden="true">·</span>
+              <a class="house-folio-crumb site-name" href="{{ ui.prefix }}/" data-house-root-link>{{ pageName }}</a>
+              {% endif %}
+            </nav>
+          </header>
+          {% if preview %}<p class="preview-notice">{{ ui.preview }}</p>{% endif %}
+          {{ content | safe }}
+          <footer class="house-manuscript-colophon site-footer">
+            <nav class="house-colophon-nav" aria-label="{{ '页脚导航' if ui.prefix else 'Page footer navigation' }}">
+              <a href="{{ ui.prefix }}/" data-desk-link data-i18n-en="{{ readerCfg.returnLabel.en }}" data-i18n-zh="{{ readerCfg.returnLabel.zh }}">{{ readerCfg.returnLabel.zh if ui.prefix else readerCfg.returnLabel.en }}</a>
+              <a class="privacy-link" href="{{ ui.prefix }}/privacy/" data-privacy-open>{{ '隐私条款' if ui.prefix else 'Privacy policy' }}</a>
+            </nav>
+            <span class="house-colophon-copy">© {{ year }} {{ pageName }}</span>
+          </footer>
+        </div>
+        {% if isJournalPage %}
+          </div>
+          <div class="house-journal-cap house-journal-cap--bottom" aria-hidden="true"></div>
+        </div>
+        {% endif %}
+      </div>
+    {% endif %}
   </main>
   <dialog class="privacy-dialog" id="privacy-dialog" aria-labelledby="privacy-dialog-title"><div class="privacy-dialog-header"><h2 id="privacy-dialog-title">{{ 'AI 助手与对话数据' if ui.prefix else 'AI assistant and conversation data' }}</h2><button type="button" data-privacy-close aria-label="{{ '关闭说明' if ui.prefix else 'Close notice' }}">×</button></div><div class="prose privacy-dialog-content">{% include 'assistant-privacy.njk' %}</div></dialog>
   {% if pageClass != 'chat-page' %}

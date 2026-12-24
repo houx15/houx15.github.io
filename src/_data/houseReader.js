@@ -82,9 +82,8 @@ export const HOUSE_READER_KINDS = Object.freeze({
   },
 });
 
-// Phase 2a enables review-hub + all personal-category essays (by category rule);
-// Phase 2b sets ENABLE_ALL_HOUSE_PAGES = true so every page on the site uses the table of kinds.
-export const ENABLE_ALL_HOUSE_PAGES = false;
+// All entry kinds and page routes on the site resolve through the unified Table of Kinds.
+export const ENABLE_ALL_HOUSE_PAGES = true;
 
 export const HOUSE_READER_ENTRIES = [
   'blog/review-hub',
