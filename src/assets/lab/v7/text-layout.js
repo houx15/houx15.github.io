@@ -167,83 +167,108 @@ export function paginateFullSentences(text, firstMaxChars, nextMaxChars = firstM
   return leaves.length > 0 ? leaves : [clean];
 }
 
-// Live DOM-measured prose paginator:
-// packs complete sentences onto each page while fitsFn(candidateText, pageIndex) returns true.
-// If a single extraordinarily long sentence exceeds an entire empty page, splits that sentence
-// strictly on word / kinsoku boundaries (never mid-word).
+export function tokenizeFlowTokens(text) {
+  const clean = String(text || '').replace(/\r\n/g, '\n').trim();
+  if (!clean) return [];
+  const rawParas = clean.split(/\n{2,}/);
+  const tokens = [];
+
+  for (let pIdx = 0; pIdx < rawParas.length; pIdx++) {
+    const para = rawParas[pIdx].trim();
+    if (!para) continue;
+    if (tokens.length > 0) {
+      tokens.push('\n\n');
+    }
+    const lines = para.split('\n');
+    for (let lIdx = 0; lIdx < lines.length; lIdx++) {
+      const ln = lines[lIdx].trim();
+      if (!ln) continue;
+      if (lIdx > 0) {
+        tokens.push('\n');
+      }
+      const units = tokenizeKinsokuUnits(ln);
+      for (const u of units) {
+        tokens.push(u);
+      }
+    }
+  }
+  return tokens;
+}
+
+function joinFlowSlice(tokens, start, end) {
+  let s = start;
+  let e = end;
+  while (s < e && (tokens[s] === ' ' || tokens[s] === '\n' || tokens[s] === '\n\n')) s++;
+  while (e > s && (tokens[e - 1] === ' ' || tokens[e - 1] === '\n' || tokens[e - 1] === '\n\n')) e--;
+  if (s >= e) return '';
+  return tokens.slice(s, e).join('');
+}
+
+// Live DOM-measured line-by-line prose paginator:
+// Flows text line by line down to the footer across every sheet (a sentence may continue onto the
+// next sheet, never breaking mid-word in English and preserving CJK kinsoku punctuation & author
+// poem line breaks), so every non-final sheet has at most <= 1 free line above the footer.
 export function paginateProseByDomMeasurement(text, fitsFn) {
   const clean = String(text || '').trim();
   if (!clean) return [''];
   if (fitsFn(clean, 0)) return [clean];
 
-  const queue = splitIntoAtomicSentences(clean);
+  const tokens = tokenizeFlowTokens(clean);
+  if (tokens.length === 0) return [''];
+
   const pages = [];
-  let cur = '';
+  let cursor = 0;
 
-  while (queue.length > 0) {
+  while (cursor < tokens.length) {
+    while (
+      cursor < tokens.length
+      && (tokens[cursor] === ' ' || tokens[cursor] === '\n' || tokens[cursor] === '\n\n')
+    ) {
+      cursor++;
+    }
+    if (cursor >= tokens.length) break;
+
     const pageIdx = pages.length;
-    const nextUnit = queue[0];
-    const joiner = !cur
-      ? ''
-      : (nextUnit.sepBefore === '\n\n'
-          ? '\n\n'
-          : nextUnit.sepBefore === '\n'
-            ? '\n'
-            : (/[\u3000-\u303f\uff00-\uffef\u4e00-\u9fff]$/.test(cur) ? '' : ' '));
-    const candidate = cur ? `${cur}${joiner}${nextUnit.text}` : nextUnit.text;
-
-    if (fitsFn(candidate, pageIdx)) {
-      cur = candidate;
-      queue.shift();
-      continue;
+    const allRemaining = joinFlowSlice(tokens, cursor, tokens.length);
+    if (!allRemaining) break;
+    if (fitsFn(allRemaining, pageIdx)) {
+      pages.push(allRemaining);
+      break;
     }
 
-    if (cur) {
-      pages.push(cur);
-      cur = '';
-      continue;
-    }
-
-    // Single sentence exceeds an empty page (or page 0 header leaves no room for a line of prose)
-    const tokens = tokenizeKinsokuUnits(nextUnit.text);
-    let firstEnd = 1;
-    while (firstEnd < tokens.length && !tokens.slice(0, firstEnd).join('').trim()) {
+    let firstEnd = cursor + 1;
+    while (firstEnd < tokens.length && !joinFlowSlice(tokens, cursor, firstEnd)) {
       firstEnd++;
     }
-    const firstTokSample = tokens.slice(0, firstEnd).join('').trim();
-    if (pageIdx === 0 && firstTokSample && !fitsFn(firstTokSample, 0) && fitsFn('', 0)) {
+    const firstSample = joinFlowSlice(tokens, cursor, firstEnd);
+    if (pageIdx === 0 && firstSample && !fitsFn(firstSample, 0) && fitsFn('', 0)) {
       pages.push('');
       continue;
     }
 
-    queue.shift();
-    if (tokens.length <= 1) {
-      pages.push(nextUnit.text);
-      continue;
-    }
-
-    // Binary search largest non-whitespace token prefix that fits pageIdx
-    let lo = 1;
+    // Binary search the maximum token prefix [cursor .. mid) that fits on pageIdx
+    let lo = firstEnd;
     let hi = tokens.length;
-    let best = 1;
+    let best = firstEnd;
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
-      const prefix = tokens.slice(0, mid).join('').trim();
-      if (!prefix || fitsFn(prefix, pageIdx)) {
-        best = Math.max(1, mid);
+      const sample = joinFlowSlice(tokens, cursor, mid);
+      if (!sample || fitsFn(sample, pageIdx)) {
+        best = Math.max(firstEnd, mid);
         lo = mid + 1;
       } else {
         hi = mid - 1;
       }
     }
-    const fitChunk = tokens.slice(0, best).join('').trim();
-    const restChunk = tokens.slice(best).join('').trim();
-    pages.push(fitChunk || nextUnit.text);
-    if (restChunk) {
-      queue.unshift({ text: restChunk, sepBefore: ' ' });
+
+    let chunk = joinFlowSlice(tokens, cursor, best);
+    if (!chunk) {
+      chunk = firstSample;
+      best = firstEnd;
     }
+    pages.push(chunk);
+    cursor = best;
   }
 
-  if (cur) pages.push(cur);
   return pages.length > 0 ? pages : [clean];
 }

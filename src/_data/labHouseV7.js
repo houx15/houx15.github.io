@@ -115,69 +115,65 @@ function buildNoteBookData(entry) {
   const $ = load(entry.html || '');
   $('figure, style, script, pre, table, [data-chart], sup.footnote-ref, section.footnotes').remove();
 
-  const sections = [];
+  const blocksEn = [];
+  const introParas = extractParagraphsFromHtml(entry.html, 3, 420);
+  const introEn = clipProseAtBoundary((introParas.join('\n\n') || entry.summary || '').trim(), 420);
+  if (introEn) blocksEn.push(introEn);
+
+  let totalLen = introEn.length;
   const h2s = $('h2').toArray();
-  if (h2s.length > 0) {
-    for (const h2 of h2s.slice(0, 5)) {
-      const heading = $(h2).text().replace(/\s+/g, ' ').trim();
-      const bodyParts = [];
-      let sib = h2.nextSibling;
-      while (sib) {
-        if (sib.type === 'tag' && sib.tagName === 'h2') break;
-        if (sib.type === 'tag' && (sib.tagName === 'p' || sib.tagName === 'ul' || sib.tagName === 'ol')) {
-          const t = $(sib).text().replace(/\s+/g, ' ').trim();
-          if (t) bodyParts.push(t);
-        }
-        sib = sib.nextSibling;
+  for (const h2 of h2s.slice(0, 5)) {
+    if (totalLen >= 920) break;
+    const heading = $(h2).text().replace(/\s+/g, ' ').trim();
+    const bodyParts = [];
+    let sib = h2.nextSibling;
+    while (sib) {
+      if (sib.type === 'tag' && sib.tagName === 'h2') break;
+      if (sib.type === 'tag' && (sib.tagName === 'p' || sib.tagName === 'ul' || sib.tagName === 'ol')) {
+        const t = $(sib).text().replace(/\s+/g, ' ').trim();
+        if (t) bodyParts.push(t);
       }
-      const joined = bodyParts.join(' ').trim();
-      if (heading && joined) {
-        sections.push({
-          heading,
-          body: clipProseAtBoundary(joined, 185),
-        });
+      sib = sib.nextSibling;
+    }
+    const joined = bodyParts.join(' ').trim();
+    if (heading && joined) {
+      const budget = Math.max(180, 960 - totalLen);
+      const clipped = clipProseAtBoundary(joined, budget);
+      if (clipped) {
+        blocksEn.push(`${heading} — ${clipped}`);
+        totalLen += heading.length + clipped.length + 3;
       }
     }
   }
 
-  const introParas = extractParagraphsFromHtml(entry.html, 2, 210);
-  const introText = clipProseAtBoundary((entry.summary || introParas.join(' ')).trim(), 210);
+  const fullEn = blocksEn.join('\n\n').trim() || clipProseAtBoundary(entry.summary || entry.title, 420);
+  const fullZh = entry.zh?.html
+    ? (() => {
+        const zhParas = extractParagraphsFromHtml(entry.zh.html, 5, 860, entry.zh.summary || fullEn);
+        return zhParas.join('\n\n').trim() || fullEn;
+      })()
+    : fullEn;
+
   const singlePages = [
     {
       kicker: { en: entry.date, zh: entry.date },
       heading: { en: entry.title, zh: entry.zh?.title || entry.title },
-      body: { en: introText, zh: clipProseAtBoundary(entry.zh?.summary || introText, 210) },
+      body: { en: fullEn, zh: fullZh },
       url: entry.url,
     },
   ];
 
-  for (let i = 0; i < sections.length && singlePages.length < 6; i++) {
-    singlePages.push({
-      kicker: null,
-      heading: { en: sections[i].heading, zh: sections[i].heading },
-      body: { en: sections[i].body, zh: sections[i].body },
-      url: i === sections.length - 1 || singlePages.length === 5 ? entry.url : null,
-    });
-  }
-
-  const spreadPages = singlePages.map((pg, idx) => ({
-    ...pg,
-    url: idx === singlePages.length - 1 ? entry.url : null,
-  }));
-
-  if (spreadPages.length % 2 === 1) {
-    spreadPages.push({
-      kicker: null,
-      heading: null,
-      body: { en: '', zh: '' },
-      url: null,
-    });
-  }
-
-  const spreads = [];
-  for (let i = 0; i < spreadPages.length; i += 2) {
-    spreads.push({ left: spreadPages[i], right: spreadPages[i + 1] });
-  }
+  const spreads = [
+    {
+      left: singlePages[0],
+      right: {
+        kicker: null,
+        heading: null,
+        body: { en: '', zh: '' },
+        url: null,
+      },
+    },
+  ];
   return { pages: singlePages, spreads };
 }
 
@@ -474,7 +470,7 @@ export default async function buildLabHouseV7(opts = {}) {
     'friends-polarization': { en: 'Polarization', zh: '网络感知极化' },
     'gender-norms': { en: 'Gender Norms', zh: '性别规范表征' },
     'gender-participation': { en: 'Weibo Gender', zh: '微博性别参与' },
-    'ai-superpowers': { en: 'US–China AI', zh: '中美AI竞争力' },
+    'ai-superpowers': { en: 'AI Race', zh: '中美AI竞争力' },
   };
 
   const workingPapers = rawPapers.working.map((p) => {
@@ -853,7 +849,7 @@ export default async function buildLabHouseV7(opts = {}) {
       artPortrait: '/assets/lab/v7/art/station-papers-cabinet-portrait.webp',
       artAltPortrait: '/assets/lab/v7/art/station-papers-lower-portrait.webp',
       box: { x: 0.415, y: 0.51, w: 0.082, h: 0.23 },
-      plate: { x: 0.4680, y: 0.5856, angle: -3.5, material: 'paper-drawer-ink', text: { en: 'Papers', zh: '研究论文' } },
+      plate: { x: 0.4676, y: 0.5848, angle: -3.5, cardWidthPct: 0.0258, material: 'paper-drawer-ink', text: { en: 'Papers', zh: '研究论文' } },
       shortTitle: { en: 'Papers', zh: '研究论文' },
       title: { en: 'Oak Filing Cabinet · Research Papers', zh: '橡木档案柜 · 学术论文' },
       returnLabel: { en: 'Back to Study', zh: '返回书房' },
@@ -890,7 +886,7 @@ export default async function buildLabHouseV7(opts = {}) {
       artSquare: '/assets/lab/v7/art/station-album-square.webp',
       artPortrait: '/assets/lab/v7/art/station-album-portrait.webp',
       box: { x: 0.712, y: 0.618, w: 0.082, h: 0.105 },
-      plate: { x: 0.7594, y: 0.6584, angle: -9.8, material: 'bookmark-ink', text: { en: 'About Me', zh: '关于我' } },
+      plate: { x: 0.7586, y: 0.6542, angle: -9.8, cardWidthPct: 0.0315, material: 'bookmark-ink', text: { en: 'About Me', zh: '关于我' } },
       shortTitle: { en: 'About Me', zh: '关于我' },
       title: { en: 'Personal Album · About Me', zh: '窗台个人册页 · 关于我' },
       returnLabel: { en: 'Back to Study', zh: '返回书房' },

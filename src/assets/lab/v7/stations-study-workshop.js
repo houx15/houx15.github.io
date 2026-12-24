@@ -7,7 +7,17 @@
 
 import { escapeHtml } from '../lab-common.js';
 import { mountCanvasBookSpread } from './book-curl-canvas.js';
-import { paginateProseByDomMeasurement, renderNoOrphanTitleHtml } from './text-layout.js';
+import { paginateProseByDomMeasurement, renderNoOrphanTitleHtml, tokenizeFlowTokens } from './text-layout.js';
+
+function fitSpanToMaxWidth(spanEl, maxPx, minFontPx = 6.8) {
+  if (!spanEl || !(maxPx > 8)) return;
+  spanEl.style.fontSize = '';
+  const rectW = Math.max(spanEl.getBoundingClientRect().width, spanEl.scrollWidth);
+  if (rectW <= maxPx) return;
+  const basePx = parseFloat(window.getComputedStyle(spanEl).fontSize) || 11;
+  const scaled = Math.max(minFontPx, Math.floor((basePx * (maxPx / rectW)) * 20) / 20);
+  spanEl.style.fontSize = `${scaled}px`;
+}
 
 function getStationLayoutMode(portraitMaxRatio = 0.72) {
   const w = window.innerWidth;
@@ -148,11 +158,18 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
       const fullBody = pg.body?.[langKey] || '';
 
       const setDom = (textSample, isFirstChunk) => {
-        const headHtml = langKey === 'zh' ? renderNoOrphanTitleHtml(headStr, escapeHtml) : escapeHtml(headStr);
+        const headHtml = renderNoOrphanTitleHtml(headStr, escapeHtml);
+        const proseHtml = textSample
+          ? textSample
+              .split(/\n{2,}/)
+              .filter(Boolean)
+              .map((p) => `<p class="v7-note-single-prose">${escapeHtml(p)}</p>`)
+              .join('')
+          : '';
         bodyEl.innerHTML = `
           ${isFirstChunk && kickerStr ? `<span class="v7-note-single-kicker">${escapeHtml(kickerStr)}</span>` : ''}
           ${isFirstChunk && headStr ? `<h2 class="v7-note-single-heading">${headHtml}</h2>` : ''}
-          ${textSample ? `<p class="v7-note-single-prose">${escapeHtml(textSample)}</p>` : ''}
+          ${proseHtml}
         `;
       };
 
@@ -244,12 +261,20 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
         if (pageCursor < 0) pageCursor = 0;
         const cur = measured[pageCursor];
         const curHead = cur.heading ? cur.heading[langKey] : '';
-        const curHeadHtml = isZh ? renderNoOrphanTitleHtml(curHead, escapeHtml) : escapeHtml(curHead);
+        const curHeadHtml = renderNoOrphanTitleHtml(curHead, escapeHtml);
+
+        const curProseHtml = cur.prose
+          ? cur.prose
+              .split(/\n{2,}/)
+              .filter(Boolean)
+              .map((p) => `<p class="v7-note-single-prose">${escapeHtml(p)}</p>`)
+              .join('')
+          : '';
 
         bodyEl.innerHTML = `
           ${cur.kicker ? `<span class="v7-note-single-kicker">${escapeHtml(cur.kicker[langKey])}</span>` : ''}
           ${curHead ? `<h2 class="v7-note-single-heading">${curHeadHtml}</h2>` : ''}
-          ${cur.prose ? `<p class="v7-note-single-prose">${escapeHtml(cur.prose)}</p>` : ''}
+          ${curProseHtml}
         `;
 
         if (measured.length <= 1) {
@@ -402,79 +427,97 @@ const FOLDERS_PER_DRAWER = 5;
 const PAPERS_COORDS = {
   desktop: {
     published: {
-      pubFrame: 'left:25.0%;top:53.7%;',
-      workFrame: 'left:25.0%;top:77.6%;',
+      pubFrame: 'left:25.07%;top:53.64%;',
+      pubCardW: 0.0595,
+      workFrame: 'left:25.15%;top:77.78%;',
+      workCardW: 0.0446,
       folderPager: 'left:40.2%;top:39.8%;',
+      earWidths: [0.105, 0.096, 0.091, 0.090, 0.082],
       tabs: [
-        'left:8.4%;top:40.8%;width:10.8%;min-height:44px;align-items:flex-start;padding-top:3px;',
+        'left:8.5%;top:40.8%;width:10.6%;min-height:44px;align-items:flex-start;padding-top:3px;',
         'left:9.6%;bottom:59.4%;width:9.8%;min-height:44px;align-items:flex-end;padding-bottom:3px;',
-        'left:20.0%;top:34.9%;transform:translateY(-50%);width:9.1%;min-height:44px;align-items:center;',
-        'left:30.2%;top:31.8%;width:9.2%;min-height:44px;align-items:flex-start;padding-top:1px;',
-        'left:29.9%;bottom:68.7%;width:8.5%;min-height:44px;align-items:flex-end;padding-bottom:1px;',
+        'left:20.1%;top:34.9%;transform:translateY(-50%);width:9.6%;min-height:44px;align-items:center;',
+        'left:30.2%;top:31.8%;width:9.0%;min-height:44px;align-items:flex-start;padding-top:1px;',
+        'left:30.1%;bottom:68.7%;width:8.3%;min-height:44px;align-items:flex-end;padding-bottom:1px;',
       ],
     },
     working: {
-      pubFrame: 'left:25.1%;top:34.4%;',
-      workFrame: 'left:25.0%;top:78.1%;',
+      pubFrame: 'left:25.15%;top:34.26%;',
+      pubCardW: 0.0521,
+      workFrame: 'left:25.07%;top:78.04%;',
+      workCardW: 0.0595,
       folderPager: 'left:40.2%;top:64.2%;',
+      earWidths: [0.105, 0.096, 0.091, 0.090, 0.082],
       tabs: [
-        'left:8.4%;top:65.2%;width:10.8%;min-height:44px;align-items:flex-start;padding-top:3px;',
+        'left:8.5%;top:65.2%;width:10.6%;min-height:44px;align-items:flex-start;padding-top:3px;',
         'left:9.6%;bottom:35.0%;width:9.8%;min-height:44px;align-items:flex-end;padding-bottom:3px;',
-        'left:20.0%;top:59.3%;transform:translateY(-50%);width:9.1%;min-height:44px;align-items:center;',
-        'left:30.2%;top:56.2%;width:9.2%;min-height:44px;align-items:flex-start;padding-top:1px;',
-        'left:29.9%;bottom:44.3%;width:8.5%;min-height:44px;align-items:flex-end;padding-bottom:1px;',
+        'left:20.1%;top:59.3%;transform:translateY(-50%);width:9.6%;min-height:44px;align-items:center;',
+        'left:30.2%;top:56.2%;width:9.0%;min-height:44px;align-items:flex-start;padding-top:1px;',
+        'left:30.1%;bottom:44.3%;width:8.3%;min-height:44px;align-items:flex-end;padding-bottom:1px;',
       ],
     },
   },
   square: {
     published: {
-      pubFrame: 'left:49.9%;top:36.2%;',
-      workFrame: 'left:49.9%;top:49.0%;',
+      pubFrame: 'left:49.94%;top:36.41%;',
+      pubCardW: 0.0775,
+      workFrame: 'left:49.94%;top:48.83%;',
+      workCardW: 0.0613,
       folderPager: 'right:max(14%,calc((100% - 100vw)*0.5 + 10px));top:33.6%;',
+      earWidths: [0.145, 0.132, 0.130, 0.125, 0.118],
       tabs: [
-        'left:26.6%;top:29.8%;width:15.2%;min-height:44px;align-items:flex-start;padding-top:3px;',
-        'left:27.8%;bottom:70.4%;width:14.0%;min-height:44px;align-items:flex-end;padding-bottom:3px;',
-        'left:43.2%;top:27.6%;transform:translateY(-50%);width:13.3%;min-height:44px;align-items:center;',
-        'left:57.8%;top:25.1%;width:12.8%;min-height:44px;align-items:flex-start;padding-top:3px;',
-        'left:57.4%;bottom:75.1%;width:12.2%;min-height:44px;align-items:flex-end;padding-bottom:2px;',
+        'left:27.2%;top:29.8%;width:14.6%;min-height:44px;align-items:flex-start;padding-top:3px;',
+        'left:28.8%;bottom:70.4%;width:13.4%;min-height:44px;align-items:flex-end;padding-bottom:3px;',
+        'left:43.2%;top:27.6%;transform:translateY(-50%);width:13.0%;min-height:44px;align-items:center;',
+        'left:56.6%;top:25.1%;width:12.6%;min-height:44px;align-items:flex-start;padding-top:3px;',
+        'left:56.4%;bottom:75.1%;width:12.0%;min-height:44px;align-items:flex-end;padding-bottom:2px;',
       ],
     },
     working: {
-      pubFrame: 'left:49.9%;top:26.2%;',
-      workFrame: 'left:49.9%;top:49.8%;',
+      pubFrame: 'left:49.77%;top:26.48%;',
+      pubCardW: 0.0741,
+      workFrame: 'left:49.83%;top:50.00%;',
+      workCardW: 0.0799,
       folderPager: 'right:max(14%,calc((100% - 100vw)*0.5 + 10px));top:47.0%;',
+      earWidths: [0.145, 0.132, 0.130, 0.125, 0.118],
       tabs: [
-        'left:26.6%;top:43.6%;width:15.2%;min-height:44px;align-items:flex-start;padding-top:3px;',
-        'left:27.8%;bottom:56.6%;width:14.0%;min-height:44px;align-items:flex-end;padding-bottom:3px;',
-        'left:43.2%;top:40.9%;transform:translateY(-50%);width:13.3%;min-height:44px;align-items:center;',
-        'left:57.8%;top:38.5%;width:12.8%;min-height:44px;align-items:flex-start;padding-top:3px;',
-        'left:57.4%;bottom:61.7%;width:12.2%;min-height:44px;align-items:flex-end;padding-bottom:2px;',
+        'left:27.2%;top:43.6%;width:14.6%;min-height:44px;align-items:flex-start;padding-top:3px;',
+        'left:28.8%;bottom:56.6%;width:13.4%;min-height:44px;align-items:flex-end;padding-bottom:3px;',
+        'left:43.2%;top:40.9%;transform:translateY(-50%);width:13.0%;min-height:44px;align-items:center;',
+        'left:56.6%;top:38.5%;width:12.6%;min-height:44px;align-items:flex-start;padding-top:3px;',
+        'left:56.4%;bottom:61.7%;width:12.0%;min-height:44px;align-items:flex-end;padding-bottom:2px;',
       ],
     },
   },
   portrait: {
     published: {
-      pubFrame: 'left:49.9%;top:30.3%;',
-      workFrame: 'left:49.9%;top:44.1%;',
+      pubFrame: 'left:50.13%;top:30.28%;',
+      pubCardW: 0.1164,
+      workFrame: 'left:50.13%;top:44.00%;',
+      workCardW: 0.0880,
       folderPager: 'right:max(8.5%,calc((100% - 100vw)*0.5 + 6px));top:27.2%;',
+      earWidths: [0.200, 0.188, 0.178, 0.174, 0.150],
       tabs: [
-        'left:17.2%;top:23.0%;width:20.6%;min-height:44px;align-items:flex-start;padding-top:2px;',
-        'left:18.6%;bottom:77.2%;width:19.4%;min-height:44px;align-items:flex-end;padding-bottom:2px;',
-        'left:39.8%;top:20.1%;transform:translateY(-50%);width:18.2%;min-height:44px;align-items:center;',
-        'left:59.2%;top:17.8%;width:18.6%;min-height:44px;align-items:flex-start;padding-top:2px;',
-        'left:58.4%;bottom:82.4%;width:18.2%;min-height:44px;align-items:flex-end;padding-bottom:2px;',
+        'left:17.4%;top:23.0%;width:20.2%;min-height:44px;align-items:flex-start;padding-top:2px;',
+        'left:19.2%;bottom:77.2%;width:19.0%;min-height:44px;align-items:flex-end;padding-bottom:2px;',
+        'left:41.0%;top:20.1%;transform:translateY(-50%);width:16.8%;min-height:44px;align-items:center;',
+        'left:60.0%;top:17.8%;width:17.4%;min-height:44px;align-items:flex-start;padding-top:2px;',
+        'left:58.2%;bottom:82.4%;width:15.2%;min-height:44px;align-items:flex-end;padding-bottom:2px;',
       ],
     },
     working: {
-      pubFrame: 'left:49.9%;top:19.4%;',
-      workFrame: 'left:49.9%;top:45.3%;',
+      pubFrame: 'left:49.93%;top:19.35%;',
+      pubCardW: 0.1071,
+      workFrame: 'left:50.13%;top:45.20%;',
+      workCardW: 0.1164,
       folderPager: 'right:max(8.5%,calc((100% - 100vw)*0.5 + 6px));top:41.8%;',
+      earWidths: [0.200, 0.188, 0.178, 0.174, 0.150],
       tabs: [
-        'left:17.0%;top:38.0%;width:20.6%;min-height:44px;align-items:flex-start;padding-top:2px;',
-        'left:18.6%;bottom:62.2%;width:19.4%;min-height:44px;align-items:flex-end;padding-bottom:2px;',
-        'left:39.8%;top:34.9%;transform:translateY(-50%);width:19.0%;min-height:44px;align-items:center;',
-        'left:60.0%;top:32.5%;width:18.6%;min-height:44px;align-items:flex-start;padding-top:2px;',
-        'left:59.8%;bottom:67.7%;width:17.8%;min-height:44px;align-items:flex-end;padding-bottom:2px;',
+        'left:17.2%;top:38.0%;width:20.4%;min-height:44px;align-items:flex-start;padding-top:2px;',
+        'left:19.2%;bottom:62.2%;width:19.0%;min-height:44px;align-items:flex-end;padding-bottom:2px;',
+        'left:41.0%;top:34.9%;transform:translateY(-50%);width:16.8%;min-height:44px;align-items:center;',
+        'left:60.0%;top:32.5%;width:17.4%;min-height:44px;align-items:flex-start;padding-top:2px;',
+        'left:58.2%;bottom:67.7%;width:15.2%;min-height:44px;align-items:flex-end;padding-bottom:2px;',
       ],
     },
   },
@@ -535,9 +578,11 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
       const fullLabel = (p.tabLabel || p.title)[langKey];
       const earWord = (p.earLabel || p.tabLabel || p.title)[langKey];
       const tabStyle = coords.tabs[localIdx] || coords.tabs[0];
+      const earW = coords.earWidths?.[localIdx] || 0.09;
       return `
         <button type="button" class="v7-painted-folder-tab${globalIdx === folderIdx ? ' is-pulled' : ''}"
           style="${tabStyle}"
+          data-ear-w="${earW}"
           data-folder="${globalIdx}" aria-pressed="${globalIdx === folderIdx ? 'true' : 'false'}">
           <span class="v7-painted-folder-ink">${escapeHtml(earWord)}</span>
           ${fullLabel !== earWord ? `<span class="v7-sr-only"> — ${escapeHtml(fullLabel)}</span>` : ''}
@@ -553,7 +598,7 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
       </div>
     ` : '';
 
-    const isCompactLinks = layoutMode === 'portrait';
+    const isCompactLinks = layoutMode === 'portrait' || window.innerHeight <= 520 || window.innerWidth < 1100;
     const linksHtml = `
       <div class="v7-offprint-links">
         <a class="v7-ink-link" href="${escapeHtml(item.url.startsWith('/') && isZh ? `/zh${item.url}` : item.url)}"${item.url.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}>
@@ -626,7 +671,7 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
       ? `<header class="v7-offprint-masthead"><span>${escapeHtml(`${item.journal[langKey]} · ${item.year} · ${item.volume}`)}</span></header>`
       : '';
     const titleRaw = item.title[langKey];
-    const titleHtml = isZh ? renderNoOrphanTitleHtml(titleRaw, escapeHtml) : escapeHtml(titleRaw);
+    const titleHtml = renderNoOrphanTitleHtml(titleRaw, escapeHtml);
     const titleAuthorsHtml = `
       <h2 class="v7-offprint-title">${titleHtml}</h2>
       <p class="v7-offprint-authors">${escapeHtml(item.authors[langKey])}</p>
@@ -645,6 +690,32 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
       `;
     };
 
+    // Measure and fit every brass-frame card word & folder-tab ear word strictly inside its painted cream plate
+    // (run synchronously AND once more after web fonts settle so async Newsreader loading never widens a label past its plate!)
+    const fitAllPapersPlates = () => {
+      const artFrameEl = mountEl.querySelector('.v7-art-lock-frame, .v7-square-lock-frame, .v7-portrait-lock-frame');
+      if (!artFrameEl) return;
+      const frameW = artFrameEl.getBoundingClientRect().width;
+      fitSpanToMaxWidth(
+        mountEl.querySelector('#v7-drawer-pub-btn .v7-drawer-card-ink'),
+        frameW * (coords.pubCardW || 0.055) * 0.80,
+        5.2
+      );
+      fitSpanToMaxWidth(
+        mountEl.querySelector('#v7-drawer-work-btn .v7-drawer-card-ink'),
+        frameW * (coords.workCardW || 0.055) * 0.80,
+        5.2
+      );
+      mountEl.querySelectorAll('.v7-painted-folder-tab').forEach((tabBtn) => {
+        const earW = Number(tabBtn.dataset.earW) || 0.09;
+        fitSpanToMaxWidth(tabBtn.querySelector('.v7-painted-folder-ink'), frameW * earW * 0.84, 5.8);
+      });
+    };
+    fitAllPapersPlates();
+    document.fonts?.ready?.then(() => {
+      if (!signal.aborted) fitAllPapersPlates();
+    });
+
     let splitAuthorsToLeaf1 = false;
     writeFlowCandidate('', 0, false, false);
     const headerAloneOverflows = flowEl.scrollHeight > flowEl.clientHeight + 1;
@@ -660,7 +731,7 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
       leaves = splitAuthorsToLeaf1 ? ['', ''] : [''];
     } else {
       leaves = paginateProseByDomMeasurement(fullText, (sample, pIdx) => {
-        if (pIdx === 0 && (headerAloneOverflows || splitAuthorsToLeaf1)) {
+        if (pIdx === 0 && headerAloneOverflows) {
           return sample === '';
         }
         writeFlowCandidate(sample, pIdx, splitAuthorsToLeaf1, splitAuthorsToLeaf1);
@@ -874,7 +945,7 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
         <ol class="v7-toc-lines">
           ${grp.rows.map(({ it, globalIdx }) => {
             const titleText = it.title[isZh ? 'zh' : 'en'];
-            const titleHtml = isZh ? renderNoOrphanTitleHtml(titleText, escapeHtml) : escapeHtml(titleText);
+            const titleHtml = renderNoOrphanTitleHtml(titleText, escapeHtml);
             if (it.directUrl) {
               const href = it.directUrl[isZh ? 'zh' : 'en'];
               return `
@@ -1019,7 +1090,7 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
             <time class="v7-stack-folio-count" datetime="${escapeHtml(art.date)}">${escapeHtml(art.date)}</time>
           </header>
 
-          <h2 class="v7-excerpt-title" id="v7-excerpt-title">${isZh ? renderNoOrphanTitleHtml(art.title[langKey], escapeHtml) : escapeHtml(art.title[langKey])}</h2>
+          <h2 class="v7-excerpt-title" id="v7-excerpt-title">${renderNoOrphanTitleHtml(art.title[langKey], escapeHtml)}</h2>
           <div class="v7-excerpt-prose" id="v7-excerpt-prose"></div>
 
           <footer class="v7-stack-folio-foot">
@@ -1258,99 +1329,97 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
     }, { push });
   }
 
-  function expandLogicalSections(rawPages, isPortrait) {
-    if (!isPortrait || rawPages.length < 2) return rawPages;
-    // On portrait phone, let Portrait and Introduction share Section 1 (measured packing will split them
-    // cleanly onto Page 2 whenever a shorter phone window like 390x664 or 360x640 needs more room!)
-    const p0 = rawPages[0];
-    const p1 = rawPages[1];
-    const mergedFirst = {
-      id: 'album-mobile-p1',
-      heading: p0.heading,
-      sub: p0.sub,
-      portrait: p0.portrait,
-      portraitCaption: p0.portraitCaption,
-      paragraphs: p1.paragraphs,
-      entries: [],
-      links: p1.links,
-      compactPortrait: true,
-    };
-    return [mergedFirst, ...rawPages.slice(2)];
-  }
-
-  function buildBlocksForSection(sec, isZh) {
+  function buildContinuousStream(rawPages, isZh, compactPortrait) {
     const langKey = isZh ? 'zh' : 'en';
-    const blocks = [];
-    if (sec.portrait) {
-      const capRaw = sec.portraitCaption ? sec.portraitCaption[langKey] : '';
-      const capHtml = capRaw ? (isZh ? renderNoOrphanTitleHtml(capRaw, escapeHtml) : escapeHtml(capRaw)) : '';
-      blocks.push({
-        kind: 'portrait',
-        html: `
-          <figure class="v7-album-photo-mount${sec.compactPortrait ? ' is-compact' : ''}">
-            <div class="v7-photo-corners-frame">
-              <img src="${escapeHtml(sec.portrait)}" alt="${escapeHtml(isZh ? '侯煜欣头像' : 'Portrait of Yuxin Hou')}" />
-            </div>
-            ${capHtml ? `<figcaption>${capHtml}</figcaption>` : ''}
-          </figure>
-        `,
-      });
-    }
-    for (const p of (sec.paragraphs?.[langKey] || [])) {
-      blocks.push({ kind: 'para', text: p });
-    }
-    for (const en of (sec.entries || [])) {
-      blocks.push({
-        kind: 'entry',
-        periodStr: en.period[langKey],
-        titleStr: en.title[langKey],
-        detailText: en.detail[langKey],
-        html: `
-          <div class="v7-album-record-item">
-            <dt>
-              <span class="v7-album-period">${escapeHtml(en.period[langKey])}</span>
-              <strong>${escapeHtml(en.title[langKey])}</strong>
-            </dt>
-            <dd>${escapeHtml(en.detail[langKey])}</dd>
-          </div>
-        `,
-      });
-    }
-    for (const lk of (sec.links || [])) {
-      const href = (isZh && lk.urlZh) ? lk.urlZh : lk.url;
-      blocks.push({
-        kind: 'link',
-        html: `
-          <li>
-            <a class="v7-album-ink-link" href="${escapeHtml(href)}"${lk.external ? ' target="_blank" rel="noopener"' : ''}>
-              ${escapeHtml(lk.label[langKey])}
-            </a>
-          </li>
-        `,
-      });
-    }
-    return blocks;
+    const stream = [];
+    rawPages.forEach((sec, secIdx) => {
+      if (secIdx === 0 && sec.heading) {
+        stream.push({ kind: 'mainHead', heading: sec.heading, sub: sec.sub || null });
+      } else if (sec.heading) {
+        stream.push({ kind: 'secHead', heading: sec.heading });
+      }
+      if (sec.portrait) {
+        const capRaw = sec.portraitCaption ? sec.portraitCaption[langKey] : '';
+        const capHtml = capRaw ? renderNoOrphanTitleHtml(capRaw, escapeHtml) : '';
+        stream.push({
+          kind: 'portrait',
+          html: `
+            <figure class="v7-album-photo-mount${compactPortrait ? ' is-compact' : ''}">
+              <div class="v7-photo-corners-frame">
+                <img src="${escapeHtml(sec.portrait)}" alt="${escapeHtml(isZh ? '侯煜欣头像' : 'Portrait of Yuxin Hou')}" />
+              </div>
+              ${capHtml ? `<figcaption>${capHtml}</figcaption>` : ''}
+            </figure>
+          `,
+        });
+      }
+      for (const p of (sec.paragraphs?.[langKey] || [])) {
+        if (p && p.trim()) stream.push({ kind: 'para', text: p.trim() });
+      }
+      for (const en of (sec.entries || [])) {
+        stream.push({
+          kind: 'entry',
+          periodStr: en.period[langKey],
+          titleStr: en.title[langKey],
+          detailText: (en.detail?.[langKey] || '').trim(),
+        });
+      }
+      for (const lk of (sec.links || [])) {
+        const href = (isZh && lk.urlZh) ? lk.urlZh : lk.url;
+        stream.push({
+          kind: 'link',
+          html: `
+            <li>
+              <a class="v7-album-ink-link" href="${escapeHtml(href)}"${lk.external ? ' target="_blank" rel="noopener"' : ''}>
+                ${escapeHtml(lk.label[langKey])}
+              </a>
+            </li>
+          `,
+        });
+      }
+    });
+    return stream;
   }
 
-  function renderLeafBlocksHtml(sec, sliceBlocks, isFirstOfSection, isZh) {
+  function renderStreamBlocksHtml(sliceBlocks, isZh) {
     const langKey = isZh ? 'zh' : 'en';
     const parts = [];
-    if (isFirstOfSection && sec.heading) {
-      const hRaw = sec.heading[langKey];
-      parts.push(`<h2 class="v7-album-heading">${isZh ? renderNoOrphanTitleHtml(hRaw, escapeHtml) : escapeHtml(hRaw)}</h2>`);
-    }
-    if (isFirstOfSection && sec.sub) {
-      const sRaw = sec.sub[langKey];
-      parts.push(`<p class="v7-album-sub">${isZh ? renderNoOrphanTitleHtml(sRaw, escapeHtml) : escapeHtml(sRaw)}</p>`);
-    }
-
     let i = 0;
     while (i < sliceBlocks.length) {
       const b = sliceBlocks[i];
-      if (b.kind === 'entry') {
+      if (b.kind === 'mainHead') {
+        const hRaw = b.heading[langKey];
+        parts.push(`<h2 class="v7-album-heading">${renderNoOrphanTitleHtml(hRaw, escapeHtml)}</h2>`);
+        if (b.sub) {
+          const sRaw = b.sub[langKey];
+          parts.push(`<p class="v7-album-sub">${renderNoOrphanTitleHtml(sRaw, escapeHtml)}</p>`);
+        }
+        i++;
+      } else if (b.kind === 'secHead') {
+        const hRaw = b.heading[langKey];
+        parts.push(`<h3 class="v7-album-heading is-sec-head">${renderNoOrphanTitleHtml(hRaw, escapeHtml)}</h3>`);
+        i++;
+      } else if (b.kind === 'entry' || b.kind === 'entryCont') {
         const entryGroup = [];
-        while (i < sliceBlocks.length && sliceBlocks[i].kind === 'entry') {
-          entryGroup.push(sliceBlocks[i].html);
+        while (i < sliceBlocks.length && (sliceBlocks[i].kind === 'entry' || sliceBlocks[i].kind === 'entryCont')) {
+          const eb = sliceBlocks[i];
+          if (eb.kind === 'entry') {
+            entryGroup.push(`
+              <div class="v7-album-record-item">
+                <dt>
+                  <span class="v7-album-period">${escapeHtml(eb.periodStr)}</span>
+                  <strong>${escapeHtml(eb.titleStr)}</strong>
+                </dt>
+                ${eb.detailText ? `<dd>${escapeHtml(eb.detailText)}</dd>` : ''}
+              </div>
+            `);
+          } else {
+            entryGroup.push(`
+              <div class="v7-album-record-item is-cont">
+                <dd>${escapeHtml(eb.detailText)}</dd>
+              </div>
+            `);
+          }
           i++;
         }
         parts.push(`<dl class="v7-album-records">${entryGroup.join('')}</dl>`);
@@ -1372,80 +1441,207 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
     return parts.join('');
   }
 
-  function packMeasuredLeaves(sections, measureBodyEl, isZh) {
+  function joinSliceTrim(tokens, start, end) {
+    let s = start;
+    let e = end;
+    while (s < e && (tokens[s] === ' ' || tokens[s] === '\n' || tokens[s] === '\n\n')) s++;
+    while (e > s && (tokens[e - 1] === ' ' || tokens[e - 1] === '\n' || tokens[e - 1] === '\n\n')) e--;
+    return s < e ? tokens.slice(s, e).join('') : '';
+  }
+
+  function packMeasuredLeaves(rawPages, measureBodyEl, isZh, compactPortrait) {
+    const queue = buildContinuousStream(rawPages, isZh, compactPortrait);
     const leaves = [];
-    for (const sec of sections) {
-      const blocks = buildBlocksForSection(sec, isZh);
-      if (blocks.length === 0) {
-        leaves.push({
-          compactPortrait: Boolean(sec.compactPortrait),
-          html: renderLeafBlocksHtml(sec, [], true, isZh),
-        });
+    let cur = [];
+
+    const fitsLeaf = (blocks, isFirstLeaf) => {
+      measureBodyEl.className = `v7-album-leaf-body${compactPortrait && isFirstLeaf ? ' is-merged-intro' : ''}`;
+      measureBodyEl.innerHTML = renderStreamBlocksHtml(blocks, isZh);
+      return measureBodyEl.scrollHeight <= measureBodyEl.clientHeight + 1;
+    };
+
+    const closeCurrentLeaf = () => {
+      if (cur.length === 0) return;
+      const isFirstLeaf = leaves.length === 0;
+      measureBodyEl.className = `v7-album-leaf-body${compactPortrait && isFirstLeaf ? ' is-merged-intro' : ''}`;
+      measureBodyEl.innerHTML = renderStreamBlocksHtml(cur, isZh);
+      const bodyRect = measureBodyEl.getBoundingClientRect();
+      let maxBot = bodyRect.top;
+      for (const ch of measureBodyEl.children) {
+        const b = ch.getBoundingClientRect().bottom;
+        if (b > maxBot) maxBot = b;
+      }
+      const freePx = Math.max(0, bodyRect.bottom - maxBot);
+      const itemCount = measureBodyEl.querySelectorAll('p, .v7-album-record-item, li, figure').length;
+      const feather = (cur.length >= 2 || itemCount >= 2) && freePx > 24 && freePx < 130;
+      leaves.push({
+        compactPortrait: Boolean(compactPortrait && isFirstLeaf),
+        feather,
+        html: renderStreamBlocksHtml(cur, isZh),
+      });
+      cur = [];
+    };
+
+    const splitTokensIntoCurrentLeaf = (fullText, makeBlock) => {
+      const tokens = tokenizeFlowTokens(fullText);
+      if (tokens.length === 0) return false;
+      const isFirstLeaf = leaves.length === 0;
+      let firstEnd = 1;
+      while (firstEnd < tokens.length && !joinSliceTrim(tokens, 0, firstEnd)) firstEnd++;
+      const firstStr = joinSliceTrim(tokens, 0, firstEnd);
+      if (!firstStr || !fitsLeaf([...cur, makeBlock(firstStr)], isFirstLeaf)) {
+        return null; // Not even the first word/line fits onto cur
+      }
+      let lo = firstEnd;
+      let hi = tokens.length;
+      let best = firstEnd;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        const sample = joinSliceTrim(tokens, 0, mid);
+        if (!sample || fitsLeaf([...cur, makeBlock(sample)], isFirstLeaf)) {
+          best = Math.max(firstEnd, mid);
+          lo = mid + 1;
+        } else {
+          hi = mid - 1;
+        }
+      }
+      return {
+        fitStr: joinSliceTrim(tokens, 0, best) || firstStr,
+        restStr: joinSliceTrim(tokens, best, tokens.length),
+      };
+    };
+
+    while (queue.length > 0) {
+      const item = queue[0];
+      const isFirstLeaf = leaves.length === 0;
+
+      // Prevent an orphan section heading at the bottom line of a page without its first line/item
+      if (item.kind === 'secHead' && cur.length > 0 && queue.length > 1) {
+        const nxt = queue[1];
+        let starter = nxt;
+        if (nxt.kind === 'para') {
+          const tks = tokenizeFlowTokens(nxt.text);
+          let fe = 1;
+          while (fe < tks.length && !joinSliceTrim(tks, 0, fe)) fe++;
+          starter = { kind: 'para', text: joinSliceTrim(tks, 0, fe) || nxt.text.slice(0, 4) };
+        } else if (nxt.kind === 'entry') {
+          starter = {
+            kind: 'entry',
+            periodStr: nxt.periodStr,
+            titleStr: nxt.titleStr,
+            detailText: '',
+          };
+        }
+        if (!fitsLeaf([...cur, item, starter], isFirstLeaf)) {
+          closeCurrentLeaf();
+          continue;
+        }
+      }
+
+      if (fitsLeaf([...cur, item], isFirstLeaf)) {
+        cur.push(queue.shift());
         continue;
       }
 
-      let idx = 0;
-      let firstChunk = true;
-      while (idx < blocks.length) {
-        let end = idx + 1;
-        while (end <= blocks.length) {
-          const candHtml = renderLeafBlocksHtml(sec, blocks.slice(idx, end), firstChunk, isZh);
-          measureBodyEl.className = `v7-album-leaf-body${sec.compactPortrait && firstChunk ? ' is-merged-intro' : ''}`;
-          measureBodyEl.innerHTML = candHtml;
-          if (measureBodyEl.scrollHeight > measureBodyEl.clientHeight + 1) {
-            break;
+      if (item.kind === 'para') {
+        const res = splitTokensIntoCurrentLeaf(item.text, (s) => ({ kind: 'para', text: s }));
+        if (res) {
+          cur.push({ kind: 'para', text: res.fitStr });
+          closeCurrentLeaf();
+          if (res.restStr) {
+            queue[0] = { kind: 'para', text: res.restStr };
+          } else {
+            queue.shift();
           }
-          end++;
+          continue;
         }
-
-        if (end === idx + 1 && blocks[idx].kind === 'para') {
-          // Single paragraph exceeds available leaf height: split cleanly by DOM-measured sentences!
-          const paraText = blocks[idx].text;
-          const isFirst = firstChunk;
-          const subChunks = paginateProseByDomMeasurement(paraText, (sample, pIdx) => {
-            const h = renderLeafBlocksHtml(sec, [{ kind: 'para', text: sample }], isFirst && pIdx === 0, isZh);
-            measureBodyEl.className = `v7-album-leaf-body${sec.compactPortrait && isFirst && pIdx === 0 ? ' is-merged-intro' : ''}`;
-            measureBodyEl.innerHTML = h;
-            return measureBodyEl.scrollHeight <= measureBodyEl.clientHeight + 1;
-          });
-          blocks.splice(idx, 1, ...subChunks.map((t) => ({ kind: 'para', text: t })));
-          if (subChunks.length > 1) continue;
+        if (cur.length > 0) {
+          closeCurrentLeaf();
+          continue;
         }
+        // Single token on empty leaf fallback
+        cur.push(queue.shift());
+        closeCurrentLeaf();
+        continue;
+      }
 
-        if (end === idx + 1 && blocks[idx].kind === 'entry' && !blocks[idx].alreadySplit && blocks[idx].detailText) {
-          // Single CV/work entry exceeds available leaf height (e.g. 844x390 sideways phone): split detail prose cleanly!
-          const entryBlk = blocks[idx];
-          const isFirst = firstChunk;
-          const makeEntryBlock = (sampleText, includeDt) => ({
-            kind: 'entry',
-            alreadySplit: true,
-            html: `
-              <div class="v7-album-record-item">
-                ${includeDt ? `<dt><span class="v7-album-period">${escapeHtml(entryBlk.periodStr)}</span><strong>${escapeHtml(entryBlk.titleStr)}</strong></dt>` : ''}
-                ${sampleText ? `<dd>${escapeHtml(sampleText)}</dd>` : ''}
-              </div>
-            `,
-          });
-          const subChunks = paginateProseByDomMeasurement(entryBlk.detailText, (sample, pIdx) => {
-            const h = renderLeafBlocksHtml(sec, [makeEntryBlock(sample, pIdx === 0)], isFirst && pIdx === 0, isZh);
-            measureBodyEl.className = `v7-album-leaf-body${sec.compactPortrait && isFirst && pIdx === 0 ? ' is-merged-intro' : ''}`;
-            measureBodyEl.innerHTML = h;
-            return measureBodyEl.scrollHeight <= measureBodyEl.clientHeight + 1;
-          });
-          if (subChunks.length > 1) {
-            blocks.splice(idx, 1, ...subChunks.map((t, cIdx) => makeEntryBlock(t, cIdx === 0)));
+      if (item.kind === 'entry') {
+        if (item.detailText) {
+          const res = splitTokensIntoCurrentLeaf(
+            item.detailText,
+            (s) => ({ kind: 'entry', periodStr: item.periodStr, titleStr: item.titleStr, detailText: s })
+          );
+          if (res) {
+            cur.push({ kind: 'entry', periodStr: item.periodStr, titleStr: item.titleStr, detailText: res.fitStr });
+            closeCurrentLeaf();
+            if (res.restStr) {
+              queue[0] = { kind: 'entryCont', detailText: res.restStr };
+            } else {
+              queue.shift();
+            }
+            continue;
+          }
+          // If <dt> + 1 line of <dd> didn't fit, check if <dt> itself fits on cur so we don't leave 2-3 free lines
+          const dtOnly = { kind: 'entry', periodStr: item.periodStr, titleStr: item.titleStr, detailText: '' };
+          if (fitsLeaf([...cur, dtOnly], isFirstLeaf)) {
+            cur.push(dtOnly);
+            closeCurrentLeaf();
+            queue[0] = { kind: 'entryCont', detailText: item.detailText };
             continue;
           }
         }
-
-        const safeEnd = Math.max(idx + 1, end - 1);
-        leaves.push({
-          compactPortrait: Boolean(sec.compactPortrait && firstChunk),
-          html: renderLeafBlocksHtml(sec, blocks.slice(idx, safeEnd), firstChunk, isZh),
-        });
-        idx = safeEnd;
-        firstChunk = false;
+        if (cur.length > 0) {
+          closeCurrentLeaf();
+          continue;
+        }
+        // Empty leaf where <dt> + 1 line of <dd> exceeded leaf height: put <dt> alone and flow detailText next
+        if (item.detailText) {
+          cur.push({ kind: 'entry', periodStr: item.periodStr, titleStr: item.titleStr, detailText: '' });
+          closeCurrentLeaf();
+          queue[0] = { kind: 'entryCont', detailText: item.detailText };
+        } else {
+          cur.push(queue.shift());
+          closeCurrentLeaf();
+        }
+        continue;
       }
+
+      if (item.kind === 'entryCont') {
+        const res = splitTokensIntoCurrentLeaf(item.detailText, (s) => ({ kind: 'entryCont', detailText: s }));
+        if (res) {
+          cur.push({ kind: 'entryCont', detailText: res.fitStr });
+          closeCurrentLeaf();
+          if (res.restStr) {
+            queue[0] = { kind: 'entryCont', detailText: res.restStr };
+          } else {
+            queue.shift();
+          }
+          continue;
+        }
+        if (cur.length > 0) {
+          closeCurrentLeaf();
+          continue;
+        }
+        cur.push(queue.shift());
+        closeCurrentLeaf();
+        continue;
+      }
+
+      if (cur.length > 0) {
+        closeCurrentLeaf();
+        continue;
+      }
+      cur.push(queue.shift());
+      closeCurrentLeaf();
+    }
+
+    if (cur.length > 0) {
+      const isFirstLeaf = leaves.length === 0;
+      leaves.push({
+        compactPortrait: Boolean(compactPortrait && isFirstLeaf),
+        feather: false,
+        html: renderStreamBlocksHtml(cur, isZh),
+      });
     }
     return leaves;
   }
@@ -1456,12 +1652,12 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
     const rawPages = data.personalAlbum?.pages || [];
     const layoutMode = getStationLayoutMode();
     const isSinglePage = layoutMode === 'portrait';
+    const compactPortrait = isSinglePage || window.innerHeight <= 520;
     const artUrl = (layoutMode === 'portrait' && station.artPortrait)
       ? station.artPortrait
       : (layoutMode === 'square' && station.artSquare)
         ? station.artSquare
         : station.art;
-    const sections = expandLogicalSections(rawPages, isSinglePage);
 
     if (isSinglePage) {
       mountEl.innerHTML = `
@@ -1484,13 +1680,13 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
 
       const measureEl = mountEl.querySelector('#v7-alb-measure-body');
       const footEl = mountEl.querySelector('#v7-alb-foot');
-      const leaves = packMeasuredLeaves(sections, measureEl, isZh);
+      const leaves = packMeasuredLeaves(rawPages, measureEl, isZh, compactPortrait);
       maxCursorCache = Math.max(0, leaves.length - 1);
       if (cursor > maxCursorCache) cursor = maxCursorCache;
       if (cursor < 0) cursor = 0;
 
-      const cur = leaves[cursor] || { compactPortrait: false, html: '' };
-      measureEl.className = `v7-album-leaf-body${cur.compactPortrait ? ' is-merged-intro' : ''}`;
+      const cur = leaves[cursor] || { compactPortrait: false, feather: false, html: '' };
+      measureEl.className = `v7-album-leaf-body${cur.compactPortrait ? ' is-merged-intro' : ''}${cur.feather ? ' is-feathered' : ''}`;
       measureEl.innerHTML = cur.html;
       footEl.innerHTML = `
         ${cursor > 0
@@ -1542,18 +1738,18 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
       const leftFootEl = mountEl.querySelector('#v7-alb-left-foot');
       const rightFootEl = mountEl.querySelector('#v7-alb-right-foot');
 
-      const leaves = packMeasuredLeaves(sections, leftBodyEl, isZh);
+      const leaves = packMeasuredLeaves(rawPages, leftBodyEl, isZh, compactPortrait);
       const spreadCount = Math.max(1, Math.ceil(leaves.length / 2));
       maxCursorCache = spreadCount - 1;
       if (cursor > maxCursorCache) cursor = maxCursorCache;
       if (cursor < 0) cursor = 0;
 
-      const leftLeaf = leaves[cursor * 2] || { html: '' };
+      const leftLeaf = leaves[cursor * 2] || { compactPortrait: false, feather: false, html: '' };
       const rightLeaf = leaves[cursor * 2 + 1] || null;
 
-      leftBodyEl.className = 'v7-album-leaf-body';
+      leftBodyEl.className = `v7-album-leaf-body${leftLeaf.compactPortrait ? ' is-merged-intro' : ''}${leftLeaf.feather ? ' is-feathered' : ''}`;
       leftBodyEl.innerHTML = leftLeaf.html;
-      rightBodyEl.className = 'v7-album-leaf-body';
+      rightBodyEl.className = `v7-album-leaf-body${rightLeaf?.compactPortrait ? ' is-merged-intro' : ''}${rightLeaf?.feather ? ' is-feathered' : ''}`;
       rightBodyEl.innerHTML = rightLeaf ? rightLeaf.html : '';
 
       leftFootEl.innerHTML = `
@@ -1667,7 +1863,9 @@ function mountProjectsComputer(mountEl, { station, data, getLang, sfx, signal, o
   let activeGroupIdx = 0;
   let selectedSlug = groups[0]?.items?.[0]?.slug || '';
   let listPage = 0;
+  let summaryPage = 0;
   let sidebarPagesCache = [];
+  let summaryPagesCache = [''];
 
   if (initialRoute?.groupId) {
     const gIdx = groups.findIndex((g) => g.id === initialRoute.groupId);
@@ -1719,7 +1917,7 @@ function mountProjectsComputer(mountEl, { station, data, getLang, sfx, signal, o
     if (selected && selected.slug !== selectedSlug) selectedSlug = selected.slug;
 
     const projTitleRaw = selected ? selected.name[langKey] : '';
-    const projTitleHtml = isZh ? renderNoOrphanTitleHtml(projTitleRaw, escapeHtml) : escapeHtml(projTitleRaw);
+    const projTitleHtml = renderNoOrphanTitleHtml(projTitleRaw, escapeHtml);
 
     const isCompactCrt = isPortrait || window.innerHeight <= 520 || window.innerWidth < 520;
     const detailHtml = selected ? `
@@ -1729,12 +1927,16 @@ function mountProjectsComputer(mountEl, { station, data, getLang, sfx, signal, o
           <span class="v7-os-badge">${escapeHtml(selected.date)}</span>
         </div>
         <p class="v7-os-proj-summary" id="v7-os-proj-summary">${escapeHtml(selected.summary[langKey])}</p>
-        <div class="v7-os-links">
-          <a href="${escapeHtml(isZh ? selected.urlZh : selected.url)}">${isZh ? (isCompactCrt ? '详情' : '项目详述') : (isCompactCrt ? 'Page' : 'Project Page')}</a>
-          ${(selected.externalLinks || []).map((lk) => `
-            <a href="${escapeHtml(lk.url)}" target="_blank" rel="noopener">${escapeHtml(localizeProjectLinkLabel(lk.label, isZh, isCompactCrt))}</a>
-          `).join('')}
-        </div>
+        <div class="v7-os-list-pager v7-os-sum-pager" id="v7-os-sum-pager" hidden></div>
+      </div>
+    ` : '';
+
+    const linksRowHtml = selected ? `
+      <div class="v7-os-links" id="v7-os-links">
+        <a href="${escapeHtml(isZh ? selected.urlZh : selected.url)}">${isZh ? (isCompactCrt ? '详情' : '项目详述') : (isCompactCrt ? 'Page' : 'Project Page')}</a>
+        ${(selected.externalLinks || []).map((lk) => `
+          <a href="${escapeHtml(lk.url)}" target="_blank" rel="noopener">${escapeHtml(localizeProjectLinkLabel(lk.label, isZh, isCompactCrt))}</a>
+        `).join('')}
       </div>
     ` : '';
 
@@ -1763,7 +1965,7 @@ function mountProjectsComputer(mountEl, { station, data, getLang, sfx, signal, o
           </header>
 
           <div class="v7-os-win-body" id="v7-os-win-body">
-            <div class="v7-os-split">
+            <div class="v7-os-split" id="v7-os-split">
               <div class="v7-os-sidebar" id="v7-os-sidebar" role="group" aria-label="${escapeHtml(grp?.label[langKey] || (isZh ? '项目列表' : 'Projects'))}">
                 <div class="v7-os-file-list" id="v7-os-file-list"></div>
                 <div class="v7-os-list-pager" id="v7-os-list-pager">
@@ -1774,6 +1976,7 @@ function mountProjectsComputer(mountEl, { station, data, getLang, sfx, signal, o
               </div>
               ${detailHtml}
             </div>
+            ${linksRowHtml}
           </div>
         </div>
         <div class="v7-crt-scanlines" aria-hidden="true"></div>
@@ -1800,13 +2003,17 @@ function mountProjectsComputer(mountEl, { station, data, getLang, sfx, signal, o
       `;
 
     const winBodyEl = mountEl.querySelector('#v7-os-win-body');
+    const sidebarEl = mountEl.querySelector('#v7-os-sidebar');
+    const detailEl = mountEl.querySelector('#v7-os-detail');
     const fileListEl = mountEl.querySelector('#v7-os-file-list');
     const pagerEl = mountEl.querySelector('#v7-os-list-pager');
+    const summaryEl = mountEl.querySelector('#v7-os-proj-summary');
+    const sumPagerEl = mountEl.querySelector('#v7-os-sum-pager');
 
-    // First check if all items in this group fit without pagination
+    // Pack sidebar independently against sidebarEl.clientHeight so detail text height never distorts sidebar packing
     pagerEl.hidden = true;
     fileListEl.innerHTML = renderSidebarRowsHtml(items, selected?.slug, isZh);
-    if (winBodyEl.scrollHeight <= winBodyEl.clientHeight + 1) {
+    if (sidebarEl.scrollHeight <= sidebarEl.clientHeight + 1) {
       sidebarPagesCache = [items];
     } else {
       pagerEl.hidden = false;
@@ -1816,7 +2023,7 @@ function mountProjectsComputer(mountEl, { station, data, getLang, sfx, signal, o
         let end = idx + 1;
         while (end <= items.length) {
           fileListEl.innerHTML = renderSidebarRowsHtml(items.slice(idx, end), selected?.slug, isZh);
-          if (winBodyEl.scrollHeight > winBodyEl.clientHeight + 1) {
+          if (sidebarEl.scrollHeight > sidebarEl.clientHeight + 1) {
             break;
           }
           end++;
@@ -1851,16 +2058,46 @@ function mountProjectsComputer(mountEl, { station, data, getLang, sfx, signal, o
       `;
     }
 
-    // If on a short phone window (e.g. 360x640 / 390x664) the summary exceeds winBodyEl,
-    // trim summary cleanly on sentence/word boundaries so links ALWAYS stay visible on screen!
-    const summaryEl = mountEl.querySelector('#v7-os-proj-summary');
-    if (summaryEl && winBodyEl.scrollHeight > winBodyEl.clientHeight + 1) {
+    // Measure project summary inside detailEl: either the whole summary fits, or it pages cleanly with <- 1/N ->!
+    if (summaryEl && detailEl && sumPagerEl) {
+      const recordHeadEl = mountEl.querySelector('.v7-os-record-head');
       const fullSum = selected?.summary?.[langKey] || '';
-      const sumPages = paginateProseByDomMeasurement(fullSum, (sample) => {
-        summaryEl.textContent = sample;
-        return winBodyEl.scrollHeight <= winBodyEl.clientHeight + 1;
-      });
-      summaryEl.textContent = sumPages[0] ?? '';
+      if (recordHeadEl) recordHeadEl.hidden = false;
+      sumPagerEl.hidden = true;
+      summaryEl.textContent = fullSum;
+      if (detailEl.scrollHeight <= detailEl.clientHeight + 1) {
+        summaryPagesCache = [fullSum];
+        summaryPage = 0;
+      } else {
+        sumPagerEl.hidden = false;
+        sumPagerEl.innerHTML = `
+          <button type="button" class="v7-os-pager-btn" id="v7-os-sum-probe-l"><span aria-hidden="true">&lt;-</span><span class="v7-sr-only">prev</span></button>
+          <span class="v7-os-pager-num">1/2</span>
+          <button type="button" class="v7-os-pager-btn" id="v7-os-sum-probe-r"><span aria-hidden="true">-&gt;</span><span class="v7-sr-only">next</span></button>
+        `;
+        summaryPagesCache = paginateProseByDomMeasurement(fullSum, (sample, pIdx) => {
+          if (recordHeadEl) recordHeadEl.hidden = pIdx > 0;
+          summaryEl.textContent = sample;
+          return detailEl.scrollHeight <= detailEl.clientHeight + 1;
+        });
+        if (summaryPage >= summaryPagesCache.length) summaryPage = summaryPagesCache.length - 1;
+        if (summaryPage < 0) summaryPage = 0;
+        if (recordHeadEl) recordHeadEl.hidden = summaryPage > 0;
+        summaryEl.textContent = summaryPagesCache[summaryPage] ?? '';
+        if (summaryPagesCache.length <= 1) {
+          sumPagerEl.hidden = true;
+        } else {
+          sumPagerEl.innerHTML = `
+            ${summaryPage > 0
+              ? `<button type="button" class="v7-os-pager-btn" id="v7-os-sum-prev"><span aria-hidden="true">&lt;-</span><span class="v7-sr-only">${isZh ? '上一页简介' : 'Previous description page'}</span></button>`
+              : '<span></span>'}
+            <span class="v7-os-pager-num">${summaryPage + 1} / ${summaryPagesCache.length}</span>
+            ${summaryPage < summaryPagesCache.length - 1
+              ? `<button type="button" class="v7-os-pager-btn" id="v7-os-sum-next"><span aria-hidden="true">-&gt;</span><span class="v7-sr-only">${isZh ? '下一页简介' : 'Next description page'}</span></button>`
+              : '<span></span>'}
+          `;
+        }
+      }
     }
 
     mountEl.querySelector('#v7-station-back').addEventListener('click', () => onExit(), { signal });
@@ -1872,6 +2109,7 @@ function mountProjectsComputer(mountEl, { station, data, getLang, sfx, signal, o
         activeGroupIdx = gIdx;
         selectedSlug = groups[activeGroupIdx]?.items?.[0]?.slug || '';
         listPage = 0;
+        summaryPage = 0;
         sfx.playKeyClack();
         render([`[data-proj-grp="${gIdx}"]`], true);
         emitRoute(true);
@@ -1882,6 +2120,7 @@ function mountProjectsComputer(mountEl, { station, data, getLang, sfx, signal, o
       btn.addEventListener('click', () => {
         const slug = btn.dataset.projSlug;
         selectedSlug = slug;
+        summaryPage = 0;
         sfx.playKeyClack();
         render([`[data-proj-slug="${CSS.escape(slug)}"]`], false);
         emitRoute(true);
@@ -1901,6 +2140,22 @@ function mountProjectsComputer(mountEl, { station, data, getLang, sfx, signal, o
         listPage++;
         sfx.playKeyClack();
         render(['#v7-os-list-next', '#v7-os-list-prev'], false);
+      }
+    }, { signal });
+
+    mountEl.querySelector('#v7-os-sum-prev')?.addEventListener('click', () => {
+      if (summaryPage > 0) {
+        summaryPage--;
+        sfx.playKeyClack();
+        render(['#v7-os-sum-prev', '#v7-os-sum-next'], false);
+      }
+    }, { signal });
+
+    mountEl.querySelector('#v7-os-sum-next')?.addEventListener('click', () => {
+      if (summaryPage < summaryPagesCache.length - 1) {
+        summaryPage++;
+        sfx.playKeyClack();
+        render(['#v7-os-sum-next', '#v7-os-sum-prev'], false);
       }
     }, { signal });
 

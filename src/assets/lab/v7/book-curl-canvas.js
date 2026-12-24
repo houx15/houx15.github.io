@@ -142,18 +142,19 @@ function renderBookPageOffscreen(pageSpec, {
 
   // 4. Printed iron-gall body prose
   const body = (pageSpec?.body?.[isZh ? 'zh' : 'en'] || '').trim();
-  const maxBodyBottom = ph - padBot - (pageSpec?.url ? 28 : 14);
+  const maxBodyBottom = ph - padBot - (pageSpec?.url ? 28 : 8);
+  const bodyLh = bodySize * 1.54;
   if (body) {
     g.font = `400 ${bodySize}px "Newsreader", Georgia, "Songti SC", serif`;
     g.fillStyle = '#312015';
-    const bLines = wrapTextLines(g, body, textW);
-    const lh = bodySize * 1.54;
+    const bLines = pageSpec?._prewrappedLines || wrapTextLines(g, body, textW);
     for (const bl of bLines) {
-      if (curY + lh > maxBodyBottom) break;
-      curY += lh;
+      if (curY + bodyLh > maxBodyBottom + 2) break;
+      curY += bodyLh;
       g.fillText(bl, padLeft, curY);
     }
   }
+  const freeLines = Math.max(0, (maxBodyBottom - curY) / bodyLh);
 
   // 5. Subtle printed colophon reference (backed by accessible DOM <a> >= 44x44px when resting)
   let linkRect = null;
@@ -221,7 +222,7 @@ function renderBookPageOffscreen(pageSpec, {
     g.restore();
   }
 
-  return { canvas: c, linkRect };
+  return { canvas: c, linkRect, freeLines };
 }
 
 function buildBookClipPath(ctx, x0, y0, bw, bh, perspectiveTaper) {
@@ -335,14 +336,23 @@ export function mountCanvasBookSpread(bookRoot, {
       const padBot = Math.round(ph * (perspectiveTaper ? 0.125 : 0.095));
 
       const rawPages = [];
+      const langKey = isZh ? 'zh' : 'en';
       for (const sp of spreads) {
-        if (sp.left) rawPages.push(sp.left);
-        if (sp.right) rawPages.push(sp.right);
+        for (const candidate of [sp.left, sp.right]) {
+          if (!candidate) continue;
+          const hasContent = Boolean(
+            (candidate.kicker?.[langKey] || candidate.date || '').trim()
+            || ((candidate.heading || candidate.title)?.[langKey] || '').trim()
+            || (candidate.sub?.[langKey] || '').trim()
+            || (candidate.body?.[langKey] || '').trim()
+            || candidate.url
+          );
+          if (hasContent) rawPages.push(candidate);
+        }
       }
 
       const reflowedPages = [];
       for (const pg of rawPages) {
-        const langKey = isZh ? 'zh' : 'en';
         const kicker = (pg?.kicker ? pg.kicker[langKey] : (pg?.date || '')).trim();
         const heading = ((pg?.heading || pg?.title)?.[langKey] || '').trim();
         const sub = (pg?.sub?.[langKey] || '').trim();
@@ -367,20 +377,52 @@ export function mountCanvasBookSpread(bookRoot, {
 
         mg.font = `400 ${bodySize}px "Newsreader", Georgia, "Songti SC", serif`;
         const allLines = body ? wrapTextLines(mg, body, textW) : [];
-        const maxBottomWithUrl = ph - padBot - (pg?.url ? 30 : 14);
-        const firstCap = Math.max(1, Math.floor((maxBottomWithUrl - headerH) / bodyLh));
+        const maxBottomNoUrl = ph - padBot - 8;
+        const maxBottomWithUrl = ph - padBot - (pg?.url ? 28 : 8);
+        const firstCapWithUrl = Math.max(0, Math.floor((maxBottomWithUrl - headerH) / bodyLh));
+        const firstCapNoUrl = Math.max(0, Math.floor((maxBottomNoUrl - headerH) / bodyLh));
+        const nextCapNoUrl = Math.max(1, Math.floor((maxBottomNoUrl - padTop) / bodyLh));
+        const nextCapWithUrl = Math.max(1, Math.floor((maxBottomWithUrl - padTop) / bodyLh));
 
-        if (allLines.length <= firstCap) {
-          reflowedPages.push(pg);
+        if (allLines.length <= firstCapWithUrl) {
+          reflowedPages.push({ ...pg, _prewrappedLines: allLines });
         } else {
           let offset = 0;
           let chunkIdx = 0;
           while (offset < allLines.length) {
-            const cap = chunkIdx === 0
-              ? firstCap
-              : Math.max(1, Math.floor((maxBottomWithUrl - padTop) / bodyLh));
-            const slice = allLines.slice(offset, offset + cap);
-            const isLast = offset + cap >= allLines.length;
+            const rem = allLines.length - offset;
+            const capWithUrl = chunkIdx === 0 ? firstCapWithUrl : nextCapWithUrl;
+            const capNoUrl = chunkIdx === 0 ? firstCapNoUrl : nextCapNoUrl;
+            if (rem <= capWithUrl) {
+              const slice = allLines.slice(offset);
+              const chunkBody = slice.join('\n');
+              reflowedPages.push({
+                kicker: chunkIdx === 0 ? pg.kicker : null,
+                heading: chunkIdx === 0 ? pg.heading : null,
+                title: chunkIdx === 0 ? pg.title : null,
+                sub: chunkIdx === 0 ? pg.sub : null,
+                body: { en: chunkBody, zh: chunkBody },
+                _prewrappedLines: slice,
+                url: pg.url || null,
+              });
+              offset = allLines.length;
+              break;
+            }
+            if (capNoUrl <= 0 && chunkIdx === 0) {
+              reflowedPages.push({
+                kicker: pg.kicker,
+                heading: pg.heading,
+                title: pg.title,
+                sub: pg.sub,
+                body: { en: '', zh: '' },
+                _prewrappedLines: [],
+                url: null,
+              });
+              chunkIdx++;
+              continue;
+            }
+            const take = Math.max(1, capNoUrl);
+            const slice = allLines.slice(offset, offset + take);
             const chunkBody = slice.join('\n');
             reflowedPages.push({
               kicker: chunkIdx === 0 ? pg.kicker : null,
@@ -388,16 +430,29 @@ export function mountCanvasBookSpread(bookRoot, {
               title: chunkIdx === 0 ? pg.title : null,
               sub: chunkIdx === 0 ? pg.sub : null,
               body: { en: chunkBody, zh: chunkBody },
-              url: isLast ? pg.url : null,
+              _prewrappedLines: slice,
+              url: null,
             });
-            offset += cap;
+            offset += take;
             chunkIdx++;
+            if (offset >= allLines.length && pg.url) {
+              reflowedPages.push({
+                kicker: null,
+                heading: null,
+                title: null,
+                sub: null,
+                body: { en: '', zh: '' },
+                _prewrappedLines: [],
+                url: pg.url,
+              });
+            }
           }
         }
       }
 
+      const contentPageCount = reflowedPages.length;
       if (reflowedPages.length % 2 === 1) {
-        reflowedPages.push({ kicker: null, heading: null, body: { en: '', zh: '' }, url: null });
+        reflowedPages.push({ kicker: null, heading: null, body: { en: '', zh: '' }, _prewrappedLines: [], url: null, _isBlankEndpaper: true });
       }
       const effectiveSpreads = [];
       for (let i = 0; i < reflowedPages.length; i += 2) {
@@ -406,14 +461,27 @@ export function mountCanvasBookSpread(bookRoot, {
 
       const staticSpreads = effectiveSpreads.map((sp, idx) => ({
         left: renderBookPageOffscreen(sp.left, {
-          pw, ph, dpr, side: 'left', folio: fmtFolio(idx * 2 + 1), isZh, linkLabel,
+          pw, ph, dpr, side: 'left', folio: sp.left?._isBlankEndpaper ? '' : fmtFolio(idx * 2 + 1), isZh, linkLabel,
           canTurn: idx > 0, transparentBase: transparentStatic, ruled, perspectiveTaper,
         }),
         right: renderBookPageOffscreen(sp.right, {
-          pw, ph, dpr, side: 'right', folio: fmtFolio(idx * 2 + 2), isZh, linkLabel,
+          pw, ph, dpr, side: 'right', folio: sp.right?._isBlankEndpaper ? '' : fmtFolio(idx * 2 + 2), isZh, linkLabel,
           canTurn: idx < effectiveSpreads.length - 1, transparentBase: transparentStatic, ruled, perspectiveTaper,
         }),
       }));
+      const renderedLeaves = [];
+      staticSpreads.forEach((sp) => {
+        renderedLeaves.push(sp.left);
+        renderedLeaves.push(sp.right);
+      });
+      let maxNonFinalFree = 0;
+      for (let li = 0; li < contentPageCount - 1; li++) {
+        if (renderedLeaves[li].freeLines > maxNonFinalFree) {
+          maxNonFinalFree = renderedLeaves[li].freeLines;
+        }
+      }
+      stageEl.dataset.contentPages = String(contentPageCount);
+      stageEl.dataset.nonFinalMaxFreeLines = maxNonFinalFree.toFixed(2);
       const opaqueSpreads = effectiveSpreads.map((sp, idx) => ({
         left: renderBookPageOffscreen(sp.left, {
           pw, ph, dpr, side: 'left', folio: fmtFolio(idx * 2 + 1), isZh, linkLabel,

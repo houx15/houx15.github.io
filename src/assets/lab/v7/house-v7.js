@@ -825,27 +825,49 @@ async function initHouseV7() {
     }
 
     if (mat === 'paper-drawer-ink') {
-      const fPx = clamp((isZh ? 8.6 : 9.4) * dr.scale, 8.8, 11.2);
-      ctx.font = `700 ${fPx.toFixed(1)}px ${fontFamily}`;
+      const cardInnerW = ((plate.cardWidthPct || 0.0258) * dr.dw) / Math.max(0.85, Math.cos(angleRad));
+      const maxTextW = Math.max(12, cardInnerW * 0.84);
+      let fPx = clamp((isZh ? 8.6 : 9.2) * dr.scale, 6.6, 11.2);
+      ctx.font = `700 ${fPx.toFixed(2)}px ${fontFamily}`;
+      let measuredW = ctx.measureText(label).width;
+      if (measuredW > maxTextW) {
+        fPx = Math.max(4.4, fPx * (maxTextW / measuredW));
+        ctx.font = `700 ${fPx.toFixed(2)}px ${fontFamily}`;
+        measuredW = ctx.measureText(label).width;
+      }
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = 'rgba(255, 248, 232, 0.36)';
-      ctx.fillText(label, 0.4, 0.9);
+      ctx.fillText(label, 0.4, 0.7);
       ctx.fillStyle = '#2d1c10';
-      ctx.fillText(label, 0, 0.4);
+      ctx.fillText(label, 0, 0.2);
+      if (Array.isArray(window.__v7PlateMetrics)) {
+        window.__v7PlateMetrics.push({ label, mat, textW: measuredW, plateInnerW: cardInnerW, cx: px, cy: py });
+      }
       ctx.restore();
       return;
     }
 
     if (mat === 'bookmark-ink') {
-      const fPx = clamp((isZh ? 9.0 : 8.6) * dr.scale, 8.8, 11.0);
-      ctx.font = `${isZh ? '' : 'italic '}700 ${fPx.toFixed(1)}px ${fontFamily}`;
+      const cardInnerW = ((plate.cardWidthPct || 0.0315) * dr.dw) / Math.max(0.85, Math.cos(angleRad));
+      const maxTextW = Math.max(14, cardInnerW * 0.84);
+      let fPx = clamp((isZh ? 9.0 : 8.6) * dr.scale, 6.6, 11.0);
+      ctx.font = `${isZh ? '' : 'italic '}700 ${fPx.toFixed(2)}px ${fontFamily}`;
+      let measuredW = ctx.measureText(label).width;
+      if (measuredW > maxTextW) {
+        fPx = Math.max(4.4, fPx * (maxTextW / measuredW));
+        ctx.font = `${isZh ? '' : 'italic '}700 ${fPx.toFixed(2)}px ${fontFamily}`;
+        measuredW = ctx.measureText(label).width;
+      }
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = 'rgba(255, 248, 232, 0.38)';
-      ctx.fillText(label, 0.4, 0.9);
+      ctx.fillText(label, 0.4, 0.7);
       ctx.fillStyle = '#2b1a0e';
-      ctx.fillText(label, 0, 0.4);
+      ctx.fillText(label, 0, 0.2);
+      if (Array.isArray(window.__v7PlateMetrics)) {
+        window.__v7PlateMetrics.push({ label, mat, textW: measuredW, plateInnerW: cardInnerW, cx: px, cy: py });
+      }
       ctx.restore();
       return;
     }
@@ -856,7 +878,12 @@ async function initHouseV7() {
 
     ctx.font = `700 ${baseFontPx.toFixed(1)}px ${fontFamily}`;
     const textW = ctx.measureText(label).width;
-    const w = mat === 'wall-plaque' ? Math.max(58, textW + 22) : Math.max(52, textW + 21);
+    const w = mat === 'wall-plaque' ? Math.max(58, textW + 27) : Math.max(54, textW + 26);
+    if (Array.isArray(window.__v7PlateMetrics)) {
+      const screwOff = mat === 'wall-plaque' ? 5.8 : 5.2;
+      const innerClearW = w - (screwOff + 1.8) * 2;
+      window.__v7PlateMetrics.push({ label, mat, textW, plateInnerW: innerClearW, cx: px, cy: py });
+    }
     const h = Math.round(baseFontPx + (mat === 'wall-plaque' ? 9 : 8.5));
     const x0 = -w * 0.5;
     const y0 = -h * 0.5;
@@ -984,6 +1011,7 @@ async function initHouseV7() {
   }
 
   function drawPhysicalRoomPlates(dr, isFloorplan) {
+    window.__v7PlateMetrics = [];
     const isZh = getLabLang() === 'zh';
     if (isFloorplan) {
       for (const r of data.rooms) {

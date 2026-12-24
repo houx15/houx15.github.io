@@ -1,0 +1,577 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { chromium } from 'playwright';
+
+const ROOT = path.resolve('.');
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.webp': 'image/webp',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
+  '.woff2': 'font/woff2',
+};
+
+const ALL_12_SIZES = [
+  { width: 390, height: 664 },
+  { width: 360, height: 740 },
+  { width: 360, height: 640 },
+  { width: 844, height: 390 },
+  { width: 768, height: 1024 },
+  { width: 1024, height: 768 },
+  { width: 1180, height: 820 },
+  { width: 960, height: 990 },
+  { width: 1366, height: 650 },
+  { width: 1440, height: 790 },
+  { width: 1440, height: 900 },
+  { width: 1920, height: 1080 },
+];
+
+function serveDir(rootDir) {
+  const srv = http.createServer(async (req, res) => {
+    try {
+      const u = new URL(req.url, 'http://127.0.0.1');
+      let rel = decodeURIComponent(u.pathname);
+      if (rel.endsWith('/')) rel += 'index.html';
+      const fp = path.resolve(rootDir, '.' + rel);
+      if (!fp.startsWith(rootDir)) {
+        res.writeHead(403).end();
+        return;
+      }
+      const buf = await fs.readFile(fp);
+      res.writeHead(200, { 'content-type': MIME[path.extname(fp).toLowerCase()] || 'application/octet-stream' });
+      res.end(buf);
+    } catch {
+      res.writeHead(404).end('Not found');
+    }
+  });
+  return new Promise((resolve) => {
+    srv.listen(0, '127.0.0.1', () => resolve({ server: srv, port: srv.address().port }));
+  });
+}
+
+async function buildIsolatedSite(t) {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'house-partc-'));
+  t.after(() => fs.rm(tmpDir, { recursive: true, force: true }));
+  for (const name of ['src', 'lib', 'content', 'eleventy.config.js', 'package.json']) {
+    await fs.cp(path.join(ROOT, name), path.join(tmpDir, name), { recursive: true });
+  }
+  await fs.symlink(path.join(ROOT, 'node_modules'), path.join(tmpDir, 'node_modules'), 'dir');
+  execFileSync(process.execPath, [path.join(ROOT, 'node_modules/@11ty/eleventy/cmd.cjs')], {
+    cwd: tmpDir,
+    stdio: 'pipe',
+  });
+  return path.join(tmpDir, '_site');
+}
+
+test(
+  'Unified sheet-fill rule across all 12 window sizes and both languages: every non-final sheet fills down to the footer (at most 2 free lines), Papers 844x390 links sit on 1 row, Reading Note covers 100% of window, and Computer buttons sit on 1 row with full/pageable summary',
+  { timeout: 240000 },
+  async (t) => {
+    const siteDir = await buildIsolatedSite(t);
+    const { server, port } = await serveDir(siteDir);
+    t.after(() => server.close());
+
+    const browser = await chromium.launch({ headless: true });
+    t.after(() => browser.close());
+
+    const measureContainerFreeLines = async (page, bodySelector, proseSelector) => {
+      return page.evaluate(({ bodySelector, proseSelector }) => {
+        const bodyEl = document.querySelector(bodySelector);
+        if (!bodyEl) return null;
+        const bodyRect = bodyEl.getBoundingClientRect();
+        const sampleEl = bodyEl.querySelector(proseSelector) || bodyEl;
+        const cs = window.getComputedStyle(sampleEl);
+        const fsPx = parseFloat(cs.fontSize) || 14;
+        const lhPx = parseFloat(cs.lineHeight) || (fsPx * 1.5);
+
+        let maxBot = bodyRect.top;
+        const walker = document.createTreeWalker(bodyEl, NodeFilter.SHOW_TEXT);
+        let n;
+        while ((n = walker.nextNode())) {
+          if (!n.nodeValue || !n.nodeValue.trim()) continue;
+          const rng = document.createRange();
+          rng.selectNodeContents(n);
+          for (const r of rng.getClientRects()) {
+            if (r.width > 0.5 && r.height > 0.5 && r.bottom > maxBot) {
+              maxBot = r.bottom;
+            }
+          }
+        }
+        for (const el of bodyEl.querySelectorAll('img, figure, li, a, dt, dd, h2, h3, p')) {
+          const r = el.getBoundingClientRect();
+          if (r.width > 0.5 && r.height > 0.5 && r.bottom > maxBot) {
+            maxBot = r.bottom;
+          }
+        }
+        const freePx = Math.max(0, bodyRect.bottom - maxBot);
+        return { freePx, lhPx, freeLines: freePx / lhPx, bodyH: bodyRect.height };
+      }, { bodySelector, proseSelector });
+    };
+
+    const page = await browser.newPage();
+    for (const { width, height } of ALL_12_SIZES) {
+      await page.setViewportSize({ width, height });
+      const sizeTag = `${width}x${height}`;
+
+      for (const prefix of ['', '/zh']) {
+        const langTag = prefix ? 'zh' : 'en';
+
+        // 1. PAPERS: Page 1 must include abstract lines, footer must be 1 row, and every non-final page <= 2 free lines
+        await page.goto(`http://127.0.0.1:${port}${prefix}/#papers/published/trust-imputation`, { waitUntil: 'networkidle' });
+        await page.waitForSelector('#v7-offprint-flow');
+        const p1Check = await page.evaluate(() => {
+          const prose = document.querySelector('#v7-offprint-flow .v7-offprint-prose');
+          const foot = document.querySelector('#v7-offprint-foot');
+          const footItems = [...document.querySelectorAll('#v7-offprint-foot .v7-ink-link, #v7-offprint-foot .v7-folio-num, #v7-offprint-foot button')];
+          const mids = footItems.map((el) => {
+            const r = el.getBoundingClientRect();
+            return (r.top + r.bottom) * 0.5;
+          });
+          const rowSpread = mids.length > 1 ? Math.max(...mids) - Math.min(...mids) : 0;
+          return {
+            proseLen: (prose?.textContent || '').trim().length,
+            footH: foot?.getBoundingClientRect().height || 0,
+            rowSpread,
+          };
+        });
+        assert.ok(p1Check.proseLen > 12, `Papers ${langTag} ${sizeTag}: Page 1 must contain abstract lines (got len=${p1Check.proseLen})`);
+        assert.ok(p1Check.rowSpread <= 10, `Papers ${langTag} ${sizeTag}: footer links and page count must sit on 1 single row (rowSpread=${p1Check.rowSpread.toFixed(1)}px)`);
+
+        for (let step = 0; step < 20; step++) {
+          const hasNext = await page.locator('#v7-offprint-next').count();
+          if (!hasNext) break;
+          const m = await measureContainerFreeLines(page, '#v7-offprint-flow', '.v7-offprint-prose');
+          assert.ok(
+            m && m.freeLines <= 2.08,
+            `Papers ${langTag} ${sizeTag} leaf ${step + 1}: non-final sheet has ${m?.freeLines.toFixed(2)} free lines (> 2 allowed, freePx=${m?.freePx.toFixed(1)}, lh=${m?.lhPx.toFixed(1)})`
+          );
+          await page.click('#v7-offprint-next');
+        }
+
+        // 2. ARTICLES EXCERPT (prose article): every non-final sheet <= 2 free lines
+        await page.goto(`http://127.0.0.1:${port}${prefix}/#desk/ai-software-entry-level-evidence`, { waitUntil: 'networkidle' });
+        await page.waitForSelector('#v7-excerpt-prose');
+        for (let step = 0; step < 20; step++) {
+          const hasNext = await page.locator('#v7-art-leaf-next').count();
+          if (!hasNext) break;
+          const m = await measureContainerFreeLines(page, '#v7-excerpt-prose', 'p');
+          assert.ok(
+            m && m.freeLines <= 2.08,
+            `Article ${langTag} ${sizeTag} leaf ${step + 1}: non-final sheet has ${m?.freeLines.toFixed(2)} free lines (> 2 allowed, freePx=${m?.freePx.toFixed(1)}, lh=${m?.lhPx.toFixed(1)})`
+          );
+          await page.click('#v7-art-leaf-next');
+        }
+
+        // 3. PERSONAL ALBUM: every non-final leaf (single-page or 2-page spread) <= 2 free lines
+        await page.goto(`http://127.0.0.1:${port}${prefix}/#album`, { waitUntil: 'networkidle' });
+        await page.waitForSelector('.v7-album-leaf-body');
+        for (let step = 0; step < 20; step++) {
+          const isSingle = (await page.locator('#v7-alb-measure-body').count()) > 0;
+          const hasNext = (await page.locator('#v7-alb-next').count()) > 0;
+          if (isSingle) {
+            if (!hasNext) break;
+            const m = await measureContainerFreeLines(page, '#v7-alb-measure-body', '.v7-album-prose, dd');
+            assert.ok(
+              m && m.freeLines <= 2.08,
+              `Album ${langTag} ${sizeTag} page ${step + 1}: non-final page has ${m?.freeLines.toFixed(2)} free lines (> 2 allowed, freePx=${m?.freePx.toFixed(1)}, lh=${m?.lhPx.toFixed(1)})`
+            );
+          } else {
+            const rightHasContent = await page.evaluate(() => {
+              const rb = document.querySelector('#v7-alb-right-body');
+              return Boolean(rb && rb.children.length > 0);
+            });
+            if (rightHasContent) {
+              // Left leaf is definitely non-final whenever right leaf has content
+              const ml = await measureContainerFreeLines(page, '#v7-alb-left-body', '.v7-album-prose, dd');
+              assert.ok(
+                ml && ml.freeLines <= 2.08,
+                `Album ${langTag} ${sizeTag} spread ${step + 1} left leaf: non-final leaf has ${ml?.freeLines.toFixed(2)} free lines (> 2 allowed, freePx=${ml?.freePx.toFixed(1)}, lh=${ml?.lhPx.toFixed(1)})`
+              );
+            }
+            if (hasNext && rightHasContent) {
+              const mr = await measureContainerFreeLines(page, '#v7-alb-right-body', '.v7-album-prose, dd');
+              assert.ok(
+                mr && mr.freeLines <= 2.08,
+                `Album ${langTag} ${sizeTag} spread ${step + 1} right leaf: non-final leaf has ${mr?.freeLines.toFixed(2)} free lines (> 2 allowed, freePx=${mr?.freePx.toFixed(1)}, lh=${mr?.lhPx.toFixed(1)})`
+              );
+            }
+            if (!hasNext) break;
+          }
+          await page.click('#v7-alb-next');
+        }
+
+        // 4. READING NOTE: full-bleed window coverage (zero brown bars at 844x390 or any size) + <= 2 free lines on non-final pages
+        await page.goto(`http://127.0.0.1:${port}${prefix}/#notes`, { waitUntil: 'networkidle' });
+        await page.waitForSelector('.v7-bookshelf-scene');
+        const noteCover = await page.evaluate(() => {
+          const fr = document.querySelector('.v7-bookshelf-art-frame, .v7-bookshelf-portrait-frame');
+          const r = fr.getBoundingClientRect();
+          const stage = document.querySelector('[data-canvas-book]');
+          return {
+            left: r.left,
+            top: r.top,
+            right: r.right,
+            bottom: r.bottom,
+            vw: window.innerWidth,
+            vh: window.innerHeight,
+            isCanvas: Boolean(stage),
+            canvasMaxFree: stage ? Number(stage.dataset.nonFinalMaxFreeLines || '0') : 0,
+          };
+        });
+        assert.ok(
+          noteCover.left <= 0.6 && noteCover.right >= noteCover.vw - 0.6 && noteCover.top <= 0.6 && noteCover.bottom >= noteCover.vh - 0.6,
+          `Reading note ${langTag} ${sizeTag}: painting must cover window edge-to-edge without bars (got ${JSON.stringify(noteCover)})`
+        );
+        if (noteCover.isCanvas) {
+          assert.ok(
+            noteCover.canvasMaxFree <= 2.08,
+            `Reading note canvas spread ${langTag} ${sizeTag}: non-final page has ${noteCover.canvasMaxFree} free lines (> 2 allowed)`
+          );
+        } else {
+          for (let step = 0; step < 20; step++) {
+            const hasNext = await page.locator('#v7-note-next').count();
+            if (!hasNext) break;
+            const m = await measureContainerFreeLines(page, '#v7-note-measure-body', '.v7-note-single-prose');
+            assert.ok(
+              m && m.freeLines <= 2.08,
+              `Reading note portrait ${langTag} ${sizeTag} page ${step + 1}: non-final page has ${m?.freeLines.toFixed(2)} free lines`
+            );
+            await page.click('#v7-note-next');
+          }
+        }
+
+        // 5. COMPUTER: 1 single row of action buttons (never wrapping "App" to row 2) + full or pageable summary
+        await page.goto(`http://127.0.0.1:${port}${prefix}/#projects/learning-apps/mind-imprint`, { waitUntil: 'networkidle' });
+        await page.waitForSelector('#v7-os-links');
+        const crtCheck = await page.evaluate(() => {
+          const bezel = document.querySelector('.v7-crt-screen-bezel').getBoundingClientRect();
+          const btns = [...document.querySelectorAll('#v7-os-links a')].map((a) => a.getBoundingClientRect());
+          const tops = btns.map((b) => b.top);
+          const maxRight = Math.max(...btns.map((b) => b.right));
+          const sumText = (document.querySelector('#v7-os-proj-summary')?.textContent || '').trim();
+          const hasSumNext = Boolean(document.querySelector('#v7-os-sum-next'));
+          return {
+            btnCount: btns.length,
+            topSpread: tops.length > 1 ? Math.max(...tops) - Math.min(...tops) : 0,
+            fitsBezel: maxRight <= bezel.right - 1,
+            sumText,
+            hasSumNext,
+          };
+        });
+        assert.equal(crtCheck.btnCount, 4, `Computer ${langTag} ${sizeTag}: Mind Imprint must show all 4 buttons`);
+        assert.ok(crtCheck.topSpread <= 3, `Computer ${langTag} ${sizeTag}: buttons wrapped onto 2 rows (topSpread=${crtCheck.topSpread.toFixed(1)}px)`);
+        assert.ok(crtCheck.fitsBezel, `Computer ${langTag} ${sizeTag}: single-row buttons exceeded CRT screen bezel`);
+        if (!crtCheck.hasSumNext) {
+          assert.ok(
+            /[。.!?]$/.test(crtCheck.sumText),
+            `Computer ${langTag} ${sizeTag}: unpaged summary stopped mid-sentence without a pager: "${crtCheck.sumText}"`
+          );
+        } else {
+          let combined = crtCheck.sumText;
+          for (let k = 0; k < 12; k++) {
+            if (!(await page.locator('#v7-os-sum-next').count())) break;
+            await page.click('#v7-os-sum-next');
+            const part = await page.locator('#v7-os-proj-summary').textContent();
+            combined += part.trim();
+          }
+          assert.ok(/[。.!?]$/.test(combined), `Computer ${langTag} ${sizeTag}: paged summary must reach end of full description (got "${combined}")`);
+        }
+      }
+    }
+    await page.close();
+  }
+);
+
+test(
+  'Painted plate, tab, brass frame, album page outline, and race-card pin clearance tests across all 12 window sizes and both languages',
+  { timeout: 240000 },
+  async (t) => {
+    const siteDir = await buildIsolatedSite(t);
+    const { server, port } = await serveDir(siteDir);
+    t.after(() => server.close());
+
+    const browser = await chromium.launch({ headless: true });
+    t.after(() => browser.close());
+
+    const probePage = await browser.newPage();
+
+    // 1. Trace true painted outlines of Album pages (16:9, 3:4, 9:16), Papers brass frames & folder ears, and Sport pins!
+    async function loadArtRgba(relPath) {
+      const buf = await fs.readFile(path.join(siteDir, relPath));
+      const b64 = `data:image/webp;base64,${buf.toString('base64')}`;
+      return probePage.evaluate(async (url) => {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        const c = document.createElement('canvas');
+        c.width = img.naturalWidth;
+        c.height = img.naturalHeight;
+        const g = c.getContext('2d');
+        g.drawImage(img, 0, 0);
+        return { w: c.width, h: c.height, rgba: Array.from(g.getImageData(0, 0, c.width, c.height).data) };
+      }, b64);
+    }
+
+    const albumOutlines = {};
+    for (const [mode, rel, lProbe, rProbe] of [
+      ['desktop', 'assets/lab/v7/art/station-album.webp', 0.34, 0.66],
+      ['square', 'assets/lab/v7/art/station-album-square.webp', 0.30, 0.70],
+      ['portrait', 'assets/lab/v7/art/station-album-portrait.webp', null, 0.45],
+    ]) {
+      const im = await loadArtRgba(rel);
+      const rows = {};
+      for (let yp = 14; yp <= 86; yp++) {
+        const y = Math.round((yp / 100) * im.h);
+        const walk = (startPct) => {
+          if (startPct == null) return null;
+          let xl = Math.round(startPct * im.w);
+          let xr = xl;
+          while (xl > 0 && (im.rgba[(y * im.w + xl) * 4] + im.rgba[(y * im.w + xl) * 4 + 1] + im.rgba[(y * im.w + xl) * 4 + 2]) / 3 >= 172) xl--;
+          while (xr < im.w - 1 && (im.rgba[(y * im.w + xr) * 4] + im.rgba[(y * im.w + xr) * 4 + 1] + im.rgba[(y * im.w + xr) * 4 + 2]) / 3 >= 172) xr++;
+          return [xl / im.w, xr / im.w];
+        };
+        rows[yp] = { left: walk(lProbe), right: walk(rProbe) };
+      }
+      albumOutlines[mode] = rows;
+    }
+
+    // Trace true brass pin circles & cream card boxes on mountains-v7.webp and mountains-v7-portrait.webp
+    const sportGeo = {};
+    for (const [mode, rel, cols, rows, cw, ch] of [
+      ['desktop', 'assets/lab/v7/art/mountains-v7.webp', [21.55, 32.48, 43.40], [61.75, 70.35, 78.95], 9.75, 6.95],
+      ['portrait', 'assets/lab/v7/art/mountains-v7-portrait.webp', [11.60, 38.15, 64.65], [45.60, 61.60, 77.60], 23.55, 13.70],
+    ]) {
+      const im = await loadArtRgba(rel);
+      const cards = [];
+      for (let ri = 0; ri < 3; ri++) {
+        for (let ci = 0; ci < 3; ci++) {
+          const x0 = Math.round(((cols[ci] - 0.6) / 100) * im.w);
+          const x1 = Math.round(((cols[ci] + cw + 0.6) / 100) * im.w);
+          const y0 = Math.round(((rows[ri] - 0.8) / 100) * im.h);
+          const y1 = Math.round(((rows[ri] + ch + 0.8) / 100) * im.h);
+          let cL = 9999, cR = -1, cT = 9999, cB = -1;
+          for (let y = y0; y <= y1; y++) {
+            for (let x = x0; x <= x1; x++) {
+              const i = (y * im.w + x) * 4;
+              if ((im.rgba[i] + im.rgba[i + 1] + im.rgba[i + 2]) / 3 > 205) {
+                if (x < cL) cL = x;
+                if (x > cR) cR = x;
+                if (y < cT) cT = y;
+                if (y > cB) cB = y;
+              }
+            }
+          }
+          const px0 = Math.round(cL + (cR - cL) * 0.34);
+          const px1 = Math.round(cL + (cR - cL) * 0.66);
+          const py0 = cT + 2;
+          const py1 = Math.round(cT + (cB - cT) * 0.32);
+          let pL = 9999, pR = -1, pT = 9999, pB = -1;
+          for (let y = py0; y <= py1; y++) {
+            for (let x = px0; x <= px1; x++) {
+              const i = (y * im.w + x) * 4;
+              if ((im.rgba[i] + im.rgba[i + 1] + im.rgba[i + 2]) / 3 < 194) {
+                if (x < pL) pL = x;
+                if (x > pR) pR = x;
+                if (y < pT) pT = y;
+                if (y > pB) pB = y;
+              }
+            }
+          }
+          cards.push({
+            card: [cL / im.w, cT / im.h, cR / im.w, cB / im.h],
+            pin: [pL / im.w, pT / im.h, pR / im.w, pB / im.h],
+          });
+        }
+      }
+      sportGeo[mode] = cards;
+    }
+
+    await probePage.close();
+
+    const page = await browser.newPage();
+    for (const { width, height } of ALL_12_SIZES) {
+      await page.setViewportSize({ width, height });
+      const sizeTag = `${width}x${height}`;
+
+      for (const prefix of ['', '/zh']) {
+        const langTag = prefix ? 'zh' : 'en';
+
+        // A. Study room plates: every textW strictly inside painted plateInnerW, and primary study plates ("Articles", "About Me") whole on screen
+        await page.goto(`http://127.0.0.1:${port}${prefix}/#study`, { waitUntil: 'networkidle' });
+        await page.waitForFunction(() => Array.isArray(window.__v7PlateMetrics) && window.__v7PlateMetrics.length >= 4);
+        const studyPlates = await page.evaluate(() => {
+          const canvasRect = document.querySelector('#v7-canvas').getBoundingClientRect();
+          return {
+            vw: window.innerWidth,
+            canvasLeft: canvasRect.left,
+            plates: window.__v7PlateMetrics,
+          };
+        });
+        for (const pm of studyPlates.plates) {
+          assert.ok(
+            pm.textW <= pm.plateInnerW * 0.90,
+            `Study plate "${pm.label}" (${langTag} ${sizeTag}) overflows/touches painted plate: textW=${pm.textW.toFixed(1)} vs innerW=${pm.plateInnerW.toFixed(1)}`
+          );
+          if (pm.label === 'About Me' || pm.label === '关于我' || pm.label === 'Articles' || pm.label === '文章') {
+            const screenCx = studyPlates.canvasLeft + pm.cx;
+            assert.ok(
+              screenCx - pm.plateInnerW * 0.5 >= 0 && screenCx + pm.plateInnerW * 0.5 <= studyPlates.vw,
+              `Study primary plate "${pm.label}" (${langTag} ${sizeTag}) cut off at viewport edge: screenCx=${screenCx.toFixed(1)}, vw=${studyPlates.vw}`
+            );
+          }
+        }
+
+        // B. Papers brass drawer frames ("Published", "Working") and all 5 folder tabs ("US–China AI", etc.) inside painted plates
+        for (const drawerRoute of ['#papers/published/trust-imputation', '#papers/working/opinion-structures']) {
+          await page.goto(`http://127.0.0.1:${port}${prefix}/${drawerRoute}`, { waitUntil: 'networkidle' });
+          await page.waitForSelector('#v7-drawer-pub-btn');
+          const plateFit = await page.evaluate(() => {
+            const scene = document.querySelector('.v7-papers-scene');
+            const mode = scene.classList.contains('is-portrait-art')
+              ? 'portrait'
+              : scene.classList.contains('is-square-art')
+                ? 'square'
+                : 'desktop';
+            const drawer = scene.dataset.drawerOpen;
+            const frame = document.querySelector('.v7-art-lock-frame, .v7-square-lock-frame, .v7-portrait-lock-frame').getBoundingClientRect();
+            const cardWidths = {
+              desktop: { published: [0.0595, 0.0446], working: [0.0521, 0.0595] },
+              square: { published: [0.0775, 0.0613], working: [0.0741, 0.0799] },
+              portrait: { published: [0.1164, 0.0880], working: [0.1071, 0.1164] },
+            }[mode][drawer];
+            const pubInk = document.querySelector('#v7-drawer-pub-btn .v7-drawer-card-ink').getBoundingClientRect();
+            const workInk = document.querySelector('#v7-drawer-work-btn .v7-drawer-card-ink').getBoundingClientRect();
+            const tabs = [...document.querySelectorAll('.v7-painted-folder-tab')].map((btn) => {
+              const ink = btn.querySelector('.v7-painted-folder-ink');
+              const r = ink.getBoundingClientRect();
+              const earW = Number(btn.dataset.earW) || 0.09;
+              return { text: ink.textContent.trim(), inkW: r.width, earPx: frame.width * earW };
+            });
+            return {
+              pubText: document.querySelector('#v7-drawer-pub-btn .v7-drawer-card-ink').textContent.trim(),
+              pubW: pubInk.width,
+              pubMax: frame.width * cardWidths[0],
+              workText: document.querySelector('#v7-drawer-work-btn .v7-drawer-card-ink').textContent.trim(),
+              workW: workInk.width,
+              workMax: frame.width * cardWidths[1],
+              tabs,
+            };
+          });
+          assert.ok(
+            plateFit.pubW <= plateFit.pubMax * 0.88,
+            `Papers "${plateFit.pubText}" (${drawerRoute} ${langTag} ${sizeTag}) touches/crosses brass frame: ${plateFit.pubW.toFixed(1)}px vs ${plateFit.pubMax.toFixed(1)}px`
+          );
+          assert.ok(
+            plateFit.workW <= plateFit.workMax * 0.88,
+            `Papers "${plateFit.workText}" (${drawerRoute} ${langTag} ${sizeTag}) touches/crosses brass frame: ${plateFit.workW.toFixed(1)}px vs ${plateFit.workMax.toFixed(1)}px`
+          );
+          for (const tb of plateFit.tabs) {
+            assert.ok(
+              tb.inkW <= tb.earPx * 0.90,
+              `Papers folder tab "${tb.text}" (${drawerRoute} ${langTag} ${sizeTag}) runs over tab ear: ${tb.inkW.toFixed(1)}px vs ${tb.earPx.toFixed(1)}px`
+            );
+          }
+        }
+
+        // C. Album left & right page text margins strictly inside painted paper outlines
+        await page.goto(`http://127.0.0.1:${port}${prefix}/#album`, { waitUntil: 'networkidle' });
+        await page.waitForSelector('.v7-album-leaf-body');
+        const albCheck = await page.evaluate((outlines) => {
+          const scene = document.querySelector('.v7-album-scene');
+          const mode = scene.classList.contains('is-portrait-art')
+            ? 'portrait'
+            : scene.classList.contains('is-square-art')
+              ? 'square'
+              : 'desktop';
+          const frame = document.querySelector('.v7-art-lock-frame, .v7-square-lock-frame, .v7-portrait-lock-frame').getBoundingClientRect();
+          const issues = [];
+          const checkSide = (sel, sideKey) => {
+            const root = document.querySelector(sel);
+            if (!root) return;
+            const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+            let n;
+            while ((n = walker.nextNode())) {
+              if (!n.nodeValue || !n.nodeValue.trim()) continue;
+              const rng = document.createRange();
+              rng.selectNodeContents(n);
+              for (const r of rng.getClientRects()) {
+                if (r.width < 1 || r.height < 1) continue;
+                const midYPct = Math.max(14, Math.min(86, Math.round(((r.top + r.bottom) * 0.5 - frame.top) / frame.height * 100)));
+                const span = outlines[mode]?.[midYPct]?.[sideKey];
+                if (!span) continue;
+                const pL = frame.left + span[0] * frame.width;
+                const pR = frame.left + span[1] * frame.width;
+                if (r.left < pL + 6 || r.right > pR - 6) {
+                  issues.push(`${sideKey} "${n.nodeValue.trim().slice(0, 24)}" [${r.left.toFixed(1)}..${r.right.toFixed(1)}] vs paper [${pL.toFixed(1)}..${pR.toFixed(1)}]`);
+                }
+              }
+            }
+          };
+          if (mode === 'portrait') {
+            checkSide('#v7-alb-measure-body', 'right');
+          } else {
+            checkSide('#v7-alb-left-body', 'left');
+            checkSide('#v7-alb-right-body', 'right');
+          }
+          return issues;
+        }, albumOutlines);
+        assert.deepEqual(albCheck, [], `Album ${langTag} ${sizeTag} text too close to painted page edge: ${albCheck.join('; ')}`);
+
+        // D. Sport race cards: every rendered text rect strictly clear of the painted brass pin AND inside card borders
+        await page.goto(`http://127.0.0.1:${port}${prefix}/#sport`, { waitUntil: 'networkidle' });
+        await page.waitForSelector('.v7-bib-card');
+        const pinIssues = await page.evaluate((geoMap) => {
+          const scene = document.querySelector('.v7-mountain-scene');
+          const mode = scene.classList.contains('is-portrait-art') ? 'portrait' : 'desktop';
+          const frame = document.querySelector('.v7-art-lock-frame, .v7-portrait-lock-frame').getBoundingClientRect();
+          const geo = geoMap[mode];
+          const cards = [...document.querySelectorAll('.v7-bib-card')];
+          const problems = [];
+
+          cards.forEach((cardEl, idx) => {
+            const g = geo[idx];
+            if (!g) return;
+            const cL = frame.left + g.card[0] * frame.width;
+            const cT = frame.top + g.card[1] * frame.height;
+            const cR = frame.left + g.card[2] * frame.width;
+            const cB = frame.top + g.card[3] * frame.height;
+            const pL = frame.left + g.pin[0] * frame.width;
+            const pT = frame.top + g.pin[1] * frame.height;
+            const pR = frame.left + g.pin[2] * frame.width;
+            const pB = frame.top + g.pin[3] * frame.height;
+
+            const walker = document.createTreeWalker(cardEl, NodeFilter.SHOW_TEXT);
+            let n;
+            while ((n = walker.nextNode())) {
+              if (!n.nodeValue || !n.nodeValue.trim()) continue;
+              const rng = document.createRange();
+              rng.selectNodeContents(n);
+              for (const r of rng.getClientRects()) {
+                if (r.width < 1 || r.height < 1) continue;
+                const hitsPin = !(r.right < pL - 1 || r.left > pR + 1 || r.bottom < pT - 1 || r.top > pB + 0.5);
+                if (hitsPin) {
+                  problems.push(`Card ${idx + 1} "${n.nodeValue.trim()}" [${r.left.toFixed(1)},${r.top.toFixed(1)}..${r.right.toFixed(1)},${r.bottom.toFixed(1)}] overlaps pin [${pL.toFixed(1)},${pT.toFixed(1)}..${pR.toFixed(1)},${pB.toFixed(1)}]`);
+                }
+                if (r.left < cL - 1 || r.right > cR + 1 || r.bottom > cB + 0.5) {
+                  problems.push(`Card ${idx + 1} "${n.nodeValue.trim()}" [${r.left.toFixed(1)},${r.top.toFixed(1)}..${r.right.toFixed(1)},${r.bottom.toFixed(1)}] crosses card [${cL.toFixed(1)},${cT.toFixed(1)}..${cR.toFixed(1)},${cB.toFixed(1)}]`);
+                }
+              }
+            }
+          });
+          return problems;
+        }, sportGeo);
+        assert.deepEqual(pinIssues, [], `Sport ${langTag} ${sizeTag} pin/card issues: ${pinIssues.join('; ')}`);
+      }
+    }
+    await page.close();
+  }
+);

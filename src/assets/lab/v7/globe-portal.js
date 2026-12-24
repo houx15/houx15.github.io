@@ -207,7 +207,7 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
     const coords = `${Math.abs(pin.lat).toFixed(1)}°${pin.lat >= 0 ? 'N' : 'S'} ${Math.abs(pin.lon).toFixed(1)}°${pin.lon >= 0 ? 'E' : 'W'}`;
     const stampNo = `${String(activeIdx + 1).padStart(2, '0')}/${data.travelPins.length}`;
     const placeName = pin.place[isZh ? 'zh' : 'en'];
-    const placeTitleHtml = isZh ? renderNoOrphanTitleHtml(placeName, escapeHtml) : escapeHtml(placeName);
+    const placeTitleHtml = renderNoOrphanTitleHtml(placeName, escapeHtml);
 
     const renderPinArrow = (dir, id, label) => {
       const d = dir < 0

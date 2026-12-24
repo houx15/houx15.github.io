@@ -7,9 +7,11 @@ import { escapeHtml } from '../lab-common.js';
 import { renderNoOrphanTitleHtml } from './text-layout.js';
 
 const DESKTOP_CARD_COLS = [21.55, 32.48, 43.40];
-const DESKTOP_CARD_ROWS = [61.75, 70.35, 78.95];
+// Positioned strictly below the bottom pixel of every painted brass thumbtack (pinBot = 62.83%, 71.30%, 79.89%)
+const DESKTOP_CARD_ROWS = [62.95, 71.42, 80.02];
 const PORTRAIT_CARD_COLS = [11.60, 38.15, 64.65];
-const PORTRAIT_CARD_ROWS = [45.60, 61.60, 77.60];
+// Positioned strictly below the bottom pixel of every painted brass thumbtack (pinBot = 46.58%, 62.57%, 78.57%)
+const PORTRAIT_CARD_ROWS = [46.90, 62.90, 78.90];
 const CARDS_PER_BOARD = 9;
 
 function isPhonePortrait() {
@@ -68,7 +70,7 @@ export function mountMountainPortal(mountEl, { data, getLang, sfx, signal, onExi
     const cols = isPortrait ? PORTRAIT_CARD_COLS : DESKTOP_CARD_COLS;
     const rows = isPortrait ? PORTRAIT_CARD_ROWS : DESKTOP_CARD_ROWS;
     const cardW = isPortrait ? 23.55 : 9.75;
-    const cardH = isPortrait ? 13.70 : 6.75;
+    const cardH = isPortrait ? 12.15 : 5.58;
     const slice = races.slice(boardPage * CARDS_PER_BOARD, (boardPage + 1) * CARDS_PER_BOARD);
 
     const cardsMarkup = slice.map((r, idx) => {
@@ -79,7 +81,7 @@ export function mountMountainPortal(mountEl, { data, getLang, sfx, signal, onExi
       const distText = r.distance[isZh ? 'zh' : 'en'];
       const nameText = r.name[isZh ? 'zh' : 'en'];
       const discText = r.discipline[isZh ? 'zh' : 'en'];
-      const nameHtml = isZh ? renderNoOrphanTitleHtml(nameText, escapeHtml) : escapeHtml(nameText);
+      const nameHtml = renderNoOrphanTitleHtml(nameText, escapeHtml);
 
       return `
         <div class="v7-bib-card${isFlipped ? ' is-flipped' : ''}" style="${boxStyle}">
