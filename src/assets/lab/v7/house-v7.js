@@ -1,9 +1,14 @@
-// Homepage v7 Spatial World Engine (/lab/house/)
-// Unified 4-Room Cutaway House Floor Plan (floorplan-v7.webp) + 4 Connected Room Paintings + 2 Exterior Portals,
-// True Isometric Hinged Door Swings Revealing Painted Scenes Beyond, Symmetric Continuous Optical Zoom,
-// Demand-Driven Idle-Zero Render Loop, Centralized AbortController Lifecycle, Full-Width Mobile Switcher & Portrait Fit.
+// Homepage Spatial World Engine (v7/v8)
+// - Complete Painting Stillness (Rule A): zero parallax, zero hover lift/scale/tilt, zero door ajar hover,
+//   zero arrival pulse or zoom drift, zero glowing pulse dots, zero idle rAF ticks.
+//   Hover/focus changes only warm light/colour in place inside that object's own bounds;
+//   movement happens exclusively on click or tap (a drawer slides, a page turns, a door swings).
+// - Strict 1-to-1 Category Objects (Rule B): each category object carries a physical in-room name
+//   (engraved brass plate, drawer paper card, bookmark slip, or painted newsprint masthead) with zero floating labels.
+// - Native Browser Sideways Scroll on Portrait Phones: #v7-scroll-viewport uses native overflow-x scrolling,
+//   with default scroll stops framed so adjacent interactive objects visibly enter at the screen edges.
 
-import { getLabLang } from '../lab-common.js';
+import { escapeHtml, getLabLang } from '../lab-common.js';
 import { createHouseV7Sfx } from './sfx.js';
 
 const IMG_W = 1280;
@@ -35,7 +40,6 @@ function preloadImageAsset(url) {
   return p;
 }
 
-// Cache exact 4-corner isometric door-leaf cutouts so zero wall or floor triangles ever move with the door
 const doorSpriteCache = new Map();
 function getDoorLeafSprite(roomImg, door) {
   const key = `${roomImg.src}:${door.id}`;
@@ -82,65 +86,30 @@ function getDoorLeafSprite(roomImg, door) {
   g.clip();
   g.drawImage(roomImg, px0, minY, px1 - px0, maxY - minY, 0, 0, cw, ch);
 
-  const sprite = {
-    canvas: c,
-    cw,
-    ch,
-    lyTop0,
-    lyTop1,
-    lyBot0,
-    lyBot1,
-    archPad,
-  };
+  const sprite = { canvas: c, cw, ch, lyTop0, lyTop1, lyBot0, lyBot1, archPad };
   doorSpriteCache.set(key, sprite);
   return sprite;
 }
 
-// Cache cosine-feathered elliptical gouache patches of furniture stations so focused objects lift smoothly without rectangular edges
-const stationPatchCache = new Map();
-function getStationPatch(roomImg, station) {
-  const key = `${roomImg.src}:${station.id}`;
-  if (stationPatchCache.has(key)) return stationPatchCache.get(key);
-
-  const iw = roomImg.naturalWidth || IMG_W;
-  const ih = roomImg.naturalHeight || IMG_H;
-  const padX = station.box.w * 0.14;
-  const padY = station.box.h * 0.12;
-  const ux = clamp(station.box.x - padX, 0, 1);
-  const uy = clamp(station.box.y - padY, 0, 1);
-  const uw = clamp(station.box.x + station.box.w + padX, 0, 1) - ux;
-  const uh = clamp(station.box.y + station.box.h + padY, 0, 1) - uy;
-
-  const cw = Math.max(24, Math.round(uw * iw));
-  const ch = Math.max(24, Math.round(uh * ih));
-  const c = document.createElement('canvas');
-  c.width = cw;
-  c.height = ch;
-  const g = c.getContext('2d');
-  g.drawImage(roomImg, ux * iw, uy * ih, uw * iw, uh * ih, 0, 0, cw, ch);
-
-  const imgData = g.getImageData(0, 0, cw, ch);
-  const px = imgData.data;
-  for (let y = 0; y < ch; y++) {
-    const ny = (y + 0.5) / ch * 2 - 1;
-    for (let x = 0; x < cw; x++) {
-      const nx = (x + 0.5) / cw * 2 - 1;
-      // Super-ellipse norm (p=2.6) preserves furniture silhouette while softly feathering outer margin
-      const r = Math.pow(Math.pow(Math.abs(nx), 2.6) + Math.pow(Math.abs(ny), 2.6), 1 / 2.6);
-      const t = clamp((1.02 - r) / 0.36, 0, 1);
-      const alpha = 0.5 - 0.5 * Math.cos(Math.PI * t);
-      px[(y * cw + x) * 4 + 3] = Math.round(px[(y * cw + x) * 4 + 3] * alpha);
-    }
-  }
-  g.putImageData(imgData, 0, 0);
-
-  const patch = { canvas: c, ux, uy, uw, uh };
-  stationPatchCache.set(key, patch);
-  return patch;
+function roundedRectPath(ctx, x, y, w, h, r) {
+  const rr = Math.min(r, w * 0.5, h * 0.5);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.lineTo(x + w - rr, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+  ctx.lineTo(x + w, y + h - rr);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+  ctx.lineTo(x + rr, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+  ctx.lineTo(x, y + rr);
+  ctx.quadraticCurveTo(x, y, x + rr, y);
+  ctx.closePath();
 }
 
 async function initHouseV7() {
   const stageEl = document.getElementById('v7-stage');
+  const scrollViewport = document.getElementById('v7-scroll-viewport') || stageEl;
+  const sceneTrack = document.getElementById('v7-scene-track') || stageEl;
   const canvas = document.getElementById('v7-canvas');
   const hotspotLayer = document.getElementById('v7-hotspot-layer');
   const closeupStage = document.getElementById('v7-closeup-stage');
@@ -150,10 +119,13 @@ async function initHouseV7() {
   const soundLabel = document.getElementById('v7-sound-label');
   if (!stageEl || !canvas || !hotspotLayer || !closeupStage || !closeupMount) return;
 
-  const data = await fetch('/lab/house-v7-data.json').then((r) => {
-    if (!r.ok) throw new Error(`Failed to load house-v7-data.json (${r.status})`);
-    return r.json();
-  });
+  const inlineJsonEl = document.getElementById('v7-inline-data');
+  const data = inlineJsonEl
+    ? JSON.parse(inlineJsonEl.textContent)
+    : await fetch('/lab/house-v7-data.json').then((r) => {
+        if (!r.ok) throw new Error(`Failed to load house-v7-data.json (${r.status})`);
+        return r.json();
+      });
 
   const ctx = canvas.getContext('2d');
   const sfx = createHouseV7Sfx();
@@ -169,7 +141,6 @@ async function initHouseV7() {
     }
   }
 
-  // Lazy-loaded room & unified floorplan artwork cache (only study-v7.webp loads at startup)
   const roomImages = new Map();
   function ensureArtRecord(key, url) {
     if (!url) return null;
@@ -180,7 +151,7 @@ async function initHouseV7() {
     img.onload = () => {
       entry.ready = true;
       state.hotspotsDirty = true;
-      syncHotspots(true);
+      syncTrackAndHotspots(true, false);
       requestRender();
     };
     img.src = url;
@@ -197,44 +168,57 @@ async function initHouseV7() {
     return ensureArtRecord('__floorplan__', data.floorplanArt || '/assets/lab/v7/art/floorplan-v7.webp');
   }
 
+  function getViewportSize() {
+    const rect = stageEl.getBoundingClientRect();
+    return {
+      vpW: Math.round(rect.width || window.innerWidth || 1440),
+      vpH: Math.round(rect.height || window.innerHeight || 900),
+    };
+  }
+
+  function isPortraitPhoneSize(vpW, vpH) {
+    return vpW < vpH * 0.82;
+  }
+
+  function computeTrackLayout(vpW, vpH, isFloorplan) {
+    const portrait = isPortraitPhoneSize(vpW, vpH);
+    if (portrait) {
+      const trackH = vpH;
+      const trackW = isFloorplan
+        ? Math.round(vpH * (IMG_W / IMG_H))
+        : Math.round(vpH * (IMG_W / IMG_H));
+      return { portrait: true, trackW, trackH };
+    }
+    return { portrait: false, trackW: vpW, trackH: vpH };
+  }
+
+  function computeCoverDrawRect(cw, ch) {
+    const scale = Math.max(cw / IMG_W, ch / IMG_H);
+    const dw = IMG_W * scale;
+    const dh = IMG_H * scale;
+    const dx = (cw - dw) * 0.5;
+    const dy = (ch - dh) * 0.5;
+    return { dx, dy, dw, dh, scale };
+  }
+
   const state = {
     mode: 'room', // 'floorplan' | 'room' | 'station' | 'portal'
     room: 'study',
-    zoom: 1.0,
-    targetZoom: 1.0,
-    panX: 0.5,
-    panY: 0.5,
-    targetPanX: 0.5,
-    targetPanY: 0.5,
     hoveredId: null,
     focusedId: null,
-    pressedId: null,
     lastInputWasKeyboard: false,
     activeStationId: null,
     activePortalId: null,
     lastFocusedHotspotId: null,
     reducedMotion: motionQuery.matches,
-    doorSwing: null, // { door, destImg, start, duration, onDone }
+    doorSwing: null,
     mountedView: null,
     overlayAbort: null,
     openSeq: 0,
-    closeTimer: 0,
-    lastFrameAt: 0,
     stationFullyOpaque: false,
     hotspotsDirty: true,
+    needsInitialScroll: true,
   };
-
-  // Damped per-object/door/wing focus & press intensities ({ focus: 0..1, press: 0..1 })
-  const focusStates = new Map();
-  function markFocusTargetNoSchedule(id) {
-    if (id && !focusStates.has(id)) {
-      focusStates.set(id, { focus: 0, press: 0 });
-    }
-  }
-  function markFocusTarget(id) {
-    markFocusTargetNoSchedule(id);
-    requestRender();
-  }
 
   window.addEventListener('pointerdown', () => {
     state.lastInputWasKeyboard = false;
@@ -244,18 +228,6 @@ async function initHouseV7() {
       state.lastInputWasKeyboard = true;
     }
   }, { passive: true });
-  window.addEventListener('pointerup', () => {
-    if (state.pressedId) {
-      state.pressedId = null;
-      requestRender();
-    }
-  });
-  window.addEventListener('pointercancel', () => {
-    if (state.pressedId) {
-      state.pressedId = null;
-      requestRender();
-    }
-  });
 
   motionQuery.addEventListener('change', (e) => {
     state.reducedMotion = e.matches;
@@ -275,52 +247,12 @@ async function initHouseV7() {
     if (!rm) return;
     for (const d of rm.doors) {
       const u = getDoorDestUrl(d);
-      if (u) {
-        preloadImageAsset(u).then(() => {
-          if (state.hoveredId === d.id || state.pressedId === d.id) requestRender();
-        });
-      }
+      if (u) preloadImageAsset(u);
     }
   }
 
   ensureRoomArt('study');
   preloadRoomDoorDestinations('study');
-
-  function computeBaseScale(vw, vh, isFloorplan = false) {
-    const isPortraitPhone = vw < vh * 0.82;
-    if (isFloorplan && isPortraitPhone) {
-      // Keep all 4 connected rooms across x=0.175..0.825 fully visible across 390px phone width
-      return (vw * 1.48) / IMG_W;
-    }
-    // 100% full-bleed edge-to-edge cover framing for all rooms on BOTH desktop (1440x900) AND phone (390x844)!
-    // Zero top/bottom letterbox bars; portrait phones pan horizontally across u=0..1 with 1 finger.
-    return Math.max(vw / IMG_W, vh / IMG_H);
-  }
-
-  function computeRoomDrawRect(vw, vh, zoomVal, px, py, isFloorplan = false) {
-    const fitScale = computeBaseScale(vw, vh, isFloorplan);
-    const scale = fitScale * zoomVal;
-    const dw = IMG_W * scale;
-    const dh = IMG_H * scale;
-    const dx = vw * 0.5 - px * dw;
-    const dy = vh * 0.5 - py * dh;
-    return { dx, dy, dw, dh, scale };
-  }
-
-  function clampPanForZoom(px, py, z, isFloorplan = false) {
-    const rect = canvas.getBoundingClientRect();
-    const vw = rect.width || window.innerWidth || 1440;
-    const vh = rect.height || window.innerHeight || 900;
-    const fitScale = computeBaseScale(vw, vh, isFloorplan);
-    const dw = IMG_W * fitScale * z;
-    const dh = IMG_H * fitScale * z;
-    const maxOffsetX = dw > vw + 1 ? (dw - vw) / (2 * dw) : 0;
-    const maxOffsetY = dh > vh + 1 ? (dh - vh) / (2 * dh) : 0;
-    return {
-      x: clamp(px, 0.5 - maxOffsetX, 0.5 + maxOffsetX),
-      y: clamp(py, 0.5 - maxOffsetY, 0.5 + maxOffsetY),
-    };
-  }
 
   function updateRoomTabsUI() {
     if (mapTokenBtn) {
@@ -330,66 +262,52 @@ async function initHouseV7() {
     }
   }
 
-  function setCaption() {}
-
-  function triggerAffordanceSweep() {
-    if (state.reducedMotion) return;
-    requestAnimationFrame(() => {
-      hotspotLayer.classList.remove('is-affordance-sweep');
-      void hotspotLayer.offsetWidth;
-      hotspotLayer.classList.add('is-affordance-sweep');
-    });
+  function applyDefaultScrollForCurrentView(vpW, trackW, portrait) {
+    if (!scrollViewport || scrollViewport === stageEl) return;
+    if (!portrait || trackW <= vpW + 2) {
+      scrollViewport.scrollLeft = 0;
+      return;
+    }
+    const maxScroll = Math.max(0, trackW - vpW);
+    let frac = 0.5;
+    if (state.mode === 'floorplan') {
+      frac = 0.32;
+    } else {
+      const rm = roomsById.get(state.room);
+      if (typeof rm?.defaultMobileScrollFrac === 'number') {
+        frac = rm.defaultMobileScrollFrac;
+      }
+    }
+    scrollViewport.scrollLeft = Math.round(clamp(frac, 0, 1) * maxScroll);
   }
 
   function enterFloorPlan() {
-    closeActiveOverlay(false, { animate: false });
+    closeActiveOverlay(false);
     stageEl.classList.remove('is-focusing-object');
-    focusStates.clear();
     state.hoveredId = null;
     state.focusedId = null;
-    state.pressedId = null;
     ensureFloorplanArt();
     state.mode = 'floorplan';
-    state.zoom = state.reducedMotion ? 1.0 : Math.max(0.88, Math.min(1.12, state.zoom));
-    state.targetZoom = 1.0;
-    state.panX = 0.5;
-    state.panY = 0.5;
-    state.targetPanX = 0.5;
-    state.targetPanY = 0.5;
     updateRoomTabsUI();
-    setCaption(null);
-    syncHotspots(true);
+    syncTrackAndHotspots(true, true);
     requestRender();
   }
 
-  function enterRoom(roomId, { viaDoor = false } = {}) {
+  function enterRoom(roomId) {
     if (!roomsById.has(roomId)) return;
-    closeActiveOverlay(false, { animate: false });
+    closeActiveOverlay(false);
     stageEl.classList.remove('is-focusing-object');
-    focusStates.clear();
     state.hoveredId = null;
     state.focusedId = null;
-    state.pressedId = null;
     ensureRoomArt(roomId);
     preloadRoomDoorDestinations(roomId);
     state.mode = 'room';
     state.room = roomId;
-    state.targetZoom = 1.0;
-    state.targetPanX = 0.5;
-    state.targetPanY = 0.5;
-    state.zoom = state.reducedMotion ? 1.0 : (viaDoor ? 0.95 : 0.93);
-    state.panX = 0.5;
-    state.panY = 0.5;
-
     updateRoomTabsUI();
-    setCaption(null);
-    syncHotspots(true);
-    triggerAffordanceSweep();
+    syncTrackAndHotspots(true, true);
     requestRender();
   }
 
-  // Real Hinged Isometric Wooden Door Opening: swings the painted wooden door leaf on its vertical hinge
-  // to reveal the actual painted destination room or mountain/galaxy vista behind the doorway!
   async function activateDoor(door) {
     if (state.doorSwing) return;
     state.lastFocusedHotspotId = door.id;
@@ -413,7 +331,7 @@ async function initHouseV7() {
       if (door.to === 'mountains' || door.to === 'galaxy') {
         openPortal(door.to);
       } else {
-        enterRoom(door.to, { viaDoor: true });
+        enterRoom(door.to);
       }
     };
 
@@ -425,25 +343,16 @@ async function initHouseV7() {
     const destImg = await preloadImageAsset(destUrl);
     if (state.mode !== 'room') return;
 
-    const clamped = clampPanForZoom(
-      door.box.x + door.box.w * 0.5,
-      door.box.y + door.box.h * 0.5,
-      1.42
-    );
-    state.targetPanX = clamped.x;
-    state.targetPanY = clamped.y;
-    state.targetZoom = 1.42;
     state.doorSwing = {
       door,
       destImg,
       start: performance.now(),
-      duration: 620,
+      duration: 480,
       onDone: finishDoor,
     };
     requestRender();
   }
 
-  // Perspective-correct subdivided triangle quad renderer (zero vertical-strip sawtooth on diagonal door straps!)
   function drawTexturedTri(img, u0, v0, u1, v1, u2, v2, x0, y0, x1, y1, x2, y2) {
     const du1 = u1 - u0;
     const dv1 = v1 - v0;
@@ -464,8 +373,6 @@ async function initHouseV7() {
     const tx = x0 - m11 * u0 - m12 * v0;
     const ty = y0 - m21 * u0 - m22 * v0;
 
-    // Expand triangle clip by a full 0.9px in BOTH X and Y (never radial-only, which starves narrow tall column triangles!)
-    // so adjacent columns overlap cleanly by 1.8px with zero subpixel hairline seams!
     const cx = (x0 + x1 + x2) / 3;
     const cy = (y0 + y1 + y2) / 3;
     const padPt = (px, py) => {
@@ -491,10 +398,7 @@ async function initHouseV7() {
     ctx.drawImage(img, 0, 0);
     ctx.restore();
   }
-  // - True 1-point interior perspective quad (latch edge expands vertically around eye-level horizon as it swings toward viewer)
-  // - Recessed 3D oak doorframe rebate jambs + oak threshold sill + shaded real destination painting (zero hard white/blue sliver!)
-  // - 3D painted walnut latch-stile thickness with mortise brass latch bolt + progressive turning shade + gouache ink contour
-  // - Soft feathered floor daylight wash + blurred contact shadow (zero geometric triangle wedge or oval outline!)
+
   function computeSwungDoorQuad(dr, lf, angleRad) {
     const ax0 = dr.dx + lf.x0 * dr.dw;
     const ax1 = dr.dx + lf.x1 * dr.dw;
@@ -514,9 +418,6 @@ async function initHouseV7() {
     const cosA = Math.cos(angleRad);
     const sinA = Math.sin(angleRad);
     const fx = hx + (fx0 - hx) * cosA;
-
-    // Eye-level horizon (~42% down door height): as the latch swings inward toward the viewer,
-    // its apparent vertical height expands smoothly by up to +13% in true 3D perspective
     const yH = lerp(hTop, hBot, 0.42);
     const zGrow = 1 + 0.13 * sinA;
     const blend = clamp(sinA * 1.35, 0, 1);
@@ -529,7 +430,7 @@ async function initHouseV7() {
     };
   }
 
-  function renderHeavyWoodenDoor(roomImg, dr, door, destImg, angleRad, spillIntensity) {
+  function renderHeavyWoodenDoor(roomImg, dr, door, destImg, angleRad) {
     const lf = door.leaf;
     if (!lf || angleRad < 0.004) return;
     const sprite = getDoorLeafSprite(roomImg, door);
@@ -539,9 +440,7 @@ async function initHouseV7() {
     const openMaxY = Math.max(q.ayBot0, q.ayBot1);
     const openW = Math.max(12, q.ax1 - q.ax0);
     const openH = Math.max(24, openMaxY - openMinY);
-    const openFrac = clamp(1 - q.cosA, 0, 1);
 
-    // 1. Recessed 3D Oak Doorframe Opening + Shaded Destination Vista (clipped strictly to the uncovered doorway gap!)
     const gapLeft = q.hingeLeft ? Math.min(q.ax1, q.fx - 2) : q.ax0;
     const gapRight = q.hingeLeft ? q.ax1 : Math.max(q.ax0, q.fx + 2);
     ctx.save();
@@ -561,11 +460,9 @@ async function initHouseV7() {
     ctx.rect(gapLeft - 1, openMinY - 4, Math.max(1, gapRight - gapLeft + 2), openH + 8);
     ctx.clip();
 
-    // Deep interior doorframe base
     ctx.fillStyle = '#1b1008';
     ctx.fillRect(q.ax0 - 2, openMinY - 2, openW + 4, openH + 4);
 
-    // Thick recessed walnut latch-jamb & top-lintel rebate (gives the wall real architectural thickness!)
     const jambW = clamp(openW * 0.11, 6, 15);
     const lintelH = clamp(openW * 0.075, 4, 10);
     const innerX0 = q.hingeLeft ? q.ax0 : q.ax0 + jambW;
@@ -573,20 +470,11 @@ async function initHouseV7() {
     const innerY0 = openMinY + lintelH;
     const innerH = Math.max(16, openH - lintelH);
 
-    // Painted destination vista recessed behind the wooden jamb
     const resolvedDest = destImg || loadedImageObjects.get(getDoorDestUrl(door)) || null;
     if (resolvedDest) {
       const iw = resolvedDest.naturalWidth || 1280;
       const ih = resolvedDest.naturalHeight || 720;
-      const DOOR_PEEK_CROPS = {
-        study: { x: 0.28, y: 0.20, w: 0.34, h: 0.62 },
-        workshop: { x: 0.30, y: 0.22, w: 0.36, h: 0.62 },
-        studio: { x: 0.28, y: 0.20, w: 0.36, h: 0.62 },
-        factory: { x: 0.28, y: 0.22, w: 0.36, h: 0.62 },
-        mountains: { x: 0.32, y: 0.12, w: 0.36, h: 0.60 },
-        galaxy: { x: 0.24, y: 0.14, w: 0.52, h: 0.68 },
-      };
-      const crop = DOOR_PEEK_CROPS[door.to] || { x: 0.30, y: 0.22, w: 0.34, h: 0.60 };
+      const crop = { x: 0.28, y: 0.20, w: 0.36, h: 0.62 };
       const sx = iw * crop.x;
       const sy = ih * crop.y;
       const sw = iw * crop.w;
@@ -595,136 +483,9 @@ async function initHouseV7() {
       const bw = sw * cover;
       const bh = sh * cover;
       ctx.drawImage(resolvedDest, sx, sy, sw, sh, innerX0 + (innerW - bw) * 0.5, innerY0 + (innerH - bh) * 0.48, bw, bh);
-    } else {
-      // Muted warm/starry interior depth tone while image finishes decoding (never bright white/cyan!)
-      const fallbackG = ctx.createLinearGradient(q.ax0, openMinY, q.ax1, openMaxY);
-      if (door.kind === 'portal-galaxy') {
-        fallbackG.addColorStop(0, '#121931');
-        fallbackG.addColorStop(1, '#26345c');
-      } else if (door.kind === 'portal-mountain') {
-        fallbackG.addColorStop(0, '#3e5463');
-        fallbackG.addColorStop(1, '#7a949e');
-      } else {
-        fallbackG.addColorStop(0, '#332011');
-        fallbackG.addColorStop(1, '#6e4928');
-      }
-      ctx.fillStyle = fallbackG;
-      ctx.fillRect(innerX0, innerY0, innerW, innerH);
-    }
-
-    // Soft atmospheric doorway shadow cast across the vista (darker when barely cracked ajar, opening into clear light as it swings wide)
-    const gapShadow = ctx.createLinearGradient(
-      q.hingeLeft ? q.ax1 : q.ax0,
-      openMinY,
-      q.hingeLeft ? q.ax0 : q.ax1,
-      openMinY
-    );
-    const edgeDark = clamp(0.68 - openFrac * 0.42, 0.22, 0.68);
-    const midDark = clamp(0.38 - openFrac * 0.28, 0.06, 0.38);
-    gapShadow.addColorStop(0, `rgba(20, 11, 5, ${edgeDark.toFixed(3)})`);
-    gapShadow.addColorStop(0.45, `rgba(22, 12, 5, ${midDark.toFixed(3)})`);
-    gapShadow.addColorStop(1, `rgba(22, 12, 5, ${(midDark * 0.85).toFixed(3)})`);
-    ctx.fillStyle = gapShadow;
-    ctx.fillRect(innerX0, innerY0, innerW, innerH);
-
-    // Top lintel shadow under doorframe header
-    const topSh = ctx.createLinearGradient(0, innerY0, 0, innerY0 + openH * 0.16);
-    topSh.addColorStop(0, 'rgba(16, 9, 4, 0.62)');
-    topSh.addColorStop(1, 'rgba(16, 9, 4, 0)');
-    ctx.fillStyle = topSh;
-    ctx.fillRect(innerX0, innerY0, innerW, openH * 0.16);
-
-    // Paint 3D wooden latch-side jamb & top lintel soffit in gouache oak + ink rebate line
-    const jambX = q.hingeLeft ? q.ax1 - jambW : q.ax0;
-    const jGrad = ctx.createLinearGradient(jambX, 0, jambX + jambW, 0);
-    jGrad.addColorStop(0, '#3a2211');
-    jGrad.addColorStop(0.5, '#59361d');
-    jGrad.addColorStop(1, '#2b180b');
-    ctx.fillStyle = jGrad;
-    ctx.fillRect(jambX, openMinY, jambW, openH);
-
-    ctx.fillStyle = '#331d0e';
-    ctx.fillRect(q.ax0, openMinY, openW, lintelH);
-
-    // Oak threshold sill strip at bottom of doorway (no artificial black strokeRect outline!)
-    ctx.strokeStyle = '#4a2c16';
-    ctx.lineWidth = 3.5;
-    ctx.beginPath();
-    ctx.moveTo(q.ax0, q.ayBot0 - 1);
-    ctx.lineTo(q.ax1, q.ayBot1 - 1);
-    ctx.stroke();
-    ctx.restore();
-
-    // 2. Soft Feathered Perspective Floor Daylight Wash (reaches exact 0.000 alpha in all directions — ZERO rectangular edge!)
-    if (spillIntensity > 0.01) {
-      ctx.save();
-      ctx.globalCompositeOperation = 'screen';
-      const inwardShift = q.hingeLeft ? openW * 0.25 : -openW * 0.25;
-      const spX = lerp(q.fx0, q.fx, 0.45) + inwardShift;
-      const spY = lerp(q.fBot0, q.fBot, 0.5) + 18;
-      const spR = Math.max(78, openW * (1.35 + openFrac * 0.85));
-      const rgb = door.kind === 'portal-galaxy'
-        ? '168, 200, 255'
-        : (door.kind === 'portal-mountain' ? '232, 242, 255' : '255, 224, 152');
-      const peakA = clamp((0.15 + 0.14 * openFrac) * spillIntensity, 0, 0.26);
-      ctx.translate(spX, spY);
-      ctx.scale(1, 0.54);
-      const spillG = ctx.createRadialGradient(0, 0, 3, 0, 0, spR);
-      spillG.addColorStop(0, `rgba(${rgb}, ${peakA.toFixed(3)})`);
-      spillG.addColorStop(0.38, `rgba(${rgb}, ${(peakA * 0.40).toFixed(3)})`);
-      spillG.addColorStop(0.72, `rgba(${rgb}, ${(peakA * 0.08).toFixed(3)})`);
-      spillG.addColorStop(1, `rgba(${rgb}, 0)`);
-      ctx.fillStyle = spillG;
-      ctx.fillRect(-spR, -spR, spR * 2, spR * 2);
-      ctx.restore();
-    }
-
-    // Soft blurred contact shadow directly beneath the swinging door's bottom edge
-    ctx.save();
-    ctx.filter = 'blur(6px)';
-    ctx.strokeStyle = `rgba(20, 11, 4, ${(0.34 * clamp(q.sinA * 1.4, 0.15, 1)).toFixed(3)})`;
-    ctx.lineWidth = 8 + 5 * q.sinA;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(q.hx, q.hBot + 2);
-    ctx.lineTo(q.fx, q.fBot + 3);
-    ctx.stroke();
-    ctx.restore();
-
-    // 3. 3D Bevelled Walnut Door-Stile Thickness Edge + Mortise Brass Latch Plate along (fx, fTop)..(fx, fBot)
-    const stileW = clamp(openW * 0.115 * q.sinA, 2.2, 15);
-    const edgeOff = q.hingeLeft ? stileW : -stileW;
-    ctx.save();
-    const stileG = ctx.createLinearGradient(q.fx, q.fTop, q.fx + edgeOff, q.fTop);
-    stileG.addColorStop(0, '#6a4122');
-    stileG.addColorStop(0.55, '#84542f');
-    stileG.addColorStop(1, '#442814');
-    ctx.fillStyle = stileG;
-    ctx.strokeStyle = '#241409';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(q.fx, q.fTop);
-    ctx.lineTo(q.fx + edgeOff, q.fTop + 1.5);
-    ctx.lineTo(q.fx + edgeOff, q.fBot - 1.5);
-    ctx.lineTo(q.fx, q.fBot);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Mortise brass latch faceplate & bolt on the door's thickness edge
-    if (stileW >= 4.5) {
-      const latchY = lerp(q.fTop, q.fBot, 0.54);
-      const latchH = Math.max(12, (q.fBot - q.fTop) * 0.065);
-      ctx.fillStyle = '#d7a84e';
-      ctx.strokeStyle = '#241409';
-      ctx.lineWidth = 1.1;
-      const lx = Math.min(q.fx, q.fx + edgeOff) + stileW * 0.18;
-      ctx.fillRect(lx, latchY - latchH * 0.5, stileW * 0.64, latchH);
-      ctx.strokeRect(lx, latchY - latchH * 0.5, stileW * 0.64, latchH);
     }
     ctx.restore();
 
-    // 4. Perspective-Correct Bilinear Triangle Mesh Door Face (8x6 grid inside smooth outer polygon clip — ZERO sawtooth!)
     if (Math.abs(q.fx - q.hx) >= 1.5) {
       const leftX = q.hingeLeft ? q.hx : q.fx;
       const rightX = q.hingeLeft ? q.fx : q.hx;
@@ -747,10 +508,6 @@ async function initHouseV7() {
       ctx.closePath();
       ctx.clip();
 
-      // Solid opaque dark walnut backing inside door clip so no background pixel can ever bleed through mesh seams
-      ctx.fillStyle = '#3b2312';
-      ctx.fillRect(Math.min(leftX, rightX) - 2, Math.min(leftTop, rightTop) - doorArchPad - 4, Math.abs(rightX - leftX) + 4, Math.max(leftBot, rightBot) - Math.min(leftTop, rightTop) + doorArchPad + 8);
-
       const NX = 8;
       const NY = 6;
       const srcTopL = sprite.lyTop0 - (lf.arched ? sprite.archPad : 0);
@@ -763,64 +520,23 @@ async function initHouseV7() {
         const bx = (ix + 1) / NX;
         const uL = ax * sprite.cw;
         const uR = bx * sprite.cw;
-
         const sTL = lerp(srcTopL, srcTopR, ax);
         const sTR = lerp(srcTopL, srcTopR, bx);
         const sBL = lerp(sprite.lyBot0, sprite.lyBot1, ax);
         const sBR = lerp(sprite.lyBot0, sprite.lyBot1, bx);
-
         const dXL = lerp(leftX, rightX, ax);
         const dXR = lerp(leftX, rightX, bx);
         const dTL = lerp(dstTopL, dstTopR, ax);
         const dTR = lerp(dstTopL, dstTopR, bx);
         const dBL = lerp(leftBot, rightBot, ax);
         const dBR = lerp(leftBot, rightBot, bx);
-
         for (let iy = 0; iy < NY; iy++) {
           const ay = iy / NY;
           const by = (iy + 1) / NY;
-
-          const v00 = lerp(sTL, sBL, ay);
-          const v10 = lerp(sTR, sBR, ay);
-          const v01 = lerp(sTL, sBL, by);
-          const v11 = lerp(sTR, sBR, by);
-
-          const y00 = lerp(dTL, dBL, ay);
-          const y10 = lerp(dTR, dBR, ay);
-          const y01 = lerp(dTL, dBL, by);
-          const y11 = lerp(dTR, dBR, by);
-
-          drawTexturedTri(sprite.canvas, uL, v00, uR, v10, uR, v11, dXL, y00, dXR, y10, dXR, y11);
-          drawTexturedTri(sprite.canvas, uL, v00, uR, v11, uL, v01, dXL, y00, dXR, y11, dXL, y01);
+          drawTexturedTri(sprite.canvas, uL, lerp(sTL, sBL, ay), uR, lerp(sTR, sBR, ay), uR, lerp(sTR, sBR, by), dXL, lerp(dTL, dBL, ay), dXR, lerp(dTR, dBR, ay), dXR, lerp(dTR, dBR, by));
+          drawTexturedTri(sprite.canvas, uL, lerp(sTL, sBL, ay), uR, lerp(sTR, sBR, by), uL, lerp(sTL, sBL, by), dXL, lerp(dTL, dBL, ay), dXR, lerp(dTR, dBR, by), dXL, lerp(dTL, dBL, by));
         }
       }
-
-      // Progressive directional darkening across the door face as it turns away from the room light
-      const turnShade = ctx.createLinearGradient(q.hx, 0, q.fx, 0);
-      const hDark = clamp(0.42 * q.sinA, 0, 0.44);
-      const fDark = clamp(0.22 * q.sinA, 0, 0.26);
-      turnShade.addColorStop(0, `rgba(22, 12, 5, ${hDark.toFixed(3)})`);
-      turnShade.addColorStop(0.85, `rgba(26, 15, 7, ${fDark.toFixed(3)})`);
-      turnShade.addColorStop(1, `rgba(255, 234, 180, ${(0.08 * q.sinA).toFixed(3)})`);
-      ctx.fillStyle = turnShade;
-      ctx.fillRect(Math.min(leftX, rightX) - 2, Math.min(leftTop, rightTop) - doorArchPad - 4, Math.abs(rightX - leftX) + 4, Math.max(leftBot, rightBot) - Math.min(leftTop, rightTop) + doorArchPad + 8);
-      ctx.restore();
-
-      // Hand-inked gouache sepia contour along top, free swinging stile, and bottom ONLY (no line down hinge axis q.hx!)
-      ctx.save();
-      ctx.strokeStyle = `rgba(36, 20, 9, ${clamp(0.32 + 0.45 * q.sinA, 0.32, 0.76).toFixed(3)})`;
-      ctx.lineWidth = 1.4;
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      ctx.moveTo(q.hx, q.hTop);
-      if (lf.arched) {
-        ctx.quadraticCurveTo((leftX + rightX) * 0.5, Math.min(leftTop, rightTop) - doorArchPad * 1.15, q.fx, q.fTop);
-      } else {
-        ctx.lineTo(q.fx, q.fTop);
-      }
-      ctx.lineTo(q.fx, q.fBot);
-      ctx.lineTo(q.hx, q.hBot);
-      ctx.stroke();
       ctx.restore();
     }
   }
@@ -830,178 +546,287 @@ async function initHouseV7() {
     if (!lf) return;
     const swingEase = 1 - Math.pow(1 - Math.min(1, progress * 1.12), 2.5);
     const maxAngle = lf.maxAngle || 1.18;
-    renderHeavyWoodenDoor(roomImg, dr, door, destImg, swingEase * maxAngle, swingEase);
+    renderHeavyWoodenDoor(roomImg, dr, door, destImg, swingEase * maxAngle);
   }
 
-  function drawDoorAjarPreview(roomImg, dr, door, focusVal, pressVal) {
-    const lf = door.leaf;
-    if (!lf) return;
-    // Heavy door cracked clearly ajar (~24 deg on hover, ~34 deg on press) revealing recessed jamb, 3D stile edge & vista
-    const ajarFrac = clamp(0.35 * focusVal + 0.16 * pressVal, 0, 0.52);
-    const maxAngle = lf.maxAngle || 1.18;
-    const destImg = loadedImageObjects.get(getDoorDestUrl(door)) || null;
-    renderHeavyWoodenDoor(roomImg, dr, door, destImg, ajarFrac * maxAngle, clamp(0.78 * focusVal + 0.22 * pressVal, 0, 1));
+  function getHotspotScreenRect(box, dr) {
+    const rawW = box.w * dr.dw;
+    const rawH = box.h * dr.dh;
+    const cx = dr.dx + (box.x + box.w * 0.5) * dr.dw;
+    const cy = dr.dy + (box.y + box.h * 0.5) * dr.dh;
+    const lw = Math.max(44, rawW);
+    const lh = Math.max(44, rawH);
+    return { x: cx - lw * 0.5, y: cy - lh * 0.5, w: lw, h: lh, cx, cy };
   }
 
-  function drawCanvasFocusEffects(rec, dr, vw, vh, isFloorplan) {
-    if (focusStates.size === 0 || !rec?.img) return;
+  // Painted in-world physical category plates mounted directly onto each interactive object/doorway
+  // (engraved brass plate, drawer paper card, tucked bookmark slip, weathered enamel plaque, architectural cartouche).
+  // Zero floating labels; sharp and readable at both 1440 and 390 in English and Chinese.
+  function drawSinglePhysicalPlate(plate, dr, isZh) {
+    if (!plate?.text) return;
+    const label = (plate.text[isZh ? 'zh' : 'en'] || '').trim();
+    if (!label) return;
 
+    const px = dr.dx + plate.x * dr.dw;
+    const py = dr.dy + plate.y * dr.dh;
+    const angleRad = ((plate.angle || 0) * Math.PI) / 180;
+    const mat = plate.material || 'brass';
+
+    // Scale typography gently with room scale while guaranteeing >= 12.2px readability at 390 and 1440
+    const baseFontPx = mat === 'parchment'
+      ? clamp(13.5 * dr.scale, 13.0, 15.5)
+      : mat === 'paper-drawer'
+        ? clamp(11.6 * dr.scale, 11.4, 13.2)
+        : clamp(12.2 * dr.scale, 12.0, 14.0);
+
+    ctx.save();
+    ctx.translate(px, py);
+    if (angleRad) ctx.rotate(angleRad);
+
+    const fontFamily = '"Newsreader", Georgia, "Songti SC", "STSong", serif';
+    ctx.font = `${mat === 'bookmark' ? 'italic ' : ''}700 ${baseFontPx.toFixed(1)}px ${fontFamily}`;
+    const textW = ctx.measureText(label).width;
+
+    if (mat === 'paper-drawer') {
+      // Brass drawer label-holder frame with ivory index card inside
+      const cardW = Math.max(46, textW + 14);
+      const cardH = Math.round(baseFontPx + 8);
+      const frameW = cardW + 7;
+      const frameH = cardH + 6;
+
+      // Grounded shadow on oak drawer face
+      ctx.fillStyle = 'rgba(34, 19, 8, 0.26)';
+      roundedRectPath(ctx, -frameW * 0.5 + 1, -frameH * 0.5 + 1.5, frameW, frameH, 2.2);
+      ctx.fill();
+
+      // Antique brass outer holder
+      const bg = ctx.createLinearGradient(0, -frameH * 0.5, 0, frameH * 0.5);
+      bg.addColorStop(0, '#e3be76');
+      bg.addColorStop(1, '#a97932');
+      ctx.fillStyle = bg;
+      roundedRectPath(ctx, -frameW * 0.5, -frameH * 0.5, frameW, frameH, 2.2);
+      ctx.fill();
+      ctx.lineWidth = 1.15;
+      ctx.strokeStyle = '#332012';
+      ctx.stroke();
+
+      // Ivory paper index slip
+      ctx.fillStyle = '#fbf2de';
+      ctx.fillRect(-cardW * 0.5, -cardH * 0.5, cardW, cardH);
+      ctx.lineWidth = 0.75;
+      ctx.strokeStyle = 'rgba(68, 45, 25, 0.55)';
+      ctx.strokeRect(-cardW * 0.5, -cardH * 0.5, cardW, cardH);
+
+      ctx.fillStyle = '#25160c';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, 0, 0.5);
+    } else if (mat === 'bookmark') {
+      // Cream cotton paper bookmark tag with crimson silk stitch band resting on the oak bench lip
+      const w = Math.max(58, textW + 20);
+      const h = Math.round(baseFontPx + 9);
+
+      ctx.fillStyle = 'rgba(36, 20, 8, 0.28)';
+      roundedRectPath(ctx, -w * 0.5 + 1.2, -h * 0.5 + 1.8, w, h, 2);
+      ctx.fill();
+
+      const pg = ctx.createLinearGradient(-w * 0.5, -h * 0.5, w * 0.5, h * 0.5);
+      pg.addColorStop(0, '#fbf3e1');
+      pg.addColorStop(1, '#ead7b4');
+      ctx.fillStyle = pg;
+      roundedRectPath(ctx, -w * 0.5, -h * 0.5, w, h, 2);
+      ctx.fill();
+
+      // Crimson ribbon header band on left end of bookmark slip
+      ctx.fillStyle = '#9b352b';
+      ctx.fillRect(-w * 0.5 + 1, -h * 0.5 + 1, 5, h - 2);
+
+      ctx.lineWidth = 1.15;
+      ctx.strokeStyle = '#362214';
+      roundedRectPath(ctx, -w * 0.5, -h * 0.5, w, h, 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#26170c';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, 2.5, 0.5);
+    } else if (mat === 'enamel') {
+      // Weathered cream-and-pine trailhead plaque screwed onto the timber mountain door
+      const w = Math.max(54, textW + 22);
+      const h = Math.round(baseFontPx + 10);
+
+      ctx.fillStyle = 'rgba(28, 16, 7, 0.30)';
+      roundedRectPath(ctx, -w * 0.5 + 1, -h * 0.5 + 1.8, w, h, 3);
+      ctx.fill();
+
+      const eg = ctx.createLinearGradient(0, -h * 0.5, 0, h * 0.5);
+      eg.addColorStop(0, '#f7eed9');
+      eg.addColorStop(1, '#e3d1ad');
+      ctx.fillStyle = eg;
+      roundedRectPath(ctx, -w * 0.5, -h * 0.5, w, h, 3);
+      ctx.fill();
+
+      ctx.lineWidth = 1.35;
+      ctx.strokeStyle = '#2b2216';
+      ctx.stroke();
+
+      ctx.lineWidth = 0.75;
+      ctx.strokeStyle = 'rgba(54, 72, 52, 0.62)';
+      roundedRectPath(ctx, -w * 0.5 + 2.5, -h * 0.5 + 2.5, w - 5, h - 5, 1.8);
+      ctx.stroke();
+
+      for (const rx of [-w * 0.5 + 5.5, w * 0.5 - 5.5]) {
+        ctx.beginPath();
+        ctx.arc(rx, 0, 1.3, 0, Math.PI * 2);
+        ctx.fillStyle = '#4a3824';
+        ctx.fill();
+      }
+
+      ctx.fillStyle = '#21291e';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, 0, 0.5);
+    } else if (mat === 'parchment') {
+      // Architectural floorplan room nameplate
+      const w = Math.max(66, textW + 26);
+      const h = Math.round(baseFontPx + 11);
+
+      ctx.fillStyle = 'rgba(28, 16, 7, 0.32)';
+      roundedRectPath(ctx, -w * 0.5 + 1.2, -h * 0.5 + 2, w, h, 3);
+      ctx.fill();
+
+      const cg = ctx.createLinearGradient(0, -h * 0.5, 0, h * 0.5);
+      cg.addColorStop(0, '#fbf1dc');
+      cg.addColorStop(1, '#dfc594');
+      ctx.fillStyle = cg;
+      roundedRectPath(ctx, -w * 0.5, -h * 0.5, w, h, 3);
+      ctx.fill();
+
+      ctx.lineWidth = 1.35;
+      ctx.strokeStyle = '#2b1c11';
+      ctx.stroke();
+
+      ctx.lineWidth = 0.75;
+      ctx.strokeStyle = 'rgba(92, 62, 32, 0.52)';
+      roundedRectPath(ctx, -w * 0.5 + 2.5, -h * 0.5 + 2.5, w - 5, h - 5, 1.8);
+      ctx.stroke();
+
+      ctx.fillStyle = '#24160c';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, 0, 0.5);
+    } else {
+      // Engraved antique-brass furniture / door plate with tiny mounting rivets
+      const w = Math.max(54, textW + 22);
+      const h = Math.round(baseFontPx + 9);
+
+      ctx.fillStyle = 'rgba(26, 14, 5, 0.32)';
+      roundedRectPath(ctx, -w * 0.5 + 1, -h * 0.5 + 1.6, w, h, 2.5);
+      ctx.fill();
+
+      const bg = ctx.createLinearGradient(-w * 0.4, -h * 0.5, w * 0.4, h * 0.5);
+      bg.addColorStop(0, '#f4dfa9');
+      bg.addColorStop(0.52, '#d5a856');
+      bg.addColorStop(1, '#b68536');
+      ctx.fillStyle = bg;
+      roundedRectPath(ctx, -w * 0.5, -h * 0.5, w, h, 2.5);
+      ctx.fill();
+
+      ctx.lineWidth = 1.25;
+      ctx.strokeStyle = '#2c1b0f';
+      ctx.stroke();
+
+      // Subtle upper sunlit bevel highlight
+      ctx.lineWidth = 0.75;
+      ctx.strokeStyle = 'rgba(255, 248, 222, 0.52)';
+      roundedRectPath(ctx, -w * 0.5 + 1.6, -h * 0.5 + 1.6, w - 3.2, h - 3.2, 1.6);
+      ctx.stroke();
+
+      // Two tiny engraved mounting rivets
+      for (const rx of [-w * 0.5 + 5.2, w * 0.5 - 5.2]) {
+        ctx.beginPath();
+        ctx.arc(rx, 0, 1.3, 0, Math.PI * 2);
+        ctx.fillStyle = '#3b2513';
+        ctx.fill();
+      }
+
+      ctx.fillStyle = '#221409';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, 0, 0.5);
+    }
+
+    ctx.restore();
+  }
+
+  function drawPhysicalRoomPlates(dr, isFloorplan) {
+    const isZh = getLabLang() === 'zh';
     if (isFloorplan) {
-      let topWing = null;
-      let topVal = 0;
       for (const r of data.rooms) {
-        const fs = focusStates.get(r.id);
-        if (fs && (fs.focus > topVal || fs.press > topVal)) {
-          topVal = Math.max(fs.focus, fs.press);
-          topWing = { room: r, focus: fs.focus, press: fs.press };
+        if (r.floorplanPlate) {
+          drawSinglePhysicalPlate(r.floorplanPlate, dr, isZh);
         }
       }
-      if (!topWing || topVal < 0.005) return;
-      const fb = topWing.room.floorplanBox;
-      const cx = dr.dx + (fb.x + fb.w * 0.5) * dr.dw;
-      const cy = dr.dy + (fb.y + fb.h * 0.5) * dr.dh;
-      const rad = Math.max(fb.w * dr.dw, fb.h * dr.dh) * 0.72;
-
-      ctx.save();
-      const vig = ctx.createRadialGradient(cx, cy, rad * 0.55, cx, cy, Math.max(vw, vh) * 0.7);
-      vig.addColorStop(0, 'rgba(34, 20, 10, 0)');
-      vig.addColorStop(1, `rgba(34, 20, 10, ${(0.14 * topWing.focus).toFixed(3)})`);
-      ctx.fillStyle = vig;
-      ctx.fillRect(0, 0, vw, vh);
-
-      ctx.globalCompositeOperation = 'screen';
-      const glow = ctx.createRadialGradient(cx, cy, 4, cx, cy, rad);
-      glow.addColorStop(0, `rgba(255, 238, 178, ${(0.24 * topWing.focus + 0.08 * topWing.press).toFixed(3)})`);
-      glow.addColorStop(0.58, `rgba(255, 222, 138, ${(0.09 * topWing.focus).toFixed(3)})`);
-      glow.addColorStop(1, 'rgba(255, 222, 138, 0)');
-      ctx.fillStyle = glow;
-      ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
-      ctx.restore();
       return;
     }
 
     const room = roomsById.get(state.room);
     if (!room) return;
     const roomStations = data.stations.filter((s) => s.room === state.room);
-
-    // 1. Soft Depth-of-Field warm-umber iris centered on the active focal target
-    let focalBox = null;
-    let irisStrength = 0;
     for (const s of roomStations) {
-      const fs = focusStates.get(s.id);
-      if (!fs) continue;
-      const eff = Math.max(fs.focus, fs.press) * (s.secret ? 0.28 : 1);
-      if (eff > irisStrength) {
-        irisStrength = eff;
-        focalBox = s.box;
-      }
+      if (s.plate) drawSinglePhysicalPlate(s.plate, dr, isZh);
     }
     for (const d of room.doors) {
-      const fs = focusStates.get(d.id);
-      if (!fs) continue;
-      const eff = Math.max(fs.focus, fs.press);
-      if (eff > irisStrength) {
-        irisStrength = eff;
-        focalBox = d.box;
+      if (d.plate && (!state.doorSwing || state.doorSwing.door.id !== d.id)) {
+        drawSinglePhysicalPlate(d.plate, dr, isZh);
       }
     }
+  }
 
-    if (focalBox && irisStrength > 0.008) {
-      const fcx = dr.dx + (focalBox.x + focalBox.w * 0.5) * dr.dw;
-      const fcy = dr.dy + (focalBox.y + focalBox.h * 0.5) * dr.dh;
-      const rIn = Math.max(focalBox.w * dr.dw, focalBox.h * dr.dh) * 0.54;
-      const rOut = Math.max(vw, vh) * 0.68;
-      ctx.save();
-      const iris = ctx.createRadialGradient(fcx, fcy, rIn, fcx, fcy, rOut);
-      iris.addColorStop(0, 'rgba(30, 17, 8, 0)');
-      iris.addColorStop(0.42, `rgba(30, 17, 8, ${(0.095 * irisStrength).toFixed(3)})`);
-      iris.addColorStop(1, `rgba(30, 17, 8, ${(0.235 * irisStrength).toFixed(3)})`);
-      ctx.fillStyle = iris;
-      ctx.fillRect(0, 0, vw, vh);
-      ctx.restore();
-    }
+  // Strictly in-place light/colour reaction when pointer is on an object (Rule A):
+  // - Clipped strictly to the active object's hotspot bounds so ZERO pixels outside that object ever change!
+  // - Zero lift, zero scale, zero rotation, zero offset.
+  function drawInPlaceActiveLight(dr, isFloorplan) {
+    const activeId = state.hoveredId || state.focusedId;
+    if (!activeId) return;
 
-    // 2. Render per-station gouache lift + contact shadow + golden-hour rim light
-    for (const s of roomStations) {
-      const fs = focusStates.get(s.id);
-      if (!fs || (fs.focus < 0.005 && fs.press < 0.005)) continue;
-      const bx = dr.dx + s.box.x * dr.dw;
-      const by = dr.dy + s.box.y * dr.dh;
-      const bw = s.box.w * dr.dw;
-      const bh = s.box.h * dr.dh;
-      const cx = bx + bw * 0.5;
-      const cy = by + bh * 0.5;
-
-      if (s.secret) {
-        // Whisper-subtle wood-seam catchlight for the secret wainscot panel
-        ctx.save();
-        ctx.globalCompositeOperation = 'screen';
-        const sg = ctx.createRadialGradient(cx, cy, 2, cx, cy, Math.max(bw, bh) * 0.65);
-        sg.addColorStop(0, `rgba(248, 214, 134, ${(0.13 * fs.focus + 0.08 * fs.press).toFixed(3)})`);
-        sg.addColorStop(1, 'rgba(248, 214, 134, 0)');
-        ctx.fillStyle = sg;
-        ctx.fillRect(cx - bw, cy - bh, bw * 2, bh * 2);
-        ctx.restore();
-        continue;
+    let targetBox = null;
+    if (isFloorplan) {
+      const wing = roomsById.get(activeId);
+      if (wing) targetBox = wing.floorplanBox;
+    } else {
+      const room = roomsById.get(state.room);
+      const st = stationsById.get(activeId);
+      if (st && st.room === state.room) {
+        targetBox = st.box;
+      } else if (room) {
+        const d = room.doors.find((x) => x.id === activeId);
+        if (d) targetBox = d.box;
       }
-
-      const patch = getStationPatch(rec.img, s);
-      const px = dr.dx + patch.ux * dr.dw;
-      const py = dr.dy + patch.uy * dr.dh;
-      const pw = patch.uw * dr.dw;
-      const ph = patch.uh * dr.dh;
-
-      const liftY = -6.2 * fs.focus + 8.4 * fs.press;
-      const sc = 1 + 0.026 * fs.focus - 0.020 * fs.press;
-
-      // Soft sepia contact shadow grounded beneath the lifted object
-      ctx.save();
-      const shAlpha = Math.max(0, 0.28 * fs.focus * (1 - 0.45 * fs.press));
-      const shGrad = ctx.createRadialGradient(cx, by + bh * 0.92, 4, cx, by + bh * 0.92, bw * 0.68);
-      shGrad.addColorStop(0, `rgba(26, 14, 5, ${shAlpha.toFixed(3)})`);
-      shGrad.addColorStop(1, 'rgba(26, 14, 5, 0)');
-      ctx.fillStyle = shGrad;
-      ctx.beginPath();
-      ctx.ellipse(cx, by + bh * 0.94, bw * 0.65, Math.max(12, bh * 0.19), 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-
-      // Lifted feathered gouache object patch
-      ctx.save();
-      const pcx = px + pw * 0.5;
-      const pcy = py + ph * 0.5 + liftY;
-      ctx.translate(pcx, pcy);
-      ctx.scale(sc, sc);
-      ctx.drawImage(patch.canvas, -pw * 0.5, -ph * 0.5, pw, ph);
-      ctx.restore();
-
-      // Warm golden-hour gouache rim wash from upper-left sunlight
-      ctx.save();
-      ctx.globalCompositeOperation = 'screen';
-      const rimX = cx - bw * 0.14;
-      const rimY = cy - bh * 0.18 + liftY;
-      const rimR = Math.max(bw, bh) * 0.85;
-      const rim = ctx.createRadialGradient(rimX, rimY, 4, cx, cy + liftY, rimR);
-      rim.addColorStop(0, `rgba(255, 238, 178, ${(0.34 * fs.focus + 0.10 * fs.press).toFixed(3)})`);
-      rim.addColorStop(0.52, `rgba(255, 220, 132, ${(0.14 * fs.focus).toFixed(3)})`);
-      rim.addColorStop(1, 'rgba(255, 220, 132, 0)');
-      ctx.fillStyle = rim;
-      ctx.fillRect(cx - rimR, cy - rimR + liftY, rimR * 2, rimR * 2);
-      ctx.restore();
     }
+    if (!targetBox) return;
 
-    // 3. Render physical ajar door crack & threshold spill on hovered/pressed doorways
-    for (const d of room.doors) {
-      const fs = focusStates.get(d.id);
-      if (!fs || (fs.focus < 0.005 && fs.press < 0.005)) continue;
-      drawDoorAjarPreview(rec.img, dr, d, fs.focus, fs.press);
-    }
+    const hr = getHotspotScreenRect(targetBox, dr);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(hr.x, hr.y, hr.w, hr.h);
+    ctx.clip();
+
+    ctx.globalCompositeOperation = 'screen';
+    const r = Math.max(hr.w, hr.h) * 0.62;
+    const glow = ctx.createRadialGradient(hr.cx, hr.cy, 3, hr.cx, hr.cy, r);
+    glow.addColorStop(0, 'rgba(255, 242, 188, 0.28)');
+    glow.addColorStop(0.55, 'rgba(255, 222, 134, 0.14)');
+    glow.addColorStop(1, 'rgba(255, 222, 134, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(hr.x, hr.y, hr.w, hr.h);
+    ctx.restore();
   }
 
   async function openStation(stationId) {
     const station = stationsById.get(stationId);
-    if (!station) return;
-    closeActiveOverlay(false, { animate: false });
+    if (!station || station.href) return;
+    closeActiveOverlay(false);
 
     const seq = ++state.openSeq;
     const abortCtrl = new AbortController();
@@ -1009,45 +834,29 @@ async function initHouseV7() {
 
     state.lastFocusedHotspotId = stationId;
     state.hoveredId = null;
-    state.pressedId = null;
     state.mode = 'station';
     state.activeStationId = stationId;
     state.stationFullyOpaque = false;
     stageEl.classList.add('is-focusing-object');
-
-    const clamped = clampPanForZoom(
-      station.box.x + station.box.w * 0.5,
-      station.box.y + station.box.h * 0.5,
-      2.15
-    );
-    state.targetPanX = clamped.x;
-    state.targetPanY = clamped.y;
-    state.targetZoom = 2.45;
-    if (state.reducedMotion) {
-      state.panX = state.targetPanX;
-      state.panY = state.targetPanY;
-      state.zoom = 2.45;
-    }
-    syncHotspots(true);
+    syncTrackAndHotspots(true, false);
     requestRender();
 
-    const preloads = [preloadImageAsset(station.art)];
+    const isPortrait = window.innerWidth <= 820;
+    const primaryArt = (isPortrait && station.artPortrait) ? station.artPortrait : station.art;
+    const preloads = [preloadImageAsset(primaryArt)];
     if (station.artAlt) preloads.push(preloadImageAsset(station.artAlt));
     const modPromise = (station.room === 'study' || station.room === 'workshop')
       ? import('./stations-study-workshop.js')
       : import('./stations-studio-factory.js');
-    const dollyWait = state.reducedMotion
-      ? Promise.resolve()
-      : new Promise((r) => setTimeout(r, 175));
 
-    const [, mod] = await Promise.all([Promise.all(preloads), modPromise, dollyWait]);
+    const [, mod] = await Promise.all([Promise.all(preloads), modPromise]);
     if (abortCtrl.signal.aborted || state.openSeq !== seq || state.mode !== 'station') return;
 
     closeupStage.classList.remove('is-closing');
     closeupMount.innerHTML = '';
     closeupStage.hidden = false;
-    void closeupStage.offsetWidth;
     closeupStage.classList.add('is-open');
+    state.stationFullyOpaque = true;
 
     const commonOpts = {
       station,
@@ -1057,13 +866,6 @@ async function initHouseV7() {
       signal: abortCtrl.signal,
       reducedMotion: state.reducedMotion,
       onExit: () => stepBackToRoom(),
-      onSwitchStation: (nextId) => {
-        const nextSt = stationsById.get(nextId);
-        if (nextSt) {
-          state.activeStationId = nextId;
-          state.lastFocusedHotspotId = nextId;
-        }
-      },
     };
 
     if (station.room === 'study' || station.room === 'workshop') {
@@ -1072,30 +874,22 @@ async function initHouseV7() {
       state.mountedView = mod.mountStudioOrFactoryStation(closeupMount, commonOpts);
     }
 
-    setTimeout(() => {
-      if (!abortCtrl.signal.aborted && state.mode === 'station') {
-        state.stationFullyOpaque = true;
-      }
-    }, state.reducedMotion ? 0 : 340);
-
     closeupMount.querySelector('button, [href], input, [tabindex="0"]')?.focus({ preventScroll: true });
   }
 
   async function openPortal(portalId) {
-    closeActiveOverlay(false, { animate: false });
+    closeActiveOverlay(false);
 
     const seq = ++state.openSeq;
     const abortCtrl = new AbortController();
     state.overlayAbort = abortCtrl;
 
     state.hoveredId = null;
-    state.pressedId = null;
     state.mode = 'portal';
     state.activePortalId = portalId;
     state.stationFullyOpaque = false;
-    state.targetZoom = 2.5;
     stageEl.classList.add('is-focusing-object');
-    syncHotspots(true);
+    syncTrackAndHotspots(true, false);
 
     if (portalId === 'mountains') {
       const [, mod] = await Promise.all([
@@ -1105,7 +899,6 @@ async function initHouseV7() {
       if (abortCtrl.signal.aborted || state.openSeq !== seq) return;
       closeupStage.classList.remove('is-closing');
       closeupStage.hidden = false;
-      void closeupStage.offsetWidth;
       closeupStage.classList.add('is-open');
       state.mountedView = mod.mountMountainPortal(closeupMount, {
         data,
@@ -1120,7 +913,6 @@ async function initHouseV7() {
       if (abortCtrl.signal.aborted || state.openSeq !== seq) return;
       closeupStage.classList.remove('is-closing');
       closeupStage.hidden = false;
-      void closeupStage.offsetWidth;
       closeupStage.classList.add('is-open');
       state.mountedView = await mod.mountGalaxyGlobePortal(closeupMount, {
         data,
@@ -1133,23 +925,13 @@ async function initHouseV7() {
     }
 
     if (abortCtrl.signal.aborted || state.openSeq !== seq) return;
-    setTimeout(() => {
-      if (!abortCtrl.signal.aborted && state.mode === 'portal') {
-        state.stationFullyOpaque = true;
-      }
-    }, state.reducedMotion ? 0 : 340);
-
+    state.stationFullyOpaque = true;
     closeupMount.querySelector('button, [tabindex="0"]')?.focus({ preventScroll: true });
   }
 
-  function closeActiveOverlay(restoreFocus = true, { animate = false } = {}) {
+  function closeActiveOverlay(restoreFocus = true) {
     state.openSeq++;
-    const closeSeq = state.openSeq;
     state.stationFullyOpaque = false;
-    if (state.closeTimer) {
-      clearTimeout(state.closeTimer);
-      state.closeTimer = 0;
-    }
     if (state.overlayAbort) {
       state.overlayAbort.abort();
       state.overlayAbort = null;
@@ -1161,21 +943,9 @@ async function initHouseV7() {
     state.activeStationId = null;
     state.activePortalId = null;
 
-    if (animate && !state.reducedMotion && !closeupStage.hidden) {
-      closeupStage.classList.remove('is-open');
-      closeupStage.classList.add('is-closing');
-      state.closeTimer = setTimeout(() => {
-        state.closeTimer = 0;
-        if (state.openSeq !== closeSeq) return;
-        closeupStage.classList.remove('is-closing');
-        closeupStage.hidden = true;
-        closeupMount.innerHTML = '';
-      }, 240);
-    } else {
-      closeupStage.classList.remove('is-open', 'is-closing');
-      closeupStage.hidden = true;
-      closeupMount.innerHTML = '';
-    }
+    closeupStage.classList.remove('is-open', 'is-closing');
+    closeupStage.hidden = true;
+    closeupMount.innerHTML = '';
 
     if (restoreFocus && state.lastInputWasKeyboard && state.lastFocusedHotspotId) {
       const focusId = state.lastFocusedHotspotId;
@@ -1188,32 +958,34 @@ async function initHouseV7() {
   }
 
   function stepBackToRoom() {
-    const wasInOverlay = state.mode === 'station' || state.mode === 'portal';
     stageEl.classList.remove('is-focusing-object');
-    closeActiveOverlay(true, { animate: wasInOverlay });
+    closeActiveOverlay(true);
     state.mode = 'room';
-    if (wasInOverlay && !state.reducedMotion) {
-      state.zoom = 1.74;
-    }
-    state.targetZoom = 1.0;
-    state.targetPanX = 0.5;
-    state.targetPanY = 0.5;
-    if (state.reducedMotion) {
-      state.zoom = 1.0;
-      state.panX = 0.5;
-      state.panY = 0.5;
-    }
     updateRoomTabsUI();
-    setCaption(null);
-    syncHotspots(true);
+    // Preserve current scroll position when returning from an object close-up!
+    syncTrackAndHotspots(true, false);
     requestRender();
   }
 
-  function syncHotspots(rebuildDom = false) {
-    const rect = canvas.getBoundingClientRect();
-    const vw = rect.width;
-    const vh = rect.height;
-    if (!vw || !vh) return;
+  function syncTrackAndHotspots(rebuildDom = false, resetScroll = false) {
+    const { vpW, vpH } = getViewportSize();
+    if (!vpW || !vpH) return;
+    const isFloorplan = state.mode === 'floorplan';
+    const { portrait, trackW, trackH } = computeTrackLayout(vpW, vpH, isFloorplan);
+
+    if (sceneTrack !== stageEl) {
+      sceneTrack.style.width = `${trackW}px`;
+      sceneTrack.style.height = `${trackH}px`;
+    }
+    if (scrollViewport !== stageEl) {
+      scrollViewport.classList.toggle('is-native-x-scroll', portrait && (state.mode === 'room' || state.mode === 'floorplan'));
+    }
+
+    if (resetScroll || state.needsInitialScroll) {
+      state.needsInitialScroll = false;
+      applyDefaultScrollForCurrentView(vpW, trackW, portrait);
+    }
+
     const isZh = getLabLang() === 'zh';
 
     if (state.mode === 'station' || state.mode === 'portal') {
@@ -1222,17 +994,15 @@ async function initHouseV7() {
       return;
     }
 
-    // Unified 4-Room Cutaway House Floor Plan quadrants
-    if (state.mode === 'floorplan') {
-      const dr = computeRoomDrawRect(vw, vh, state.zoom, state.panX, state.panY, true);
+    const dr = computeCoverDrawRect(trackW, trackH);
+
+    if (isFloorplan) {
       const fpSig = `floorplan:${isZh ? 'zh' : 'en'}`;
       if (rebuildDom || hotspotLayer.dataset.mode !== fpSig) {
         hotspotLayer.dataset.mode = fpSig;
         hotspotLayer.innerHTML = data.rooms.map((r) => `
-          <button type="button" class="v7-hotspot is-floorplan-wing" data-wing-id="${r.id}"
-            aria-label="${r.name[isZh ? 'zh' : 'en']}: ${r.subtitle[isZh ? 'zh' : 'en']}">
-            <span class="v7-wing-plaque">${r.name[isZh ? 'zh' : 'en']}</span>
-          </button>
+          <button type="button" class="v7-hotspot is-floorplan-wing" data-wing-id="${escapeHtml(r.id)}"
+            aria-label="${escapeHtml(`${r.name[isZh ? 'zh' : 'en']}: ${r.subtitle[isZh ? 'zh' : 'en']}`)}"></button>
         `).join('');
         hotspotLayer.querySelectorAll('[data-wing-id]').forEach((btn) => {
           const wid = btn.dataset.wingId;
@@ -1240,32 +1010,23 @@ async function initHouseV7() {
           btn.addEventListener('mouseenter', () => {
             state.hoveredId = wid;
             sfx.playHoverBrush();
-            setCaption({ label: roomsById.get(wid)?.name });
-            markFocusTarget(wid);
+            requestRender();
           });
           btn.addEventListener('mouseleave', () => {
             if (state.hoveredId === wid) {
               state.hoveredId = null;
-              setCaption(null);
               requestRender();
             }
           });
           btn.addEventListener('focus', () => {
             state.focusedId = wid;
-            setCaption({ label: roomsById.get(wid)?.name });
-            markFocusTarget(wid);
+            requestRender();
           });
           btn.addEventListener('blur', () => {
             if (state.focusedId === wid) {
               state.focusedId = null;
-              setCaption(null);
               requestRender();
             }
-          });
-          btn.addEventListener('pointerdown', () => {
-            state.pressedId = wid;
-            sfx.playPressSettle();
-            markFocusTarget(wid);
           });
         });
       }
@@ -1284,36 +1045,29 @@ async function initHouseV7() {
     const room = roomsById.get(state.room);
     if (!room) return;
     const roomStations = data.stations.filter((s) => s.room === state.room);
-    const publicStations = roomStations.filter((s) => !s.secret);
-    const secretStations = roomStations.filter((s) => s.secret);
     const items = [
-      ...publicStations.map((s) => ({ kind: 'station', id: s.id, box: s.box, secret: false, item: s })),
-      ...room.doors.map((d) => ({ kind: 'door', id: d.id, box: d.box, secret: false, item: d })),
-      ...secretStations.map((s) => ({ kind: 'station', id: s.id, box: s.box, secret: true, item: s })),
+      ...roomStations.map((s) => ({ kind: s.href ? 'link' : 'station', id: s.id, box: s.box, item: s })),
+      ...room.doors.map((d) => ({ kind: 'door', id: d.id, box: d.box, item: d })),
     ];
 
     const keySig = `${state.room}:${isZh ? 'zh' : 'en'}`;
     if (rebuildDom || hotspotLayer.dataset.mode !== keySig) {
       hotspotLayer.dataset.mode = keySig;
       hotspotLayer.innerHTML = items.map((it) => {
-        const aria = it.kind === 'station'
-          ? `${it.item.title[isZh ? 'zh' : 'en']} — ${it.item.verb[isZh ? 'zh' : 'en']}`
+        const aria = it.item.title
+          ? it.item.title[isZh ? 'zh' : 'en']
           : it.item.label[isZh ? 'zh' : 'en'];
-        const cls = `v7-hotspot is-${it.kind}${it.secret ? ' is-secret' : ''}`;
-        const tagSrc = it.item.shortTitle || (it.kind === 'station' ? it.item.title : it.item.label);
-        const tagText = tagSrc[isZh ? 'zh' : 'en'];
-        return `
-          <button type="button" class="${cls}" data-hotspot-id="${it.id}" data-hotspot-kind="${it.kind}" aria-label="${aria}">
-            <span class="v7-hotspot-tag">${tagText}</span>
-          </button>
-        `;
+        if (it.kind === 'link') {
+          return `<a class="v7-hotspot is-link" href="${escapeHtml(it.item.href)}"${it.item.external ? ' target="_blank" rel="noopener noreferrer"' : ''} data-hotspot-id="${escapeHtml(it.id)}" data-hotspot-kind="link" aria-label="${escapeHtml(aria)}"></a>`;
+        }
+        return `<button type="button" class="v7-hotspot is-${it.kind}" data-hotspot-id="${escapeHtml(it.id)}" data-hotspot-kind="${it.kind}" aria-label="${escapeHtml(aria)}"></button>`;
       }).join('');
 
-      hotspotLayer.querySelectorAll('[data-hotspot-id]').forEach((btn) => {
-        const id = btn.dataset.hotspotId;
-        const kind = btn.dataset.hotspotKind;
+      hotspotLayer.querySelectorAll('[data-hotspot-id]').forEach((el) => {
+        const id = el.dataset.hotspotId;
+        const kind = el.dataset.hotspotKind;
         const found = items.find((x) => x.id === id);
-        btn.addEventListener('mouseenter', () => {
+        el.addEventListener('mouseenter', () => {
           if (state.focusedId && state.focusedId !== id && !state.lastInputWasKeyboard) {
             if (document.activeElement instanceof HTMLElement && document.activeElement.classList.contains('v7-hotspot')) {
               document.activeElement.blur();
@@ -1322,353 +1076,44 @@ async function initHouseV7() {
           }
           state.hoveredId = id;
           if (found?.item.art) preloadImageAsset(found.item.art);
-          if (found && !found.secret) {
-            sfx.playHoverBrush();
-          }
-          syncActiveTagVisibility();
-          markFocusTarget(id);
+          sfx.playHoverBrush();
+          requestRender();
         });
-        btn.addEventListener('mouseleave', () => {
+        el.addEventListener('mouseleave', () => {
           if (state.hoveredId === id) {
             state.hoveredId = null;
-            syncActiveTagVisibility();
             requestRender();
           }
         });
-        btn.addEventListener('focus', () => {
+        el.addEventListener('focus', () => {
           state.focusedId = id;
           if (found?.item.art) preloadImageAsset(found.item.art);
-          syncActiveTagVisibility();
-          markFocusTarget(id);
+          requestRender();
         });
-        btn.addEventListener('blur', () => {
+        el.addEventListener('blur', () => {
           if (state.focusedId === id) {
             state.focusedId = null;
-            syncActiveTagVisibility();
             requestRender();
           }
         });
-        btn.addEventListener('pointerdown', () => {
-          state.pressedId = id;
-          sfx.playPressSettle();
-          markFocusTarget(id);
-        });
-        btn.addEventListener('click', (e) => {
-          state.pressedId = null;
-          if (state.suppressNextClick) {
-            state.suppressNextClick = false;
-            e.preventDefault();
-            e.stopPropagation();
-            return;
-          }
-          if (state.doorSwing) return;
-          if (kind === 'station') openStation(id);
-          else if (found) activateDoor(found.item);
-        });
+        if (kind !== 'link') {
+          el.addEventListener('click', () => {
+            if (state.doorSwing) return;
+            if (kind === 'station') openStation(id);
+            else if (found) activateDoor(found.item);
+          });
+        }
       });
     }
 
-    const dr = computeRoomDrawRect(vw, vh, state.zoom, state.panX, state.panY, false);
     for (const it of items) {
       const el = hotspotLayer.querySelector(`[data-hotspot-id="${it.id}"]`);
       if (!el) continue;
-      const rawW = it.box.w * dr.dw;
-      const rawH = it.box.h * dr.dh;
-      const cx = dr.dx + (it.box.x + it.box.w * 0.5) * dr.dw;
-      const cy = dr.dy + (it.box.y + it.box.h * 0.5) * dr.dh;
-      const lw = Math.max(44, rawW);
-      const lh = Math.max(44, rawH);
-      el.style.left = `${(cx - lw * 0.5).toFixed(1)}px`;
-      el.style.top = `${(cy - lh * 0.5).toFixed(1)}px`;
-      el.style.width = `${lw.toFixed(1)}px`;
-      el.style.height = `${lh.toFixed(1)}px`;
-      el.dataset.tagEdge = cx < 104 ? 'left' : (cx > vw - 104 ? 'right' : 'center');
-    }
-    syncActiveTagVisibility();
-  }
-
-  function syncActiveTagVisibility() {
-    const activeTagId = state.hoveredId || (state.lastInputWasKeyboard ? state.focusedId : null);
-    hotspotLayer.querySelectorAll('[data-hotspot-id]').forEach((el) => {
-      const show = el.dataset.hotspotId === activeTagId && !el.classList.contains('is-secret');
-      el.classList.toggle('is-tag-visible', show);
-    });
-  }
-
-  function pickStationForFocalPoint(u, v) {
-    const roomStations = data.stations.filter((s) => s.room === state.room);
-    const direct = roomStations.find(
-      (s) => u >= s.box.x && u <= s.box.x + s.box.w && v >= s.box.y && v <= s.box.y + s.box.h
-    );
-    if (direct) return direct;
-
-    const activeId = state.hoveredId || state.focusedId;
-    if (activeId && stationsById.has(activeId)) {
-      const st = stationsById.get(activeId);
-      if (st.room === state.room) return st;
-    }
-
-    let best = null;
-    let bestD = 0.34;
-    for (const s of roomStations) {
-      if (s.secret) continue;
-      const sx = s.box.x + s.box.w * 0.5;
-      const sy = s.box.y + s.box.h * 0.5;
-      const d = Math.hypot(u - sx, v - sy);
-      if (d < bestD) {
-        bestD = d;
-        best = s;
-      }
-    }
-    return best;
-  }
-
-  function setRoomOpticalZoom(nextZoomRaw, clientX = null, clientY = null) {
-    if (state.doorSwing) return;
-
-    if (state.mode === 'station' || state.mode === 'portal') {
-      if (nextZoomRaw < 2.15) stepBackToRoom();
-      return;
-    }
-
-    if (state.mode === 'floorplan') {
-      if (nextZoomRaw > 0.62) {
-        const rect = canvas.getBoundingClientRect();
-        let picked = state.room;
-        if (clientX !== null && clientY !== null && rect.width > 0) {
-          const dr = computeRoomDrawRect(rect.width, rect.height, state.zoom, state.panX, state.panY, true);
-          const u = (clientX - rect.left - dr.dx) / dr.dw;
-          const v = (clientY - rect.top - dr.dy) / dr.dh;
-          const hit = data.rooms.find(
-            (r) => u >= r.floorplanBox.x && u <= r.floorplanBox.x + r.floorplanBox.w
-              && v >= r.floorplanBox.y && v <= r.floorplanBox.y + r.floorplanBox.h
-          );
-          if (hit) picked = hit.id;
-        }
-        enterRoom(picked);
-      }
-      return;
-    }
-
-    const nextZoom = clamp(nextZoomRaw, 0.68, 2.05);
-    if (nextZoom < 0.78) {
-      enterFloorPlan();
-      return;
-    }
-
-    const rect = canvas.getBoundingClientRect();
-    let u = 0.5;
-    let v = 0.5;
-    if (clientX !== null && clientY !== null && rect.width > 0) {
-      const dr = computeRoomDrawRect(rect.width, rect.height, state.zoom, state.panX, state.panY, false);
-      u = clamp((clientX - rect.left - dr.dx) / dr.dw, 0.10, 0.90);
-      v = clamp((clientY - rect.top - dr.dy) / dr.dh, 0.10, 0.90);
-    }
-
-    if (nextZoom >= 1.72) {
-      const targetSt = pickStationForFocalPoint(u, v);
-      if (targetSt) {
-        openStation(targetSt.id);
-        return;
-      }
-    }
-
-    state.targetZoom = Math.min(1.68, nextZoom);
-    const weight = nextZoom > state.zoom ? 0.34 : 0.22;
-    const clamped = clampPanForZoom(
-      lerp(state.targetPanX, u, weight),
-      lerp(state.targetPanY, v, weight),
-      state.targetZoom
-    );
-    state.targetPanX = clamped.x;
-    state.targetPanY = clamped.y;
-
-    if (state.reducedMotion) {
-      state.zoom = state.targetZoom;
-      state.panX = state.targetPanX;
-      state.panY = state.targetPanY;
-      syncHotspots(false);
-    }
-    requestRender();
-  }
-
-  function adjustOpticalZoom(deltaFactor, clientX = null, clientY = null) {
-    if (state.mode === 'station' || state.mode === 'portal') {
-      if (deltaFactor < 0.94) stepBackToRoom();
-      return;
-    }
-    if (state.mode === 'floorplan') {
-      if (deltaFactor > 1.04) setRoomOpticalZoom(1.0, clientX, clientY);
-      return;
-    }
-    setRoomOpticalZoom(state.targetZoom * deltaFactor, clientX, clientY);
-  }
-
-  function canScrollVertically(target, deltaY) {
-    let el = target instanceof Element ? target : null;
-    while (el && el !== closeupStage && el !== stageEl) {
-      if (el.dataset && el.dataset.consumeWheel === 'true') return true;
-      const style = window.getComputedStyle(el);
-      if (/(auto|scroll)/.test(style.overflowY) && el.scrollHeight > el.clientHeight + 4) {
-        if (deltaY > 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 2) return true;
-        if (deltaY < 0 && el.scrollTop > 2) return true;
-      }
-      el = el.parentElement;
-    }
-    return false;
-  }
-
-  let wheelExitAccum = 0;
-  let wheelExitTimer = 0;
-
-  stageEl.addEventListener('wheel', (e) => {
-    if (state.mode === 'station' || state.mode === 'portal') {
-      if (e.ctrlKey && e.deltaY > 4) {
-        e.preventDefault();
-        wheelExitAccum = 0;
-        stepBackToRoom();
-        return;
-      }
-      if (!e.ctrlKey && e.deltaY > 0 && !canScrollVertically(e.target, e.deltaY)) {
-        e.preventDefault();
-        wheelExitAccum += e.deltaY;
-        clearTimeout(wheelExitTimer);
-        wheelExitTimer = setTimeout(() => { wheelExitAccum = 0; }, 320);
-        if (wheelExitAccum >= 85) {
-          wheelExitAccum = 0;
-          stepBackToRoom();
-        }
-      }
-      return;
-    }
-    e.preventDefault();
-    const mag = Math.min(0.24, Math.max(0.08, Math.abs(e.deltaY) * 0.0014));
-    const factor = e.deltaY < 0 ? 1 + mag : 1 / (1 + mag);
-    adjustOpticalZoom(factor, e.clientX, e.clientY);
-  }, { passive: false });
-
-  let pinchSession = null;
-
-  stageEl.addEventListener('touchstart', (e) => {
-    if (e.touches.length === 2) {
-      const dx = e.touches[0].clientX - e.touches[1].clientX;
-      const dy = e.touches[0].clientY - e.touches[1].clientY;
-      pinchSession = {
-        startDist: Math.max(12, Math.hypot(dx, dy)),
-        startMode: state.mode,
-        startZoom: state.mode === 'floorplan' ? 0.52 : (state.mode === 'room' ? state.targetZoom : 2.45),
-      };
-    }
-  }, { passive: true, capture: true });
-
-  stageEl.addEventListener('touchmove', (e) => {
-    if (e.touches.length === 2 && pinchSession) {
-      e.preventDefault();
-      const dx = e.touches[0].clientX - e.touches[1].clientX;
-      const dy = e.touches[0].clientY - e.touches[1].clientY;
-      const curDist = Math.max(8, Math.hypot(dx, dy));
-      const ratio = curDist / pinchSession.startDist;
-      const cx = (e.touches[0].clientX + e.touches[1].clientX) * 0.5;
-      const cy = (e.touches[0].clientY + e.touches[1].clientY) * 0.5;
-
-      if (pinchSession.startMode === 'station' || pinchSession.startMode === 'portal') {
-        if (ratio < 0.78) {
-          pinchSession = null;
-          stepBackToRoom();
-        }
-        return;
-      }
-
-      if (pinchSession.startMode === 'floorplan') {
-        if (ratio > 1.24) {
-          pinchSession = null;
-          setRoomOpticalZoom(1.0, cx, cy);
-        }
-        return;
-      }
-
-      setRoomOpticalZoom(pinchSession.startZoom * ratio, cx, cy);
-    }
-  }, { passive: false, capture: true });
-
-  stageEl.addEventListener('touchend', (e) => {
-    if (e.touches.length < 2) pinchSession = null;
-  }, { passive: true, capture: true });
-
-  let panDrag = null;
-  stageEl.addEventListener('pointerdown', (e) => {
-    if (state.mode !== 'room' || state.doorSwing) return;
-    if (e.target.closest('.v7-diegetic-hud, .v7-closeup-stage')) return;
-    const rect = canvas.getBoundingClientRect();
-    const fitScale = computeBaseScale(rect.width, rect.height, false);
-    const dw = IMG_W * fitScale * state.targetZoom;
-    const dh = IMG_H * fitScale * state.targetZoom;
-    if (dw <= rect.width + 2 && dh <= rect.height + 2) return;
-    panDrag = {
-      pointerId: e.pointerId,
-      x: e.clientX,
-      y: e.clientY,
-      px: state.targetPanX,
-      py: state.targetPanY,
-      moved: false,
-    };
-  });
-  window.addEventListener('pointermove', (e) => {
-    if (!panDrag || state.mode !== 'room') return;
-    if (e.pointerId !== undefined && panDrag.pointerId !== undefined && e.pointerId !== panDrag.pointerId) return;
-    const dxPx = e.clientX - panDrag.x;
-    const dyPx = e.clientY - panDrag.y;
-    if (!panDrag.moved && Math.hypot(dxPx, dyPx) > 8) {
-      panDrag.moved = true;
-      state.pressedId = null;
-    }
-    if (!panDrag.moved) return;
-    const rect = canvas.getBoundingClientRect();
-    const dr = computeRoomDrawRect(rect.width, rect.height, state.zoom, state.panX, state.panY, false);
-    const nx = panDrag.px - dxPx / dr.dw;
-    const ny = panDrag.py - dyPx / dr.dh;
-    const clamped = clampPanForZoom(nx, ny, state.targetZoom, false);
-    state.targetPanX = clamped.x;
-    state.targetPanY = clamped.y;
-    requestRender();
-  });
-  window.addEventListener('pointerup', (e) => {
-    if (panDrag && panDrag.moved && (e.pointerId === undefined || e.pointerId === panDrag.pointerId)) {
-      state.suppressNextClick = true;
-      setTimeout(() => { state.suppressNextClick = false; }, 60);
-    }
-    panDrag = null;
-  });
-  window.addEventListener('pointercancel', () => { panDrag = null; });
-
-  function stepZoomIn() {
-    if (state.mode === 'floorplan') {
-      enterRoom(state.room);
-    } else if (state.mode === 'room') {
-      const pickId = state.focusedId || state.hoveredId;
-      if (pickId && stationsById.has(pickId) && state.targetZoom >= 1.25) {
-        openStation(pickId);
-      } else if (state.targetZoom >= 1.48) {
-        const st = pickStationForFocalPoint(state.targetPanX, state.targetPanY);
-        if (st) openStation(st.id);
-      } else {
-        adjustOpticalZoom(1.26);
-      }
-    }
-  }
-
-  function stepZoomOut() {
-    if (state.mode === 'station' || state.mode === 'portal') {
-      stepBackToRoom();
-    } else if (state.mode === 'room') {
-      if (state.targetZoom > 1.08) {
-        state.targetZoom = 1.0;
-        state.targetPanX = 0.5;
-        state.targetPanY = 0.5;
-        requestRender();
-      } else {
-        enterFloorPlan();
-      }
+      const hr = getHotspotScreenRect(it.box, dr);
+      el.style.left = `${hr.x.toFixed(1)}px`;
+      el.style.top = `${hr.y.toFixed(1)}px`;
+      el.style.width = `${hr.w.toFixed(1)}px`;
+      el.style.height = `${hr.h.toFixed(1)}px`;
     }
   }
 
@@ -1681,19 +1126,29 @@ async function initHouseV7() {
     }
   });
 
-  // Expose controlled camera & room hooks for deterministic visual regression harnesses
   window.__v7Debug = {
     enterRoom: (id) => enterRoom(id),
     enterFloorPlan: () => enterFloorPlan(),
-    setPanX: (px) => {
-      const c = clampPanForZoom(px, state.targetPanY, state.targetZoom, state.mode === 'floorplan');
-      state.panX = c.x;
-      state.targetPanX = c.x;
-      state.hotspotsDirty = true;
-      syncHotspots(false);
-      requestRender();
+    openStation: (id) => openStation(id),
+    openPortal: (id) => openPortal(id),
+    stepBackToRoom: () => stepBackToRoom(),
+    setScrollLeft: (px) => {
+      if (scrollViewport) scrollViewport.scrollLeft = px;
     },
-    getState: () => ({ mode: state.mode, room: state.room, zoom: state.zoom, panX: state.panX, panY: state.panY }),
+    getScrollInfo: () => ({
+      scrollLeft: scrollViewport?.scrollLeft || 0,
+      scrollWidth: scrollViewport?.scrollWidth || 0,
+      clientWidth: scrollViewport?.clientWidth || 0,
+    }),
+    getState: () => ({
+      mode: state.mode,
+      room: state.room,
+      activeStationId: state.activeStationId,
+      activePortalId: state.activePortalId,
+      scrollLeft: scrollViewport?.scrollLeft || 0,
+      scrollWidth: scrollViewport?.scrollWidth || 0,
+      clientWidth: scrollViewport?.clientWidth || 0,
+    }),
   };
 
   function syncSoundButton() {
@@ -1719,29 +1174,22 @@ async function initHouseV7() {
       if (state.mode === 'station' || state.mode === 'portal') {
         e.preventDefault();
         stepBackToRoom();
-      } else if (state.mode === 'room' && state.targetZoom > 1.05) {
+      } else if (state.mode === 'floorplan') {
         e.preventDefault();
-        state.targetZoom = 1.0;
-        state.targetPanX = 0.5;
-        state.targetPanY = 0.5;
-        requestRender();
+        enterRoom(state.room);
       }
       return;
     }
     if (inField || state.mode === 'station' || state.mode === 'portal') return;
-    if (e.key === '=' || e.key === '+') { e.preventDefault(); stepZoomIn(); }
-    else if (e.key === '-' || e.key === '_') { e.preventDefault(); stepZoomOut(); }
-    else if (e.key === '0' || e.key === 'm' || e.key === 'M') { e.preventDefault(); enterFloorPlan(); }
+    if (e.key === '0' || e.key === 'm' || e.key === 'M') { e.preventDefault(); enterFloorPlan(); }
     else if (e.key === '1') { e.preventDefault(); enterRoom('study'); }
     else if (e.key === '2') { e.preventDefault(); enterRoom('workshop'); }
     else if (e.key === '3') { e.preventDefault(); enterRoom('studio'); }
-    else if (e.key === '4') { e.preventDefault(); enterRoom('factory'); }
   });
 
   window.addEventListener('lab:langchange', () => {
     syncSoundButton();
-    setCaption(null);
-    syncHotspots(true);
+    syncTrackAndHotspots(true, false);
     if (state.mountedView?.refreshLang) state.mountedView.refreshLang();
     requestRender();
   });
@@ -1753,150 +1201,46 @@ async function initHouseV7() {
       return;
     }
 
-    const rect = canvas.getBoundingClientRect();
-    const vw = Math.round(rect.width);
-    const vh = Math.round(rect.height);
+    const { vpW, vpH } = getViewportSize();
+    if (!vpW || !vpH) return;
+    const isFloorplan = state.mode === 'floorplan';
+    const { trackW, trackH } = computeTrackLayout(vpW, vpH, isFloorplan);
     const dpr = Math.min(2, window.devicePixelRatio || 1);
 
-    if (vw > 0 && vh > 0 && (canvas.width !== Math.round(vw * dpr) || canvas.height !== Math.round(vh * dpr))) {
-      canvas.width = Math.round(vw * dpr);
-      canvas.height = Math.round(vh * dpr);
+    if (canvas.width !== Math.round(trackW * dpr) || canvas.height !== Math.round(trackH * dpr)) {
+      canvas.width = Math.round(trackW * dpr);
+      canvas.height = Math.round(trackH * dpr);
       state.hotspotsDirty = true;
+    }
+
+    if (state.hotspotsDirty) {
+      state.hotspotsDirty = false;
+      syncTrackAndHotspots(false, false);
     }
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#24170d';
-    ctx.fillRect(0, 0, vw, vh);
+    ctx.fillRect(0, 0, trackW, trackH);
 
-    const damp = state.reducedMotion ? 1 : 0.17;
-    const prevZoom = state.zoom;
-    const prevPanX = state.panX;
-    const prevPanY = state.panY;
+    let animActive = false;
+    const dr = computeCoverDrawRect(trackW, trackH);
 
-    state.zoom = Math.abs(state.targetZoom - state.zoom) < 0.0012
-      ? state.targetZoom
-      : lerp(state.zoom, state.targetZoom, damp);
-    state.panX = Math.abs(state.targetPanX - state.panX) < 0.0006
-      ? state.targetPanX
-      : lerp(state.panX, state.targetPanX, damp);
-    state.panY = Math.abs(state.targetPanY - state.panY) < 0.0006
-      ? state.targetPanY
-      : lerp(state.panY, state.targetPanY, damp);
-
-    const cameraMoving = Math.abs(state.targetZoom - state.zoom) > 0.001
-      || Math.abs(state.targetPanX - state.panX) > 0.0005
-      || Math.abs(state.targetPanY - state.panY) > 0.0005;
-
-    if (
-      Math.abs(state.zoom - prevZoom) > 0.0006
-      || Math.abs(state.panX - prevPanX) > 0.0004
-      || Math.abs(state.panY - prevPanY) > 0.0004
-      || state.hotspotsDirty
-    ) {
-      state.hotspotsDirty = false;
-      syncHotspots(false);
-    }
-
-    const dt = state.lastFrameAt > 0
-      ? clamp((now - state.lastFrameAt) / 1000, 0.004, 0.05)
-      : 0.016;
-    state.lastFrameAt = now;
-
-    // Step damped canvas focus & press intensities (strictly auto-pruning to 0 idle callbacks once settled!)
-    let focusAnimating = false;
-    if (state.hoveredId) markFocusTargetNoSchedule(state.hoveredId);
-    if (state.focusedId) markFocusTargetNoSchedule(state.focusedId);
-    if (state.pressedId) markFocusTargetNoSchedule(state.pressedId);
-
-    const kFocus = state.reducedMotion ? 1 : (1 - Math.exp(-dt / 0.115));
-    const kPress = state.reducedMotion ? 1 : (1 - Math.exp(-dt / 0.045));
-    for (const [fid, cur] of focusStates.entries()) {
-      const tFocus = (state.hoveredId === fid || state.focusedId === fid) ? 1 : 0;
-      const tPress = state.pressedId === fid ? 1 : 0;
-      cur.focus = Math.abs(tFocus - cur.focus) < 0.003 ? tFocus : cur.focus + (tFocus - cur.focus) * kFocus;
-      cur.press = Math.abs(tPress - cur.press) < 0.003 ? tPress : cur.press + (tPress - cur.press) * kPress;
-      if (tFocus === 0 && tPress === 0 && cur.focus < 0.004 && cur.press < 0.004) {
-        focusStates.delete(fid);
-      } else if (Math.abs(tFocus - cur.focus) >= 0.003 || Math.abs(tPress - cur.press) >= 0.003) {
-        focusAnimating = true;
-      }
-    }
-
-    let animActive = focusAnimating;
-
-    // Helper: rooms fill 100% full-bleed (dr.dy <= 0); on tall portrait 0.5x floorplan where all 4 rooms fit across 390px,
-    // paint warm sunlit gouache walnut drafting-table planks above & below (never stretching the house roof peak!)
-    function drawPaintedSceneWithSurround(img, dr) {
-      if (dr.dy > 1 || dr.dy + dr.dh < vh - 1) {
-        const wg = ctx.createLinearGradient(0, 0, vw, vh);
-        wg.addColorStop(0, '#6e4727');
-        wg.addColorStop(0.35, '#865934');
-        wg.addColorStop(0.65, '#7c502d');
-        wg.addColorStop(1, '#59371d');
-        ctx.fillStyle = wg;
-        ctx.fillRect(0, 0, vw, vh);
-
-        // Subtle hand-painted walnut plank grain lines & joints across the drafting table
-        ctx.strokeStyle = 'rgba(42, 24, 10, 0.22)';
-        ctx.lineWidth = 1.2;
-        for (let py = 28; py < vh; py += 54) {
-          ctx.beginPath();
-          ctx.moveTo(0, py);
-          ctx.bezierCurveTo(vw * 0.33, py + 3, vw * 0.66, py - 3, vw, py + 1);
-          ctx.stroke();
-        }
-        ctx.strokeStyle = 'rgba(255, 224, 166, 0.08)';
-        for (let py = 14; py < vh; py += 27) {
-          ctx.beginPath();
-          ctx.moveTo(0, py);
-          ctx.quadraticCurveTo(vw * 0.5, py + 4, vw, py - 1);
-          ctx.stroke();
-        }
-      }
-
-      ctx.drawImage(img, dr.dx, dr.dy, dr.dw, dr.dh);
-
-      // Soft feathered walnut-table blend over the top/bottom join on portrait 0.5x map
-      if (dr.dy > 2) {
-        const joinTop = ctx.createLinearGradient(0, dr.dy - 14, 0, dr.dy + 18);
-        joinTop.addColorStop(0, '#7c512e');
-        joinTop.addColorStop(0.45, 'rgba(124, 81, 46, 0.65)');
-        joinTop.addColorStop(1, 'rgba(124, 81, 46, 0)');
-        ctx.fillStyle = joinTop;
-        ctx.fillRect(0, dr.dy - 14, vw, 32);
-
-        const botEdge = dr.dy + dr.dh;
-        const joinBot = ctx.createLinearGradient(0, botEdge - 18, 0, botEdge + 14);
-        joinBot.addColorStop(0, 'rgba(116, 74, 42, 0)');
-        joinBot.addColorStop(0.55, 'rgba(116, 74, 42, 0.65)');
-        joinBot.addColorStop(1, '#6f4727');
-        ctx.fillStyle = joinBot;
-        ctx.fillRect(0, botEdge - 18, vw, 32);
-      }
-
-      const vig = ctx.createRadialGradient(vw * 0.5, vh * 0.5, Math.min(vw, vh) * 0.40, vw * 0.5, vh * 0.5, Math.hypot(vw, vh) * 0.58);
-      vig.addColorStop(0, 'rgba(24, 14, 7, 0)');
-      vig.addColorStop(1, 'rgba(24, 14, 7, 0.18)');
-      ctx.fillStyle = vig;
-      ctx.fillRect(0, 0, vw, vh);
-    }
-
-    if (state.mode === 'floorplan') {
+    if (isFloorplan) {
       const fpRec = ensureFloorplanArt();
-      const dr = computeRoomDrawRect(vw, vh, state.zoom, state.panX, state.panY, true);
       if (fpRec?.ready) {
-        drawPaintedSceneWithSurround(fpRec.img, dr, true);
-        drawCanvasFocusEffects(fpRec, dr, vw, vh, true);
+        ctx.drawImage(fpRec.img, dr.dx, dr.dy, dr.dw, dr.dh);
+        drawPhysicalRoomPlates(dr, true);
+        drawInPlaceActiveLight(dr, true);
       } else {
         animActive = true;
       }
     } else {
       const rec = ensureRoomArt(state.room);
-      const dr = computeRoomDrawRect(vw, vh, state.zoom, state.panX, state.panY, false);
       if (rec?.ready) {
-        drawPaintedSceneWithSurround(rec.img, dr, false);
+        ctx.drawImage(rec.img, dr.dx, dr.dy, dr.dw, dr.dh);
+        drawPhysicalRoomPlates(dr, false);
         if (!state.doorSwing) {
-          drawCanvasFocusEffects(rec, dr, vw, vh, false);
+          drawInPlaceActiveLight(dr, false);
         }
       } else {
         animActive = true;
@@ -1908,7 +1252,6 @@ async function initHouseV7() {
         if (prog >= 1) {
           const done = state.doorSwing.onDone;
           state.doorSwing = null;
-          state.lastFrameAt = 0;
           done();
           return;
         }
@@ -1916,29 +1259,26 @@ async function initHouseV7() {
       }
     }
 
-    if (cameraMoving || animActive) {
+    if (animActive) {
       requestRender();
-    } else {
-      state.lastFrameAt = 0;
     }
   }
 
+  let prevPortraitMode = null;
   window.addEventListener('resize', () => {
-    const c = clampPanForZoom(state.targetPanX, state.targetPanY, state.targetZoom, state.mode === 'floorplan');
-    state.panX = c.x;
-    state.targetPanX = c.x;
-    state.panY = c.y;
-    state.targetPanY = c.y;
+    const { vpW, vpH } = getViewportSize();
+    const nowPortrait = isPortraitPhoneSize(vpW, vpH);
+    const modeChanged = prevPortraitMode !== null && prevPortraitMode !== nowPortrait;
+    prevPortraitMode = nowPortrait;
     state.hotspotsDirty = true;
-    syncHotspots(false);
+    syncTrackAndHotspots(false, modeChanged);
+    if (state.mountedView?.refreshLang) state.mountedView.refreshLang();
     requestRender();
   });
 
   syncSoundButton();
   updateRoomTabsUI();
-  setCaption(null);
-  syncHotspots(true);
-  triggerAffordanceSweep();
+  syncTrackAndHotspots(true, true);
   requestRender();
 }
 

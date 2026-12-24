@@ -11,13 +11,6 @@ export function mountMountainPortal(mountEl, { data, getLang, sfx, signal, onExi
   let flippedBibId = null;
   const triRace = data.races.find((r) => r.isTriathlon);
 
-  const slateTasks = [
-    { id: 't1', assigned: 'brain', en: 'Research framing & causal identification (Load 8)', zh: '定义核心研究问题与识别策略（负荷 8）' },
-    { id: 't2', assigned: 'ai', en: 'Routine CSV schema cleaning & scripts (Load 1)', zh: '常规数据表清洗与格式转换（负荷 1）' },
-    { id: 't3', assigned: 'brain', en: 'Writing your own first hunch before AI (Load 4)', zh: '打开 AI 前先写下自己的第一判断（负荷 4）' },
-    { id: 't4', assigned: 'ai', en: 'Rough-cut word-boundary timestamp scan (Load 2)', zh: '播客粗剪词级时间戳模式初筛（负荷 2）' },
-  ];
-
   const gearBays = [
     { id: 'trail', box: 'left:11%;top:56%;width:17.5%;height:26%;', en: 'Trail Board', zh: '越野木挂板' },
     { id: 'triathlon', box: 'left:29%;top:56%;width:14%;height:26%;', en: 'Triathlon Peg', zh: '铁三装备钩' },
@@ -84,18 +77,13 @@ export function mountMountainPortal(mountEl, { data, getLang, sfx, signal, onExi
       `;
     } else {
       surfaceHtml = `
-        <section class="v7-chalkboard-slate" aria-label="${isZh ? 'CrossFit 石板黑板' : 'CrossFit chalk slate'}">
+        <section class="v7-chalkboard-slate" aria-label="${isZh ? 'CrossFit 训练黑板' : 'CrossFit training slate'}">
           <div class="v7-chalk-head">
-            <span>${isZh ? 'CROSSFIT 石板 × 2^(复杂 + 未知 + 重要)' : 'CHALK SLATE · 2^(Complex + Unknown + Important)'}</span>
-            <a href="/blog/protect-brain/">${isZh ? '阅读随笔' : 'Read essay'}</a>
+            <span>${isZh ? 'CROSSFIT 石板 · 日常力量与体能训练' : 'CHALK SLATE · CROSSFIT & CONDITIONING'}</span>
           </div>
           <div class="v7-chalk-list">
-            ${slateTasks.map((t) => `
-              <button type="button" class="v7-chalk-item is-${t.assigned}" data-slate-id="${t.id}">
-                <span class="v7-chalk-pill">${t.assigned === 'brain' ? (isZh ? '练脑' : 'BRAIN') : 'AI'}</span>
-                <span>${escapeHtml(isZh ? t.zh : t.en)}</span>
-              </button>
-            `).join('')}
+            <div class="v7-chalk-item"><span class="v7-chalk-pill">WOD</span><span>${isZh ? '杠铃复合力量、体操控制与有氧耐力循环' : 'Barbell strength, gymnastics control, and metabolic conditioning'}</span></div>
+            <div class="v7-chalk-item"><span class="v7-chalk-pill">TRAIL</span><span>${isZh ? '支撑长距离山野越野跑与标准距离铁三体能储备' : 'Strength foundation for mountain trail ultras and standard triathlon'}</span></div>
           </div>
         </section>
       `;
@@ -152,17 +140,6 @@ export function mountMountainPortal(mountEl, { data, getLang, sfx, signal, onExi
     mountEl.querySelector('#v7-ring-bell-btn')?.addEventListener('click', () => {
       sfx.playBikeBell();
     }, { signal });
-
-    mountEl.querySelectorAll('[data-slate-id]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const item = slateTasks.find((t) => t.id === btn.dataset.slateId);
-        if (item) {
-          item.assigned = item.assigned === 'brain' ? 'ai' : 'brain';
-          sfx.playFlipTile();
-          render();
-        }
-      }, { signal });
-    });
   }
 
   mountEl.addEventListener('v7:lang', render, { signal });

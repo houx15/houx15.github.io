@@ -213,55 +213,17 @@ function renderBookPageOffscreen(pageSpec, {
     g.fillText(folio, (pw - fw) * 0.5, ph - padBot + 4);
   }
 
-  // 7. Soft curled corner dog-ear hint on outer bottom corner when turnable
+  // 7. Quiet letterpress ink turn word in outer bottom margin when turnable (zero triangle shapes!)
   if (canTurn) {
-    const cs = compact ? 15 : 19;
-    const cy = ph - padBot + 8;
-    g.save();
-    if (side === 'right') {
-      const cx = pw - padRight * 0.45;
-      g.fillStyle = 'rgba(43, 28, 16, 0.14)';
-      g.beginPath();
-      g.moveTo(cx, cy - cs);
-      g.lineTo(cx - cs * 1.05, cy);
-      g.lineTo(cx, cy);
-      g.closePath();
-      g.fill();
-
-      const cg = g.createLinearGradient(cx - cs, cy - cs, cx, cy);
-      cg.addColorStop(0, '#fbf4e2');
-      cg.addColorStop(0.55, '#e8d5b0');
-      cg.addColorStop(1, '#c8af82');
-      g.fillStyle = cg;
-      g.beginPath();
-      g.moveTo(cx, cy - cs);
-      g.quadraticCurveTo(cx - cs * 0.25, cy - cs * 0.25, cx - cs, cy);
-      g.lineTo(cx - cs * 0.12, cy - cs * 0.12);
-      g.closePath();
-      g.fill();
-    } else {
-      const cx = padLeft * 0.45;
-      g.fillStyle = 'rgba(43, 28, 16, 0.14)';
-      g.beginPath();
-      g.moveTo(cx, cy - cs);
-      g.lineTo(cx + cs * 1.05, cy);
-      g.lineTo(cx, cy);
-      g.closePath();
-      g.fill();
-
-      const cg = g.createLinearGradient(cx + cs, cy - cs, cx, cy);
-      cg.addColorStop(0, '#fbf4e2');
-      cg.addColorStop(0.55, '#e8d5b0');
-      cg.addColorStop(1, '#c8af82');
-      g.fillStyle = cg;
-      g.beginPath();
-      g.moveTo(cx, cy - cs);
-      g.quadraticCurveTo(cx + cs * 0.25, cy - cs * 0.25, cx + cs, cy);
-      g.lineTo(cx + cs * 0.12, cy - cs * 0.12);
-      g.closePath();
-      g.fill();
-    }
-    g.restore();
+    const turnWord = side === 'right'
+      ? (isZh ? '翻页' : 'Next')
+      : (isZh ? '上页' : 'Prev');
+    g.font = `italic 600 ${folioSize}px "Newsreader", Georgia, "Songti SC", serif`;
+    g.fillStyle = '#654d3b';
+    const tw = g.measureText(turnWord).width;
+    const tx = side === 'right' ? (pw - padRight - tw) : padLeft;
+    const ty = ph - padBot + 4;
+    g.fillText(turnWord, tx, ty);
   }
 
   return { canvas: c, linkRect };

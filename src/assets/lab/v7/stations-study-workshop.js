@@ -1,33 +1,26 @@
-// In-World Direct-Object Close-Up Stations for Room 1 (The Study) & Room 2 (Geek Workshop) — Round 2
-// - Touch-safe 3D two-sided curling leaf (touch-action: none, setPointerCapture, pointercancel/lostpointercapture recovery, deterministic backface switch)
-// - Physically sliding upper & lower painted oak cabinet drawers (station-papers-cabinet.webp <-> station-papers-lower.webp) + angled stitched offprint booklet
-// - Sepia-inked broadsheets directly on side-table newsprint stack
-// - Hanging brass bead-chain + loose rag stationery sheets directly inside painted green leather desk blotter
-// - CRT cathode scanline + ROM boot sequence + overlapping draggable WorkbenchOS windows + expanded zsh
-// - Anodized oscilloscope + masking-taped cyanotype blueprint & Polaroid test print directly on blue ESD cutting mat
-// - Zero internal authoring notes, zero cream web cards.
+// In-World Direct-Object Close-Up Stations for Room 1 (The Study) & Room 2 (Workshop)
+// Every station renders sharp, readable iron-gall sepia ink directly onto its dedicated hand-painted gouache object:
+// 1. study-bookshelf      -> Reading Notes (strictly 1 book per published note in content/notes; other books are scenery)
+// 2. study-papers-cabinet -> Research Papers (published in upper oak drawer, working papers in lower oak drawer)
+// 3. study-desk-articles  -> Articles (top sheet Table of Contents + real opening text of every article on the stack)
+// 4. study-album          -> About Me (cordovan-leather Personal Album on the sunlit oak window bench)
+// 5. workshop-computer    -> Projects (all published entries in content/projects in one calm ordered directory)
+// (Note: study-newspapers is a direct semantic link to Daily Nuts with no intermediate open view.)
 
 import { escapeHtml } from '../lab-common.js';
 import { mountCanvasBookSpread } from './book-curl-canvas.js';
 
 export function mountStudyOrWorkshopStation(mountEl, { station, data, getLang, sfx, signal, reducedMotion, onExit }) {
-  const cleanups = [];
-
   if (station.id === 'study-bookshelf') {
     mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedMotion, onExit });
   } else if (station.id === 'study-papers-cabinet') {
     mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onExit });
-  } else if (station.id === 'study-newspapers') {
-    mountNewspaperStack(mountEl, { station, data, getLang, sfx, signal, onExit });
-  } else if (station.id === 'study-desk-drafts') {
-    mountDeskDrafts(mountEl, { station, data, getLang, sfx, signal, onExit });
-  } else if (station.id === 'study-hidden-diary') {
-    mountHiddenDiary(mountEl, { station, data, getLang, sfx, signal, reducedMotion, onExit });
+  } else if (station.id === 'study-desk-articles') {
+    mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onExit });
+  } else if (station.id === 'study-album') {
+    mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onExit });
   } else if (station.id === 'workshop-computer') {
-    mountVintageComputer(mountEl, { station, data, getLang, sfx, signal, reducedMotion, onExit });
-  } else if (station.id === 'workshop-bench') {
-    const cleanup = mountHardwareBench(mountEl, { station, data, getLang, sfx, signal, reducedMotion, onExit });
-    if (cleanup) cleanups.push(cleanup);
+    mountProjectsComputer(mountEl, { station, data, getLang, sfx, signal, onExit });
   }
 
   return {
@@ -36,9 +29,7 @@ export function mountStudyOrWorkshopStation(mountEl, { station, data, getLang, s
         mountEl.dispatchEvent(new CustomEvent('v7:lang'));
       }
     },
-    destroy() {
-      cleanups.forEach((fn) => fn());
-    },
+    destroy() {},
   };
 }
 
@@ -63,8 +54,8 @@ function wireBackdropDismiss(mountEl, onExit, signal) {
 }
 
 // ---------------------------------------------------------------------------
-// 1. STUDY · WALNUT BOOKSHELF (station-bookshelf.webp)
-//    6 hand-painted clothbound shelf spines + Canvas flexible curved page-curl spread on the walnut desk
+// 1. STUDY · WALNUT BOOKSHELF -> READING NOTES (content/notes)
+//    Strictly one openable book per note in content/notes; other painted books are scenery.
 // ---------------------------------------------------------------------------
 function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedMotion, onExit }) {
   let pulledBookIdx = 0;
@@ -73,26 +64,39 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
 
   function render() {
     const isZh = getLang() === 'zh';
-    const book = data.bookshelfBooks[pulledBookIdx] || data.bookshelfBooks[0];
+    const books = data.bookshelfBooks || [];
+    if (pulledBookIdx >= books.length) pulledBookIdx = 0;
+    const book = books[pulledBookIdx] || null;
     const spreads = book ? book.spreads : [];
     if (spreadIdx >= spreads.length) spreadIdx = 0;
     const isDesktopPainted = window.innerWidth > 820;
+
+    // 6 painted shelf slots exist in station-bookshelf.webp; only indices < books.length get interactive buttons!
+    const totalPaintedSpines = Math.max(6, books.length);
+    const shelfSlotsHtml = Array.from({ length: totalPaintedSpines }, (_, idx) => {
+      const b = books[idx];
+      if (!b) {
+        return `<span class="v7-scenery-spine" aria-hidden="true"></span>`;
+      }
+      return `
+        <button type="button"
+          class="v7-painted-spine${idx === pulledBookIdx ? ' is-pulled' : ''}"
+          data-pull-book="${idx}"
+          aria-pressed="${idx === pulledBookIdx ? 'true' : 'false'}"
+          aria-label="${escapeHtml(`${b.spineTitle[isZh ? 'zh' : 'en']} — ${b.title[isZh ? 'zh' : 'en']}`)}">
+          <span class="v7-painted-spine-slip">${escapeHtml(b.spineTitle[isZh ? 'zh' : 'en'])}</span>
+        </button>
+      `;
+    }).join('');
 
     mountEl.innerHTML = `
       <div class="v7-object-scene v7-bookshelf-scene" data-station="bookshelf">
         ${renderPaperCornerBack(station, isZh)}
 
         <div class="v7-art-lock-frame v7-bookshelf-art-frame" style="background-image:url('${escapeHtml(station.art)}')">
-          <div class="v7-painted-shelf-hotspots" role="group" aria-label="${isZh ? '胡桃木书架上的六册手绘布面藏书' : 'Six hand-painted clothbound volumes on the walnut bookshelf'}">
-            ${data.bookshelfBooks.map((b, idx) => `
-              <button type="button"
-                class="v7-painted-spine${idx === pulledBookIdx ? ' is-pulled' : ''}"
-                data-pull-book="${idx}"
-                aria-pressed="${idx === pulledBookIdx ? 'true' : 'false'}"
-                aria-label="${escapeHtml(`${b.spineTitle[isZh ? 'zh' : 'en']} — ${b.title[isZh ? 'zh' : 'en']}`)}">
-                <span class="v7-painted-spine-slip">${escapeHtml(b.spineTitle[isZh ? 'zh' : 'en'])}</span>
-              </button>
-            `).join('')}
+          <div class="v7-painted-shelf-hotspots" style="grid-template-columns:repeat(${totalPaintedSpines}, 1fr)" role="group"
+            aria-label="${isZh ? '书架读书笔记' : 'Reading notes on the bookshelf'}">
+            ${shelfSlotsHtml}
           </div>
 
           <button type="button" class="v7-painted-ribbon-hit" id="v7-ribbon-back"
@@ -158,10 +162,10 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
 }
 
 // ---------------------------------------------------------------------------
-// 2. STUDY · OAK OFFPRINT FILING CABINET (R2-4: Moving Upper & Lower Drawers!)
+// 2. STUDY · OAK FILING CABINET -> RESEARCH PAPERS (Published / Working)
 // ---------------------------------------------------------------------------
 function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onExit }) {
-  let drawer = 'published'; // 'published' -> top open (station.art); 'working' -> lower open (station.artAlt)
+  let drawer = 'published';
   let folderIdx = 0;
   let leafIdx = 0;
   const lowerArtUrl = station.artAlt || '/assets/lab/v7/art/station-papers-lower.webp';
@@ -184,17 +188,16 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
   const workBtn = mountEl.querySelector('#v7-drawer-work-btn');
   const offprintEl = mountEl.querySelector('#v7-papers-offprint');
 
-  function render(animateSheet = false) {
+  function render() {
     const isZh = getLang() === 'zh';
     const topOpen = drawer === 'published';
-    const bgUrl = topOpen ? station.art : lowerArtUrl;
     const list = topOpen ? data.publishedPapers : data.workingPapers;
     const item = list[folderIdx] || list[0];
     const fullText = topOpen ? item.abstract[isZh ? 'zh' : 'en'] : item.note[isZh ? 'zh' : 'en'];
     const hasSecondLeaf = fullText.length > 350;
     const displayProse = !hasSecondLeaf
       ? fullText
-      : (leafIdx === 0 ? `${fullText.slice(0, 350)}...` : fullText.slice(310));
+      : (leafIdx === 0 ? `${fullText.slice(0, 350)}…` : fullText.slice(310));
 
     sceneEl.dataset.drawerOpen = drawer;
 
@@ -222,26 +225,26 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
         folderIdx = Number(btn.dataset.folder);
         leafIdx = 0;
         sfx.playPageTurn();
-        render(true);
+        render();
       }, { signal });
     });
 
     pubBtn.classList.toggle('is-active', topOpen);
     pubBtn.setAttribute('aria-pressed', topOpen ? 'true' : 'false');
     pubBtn.setAttribute('style', topOpen ? 'left:10.5%;top:53%;' : 'left:20.5%;top:41%;');
-    pubBtn.textContent = isZh ? '上层抽屉 · 已发表论文 (5)' : 'UPPER DRAWER · PUBLISHED (5)';
+    pubBtn.textContent = isZh ? `上层抽屉 · 已发表 (${data.publishedPapers.length})` : `UPPER DRAWER · PUBLISHED (${data.publishedPapers.length})`;
 
     workBtn.classList.toggle('is-active', !topOpen);
     workBtn.setAttribute('aria-pressed', !topOpen ? 'true' : 'false');
     workBtn.setAttribute('style', topOpen ? 'left:20.5%;top:83%;' : 'left:10.5%;top:84%;');
-    workBtn.textContent = isZh ? '下层抽屉 · 工作手稿 (5)' : 'LOWER DRAWER · WORKING (5)';
+    workBtn.textContent = isZh ? `下层抽屉 · 工作论文 (${data.workingPapers.length})` : `LOWER DRAWER · WORKING (${data.workingPapers.length})`;
 
     offprintEl.setAttribute('aria-label', item.title[isZh ? 'zh' : 'en']);
     offprintEl.innerHTML = `
       <header class="v7-offprint-masthead">
         <span>${topOpen
           ? escapeHtml(`${item.journal[isZh ? 'zh' : 'en']} · ${item.year} · ${item.volume}`)
-          : (isZh ? 'WORKING PAPER · 档案抽印稿' : 'WORKING PAPER · PREPRINT')}</span>
+          : (isZh ? 'WORKING PAPER · 工作论文' : 'WORKING PAPER')}</span>
         <span>${escapeHtml(item.tabCode)}</span>
       </header>
 
@@ -258,23 +261,17 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
           ${item.repoUrl ? `<a class="v7-ink-link" href="${escapeHtml(item.repoUrl)}" target="_blank" rel="noopener">GitHub</a>` : ''}
         </div>
         ${hasSecondLeaf ? `
-          <button type="button" class="v7-dogear-btn" data-curl-dir="1" id="v7-offprint-flip">
-            <span class="v7-sr-only">${leafIdx === 0 ? (isZh ? '翻页' : 'Turn leaf') : (isZh ? '首页' : 'Cover leaf')}</span>
+          <button type="button" class="v7-folio-turn-link" id="v7-offprint-flip">
+            ${leafIdx === 0 ? (isZh ? '翻页' : 'Turn leaf') : (isZh ? '首页' : 'First leaf')}
           </button>
         ` : ''}
       </footer>
     `;
 
-    if (animateSheet) {
-      offprintEl.classList.remove('is-lifting');
-      void offprintEl.offsetWidth;
-      offprintEl.classList.add('is-lifting');
-    }
-
     offprintEl.querySelector('#v7-offprint-flip')?.addEventListener('click', () => {
       leafIdx = leafIdx === 0 ? 1 : 0;
       sfx.playPageTurn();
-      render(true);
+      render();
     }, { signal });
   }
 
@@ -285,7 +282,7 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
         folderIdx = 0;
         leafIdx = 0;
         sfx.playDrawerSlide(true);
-        render(true);
+        render();
       }
     }, { signal });
   });
@@ -294,178 +291,219 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
     sfx.playDrawerSlide(false);
     onExit();
   }, signal);
-  mountEl.addEventListener('v7:lang', () => render(false), { signal });
+  mountEl.addEventListener('v7:lang', render, { signal });
   sfx.playDrawerSlide(true);
-  render(false);
+  render();
 }
 
 // ---------------------------------------------------------------------------
-// 3. STUDY · FOLDED BROADSHEET NEWSPAPER STACK (station-newspaper.webp)
+// 3. STUDY · WRITING DESK -> ARTICLES STACK (content/blog & content/reports)
+//    Top sheet is the Table of Contents (newest first, quiet year groups).
+//    Clicking a line opens that article's sheet with the real opening prose and link to full article.
 // ---------------------------------------------------------------------------
-function mountNewspaperStack(mountEl, { station, data, getLang, sfx, signal, onExit }) {
-  let issueIdx = 0;
-  let unfolded = false;
+function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onExit }) {
+  let activeArticleIdx = -1; // -1 = Table of Contents top sheet; 0..N-1 = individual article sheet
+  let tocPage = 0;
 
   function render() {
     const isZh = getLang() === 'zh';
-    const issue = data.newspaperIssues[issueIdx];
+    const items = data.articlesStack?.items || [];
+    const isPortrait = window.innerWidth <= 820;
+    const artUrl = (isPortrait && station.artPortrait) ? station.artPortrait : station.art;
 
-    mountEl.innerHTML = `
-      <div class="v7-object-scene" data-station="newspaper" style="background-image:url('${escapeHtml(station.art)}')">
-        ${renderPaperCornerBack(station, isZh)}
+    // Fit up to 13 lines per TOC sheet cleanly so it never scrolls like a webpage
+    const perSheet = 13;
+    const totalTocPages = Math.max(1, Math.ceil(items.length / perSheet));
+    if (tocPage >= totalTocPages) tocPage = 0;
 
-        <article class="v7-newsprint-sheet${unfolded ? ' is-unfolded' : ''}" aria-label="${escapeHtml(issue.headline[isZh ? 'zh' : 'en'])}">
-          <header class="v7-broadsheet-banner">
-            <span>THE HOU DISPATCH · ${escapeHtml(issue.date)}</span>
-            <strong>${escapeHtml(issue.edition[isZh ? 'zh' : 'en'])}</strong>
-            <span>NO. 0${issueIdx + 1} / 0${data.newspaperIssues.length}</span>
+    let sheetHtml = '';
+    if (activeArticleIdx < 0 || activeArticleIdx >= items.length) {
+      const sliceStart = tocPage * perSheet;
+      const pageItems = items.slice(sliceStart, sliceStart + perSheet);
+
+      // Group pageItems quietly by year (preserving strict newest-first order)
+      const pageGroups = [];
+      for (let i = 0; i < pageItems.length; i++) {
+        const it = pageItems[i];
+        const globalIdx = sliceStart + i;
+        const lastGrp = pageGroups[pageGroups.length - 1];
+        if (!lastGrp || lastGrp.year !== it.year) {
+          pageGroups.push({ year: it.year, rows: [{ it, globalIdx }] });
+        } else {
+          lastGrp.rows.push({ it, globalIdx });
+        }
+      }
+
+      const countText = isZh ? `${items.length} 篇` : `${items.length} pieces`;
+      sheetHtml = `
+        <article class="v7-articles-sheet is-toc" aria-label="${isZh ? '文章与随笔目录' : 'Articles Table of Contents'}">
+          <header class="v7-stack-folio-head">
+            <span class="v7-stack-running-title">${isZh ? '文稿总目' : 'TABLE OF CONTENTS'}</span>
+            <span class="v7-stack-folio-count">${escapeHtml(countText)}</span>
           </header>
 
-          <h2 class="v7-broadsheet-headline">${escapeHtml(issue.headline[isZh ? 'zh' : 'en'])}</h2>
-          <p class="v7-broadsheet-deck">${escapeHtml(issue.deck[isZh ? 'zh' : 'en'])}</p>
-
-          <div class="v7-broadsheet-fold" aria-hidden="true"></div>
-
-          <div class="v7-broadsheet-cols">
-            <section class="v7-news-col">
-              <h3>${escapeHtml(issue.colLeft.subhead[isZh ? 'zh' : 'en'])}</h3>
-              <p>${escapeHtml(issue.colLeft.text[isZh ? 'zh' : 'en'])}</p>
-            </section>
-            <section class="v7-news-col">
-              <h3>${escapeHtml(issue.colRight.subhead[isZh ? 'zh' : 'en'])}</h3>
-              <p>${escapeHtml(issue.colRight.text[isZh ? 'zh' : 'en'])}</p>
-            </section>
+          <div class="v7-toc-groups">
+            ${pageGroups.map((grp) => `
+              <section class="v7-toc-year-group" aria-label="${escapeHtml(grp.year)}">
+                <h2 class="v7-toc-year">${escapeHtml(grp.year)}</h2>
+                <ol class="v7-toc-lines">
+                  ${grp.rows.map(({ it, globalIdx }) => {
+                    const titleText = it.title[isZh ? 'zh' : 'en'];
+                    return `
+                      <li class="v7-toc-row">
+                        <button type="button" class="v7-toc-line-btn" data-open-article="${globalIdx}">
+                          <span class="v7-toc-title">${escapeHtml(titleText)}</span>
+                          <span class="v7-toc-leaders" aria-hidden="true"></span>
+                          <time class="v7-toc-date" datetime="${escapeHtml(it.date)}">${escapeHtml(it.monthDay)}</time>
+                        </button>
+                      </li>
+                    `;
+                  }).join('')}
+                </ol>
+              </section>
+            `).join('')}
           </div>
 
-          <footer class="v7-news-controls">
-            <div class="v7-offprint-links">
-              <a class="v7-ink-link" href="${escapeHtml(issue.url)}">${isZh ? '阅读全文' : 'Full article'}</a>
-              ${(issue.extraLinks || []).map((l) => `<a class="v7-ink-link" href="${escapeHtml(l.url)}">${escapeHtml(l.label[isZh ? 'zh' : 'en'])}</a>`).join('')}
-            </div>
+          ${totalTocPages > 1 ? `
+            <footer class="v7-stack-folio-foot">
+              ${tocPage > 0 ? `
+                <button type="button" class="v7-folio-turn-link" id="v7-toc-prev">
+                  ${isZh ? '上一页目录' : 'Previous sheet'}
+                </button>
+              ` : '<span></span>'}
+              <span class="v7-folio-num">${tocPage + 1} / ${totalTocPages}</span>
+              ${tocPage < totalTocPages - 1 ? `
+                <button type="button" class="v7-folio-turn-link" id="v7-toc-next">
+                  ${isZh ? '下一页目录' : 'Next sheet'}
+                </button>
+              ` : '<span></span>'}
+            </footer>
+          ` : ''}
+        </article>
+      `;
+    } else {
+      const art = items[activeArticleIdx];
+      const paras = art.opening[isZh ? 'zh' : 'en'] || [];
+      const fullUrl = art.url[isZh ? 'zh' : 'en'];
+      sheetHtml = `
+        <article class="v7-articles-sheet is-excerpt" aria-label="${escapeHtml(art.title[isZh ? 'zh' : 'en'])}">
+          <header class="v7-stack-folio-head">
+            <button type="button" class="v7-folio-turn-link" id="v7-back-to-toc">
+              ${isZh ? '目录' : 'Contents'}
+            </button>
+            <time class="v7-stack-folio-count" datetime="${escapeHtml(art.date)}">${escapeHtml(art.date)}</time>
+          </header>
 
-            <div>
-              <button type="button" class="v7-newsprint-ink-btn" id="v7-news-fold" aria-pressed="${unfolded ? 'true' : 'false'}">
-                ${unfolded ? (isZh ? '折回对开' : 'Refold') : (isZh ? '展开全版' : 'Unfold')}
-              </button>
-              <button type="button" class="v7-newsprint-ink-btn" id="v7-news-prev" ${issueIdx === 0 ? 'disabled' : ''}>
-                ${isZh ? '上一期' : 'Prev'}
-              </button>
-              <button type="button" class="v7-newsprint-ink-btn" id="v7-news-next" ${issueIdx >= data.newspaperIssues.length - 1 ? 'disabled' : ''}>
-                ${isZh ? '下一份' : 'Next'}
-              </button>
+          <h2 class="v7-excerpt-title">${escapeHtml(art.title[isZh ? 'zh' : 'en'])}</h2>
+
+          <div class="v7-excerpt-prose">
+            ${paras.map((p) => `<p>${escapeHtml(p)}</p>`).join('')}
+          </div>
+
+          <footer class="v7-stack-folio-foot">
+            <a class="v7-excerpt-full-link" href="${escapeHtml(fullUrl)}">
+              ${isZh ? '阅读全文' : 'Read full article'}
+            </a>
+            <div class="v7-folio-turn-pair">
+              ${activeArticleIdx > 0 ? `
+                <button type="button" class="v7-folio-turn-link" id="v7-art-prev">
+                  ${isZh ? '上一篇' : 'Newer'}
+                </button>
+              ` : ''}
+              <span class="v7-folio-num">${activeArticleIdx + 1} / ${items.length}</span>
+              ${activeArticleIdx < items.length - 1 ? `
+                <button type="button" class="v7-folio-turn-link" id="v7-art-next">
+                  ${isZh ? '下一篇' : 'Older'}
+                </button>
+              ` : ''}
             </div>
           </footer>
         </article>
-      </div>
-    `;
+      `;
+    }
 
-    mountEl.querySelector('#v7-station-back').addEventListener('click', () => {
-      sfx.playNewsprintTurn();
-      onExit();
-    }, { signal });
-    wireBackdropDismiss(mountEl, () => {
-      sfx.playNewsprintTurn();
-      onExit();
-    }, signal);
+    mountEl.innerHTML = isPortrait
+      ? `
+        <div class="v7-object-scene v7-articles-desk-scene is-portrait-art" data-station="desk" style="background-image:url('${escapeHtml(artUrl)}')">
+          ${renderPaperCornerBack(station, isZh)}
+          ${sheetHtml}
+        </div>
+      `
+      : `
+        <div class="v7-object-scene v7-articles-desk-scene" data-station="desk">
+          ${renderPaperCornerBack(station, isZh)}
+          <div class="v7-art-lock-frame v7-articles-art-frame" style="background-image:url('${escapeHtml(artUrl)}')">
+            ${sheetHtml}
+          </div>
+        </div>
+      `;
 
-    mountEl.querySelector('#v7-news-fold').addEventListener('click', () => {
-      unfolded = !unfolded;
-      sfx.playNewsprintTurn();
+    mountEl.querySelector('#v7-station-back').addEventListener('click', () => onExit(), { signal });
+    wireBackdropDismiss(mountEl, onExit, signal);
+
+    mountEl.querySelectorAll('[data-open-article]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeArticleIdx = Number(btn.dataset.openArticle);
+        sfx.playPageTurn();
+        render();
+      }, { signal });
+    });
+
+    mountEl.querySelector('#v7-back-to-toc')?.addEventListener('click', () => {
+      activeArticleIdx = -1;
+      sfx.playPageTurn();
       render();
     }, { signal });
 
-    mountEl.querySelector('#v7-news-prev')?.addEventListener('click', () => {
-      if (issueIdx > 0) {
-        issueIdx--;
-        sfx.playNewsprintTurn();
+    mountEl.querySelector('#v7-art-prev')?.addEventListener('click', () => {
+      if (activeArticleIdx > 0) {
+        activeArticleIdx--;
+        sfx.playPageTurn();
         render();
       }
     }, { signal });
 
-    mountEl.querySelector('#v7-news-next')?.addEventListener('click', () => {
-      if (issueIdx < data.newspaperIssues.length - 1) {
-        issueIdx++;
-        sfx.playNewsprintTurn();
+    mountEl.querySelector('#v7-art-next')?.addEventListener('click', () => {
+      if (activeArticleIdx < items.length - 1) {
+        activeArticleIdx++;
+        sfx.playPageTurn();
+        render();
+      }
+    }, { signal });
+
+    mountEl.querySelector('#v7-toc-prev')?.addEventListener('click', () => {
+      if (tocPage > 0) {
+        tocPage--;
+        sfx.playPageTurn();
+        render();
+      }
+    }, { signal });
+
+    mountEl.querySelector('#v7-toc-next')?.addEventListener('click', () => {
+      if (tocPage < totalTocPages - 1) {
+        tocPage++;
+        sfx.playPageTurn();
         render();
       }
     }, { signal });
   }
 
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowRight' && issueIdx < data.newspaperIssues.length - 1) {
-      e.preventDefault();
-      issueIdx++;
-      sfx.playNewsprintTurn();
-      render();
-    } else if (e.key === 'ArrowLeft' && issueIdx > 0) {
-      e.preventDefault();
-      issueIdx--;
-      sfx.playNewsprintTurn();
-      render();
+    const items = data.articlesStack?.items || [];
+    if (activeArticleIdx >= 0) {
+      if (e.key === 'ArrowRight' && activeArticleIdx < items.length - 1) {
+        e.preventDefault();
+        activeArticleIdx++;
+        sfx.playPageTurn();
+        render();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        activeArticleIdx = activeArticleIdx > 0 ? activeArticleIdx - 1 : -1;
+        sfx.playPageTurn();
+        render();
+      }
     }
   }, { signal });
-
-  mountEl.addEventListener('v7:lang', render, { signal });
-  sfx.playNewsprintTurn();
-  render();
-}
-
-// ---------------------------------------------------------------------------
-// 4. STUDY · WRITING DESK & LOOSE RAG STATIONERY (closeup-study-desk.webp)
-// ---------------------------------------------------------------------------
-function mountDeskDrafts(mountEl, { station, data, getLang, sfx, signal, onExit }) {
-  let lampWarm = true;
-  let sheetIdx = 0;
-
-  function render() {
-    const isZh = getLang() === 'zh';
-    const sheet = data.deskManuscripts[sheetIdx];
-
-    mountEl.innerHTML = `
-      <div class="v7-object-scene${lampWarm ? ' is-lamp-warm' : ' is-lamp-day'}" data-station="desk" style="background-image:url('${escapeHtml(station.art)}')">
-        ${renderPaperCornerBack(station, isZh)}
-
-        <!-- Physical hanging beaded brass pull-chain under the painted upper-left desk lamp -->
-        <button type="button" class="v7-hanging-bead-chain" id="v7-lamp-chain" aria-pressed="${lampWarm ? 'true' : 'false'}">
-          <span class="v7-bead-cord" aria-hidden="true"></span>
-          <span class="v7-bead-acorn" aria-hidden="true"></span>
-          <span class="v7-sr-only">${isZh ? '拉动黄铜台灯开关灯链' : 'Pull brass desk lamp chain'}</span>
-        </button>
-
-        <!-- Peeking underneath cotton rag sheet on the sage-green blotter -->
-        <div class="v7-blotter-under-sheet" id="v7-under-sheet" aria-hidden="true"></div>
-
-        <!-- Top ruled cotton rag stationery sheet clipped with a brass wire clip -->
-        <article class="v7-blotter-rag-sheet" aria-label="${escapeHtml(sheet.title[isZh ? 'zh' : 'en'])}">
-          <div class="v7-brass-clip-ring" aria-hidden="true"></div>
-          <span class="v7-ms-tag">${escapeHtml(sheet.kicker[isZh ? 'zh' : 'en'])}</span>
-          <h2>${escapeHtml(sheet.title[isZh ? 'zh' : 'en'])}</h2>
-          ${sheet.body[isZh ? 'zh' : 'en'] ? `<p class="v7-ms-note">${escapeHtml(sheet.body[isZh ? 'zh' : 'en'])}</p>` : ''}
-          <footer class="v7-page-foot">
-            ${sheet.url ? `<a class="v7-ink-link" href="${escapeHtml(sheet.url)}">${isZh ? '阅读完整札记' : 'Read full note'}</a>` : '<span></span>'}
-            <button type="button" class="v7-dogear-btn" data-curl-dir="1" id="v7-slide-sheet">
-              <span class="v7-sr-only">${isZh ? '换页' : 'Next sheet'}</span>
-            </button>
-          </footer>
-        </article>
-      </div>
-    `;
-
-    mountEl.querySelector('#v7-station-back').addEventListener('click', () => onExit(), { signal });
-    wireBackdropDismiss(mountEl, onExit, signal);
-    mountEl.querySelector('#v7-lamp-chain').addEventListener('click', () => {
-      lampWarm = !lampWarm;
-      sfx.playLampChain();
-      render();
-    }, { signal });
-    const flipSheet = () => {
-      sheetIdx = (sheetIdx + 1) % data.deskManuscripts.length;
-      sfx.playPageTurn();
-      render();
-    };
-    mountEl.querySelector('#v7-slide-sheet').addEventListener('click', flipSheet, { signal });
-    mountEl.querySelector('#v7-under-sheet').addEventListener('click', flipSheet, { signal });
-  }
 
   mountEl.addEventListener('v7:lang', render, { signal });
   sfx.playPageTurn();
@@ -473,755 +511,311 @@ function mountDeskDrafts(mountEl, { station, data, getLang, sfx, signal, onExit 
 }
 
 // ---------------------------------------------------------------------------
-// 5. STUDY · RECESSED WAINSCOT SECRET DIARY (station-diary.webp)
+// 4. STUDY · SUNLIT WINDOW-BENCH PERSONAL ALBUM -> ABOUT ME
+//    2-page open painted spread on desktop (1440); on phone (390), portrait + introduction
+//    live together on Page 1 so the opening leaf is rich and complete.
+//    Zero self-evident labels, zero '(monkey)', zero disabled Previous/Next buttons, zero code triangles.
 // ---------------------------------------------------------------------------
-function mountHiddenDiary(mountEl, { station, data, getLang, sfx, signal, reducedMotion, onExit }) {
-  let clasped = true;
-  let spreadIdx = 0;
-  let diaryController = null;
+function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onExit }) {
+  let cursor = 0;
+
+  function buildMobilePages(pages) {
+    if (pages.length < 2) return pages;
+    const p0 = pages[0];
+    const p1 = pages[1];
+    const mergedFirst = {
+      id: 'album-mobile-p1',
+      heading: p0.heading,
+      sub: p0.sub,
+      portrait: p0.portrait,
+      portraitCaption: p0.portraitCaption,
+      paragraphs: p1.paragraphs,
+      entries: [],
+      links: p1.links,
+      compactPortrait: true,
+    };
+    return [mergedFirst, ...pages.slice(2)];
+  }
+
+  function renderAlbumBody(pg, isZh) {
+    if (!pg) return '';
+    const langKey = isZh ? 'zh' : 'en';
+    const paras = pg.paragraphs?.[langKey] || [];
+    const entries = pg.entries || [];
+    const links = pg.links || [];
+
+    return `
+      <div class="v7-album-leaf-body${pg.compactPortrait ? ' is-merged-intro' : ''}">
+        ${pg.heading ? `<h2 class="v7-album-heading">${escapeHtml(pg.heading[langKey])}</h2>` : ''}
+        ${pg.sub ? `<p class="v7-album-sub">${escapeHtml(pg.sub[langKey])}</p>` : ''}
+
+        ${pg.portrait ? `
+          <figure class="v7-album-photo-mount${pg.compactPortrait ? ' is-compact' : ''}">
+            <div class="v7-photo-corners-frame">
+              <img src="${escapeHtml(pg.portrait)}" alt="${escapeHtml(isZh ? '侯煜欣头像' : 'Portrait of Yuxin Hou')}" />
+            </div>
+            ${pg.portraitCaption ? `<figcaption>${escapeHtml(pg.portraitCaption[langKey])}</figcaption>` : ''}
+          </figure>
+        ` : ''}
+
+        ${paras.map((p) => `<p class="v7-album-prose">${escapeHtml(p)}</p>`).join('')}
+
+        ${entries.length > 0 ? `
+          <dl class="v7-album-records">
+            ${entries.map((en) => `
+              <div class="v7-album-record-item">
+                <dt>
+                  <span class="v7-album-period">${escapeHtml(en.period[langKey])}</span>
+                  <strong>${escapeHtml(en.title[langKey])}</strong>
+                </dt>
+                <dd>${escapeHtml(en.detail[langKey])}</dd>
+              </div>
+            `).join('')}
+          </dl>
+        ` : ''}
+
+        ${links.length > 0 ? `
+          <ul class="v7-album-links">
+            ${links.map((lk) => {
+              const href = (isZh && lk.urlZh) ? lk.urlZh : lk.url;
+              return `
+                <li>
+                  <a class="v7-album-ink-link" href="${escapeHtml(href)}"${lk.external ? ' target="_blank" rel="noopener"' : ''}>
+                    ${escapeHtml(lk.label[langKey])}
+                  </a>
+                </li>
+              `;
+            }).join('')}
+          </ul>
+        ` : ''}
+      </div>
+    `;
+  }
 
   function render() {
     const isZh = getLang() === 'zh';
-    const spreads = data.diarySpreads;
+    const rawPages = data.personalAlbum?.pages || [];
+    const isPortrait = window.innerWidth <= 820;
+    const artUrl = (isPortrait && station.artPortrait) ? station.artPortrait : station.art;
 
-    mountEl.innerHTML = `
-      <div class="v7-object-scene" data-station="diary" style="background-image:url('${escapeHtml(station.art)}')">
-        ${renderPaperCornerBack(station, isZh)}
+    if (isPortrait) {
+      const mPages = buildMobilePages(rawPages);
+      if (cursor >= mPages.length) cursor = mPages.length - 1;
+      if (cursor < 0) cursor = 0;
+      const pg = mPages[cursor];
 
-        ${clasped ? `
-          <button type="button" class="v7-cubby-diary-trigger" id="v7-unclasp-diary">
-            <span class="v7-clasp-prompt">${isZh ? '拨开黄铜搭扣' : 'Unfasten Brass Clasp'}</span>
-          </button>
-        ` : `
-          <div class="v7-ledge-book-wrap">
-            <article class="v7-book-3d v7-cordovan-diary" id="v7-diary-book"
-              aria-label="${isZh ? '护墙板暗格私人日记本' : 'Personal Diary from Wainscot Cubby'}">
-              <button type="button" class="v7-diary-fore-clasp" id="v7-reclasp-diary">
-                <span class="v7-sr-only">${isZh ? '扣回黄铜搭扣' : 'Fasten brass clasp'}</span>
-              </button>
+      mountEl.innerHTML = `
+        <div class="v7-object-scene v7-album-scene is-portrait-art" data-station="album" style="background-image:url('${escapeHtml(artUrl)}')">
+          ${renderPaperCornerBack(station, isZh)}
 
-              <div class="v7-book-block v7-diary-book-block"></div>
+          <article class="v7-album-single-mount" aria-label="${escapeHtml(station.title[isZh ? 'zh' : 'en'])}">
+            <div class="v7-album-leaf">
+              ${renderAlbumBody(pg, isZh)}
+              <footer class="v7-album-turn-bar">
+                ${cursor > 0 ? `
+                  <button type="button" class="v7-folio-turn-link" id="v7-alb-prev">
+                    ${isZh ? '上一页' : 'Previous'}
+                  </button>
+                ` : '<span></span>'}
+                <span class="v7-album-folio">${cursor + 1} / ${mPages.length}</span>
+                ${cursor < mPages.length - 1 ? `
+                  <button type="button" class="v7-folio-turn-link" id="v7-alb-next">
+                    ${isZh ? '下一页' : 'Next page'}
+                  </button>
+                ` : '<span></span>'}
+              </footer>
+            </div>
+          </article>
+        </div>
+      `;
+    } else {
+      const spreadCount = Math.ceil(rawPages.length / 2);
+      if (cursor >= spreadCount) cursor = spreadCount - 1;
+      if (cursor < 0) cursor = 0;
+      const leftPg = rawPages[cursor * 2];
+      const rightPg = rawPages[cursor * 2 + 1];
+
+      mountEl.innerHTML = `
+        <div class="v7-object-scene v7-album-scene" data-station="album">
+          ${renderPaperCornerBack(station, isZh)}
+
+          <div class="v7-art-lock-frame v7-album-art-frame" style="background-image:url('${escapeHtml(artUrl)}')">
+            <article class="v7-album-spread-mount" aria-label="${escapeHtml(station.title[isZh ? 'zh' : 'en'])}">
+              <div class="v7-album-page-col is-left">
+                <div class="v7-album-leaf">
+                  ${renderAlbumBody(leftPg, isZh)}
+                  <footer class="v7-album-leaf-foot is-spread-foot">
+                    ${cursor > 0 ? `
+                      <button type="button" class="v7-folio-turn-link" id="v7-alb-prev">
+                        ${isZh ? '上一页' : 'Previous'}
+                      </button>
+                    ` : '<span></span>'}
+                    <span class="v7-album-folio">${cursor * 2 + 1} / ${rawPages.length}</span>
+                    <span></span>
+                  </footer>
+                </div>
+              </div>
+              <div class="v7-album-page-col is-right">
+                <div class="v7-album-leaf">
+                  ${renderAlbumBody(rightPg, isZh)}
+                  <footer class="v7-album-leaf-foot is-spread-foot">
+                    <span></span>
+                    <span class="v7-album-folio">${cursor * 2 + 2} / ${rawPages.length}</span>
+                    ${cursor < spreadCount - 1 ? `
+                      <button type="button" class="v7-folio-turn-link" id="v7-alb-next">
+                        ${isZh ? '下一页' : 'Next page'}
+                      </button>
+                    ` : '<span></span>'}
+                  </footer>
+                </div>
+              </div>
             </article>
           </div>
-        `}
-      </div>
-    `;
+        </div>
+      `;
+    }
 
-    mountEl.querySelector('#v7-station-back').addEventListener('click', () => onExit(), { signal });
-    wireBackdropDismiss(mountEl, onExit, signal);
+    const exitAlbum = () => {
+      sfx.playBookCover(false);
+      onExit();
+    };
+    mountEl.querySelector('#v7-station-back').addEventListener('click', exitAlbum, { signal });
+    wireBackdropDismiss(mountEl, exitAlbum, signal);
 
-    mountEl.querySelector('#v7-unclasp-diary')?.addEventListener('click', () => {
-      clasped = false;
-      sfx.playSecretLatch();
-      render();
+    mountEl.querySelector('#v7-alb-prev')?.addEventListener('click', () => {
+      if (cursor > 0) {
+        cursor--;
+        sfx.playPageTurn();
+        render();
+      }
     }, { signal });
 
-    mountEl.querySelector('#v7-reclasp-diary')?.addEventListener('click', () => {
-      clasped = true;
-      sfx.playSecretLatch();
-      render();
+    mountEl.querySelector('#v7-alb-next')?.addEventListener('click', () => {
+      const mLen = buildMobilePages(rawPages).length;
+      const maxIdx = (window.innerWidth <= 820 ? mLen : Math.ceil(rawPages.length / 2)) - 1;
+      if (cursor < maxIdx) {
+        cursor++;
+        sfx.playPageTurn();
+        render();
+      }
     }, { signal });
-
-    diaryController = !clasped
-      ? mountCanvasBookSpread(mountEl.querySelector('#v7-diary-book .v7-book-block'), {
-          spreads,
-          getSpreadIdx: () => spreadIdx,
-          setSpreadIdx: (v) => { spreadIdx = v; },
-          isZh,
-          linkLabel: isZh ? '查阅随笔' : 'Read essay',
-          sfx,
-          signal,
-          reducedMotion,
-          perspectiveTaper: false,
-          transparentStatic: false,
-          ruled: true,
-        })
-      : null;
   }
 
   window.addEventListener('keydown', (e) => {
-    if (!diaryController) return;
-    if (e.key === 'ArrowRight') {
+    const rawPages = data.personalAlbum?.pages || [];
+    const mLen = buildMobilePages(rawPages).length;
+    const maxIdx = (window.innerWidth <= 820 ? mLen : Math.ceil(rawPages.length / 2)) - 1;
+    if (e.key === 'ArrowRight' && cursor < maxIdx) {
       e.preventDefault();
-      diaryController.animateTurn(1);
-    } else if (e.key === 'ArrowLeft') {
+      cursor++;
+      sfx.playPageTurn();
+      render();
+    } else if (e.key === 'ArrowLeft' && cursor > 0) {
       e.preventDefault();
-      diaryController.animateTurn(-1);
+      cursor--;
+      sfx.playPageTurn();
+      render();
     }
   }, { signal });
 
   mountEl.addEventListener('v7:lang', render, { signal });
-  sfx.playSecretLatch();
+  sfx.playBookCover(true);
   render();
 }
 
 // ---------------------------------------------------------------------------
-// 6. GEEK WORKSHOP · VINTAGE CRT COMPUTER (Real CRT Degauss Boot + Multi-Window OS)
+// 6. WORKSHOP · VINTAGE CRT COMPUTER -> ALL PROJECTS (content/projects)
+//    One calm ordered directory grouped by domain; zero overlapping windows or duplicate stations.
 // ---------------------------------------------------------------------------
-function mountVintageComputer(mountEl, { station, data, getLang, sfx, signal, reducedMotion, onExit }) {
-  let powerState = 'desktop'; // 'off' | 'booting' | 'desktop'
-  let bootTimer = 0;
-  let selectedAppIdx = 0;
-  const edaPicked = new Set(['c1']);
-  let lingIdx = 0;
-  let lingFlipped = false;
-  let zTop = 14;
-  let cwd = '/Users/yuxin';
-  const cmdHistory = [];
-  let histCursor = -1;
-
-  const windows = {
-    projects: { id: 'projects', open: true, x: 56, y: 8, w: 84, h: 86, z: 13, titleEn: 'PROJECTS.DIR', titleZh: 'PROJECTS.DIR' },
-    terminal: { id: 'terminal', open: false, x: 64, y: 16, w: 80, h: 80, z: 12, titleEn: 'TTY0:ZSH', titleZh: 'TTY0:ZSH' },
-    edadreams: { id: 'edadreams', open: false, x: 62, y: 12, w: 81, h: 82, z: 11, titleEn: 'EDADREAMS.EXE', titleZh: 'EDADREAMS.EXE' },
-    lingloom: { id: 'lingloom', open: false, x: 66, y: 14, w: 79, h: 80, z: 10, titleEn: 'LINGLOOM.APP', titleZh: 'LINGLOOM.APP' },
-  };
-
-  function openOrFocusWin(id) {
-    const w = windows[id];
-    if (!w) return;
-    w.open = true;
-    w.z = ++zTop;
-  }
-
-  function topWinId() {
-    let best = null;
-    let bestZ = -1;
-    for (const w of Object.values(windows)) {
-      if (w.open && w.z > bestZ) {
-        bestZ = w.z;
-        best = w.id;
-      }
-    }
-    return best;
-  }
-
-  const edaClues = [
-    { id: 'c1', cost: 3, truth: true, en: 'Raw missing-person email sample (hidden lead)', zh: '原始报案邮件样本（含关键隐藏线索）' },
-    { id: 'c2', cost: 4, truth: false, en: 'Generic web search: namesake old news noise', zh: '宽泛全网搜索：重名旧闻干扰项' },
-    { id: 'c3', cost: 4, truth: true, en: 'Corporate & domain WHOIS registration record', zh: '企业与域名注册档案记录' },
-    { id: 'c4', cost: 3, truth: true, en: 'Server login log (prerequisite for phone forensics)', zh: '服务器登录日志（解锁手机取证前置条件）' },
-  ];
-
-  const lingCards = [
-    { lang: 'Japanese · 日语', front: '飲む (のむ / nomu)', back: 'To drink — 朝、静かな部屋でコーヒーを飲む。(FSRS: 4d -> 11d)' },
-    { lang: 'Spanish · 西语', front: 'gustar (me gusta...)', back: 'To be pleasing to — “Me gustan los senderos de montaña.” (FSRS: 6d -> 15d)' },
-    { lang: 'French · 法语', front: 'commander', back: 'To order — “Je voudrais commander un thé chaud.” (FSRS: 3d -> 8d)' },
-  ];
-
-  const termLines = [
-    'WorkbenchOS 7.0 (CRT-Phosphor tty0) · Type "help" for UNIX commands.',
-    'yuxin@workbench ~ % ls',
-    'README.md  projects/',
-  ];
-
-  function runTerminalCmd(raw) {
-    const cmd = raw.trim();
-    if (!cmd) return;
-    cmdHistory.push(cmd);
-    histCursor = cmdHistory.length;
-    const promptDir = cwd === '/Users/yuxin' ? '~' : '~/projects';
-    termLines.push(`yuxin@workbench ${promptDir} % ${cmd}`);
-
-    const parts = cmd.split(/\s+/);
-    const base = parts[0].toLowerCase();
-    const arg = parts.slice(1).join(' ').trim();
-
-    if (base === 'help') {
-      termLines.push('Available: ls [-la] [dir] | cd <dir> | pwd | cat <file> | open <app> | whoami | uname | date | stack | edadreams | lingloom | history | clear');
-    } else if (base === 'pwd') {
-      termLines.push(cwd);
-    } else if (base === 'whoami') {
-      termLines.push('Yuxin Hou · PKU Computational Sociology PhD & Princeton VSRC (2026-27) · Software & AI Builder.');
-    } else if (base === 'uname') {
-      termLines.push('WorkbenchOS 7.0.4 CRT-Phosphor arm64-retro');
-    } else if (base === 'date') {
-      termLines.push(new Date().toISOString().slice(0, 19).replace('T', ' ') + ' UTC');
-    } else if (base === 'stack') {
-      termLines.push('Rust + Tauri + SQLite · Python FastAPI + Multi-Agent · TypeScript/Web · R/Stata/Py Social Science.');
-    } else if (base === 'history') {
-      termLines.push(cmdHistory.map((h, i) => `  ${i + 1}  ${h}`).join('\n'));
-    } else if (base === 'clear') {
-      termLines.length = 0;
-    } else if (base === 'cd') {
-      if (!arg || arg === '~' || arg === '/Users/yuxin') {
-        cwd = '/Users/yuxin';
-      } else if (arg === 'projects' || arg === 'projects/' || arg === '~/projects') {
-        cwd = '/Users/yuxin/projects';
-      } else if (arg === '..') {
-        cwd = '/Users/yuxin';
-      } else {
-        termLines.push(`cd: no such directory: ${arg}`);
-      }
-    } else if (base === 'ls') {
-      const inProj = cwd.endsWith('/projects') || arg.includes('projects');
-      if (inProj) {
-        const files = data.computerApps.map((a) => `${a.cmd}.md`);
-        termLines.push(arg.includes('-l') ? files.map((f) => `-rw-r--r--  yuxin  staff   4.2K  ${f}`).join('\n') : files.join('  '));
-      } else {
-        termLines.push(arg.includes('-l') ? '-rw-r--r--  README.md\ndrwxr-xr-x  projects/' : 'README.md  projects/');
-      }
-    } else if (base === 'cat') {
-      const clean = arg.toLowerCase().replace(/^projects\//, '').replace(/\.md$/, '');
-      if (!arg) {
-        termLines.push('usage: cat README.md | cat <project>.md');
-      } else if (clean === 'readme' || clean === 'readme.txt') {
-        termLines.push('Geek Workshop CRT: drag window titlebars, launch EdaDreams (10-token mystery), or inspect 6 software builds.');
-      } else {
-        const found = data.computerApps.find((a) => a.cmd === clean || a.id === clean || a.cmd.includes(clean));
-        if (found) {
-          termLines.push(`# ${found.name.en} [${found.kind.en}]\n${found.summary.en}\nURL: ${found.url}`);
-        } else {
-          termLines.push(`cat: ${arg}: No such file (try: ls projects)`);
-        }
-      }
-    } else if (base === 'edadreams') {
-      openOrFocusWin('edadreams');
-      termLines.push('Spawned window: EdaDreams.exe');
-    } else if (base === 'lingloom') {
-      openOrFocusWin('lingloom');
-      termLines.push('Spawned window: Lingloom.app');
-    } else if (base === 'open') {
-      const target = arg.toLowerCase().replace(/\.md$/, '');
-      if (target === 'edadreams') {
-        openOrFocusWin('edadreams');
-      } else if (target === 'lingloom') {
-        openOrFocusWin('lingloom');
-      } else {
-        const idx = data.computerApps.findIndex((a) => a.cmd.includes(target) || a.id.includes(target));
-        if (idx >= 0) {
-          selectedAppIdx = idx;
-          openOrFocusWin('projects');
-          termLines.push(`Focused ${data.computerApps[idx].name.en} in Projects.dir`);
-        } else {
-          termLines.push(`open: unknown target "${arg}" (try: open mind-imprint)`);
-        }
-      }
-    } else {
-      termLines.push(`zsh: command not found: ${base} (type "help")`);
-    }
-    while (termLines.length > 12) termLines.shift();
-  }
-
-  function buildWinBody(winId, isZh) {
-    if (winId === 'projects') {
-      const app = data.computerApps[selectedAppIdx] || data.computerApps[0];
-      return `
-        <div class="v7-os-split">
-          <div class="v7-os-sidebar" role="group" aria-label="${isZh ? '软件项目列表' : 'Software projects'}">
-            ${data.computerApps.map((a, idx) => `
-              <button type="button" class="v7-os-file${idx === selectedAppIdx ? ' is-selected' : ''}"
-                data-app-idx="${idx}" aria-pressed="${idx === selectedAppIdx ? 'true' : 'false'}">
-                ${idx === selectedAppIdx ? '&gt;' : ' '}0${idx + 1} ${escapeHtml(a.iconLabel.toUpperCase())}
-              </button>
-            `).join('')}
-          </div>
-          <div class="v7-os-detail">
-            <div class="v7-os-record-head">
-              <strong>${escapeHtml(app.name[isZh ? 'zh' : 'en'])}</strong>
-              <span class="v7-os-badge">[${escapeHtml(app.kind[isZh ? 'zh' : 'en'])}]</span>
-            </div>
-            <p>${escapeHtml(app.summary[isZh ? 'zh' : 'en'])}</p>
-            ${app.playable === 'edadreams' ? `<button type="button" class="v7-os-run-btn" data-open-win="edadreams">[EXEC] EDADREAMS.EXE (10-TOK)</button>` : ''}
-            ${app.playable === 'lingloom' ? `<button type="button" class="v7-os-run-btn" data-open-win="lingloom">[EXEC] LINGLOOM.APP (FSRS)</button>` : ''}
-            <div class="v7-os-links">
-              <a href="${escapeHtml(app.url)}"${app.url.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}>[${isZh ? '启动构建' : 'LAUNCH'}]</a>
-              ${app.articleUrl && app.articleUrl !== app.url ? `<a href="${escapeHtml(app.articleUrl)}">[${isZh ? '技术文档' : 'MANPAGE'}]</a>` : ''}
-              ${app.repoUrl && app.repoUrl !== app.url ? `<a href="${escapeHtml(app.repoUrl)}" target="_blank" rel="noopener">[SRC]</a>` : ''}
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    if (winId === 'terminal') {
-      return `
-        <div class="v7-os-terminal">
-          <div class="v7-term-log" id="v7-term-log">${escapeHtml(termLines.join('\n'))}</div>
-          <form class="v7-term-form" id="v7-term-form">
-            <label for="v7-term-input">%</label>
-            <input id="v7-term-input" type="text" autocomplete="off" spellcheck="false"
-              placeholder="ls, cd projects, cat mind-imprint.md, whoami..." />
-          </form>
-          <div class="v7-term-chips">
-            ${['help', 'ls projects', 'cat mind-imprint.md', 'pwd', 'whoami', 'edadreams'].map((c) => `<button type="button" data-cmd="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join('')}
-          </div>
-        </div>
-      `;
-    }
-
-    if (winId === 'edadreams') {
-      let used = 0;
-      let truthCount = 0;
-      for (const c of edaClues) {
-        if (edaPicked.has(c.id)) {
-          used += c.cost;
-          if (c.truth) truthCount++;
-        }
-      }
-      const solved = used <= 10 && truthCount === 3;
-      return `
-        <div class="v7-os-edadreams">
-          <div class="v7-eda-bar">
-            <strong>CASE #01 · ENGINEER EDA</strong>
-            <span class="${used > 10 ? 'is-over' : ''}">CONTEXT: ${used} / 10 TOK</span>
-          </div>
-          <div class="v7-eda-list">
-            ${edaClues.map((c) => `
-              <button type="button" class="v7-eda-clue${edaPicked.has(c.id) ? ' is-on' : ''}" data-clue="${c.id}" aria-pressed="${edaPicked.has(c.id) ? 'true' : 'false'}">
-                <span>[${edaPicked.has(c.id) ? 'ON' : '--'}] ${escapeHtml(isZh ? c.zh : c.en)}</span>
-                <strong>${c.cost}T</strong>
-              </button>
-            `).join('')}
-          </div>
-          <div class="v7-eda-status">
-            ${used > 10
-              ? (isZh ? '上下文溢出 (>10 TOK)！请卸载干扰项。' : 'Context overflow (>10 TOK)! Unload noise.')
-              : solved
-                ? (isZh ? '破案完成 (10/10 TOK)：三条前置证据解锁取证链！ ' : 'CASE SOLVED (10/10 TOK): Forensics chain unlocked! ')
-                : (isZh ? `已装入 ${truthCount}/3 条真实线索。 ` : `${truthCount}/3 true leads loaded. `)}
-            <a href="${escapeHtml(data.computerApps.find((a) => a.id === 'edadreams')?.url || '/projects/edadreams/')}">${isZh ? '设计文章' : 'Design doc'}</a>
-          </div>
-        </div>
-      `;
-    }
-
-    const card = lingCards[lingIdx];
-    return `
-      <div class="v7-os-ling">
-        <div class="v7-eda-bar">
-          <strong>LINGLOOM FSRS + PHONICS</strong>
-          <span>${escapeHtml(card.lang)}</span>
-        </div>
-        <button type="button" class="v7-os-flashcard" id="v7-ling-flip">
-          <small>${lingFlipped ? 'MEANING & FSRS INTERVAL' : 'CLICK CARD TO FLIP'}</small>
-          <strong>${escapeHtml(lingFlipped ? card.back : card.front)}</strong>
-        </button>
-        <div class="v7-os-phonics-row">
-          <span>Unit 1: <code>sh-ee-p</code> vs <code>sh-i-p</code> · <code>c-a-t-s</code></span>
-          <button type="button" id="v7-ling-next">${isZh ? '下一张' : 'Next'}</button>
-        </div>
-      </div>
-    `;
-  }
-
-  let dragWin = null;
+function mountProjectsComputer(mountEl, { station, data, getLang, sfx, signal, onExit }) {
+  const groups = data.projectsDirectory?.groups || [];
+  let activeGroupIdx = 0;
+  let selectedSlug = groups[0]?.items?.[0]?.slug || '';
 
   function render() {
     const isZh = getLang() === 'zh';
-    const focusedId = topWinId();
-    const openList = Object.values(windows).filter((w) => w.open).sort((a, b) => a.z - b.z);
-
-    let screenInner = '';
-    if (powerState === 'off') {
-      screenInner = `<div class="v7-crt-sleeping"><span>${isZh ? 'CRT 已断电 · 按右下角开关开机' : 'CRT Off · Press power switch below'}</span></div>`;
-    } else if (powerState === 'booting') {
-      screenInner = `
-        <div class="v7-crt-boot-rom">
-          <div>WORKBENCH ROM BIOS v7.04 (C) HOU LABS</div>
-          <div>DEGAUSS COIL ............. OK</div>
-          <div>640K BASE MEMORY ......... OK</div>
-          <div>MOUNTING /Users/yuxin .... READY</div>
-        </div>
-      `;
-    } else {
-      screenInner = `
-        <div class="v7-crt-desktop-root">
-          <header class="v7-os-menubar">
-            <div class="v7-os-menu-left">
-              <span class="v7-os-brand">WORKBENCH/89</span>
-              <button type="button" class="${focusedId === 'projects' ? 'is-active' : ''}" data-open-win="projects">F1:DIR</button>
-              <button type="button" class="${focusedId === 'terminal' ? 'is-active' : ''}" data-open-win="terminal">F2:ZSH</button>
-              <button type="button" class="${focusedId === 'edadreams' ? 'is-active' : ''}" data-open-win="edadreams">F3:EDA</button>
-              <button type="button" class="${focusedId === 'lingloom' ? 'is-active' : ''}" data-open-win="lingloom">F4:FSRS</button>
-            </div>
-            <span>P31 640K</span>
-          </header>
-
-          <div class="v7-os-workspace" id="v7-os-workspace">
-            <div class="v7-os-icons">
-              <button type="button" class="v7-os-icon-btn" data-open-win="projects">
-                <span class="v7-os-icon-glyph">[DIR]</span>
-                <span>PROJ</span>
-              </button>
-              <button type="button" class="v7-os-icon-btn" data-open-win="terminal">
-                <span class="v7-os-icon-glyph">[TTY]</span>
-                <span>ZSH</span>
-              </button>
-              <button type="button" class="v7-os-icon-btn" data-open-win="edadreams">
-                <span class="v7-os-icon-glyph">[10T]</span>
-                <span>EDA</span>
-              </button>
-              <button type="button" class="v7-os-icon-btn" data-open-win="lingloom">
-                <span class="v7-os-icon-glyph">[SRS]</span>
-                <span>LING</span>
-              </button>
-            </div>
-
-            ${openList.map((w) => `
-              <section class="v7-os-floating-win${w.id === focusedId ? ' is-focused' : ''}"
-                data-win-box="${w.id}"
-                style="left:${w.x}px;top:${w.y}px;width:calc(${w.w}% - 6px);height:${w.h}%;z-index:${w.z}"
-                aria-label="${escapeHtml(isZh ? w.titleZh : w.titleEn)}">
-                <header class="v7-os-titlebar" data-drag-win="${w.id}">
-                  <span class="v7-os-win-title">== ${escapeHtml(isZh ? w.titleZh : w.titleEn)} ==</span>
-                  <button type="button" class="v7-os-close-box" data-close-win="${w.id}"
-                    aria-label="${escapeHtml(`Close ${isZh ? w.titleZh : w.titleEn}`)}"><span aria-hidden="true">[X]</span></button>
-                </header>
-                <div class="v7-os-win-body">
-                  ${buildWinBody(w.id, isZh)}
-                </div>
-              </section>
-            `).join('')}
-          </div>
-        </div>
-      `;
-    }
+    const grp = groups[activeGroupIdx] || groups[0];
+    const items = grp?.items || [];
+    const selected = items.find((p) => p.slug === selectedSlug) || items[0];
+    if (selected && selected.slug !== selectedSlug) selectedSlug = selected.slug;
 
     mountEl.innerHTML = `
       <div class="v7-object-scene v7-computer-scene" data-station="computer">
         ${renderPaperCornerBack(station, isZh)}
 
         <div class="v7-art-lock-frame v7-computer-art-frame" style="background-image:url('${escapeHtml(station.art)}')">
-          <div class="v7-crt-screen-bezel" role="region" aria-label="WORKBENCH/89 P31 Phosphor CRT Monitor">
-            ${screenInner}
+          <div class="v7-crt-screen-bezel" role="region" aria-label="${isZh ? '全部项目目录' : 'Projects Directory'}">
+            <div class="v7-crt-desktop-root">
+              <header class="v7-os-menubar">
+                <div class="v7-os-menu-left" role="tablist" aria-label="${isZh ? '项目分类' : 'Project categories'}">
+                  ${groups.map((g, idx) => `
+                    <button type="button" role="tab" class="${idx === activeGroupIdx ? 'is-active' : ''}"
+                      data-proj-grp="${idx}" aria-selected="${idx === activeGroupIdx ? 'true' : 'false'}">
+                      ${escapeHtml(g.label[isZh ? 'zh' : 'en'])} (${g.items.length})
+                    </button>
+                  `).join('')}
+                </div>
+                <span>${data.projectsDirectory?.total || 0}</span>
+              </header>
+
+              <div class="v7-os-win-body">
+                <div class="v7-os-split">
+                  <div class="v7-os-sidebar" role="group" aria-label="${escapeHtml(grp?.label[isZh ? 'zh' : 'en'] || 'Projects')}">
+                    ${items.map((p) => `
+                      <button type="button" class="v7-os-file${p.slug === selected?.slug ? ' is-selected' : ''}"
+                        data-proj-slug="${escapeHtml(p.slug)}" aria-pressed="${p.slug === selected?.slug ? 'true' : 'false'}">
+                        ${p.slug === selected?.slug ? '&gt; ' : '  '}${escapeHtml(p.name[isZh ? 'zh' : 'en'].split(/[：:—]/)[0].trim())}
+                      </button>
+                    `).join('')}
+                  </div>
+
+                  ${selected ? `
+                    <div class="v7-os-detail">
+                      <div class="v7-os-record-head">
+                        <strong>${escapeHtml(selected.name[isZh ? 'zh' : 'en'])}</strong>
+                        <span class="v7-os-badge">[${escapeHtml(selected.date)}]</span>
+                      </div>
+                      <p>${escapeHtml(selected.summary[isZh ? 'zh' : 'en'])}</p>
+                      <div class="v7-os-links">
+                        <a href="${escapeHtml(isZh ? selected.urlZh : selected.url)}">[${isZh ? '项目详述' : 'PROJECT PAGE'}]</a>
+                        ${(selected.externalLinks || []).map((lk) => `
+                          <a href="${escapeHtml(lk.url)}" target="_blank" rel="noopener">[${escapeHtml(lk.label.toUpperCase())}]</a>
+                        `).join('')}
+                      </div>
+                    </div>
+                  ` : ''}
+                </div>
+              </div>
+            </div>
             <div class="v7-crt-scanlines" aria-hidden="true"></div>
             <div class="v7-crt-glass-glare" aria-hidden="true"></div>
           </div>
-
-          <button type="button" class="v7-crt-power-btn" id="v7-crt-power"
-            aria-pressed="${powerState !== 'off' ? 'true' : 'false'}"
-            aria-label="${isZh ? 'CRT 显示器电源开关' : 'CRT monitor power switch'}"></button>
-
-          <button type="button" class="v7-floppy-box-hit" id="v7-insert-floppy"
-            aria-label="${isZh ? '插入磁盘盒 3.5 寸软盘启动 EdaDreams' : 'Insert 3.5-inch floppy disk from desk tray to boot EdaDreams'}"></button>
         </div>
       </div>
     `;
 
     mountEl.querySelector('#v7-station-back').addEventListener('click', () => onExit(), { signal });
     wireBackdropDismiss(mountEl, onExit, signal);
-    mountEl.querySelector('#v7-crt-power').addEventListener('click', () => {
-      clearTimeout(bootTimer);
-      if (powerState !== 'off') {
-        powerState = 'off';
-        sfx.playCrtPower(false);
-        render();
-      } else {
-        sfx.playCrtPower(true);
-        if (reducedMotion) {
-          powerState = 'desktop';
-          render();
-        } else {
-          powerState = 'booting';
-          render();
-          bootTimer = setTimeout(() => {
-            if (signal?.aborted) return;
-            powerState = 'desktop';
-            render();
-          }, 520);
-        }
-      }
-    }, { signal });
 
-    mountEl.querySelector('#v7-insert-floppy').addEventListener('click', () => {
-      clearTimeout(bootTimer);
-      powerState = 'desktop';
-      openOrFocusWin('edadreams');
-      sfx.playSwitchSnap();
-      render();
-    }, { signal });
-
-    mountEl.querySelectorAll('[data-open-win]').forEach((btn) => {
+    mountEl.querySelectorAll('[data-proj-grp]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const id = btn.dataset.openWin;
-        openOrFocusWin(id);
-        sfx.playKeyClack();
-        render();
-        if (id === 'terminal') mountEl.querySelector('#v7-term-input')?.focus();
-      }, { signal });
-    });
-
-    mountEl.querySelectorAll('[data-close-win]').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const id = btn.dataset.closeWin;
-        if (windows[id]) windows[id].open = false;
+        activeGroupIdx = Number(btn.dataset.projGrp);
+        selectedSlug = groups[activeGroupIdx]?.items?.[0]?.slug || '';
         sfx.playKeyClack();
         render();
       }, { signal });
     });
 
-    mountEl.querySelectorAll('[data-win-box]').forEach((winEl) => {
-      winEl.addEventListener('pointerdown', () => {
-        const id = winEl.dataset.winBox;
-        if (windows[id] && windows[id].z !== zTop) {
-          windows[id].z = ++zTop;
-          mountEl.querySelectorAll('[data-win-box]').forEach((el) => {
-            const wid = el.dataset.winBox;
-            el.style.zIndex = String(windows[wid].z);
-            el.classList.toggle('is-focused', wid === id);
-          });
-        }
-      }, { signal });
-    });
-
-    mountEl.querySelectorAll('[data-drag-win]').forEach((bar) => {
-      bar.addEventListener('pointerdown', (e) => {
-        if (e.target.closest('[data-close-win]')) return;
-        const id = bar.dataset.dragWin;
-        const w = windows[id];
-        const ws = mountEl.querySelector('#v7-os-workspace');
-        if (!w || !ws) return;
-        w.z = ++zTop;
-        try { bar.setPointerCapture(e.pointerId); } catch {}
-        dragWin = {
-          id,
-          startX: e.clientX,
-          startY: e.clientY,
-          origX: w.x,
-          origY: w.y,
-          maxW: ws.clientWidth,
-          maxH: ws.clientHeight,
-          el: mountEl.querySelector(`[data-win-box="${id}"]`),
-        };
-      }, { signal });
-    });
-
-    mountEl.querySelectorAll('[data-app-idx]').forEach((btn) => {
+    mountEl.querySelectorAll('[data-proj-slug]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        selectedAppIdx = Number(btn.dataset.appIdx);
+        selectedSlug = btn.dataset.projSlug;
         sfx.playKeyClack();
         render();
       }, { signal });
     });
-
-    const termInput = mountEl.querySelector('#v7-term-input');
-    if (termInput) {
-      termInput.addEventListener('keydown', (e) => {
-        sfx.playKeyClack();
-        if (e.key === 'ArrowUp' && cmdHistory.length > 0) {
-          e.preventDefault();
-          histCursor = Math.max(0, histCursor - 1);
-          termInput.value = cmdHistory[histCursor] || '';
-        } else if (e.key === 'ArrowDown' && cmdHistory.length > 0) {
-          e.preventDefault();
-          histCursor = Math.min(cmdHistory.length, histCursor + 1);
-          termInput.value = cmdHistory[histCursor] || '';
-        }
-      }, { signal });
-    }
-
-    mountEl.querySelector('#v7-term-form')?.addEventListener('submit', (e) => {
-      e.preventDefault();
-      runTerminalCmd(termInput?.value || '');
-      sfx.playKeyClack();
-      render();
-      const logEl = mountEl.querySelector('#v7-term-log');
-      if (logEl) logEl.scrollTop = logEl.scrollHeight;
-      mountEl.querySelector('#v7-term-input')?.focus();
-    }, { signal });
-
-    mountEl.querySelectorAll('[data-cmd]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        runTerminalCmd(btn.dataset.cmd);
-        sfx.playKeyClack();
-        render();
-      }, { signal });
-    });
-
-    mountEl.querySelectorAll('[data-clue]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const id = btn.dataset.clue;
-        if (edaPicked.has(id)) edaPicked.delete(id);
-        else edaPicked.add(id);
-        sfx.playKeyClack();
-        render();
-      }, { signal });
-    });
-
-    mountEl.querySelector('#v7-ling-flip')?.addEventListener('click', () => {
-      lingFlipped = !lingFlipped;
-      sfx.playPageTurn();
-      render();
-    }, { signal });
-    mountEl.querySelector('#v7-ling-next')?.addEventListener('click', () => {
-      lingIdx = (lingIdx + 1) % lingCards.length;
-      lingFlipped = false;
-      sfx.playKeyClack();
-      render();
-    }, { signal });
   }
 
-  window.addEventListener('pointermove', (e) => {
-    if (!dragWin) return;
-    const w = windows[dragWin.id];
-    if (!w) return;
-    w.x = Math.max(4, Math.min(dragWin.maxW - 110, dragWin.origX + (e.clientX - dragWin.startX)));
-    w.y = Math.max(2, Math.min(dragWin.maxH - 42, dragWin.origY + (e.clientY - dragWin.startY)));
-    if (dragWin.el) {
-      dragWin.el.style.left = `${w.x}px`;
-      dragWin.el.style.top = `${w.y}px`;
-    }
-  }, { signal });
-
-  window.addEventListener('pointerup', () => { dragWin = null; }, { signal });
-  window.addEventListener('pointercancel', () => { dragWin = null; }, { signal });
-
-  signal?.addEventListener('abort', () => clearTimeout(bootTimer));
   mountEl.addEventListener('v7:lang', render, { signal });
   sfx.playCrtPower(true);
   render();
-}
-
-// ---------------------------------------------------------------------------
-// 7. GEEK WORKSHOP · HARDWARE WORKBENCH (Anodized Scope + Taped Cyanotype Blueprint)
-// ---------------------------------------------------------------------------
-function mountHardwareBench(mountEl, { station, data, getLang, sfx, signal, reducedMotion, onExit }) {
-  let benchOn = true;
-  let rigIdx = 0;
-  let wakeActive = false;
-  let rafId = 0;
-  let phase = 0;
-
-  function stopScopeLoop() {
-    if (rafId) {
-      cancelAnimationFrame(rafId);
-      rafId = 0;
-    }
-  }
-
-  function drawScopeFrame() {
-    rafId = 0;
-    if (signal?.aborted) return;
-    const c = mountEl.querySelector('#v7-scope-canvas');
-    if (c) {
-      const g = c.getContext('2d');
-      const w = c.width;
-      const h = c.height;
-      g.fillStyle = '#0b1c16';
-      g.fillRect(0, 0, w, h);
-      g.strokeStyle = 'rgba(110, 210, 165, 0.16)';
-      g.lineWidth = 1;
-      for (let x = 0; x < w; x += 26) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
-      for (let y = 0; y < h; y += 22) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
-
-      if (benchOn) {
-        g.strokeStyle = '#6cf0b2';
-        g.lineWidth = 2;
-        g.beginPath();
-        for (let x = 0; x < w; x++) {
-          const t = (x / w) * Math.PI * 6 + phase;
-          const amp = rigIdx === 0 ? 18 : (wakeActive ? 25 : 9);
-          const mod = rigIdx === 0 ? Math.sin(t * 2.5) * 6 : (wakeActive ? Math.cos(t * 4.1) * 7 : 0);
-          const y = h * 0.5 + Math.sin(t) * amp + mod;
-          if (x === 0) g.moveTo(x, y);
-          else g.lineTo(x, y);
-        }
-        g.stroke();
-      } else {
-        g.strokeStyle = 'rgba(108, 240, 178, 0.4)';
-        g.beginPath();
-        g.moveTo(0, h * 0.5);
-        g.lineTo(w, h * 0.5);
-        g.stroke();
-      }
-    }
-
-    if (benchOn && !reducedMotion && !signal?.aborted) {
-      phase += 0.08;
-      rafId = requestAnimationFrame(drawScopeFrame);
-    }
-  }
-
-  function render() {
-    stopScopeLoop();
-    const isZh = getLang() === 'zh';
-    const rig = data.hardwareProjects[rigIdx] || data.hardwareProjects[0];
-
-    mountEl.innerHTML = `
-      <div class="v7-object-scene" data-station="bench" style="background-image:url('${escapeHtml(station.art)}')">
-        ${renderPaperCornerBack(station, isZh)}
-
-        <div class="v7-mat-workspace">
-          <!-- Anodized aluminum oscilloscope chassis resting on the blue ESD mat -->
-          <div class="v7-scope-chassis">
-            <div class="v7-scope-header">
-              <span>BENCH SCOPE · CH1/CH2</span>
-              <button type="button" class="v7-toggle-switch${benchOn ? ' is-on' : ''}" id="v7-bench-toggle" aria-pressed="${benchOn ? 'true' : 'false'}">
-                ${benchOn ? (isZh ? '总线电源：开' : 'BUS POWER: ON') : (isZh ? '总线电源：关' : 'BUS POWER: OFF')}
-              </button>
-            </div>
-            <canvas id="v7-scope-canvas" width="280" height="84"></canvas>
-
-            <div class="v7-pcb-cartridges" role="group" aria-label="${isZh ? '实验台硬件原型板' : 'Hardware prototype cartridges'}">
-              ${data.hardwareProjects.map((r, i) => `
-                <button type="button" class="v7-pcb-btn${i === rigIdx ? ' is-plugged' : ''}"
-                  data-rig="${i}" aria-pressed="${i === rigIdx ? 'true' : 'false'}">
-                  ${escapeHtml(`${r.code} · ${r.name[isZh ? 'zh' : 'en'].split('·')[0].trim()}`)}
-                </button>
-              `).join('')}
-            </div>
-          </div>
-
-          <!-- Cyanotype engineering schematic & Polaroid test print taped directly onto the blue cutting mat -->
-          <article class="v7-cyanotype-blueprint" aria-label="${escapeHtml(rig.name[isZh ? 'zh' : 'en'])}">
-            <span class="v7-cyanotype-kicker">${escapeHtml(`${rig.code} // ${rig.spec[isZh ? 'zh' : 'en']}`)}</span>
-            <h2>${escapeHtml(rig.name[isZh ? 'zh' : 'en'])}</h2>
-            <p>${escapeHtml(rig.summary[isZh ? 'zh' : 'en'])}</p>
-
-            ${rig.image ? `
-              <div class="v7-polaroid-clip">
-                <img src="${escapeHtml(rig.image)}" alt="${escapeHtml(rig.imageCaption[isZh ? 'zh' : 'en'])}" loading="lazy" />
-                <p>${escapeHtml(rig.imageCaption[isZh ? 'zh' : 'en'])}</p>
-              </div>
-            ` : ''}
-
-            ${rig.id === 'hw-supernono' ? `
-              <div>
-                <button type="button" class="v7-brass-lever-btn" id="v7-wake-test" aria-pressed="${wakeActive ? 'true' : 'false'}">
-                  ${wakeActive
-                    ? (isZh ? '回声门控已闭合 · 点击恢复持续转写' : 'Speaker Echo-Gate Engaged · Resume Transcript')
-                    : (isZh ? '触发唤醒词「嘿 Nono」测试双语音链路' : 'Trigger “Hey Nono” Wake-Word Router')}
-                </button>
-              </div>
-            ` : ''}
-
-            <div>
-              <a class="v7-blueprint-link" href="${escapeHtml(rig.url)}">${isZh ? '打开完整架构说明' : 'Open system schematic write-up'}</a>
-            </div>
-          </article>
-        </div>
-      </div>
-    `;
-
-    mountEl.querySelector('#v7-station-back').addEventListener('click', () => onExit(), { signal });
-    wireBackdropDismiss(mountEl, onExit, signal);
-    mountEl.querySelector('#v7-bench-toggle').addEventListener('click', () => {
-      benchOn = !benchOn;
-      sfx.playSwitchSnap();
-      render();
-    }, { signal });
-    mountEl.querySelectorAll('[data-rig]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        rigIdx = Number(btn.dataset.rig);
-        sfx.playSwitchSnap();
-        render();
-      }, { signal });
-    });
-    mountEl.querySelector('#v7-wake-test')?.addEventListener('click', () => {
-      wakeActive = !wakeActive;
-      sfx.playSwitchSnap();
-      render();
-    }, { signal });
-
-    drawScopeFrame();
-  }
-
-  signal?.addEventListener('abort', stopScopeLoop);
-  mountEl.addEventListener('v7:lang', render, { signal });
-  sfx.playSwitchSnap();
-  render();
-
-  return stopScopeLoop;
 }

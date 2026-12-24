@@ -44,15 +44,15 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
   let activeIdx = 0;
   let cardFlipped = false;
   let rotLon = (114 * Math.PI) / 180;
-  let velLon = reducedMotion ? 0 : -0.42;
+  let velLon = 0;
   let targetLon = null;
   let clusterZoom = false;
   let zoomScale = 1.0;
   let targetZoomScale = 1.0;
   let lastTickStep = Math.floor((rotLon * 180) / Math.PI / 15);
 
-  const fallStart = performance.now();
-  const fallDuration = reducedMotion ? 1 : 1320;
+  const fallStart = performance.now() - 2000;
+  const fallDuration = 1;
   let lastFrameTs = fallStart;
   let rafId = 0;
 

@@ -1,20 +1,25 @@
 ---
 layout: lab-layout.njk
 permalink: /lab/house/
-title: "Yuxin’s House v7 · An Interactive Place to Explore"
-description: Explore Yuxin Hou's architecturally grounded 4-room cutaway house — The Study, Geek Workshop, Painting Studio & Podcast Corner, AI Team Factory, Snowy Mountain Door, and Milky Way Travel Globe.
+title: "Yuxin’s House · Hand-Painted Category Homepage"
+description: Explore Yuxin Hou's hand-painted house — The Study, Workshop, Studio & Podcast Corner, Mountain Door, and Travel Globe.
 bodyClass: house-body house-v7-body
 activeProto: house
 protoCss: /assets/lab/v7/house-v7.css
 protoJs: /assets/lab/v7/house-v7.js
 ---
-<section class="v7-stage" id="v7-stage" aria-label="Interactive 4-room house of Yuxin Hou">
+<section class="v7-stage" id="v7-stage" aria-label="Hand-painted house of Yuxin Hou">
   <h1 class="v7-sr-only" data-i18n-en="Yuxin’s House" data-i18n-zh="侯煜欣的小屋">Yuxin’s House</h1>
 
-  <canvas id="v7-canvas" width="1280" height="720" tabindex="-1" role="img" aria-label="Hand-illustrated house with four connected rooms: Study, Geek Workshop, Painting Studio and Podcast Corner, and AI Team Factory, plus doors to Mt. Siguniang and a Milky Way Travel Globe."></canvas>
+  <div class="v7-scroll-viewport" id="v7-scroll-viewport">
+    <div class="v7-scene-track" id="v7-scene-track">
+      <canvas id="v7-canvas" width="1280" height="720" tabindex="-1" role="img" aria-label="Hand-painted house with Study, Workshop, and Studio: one object per category, standing still like a painting."></canvas>
+      <div class="v7-hotspot-layer" id="v7-hotspot-layer" role="group" aria-label="Category objects and doorways in current view"></div>
+    </div>
+  </div>
 
   <div class="v7-diegetic-hud">
-    <button type="button" class="v7-hud-medallion v7-map-medallion" id="v7-map-token" data-v7-room="floorplan" aria-pressed="false" title="House floor plan (0)">
+    <button type="button" class="v7-hud-medallion v7-map-medallion" id="v7-map-token" data-v7-room="floorplan" aria-pressed="false" title="Floor plan (0)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" class="v7-medallion-ico" aria-hidden="true">
         <circle cx="12" cy="12" r="9.2"/>
         <path d="M7.2 7.2h9.6v9.6H7.2z"/>
@@ -24,59 +29,37 @@ protoJs: /assets/lab/v7/house-v7.js
       <span class="v7-sr-only" id="v7-map-token-label" data-i18n-en="Floor plan" data-i18n-zh="全屋总览">Floor plan</span>
     </button>
 
-    <button type="button" class="v7-hud-medallion v7-gramophone-medallion" id="v7-sound-btn" aria-pressed="false" title="Toggle sound">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" class="v7-medallion-ico" aria-hidden="true">
-        <path d="M6 18.5h9.5"/>
-        <path d="M7.5 18.5v-2.4h6.5v2.4"/>
-        <path d="M13 16.1c0-3.2 1.8-5.1 4.2-6.4"/>
-        <path d="M17.2 9.7L9.4 5.2c-1.8 1.6-2.2 4.6-.4 6.6l8.2-2.1z"/>
-        <path class="v7-gramophone-waves" d="M5.4 6.2c-1.3 1.5-1.3 3.9 0 5.4"/>
-      </svg>
-      <span class="v7-sr-only" id="v7-sound-label">Sound: Muted</span>
-    </button>
+    <div class="v7-hud-right">
+      <button type="button" class="v7-hud-medallion v7-gramophone-medallion" id="v7-sound-btn" aria-pressed="false" title="Toggle sound">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" class="v7-medallion-ico" aria-hidden="true">
+          <path d="M6 18.5h9.5"/>
+          <path d="M7.5 18.5v-2.4h6.5v2.4"/>
+          <path d="M13 16.1c0-3.2 1.8-5.1 4.2-6.4"/>
+          <path d="M17.2 9.7L9.4 5.2c-1.8 1.6-2.2 4.6-.4 6.6l8.2-2.1z"/>
+          <path class="v7-gramophone-waves" d="M5.4 6.2c-1.3 1.5-1.3 3.9 0 5.4"/>
+        </svg>
+        <span class="v7-sr-only" id="v7-sound-label">Sound: Muted</span>
+      </button>
+    </div>
   </div>
-
-  <div class="v7-hotspot-layer" id="v7-hotspot-layer" role="group" aria-label="Interactive objects and doorways in current view"></div>
 
   <div id="v7-closeup-stage" class="v7-closeup-stage" role="region" aria-label="In-world object view" hidden>
     <div id="v7-closeup-mount" class="v7-closeup-mount"></div>
   </div>
 </section>
 
-<div class="v7-directory-shell" id="house-text-fallback" tabindex="-1">
-  <header class="v7-dir-header">
-    <a class="v7-ink-link" href="#lab-main" data-i18n-en="Return inside the House" data-i18n-zh="返回小屋场景">Return inside the House</a>
-    <h2 data-i18n-en="Complete House v7 Index (Keyboard &amp; Screen-Reader Directory)" data-i18n-zh="小屋 v7 完整文字索引（键盘与屏幕阅读器无障碍目录）">Complete House v7 Index (Keyboard &amp; Screen-Reader Directory)</h2>
-    <p data-i18n-en="{{ labCatalog.identity.thesis.en }}" data-i18n-zh="{{ labCatalog.identity.thesis.zh }}">{{ labCatalog.identity.thesis.en }}</p>
-    <div class="v7-fast-links" aria-label="Direct academic and builder links">
-      <a href="{{ labCatalog.identity.links.resumeEn }}" target="_blank" rel="noopener">CV / Resume (EN PDF)</a>
-      <a href="{{ labCatalog.identity.links.resumeZh }}" target="_blank" rel="noopener">Resume (ZH PDF)</a>
-      <a href="{{ labCatalog.identity.links.scholar }}" target="_blank" rel="noopener">Google Scholar</a>
-      <a href="{{ labCatalog.identity.links.github }}" target="_blank" rel="noopener">GitHub</a>
-      <a href="{{ labCatalog.identity.links.podcast }}" target="_blank" rel="noopener" data-i18n-en="Podcast · Emergence FM" data-i18n-zh="播客 · 涌现FM">Podcast · Emergence FM</a>
-      <a href="{{ labCatalog.identity.links.email }}">Email</a>
-    </div>
-  </header>
-
-  <section aria-labelledby="v7-works-heading">
-    <h2 id="v7-works-heading" data-i18n-en="All {{ labCatalog.items.length }} Core Catalog Works &amp; Hardware / AI Team Projects" data-i18n-zh="全部 {{ labCatalog.items.length }} 项核心目录作品与硬件 / AI 团队项目">All {{ labCatalog.items.length }} Core Catalog Works &amp; Hardware / AI Team Projects</h2>
-    <div class="v7-dir-grid">
-      {% for item in labCatalog.items %}
-      <article class="v7-dir-card">
-        <span class="v7-ms-tag" data-i18n-en="{{ item.langBadge.en }}" data-i18n-zh="{{ item.langBadge.zh }}">{{ item.langBadge.en }}</span>
-        <h3><a href="{{ item.primaryLink.url }}"{% if item.primaryLink.external %} target="_blank" rel="noopener"{% endif %} data-i18n-en="{{ item.title.en }}" data-i18n-zh="{{ item.title.zh }}">{{ item.title.en }}</a></h3>
-        <p data-i18n-en="{{ item.summary.en }}" data-i18n-zh="{{ item.summary.zh }}">{{ item.summary.en }}</p>
-      </article>
-      {% endfor %}
-      {% for hw in labHouseV7.hardwareProjects %}
-      {% if not hw.isGap %}
-      <article class="v7-dir-card">
-        <span class="v7-ms-tag">{{ hw.code }} · Geek Workshop</span>
-        <h3><a href="{{ hw.url }}" data-i18n-en="{{ hw.name.en }}" data-i18n-zh="{{ hw.name.zh }}">{{ hw.name.en }}</a></h3>
-        <p data-i18n-en="{{ hw.summary.en }}" data-i18n-zh="{{ hw.summary.zh }}">{{ hw.summary.en }}</p>
-      </article>
-      {% endif %}
-      {% endfor %}
-    </div>
-  </section>
+<div class="v7-accessible-directory" id="house-text-fallback" tabindex="-1">
+  <a href="{{ labHouseV7.dailyNutsUrl }}" target="_blank" rel="noopener noreferrer">DAILY NUTS · 每日坚果</a>
+  <a href="/about/">About Me</a>
+  <a href="/research/">Research Papers</a>
+  <a href="{{ labHouseV7.podcastDeck.podcastUrl }}" target="_blank" rel="noopener">Emergence FM</a>
+  {% for art in labHouseV7.articlesStack.items %}
+  <a href="{{ art.url.en }}">{{ art.title.en }}</a>
+  {% endfor %}
+  {% for bk in labHouseV7.bookshelfBooks %}
+  <a href="{{ bk.url }}">{{ bk.title.en }}</a>
+  {% endfor %}
+  {% for proj in labHouseV7.projectsDirectory.items %}
+  <a href="{{ proj.url }}">{{ proj.name.en }}</a>
+  {% endfor %}
 </div>
