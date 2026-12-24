@@ -102,7 +102,9 @@ test('launched category-ordered House homepage at / and /zh/ includes SEO, acces
   await fs.access(path.join(siteDir, 'assets/lab/v7/art/floorplan-v7.webp'));
   await fs.access(path.join(siteDir, 'assets/lab/v7/art/study-v7.webp'));
   await fs.access(path.join(siteDir, 'assets/lab/v7/art/station-articles-desk.webp'));
-  await fs.access(path.join(siteDir, 'assets/lab/v7/art/station-album.webp'));
+  await fs.access(path.join(siteDir, 'assets/lab/v7/art/station-badge.webp'));
+  await fs.access(path.join(siteDir, 'assets/lab/v7/art/station-badge-square.webp'));
+  await fs.access(path.join(siteDir, 'assets/lab/v7/art/station-badge-portrait.webp'));
   await fs.access(path.join(siteDir, 'assets/lab/v7/art/station-papers-lower.webp'));
   assert.deepEqual(houseV7Data.rooms.map((r) => r.id), ['study', 'workshop', 'studio']);
 

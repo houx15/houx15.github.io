@@ -204,12 +204,10 @@ eleventyComputed:
     <h3 data-i18n-en="News (Tea-Table Newspaper)" data-i18n-zh="新闻日报（书房茶几）">{{ '新闻日报（书房茶几）' if isZh else 'News (Tea-Table Newspaper)' }}</h3>
     <p><a href="{{ labHouseV7.dailyNutsUrl }}" target="_blank" rel="noopener noreferrer">DAILY NUTS · 每日坚果</a></p>
 
-    <h3 data-i18n-en="About Me (Window-Bench Album)" data-i18n-zh="关于我（窗台个人册页）">{{ '关于我（窗台个人册页）' if isZh else 'About Me (Window-Bench Album)' }}</h3>
+    <h3 data-i18n-en="About Me (Desk Badge)" data-i18n-zh="关于我（书桌工牌）">{{ '关于我（书桌工牌）' if isZh else 'About Me (Desk Badge)' }}</h3>
     <ul>
-      {% for pg in labHouseV7.personalAlbum.pages %}
-        {% for lk in pg.links %}
-        <li><a href="{{ lk.urlZh if (isZh and lk.urlZh) else lk.url }}"{% if lk.urlZh %} data-href-en="{{ lk.url }}" data-href-zh="{{ lk.urlZh }}"{% endif %}{% if lk.external %} target="_blank" rel="noopener"{% endif %} data-i18n-en="{{ lk.label.en }}" data-i18n-zh="{{ lk.label.zh }}">{{ lk.label.zh if isZh else lk.label.en }}</a></li>
-        {% endfor %}
+      {% for lk in labHouseV7.personalBadge.directoryLinks %}
+      <li><a href="{{ lk.urlZh if (isZh and lk.urlZh) else lk.url }}"{% if lk.urlZh %} data-href-en="{{ lk.url }}" data-href-zh="{{ lk.urlZh }}"{% endif %}{% if lk.external %} target="_blank" rel="noopener"{% endif %} data-i18n-en="{{ lk.label.en }}" data-i18n-zh="{{ lk.label.zh }}">{{ lk.label.zh if isZh else lk.label.en }}</a></li>
       {% endfor %}
     </ul>
 

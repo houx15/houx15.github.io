@@ -2,7 +2,7 @@
 // - Every station renders sharp, readable iron-gall sepia ink directly onto its dedicated hand-painted gouache object.
 // - Live DOM-measured pagination (zero fixed character guesses, zero internal scrollbars, zero cut-off text,
 //   links and ink turn arrows always in their own reserved footer room across all window heights and orientations).
-// - Full URL route state (#desk, #desk/<slug>, #papers/<drawer>/<id>/p/<n>, #album/<n>, #notes/<slug>/p/<n>,
+// - Full URL route state (#desk, #desk/<slug>, #papers/<drawer>/<id>/p/<n>, #badge, #notes/<slug>/p/<n>,
 //   #projects/<group>/<slug>) with focus preservation and one-step Back/Escape inside article sheets.
 
 import { escapeHtml } from '../lab-common.js';
@@ -118,8 +118,8 @@ export function mountStudyOrWorkshopStation(mountEl, opts) {
     ctrl = mountPapersCabinet(mountEl, opts);
   } else if (station.id === 'study-desk-articles') {
     ctrl = mountArticlesStack(mountEl, opts);
-  } else if (station.id === 'study-album') {
-    ctrl = mountPersonalAlbum(mountEl, opts);
+  } else if (station.id === 'study-badge' || station.id === 'study-album') {
+    ctrl = mountPersonalBadge(mountEl, opts);
   } else if (station.id === 'workshop-computer') {
     ctrl = mountProjectsComputer(mountEl, opts);
   }
@@ -1462,509 +1462,243 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
 }
 
 // ---------------------------------------------------------------------------
-// 4. STUDY · SUNLIT WINDOW-BENCH PERSONAL ALBUM -> ABOUT ME
-//    Live DOM-measured atomic block packing into album leaves so ZERO entries, paragraphs,
-//    or links ever collide with page controls at 360x640, 390x664, 844x390, 1440x790, 1440x900!
+// 4. STUDY · DESK CREDENTIAL BADGE WITH LANYARD -> ABOUT ME
+//    Front: unchanged portrait (/assets/portrait.jpg), bilingual name, role, and where now.
+//    Back: concise verbatim introduction and profile/CV/about links, with live DOM pagination
+//    fallback on ultra-short viewports so zero lines or links ever overflow or collide.
 // ---------------------------------------------------------------------------
-function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onExit, initialRoute, onRouteChange }) {
-  let cursor = Math.max(0, (Number(initialRoute?.page) || 1) - 1);
-  let maxCursorCache = 0;
+function mountPersonalBadge(mountEl, { station, data, getLang, sfx, signal, onExit, initialRoute, onRouteChange }) {
+  let flipped = Boolean(initialRoute?.flipped);
+  let backPage = Math.max(0, (Number(initialRoute?.page) || 1) - 1);
+  let backPagesCount = 1;
 
-  function emitRoute(push = true) {
+  function emitRoute(push = false) {
     onRouteChange?.({
-      view: 'album',
-      page: cursor + 1,
+      view: 'badge',
+      flipped,
+      page: flipped ? backPage + 1 : 1,
     }, { push });
   }
 
-  function buildContinuousStream(rawPages, isZh, compactPortrait) {
+  function renderLinksListHtml(links, isZh, useCompact) {
     const langKey = isZh ? 'zh' : 'en';
-    const stream = [];
-    rawPages.forEach((sec, secIdx) => {
-      if (secIdx === 0 && sec.heading) {
-        stream.push({ kind: 'mainHead', heading: sec.heading, sub: sec.sub || null });
-      } else if (sec.heading) {
-        stream.push({ kind: 'secHead', heading: sec.heading });
-      }
-      if (sec.portrait) {
-        const capRaw = sec.portraitCaption ? sec.portraitCaption[langKey] : '';
-        const capHtml = capRaw ? renderNoOrphanTitleHtml(capRaw, escapeHtml) : '';
-        stream.push({
-          kind: 'portrait',
-          html: `
-            <figure class="v7-album-photo-mount${compactPortrait ? ' is-compact' : ''}">
-              <div class="v7-photo-corners-frame">
-                <img src="${escapeHtml(sec.portrait)}" alt="${escapeHtml(isZh ? '侯煜欣头像' : 'Portrait of Yuxin Hou')}" />
-              </div>
-              ${capHtml ? `<figcaption>${capHtml}</figcaption>` : ''}
-            </figure>
-          `,
-        });
-      }
-      for (const p of (sec.paragraphs?.[langKey] || [])) {
-        if (p && p.trim()) stream.push({ kind: 'para', text: p.trim() });
-      }
-      for (const en of (sec.entries || [])) {
-        stream.push({
-          kind: 'entry',
-          periodStr: en.period[langKey],
-          titleStr: en.title[langKey],
-          detailText: (en.detail?.[langKey] || '').trim(),
-        });
-      }
-      const secLinks = sec.links || [];
-      if (sec.id === 'album-p2-intro-cv' && secLinks.length > 1) {
-        stream.push({
-          kind: 'linkGroup',
-          itemsHtml: secLinks.map((lk) => {
-            const href = (isZh && lk.urlZh) ? lk.urlZh : lk.url;
-            return `
-              <li>
-                <a class="v7-album-ink-link" href="${escapeHtml(href)}"${lk.external ? ' target="_blank" rel="noopener"' : ''}>
-                  ${escapeHtml(lk.label[langKey])}
-                </a>
-              </li>
-            `;
-          }),
-        });
-      } else {
-        for (const lk of secLinks) {
+    return `
+      <ul class="v7-badge-links">
+        ${links.map((lk) => {
           const href = (isZh && lk.urlZh) ? lk.urlZh : lk.url;
-          stream.push({
-            kind: 'link',
-            html: `
-              <li>
-                <a class="v7-album-ink-link" href="${escapeHtml(href)}"${lk.external ? ' target="_blank" rel="noopener"' : ''}>
-                  ${escapeHtml(lk.label[langKey])}
-                </a>
-              </li>
-            `,
-          });
-        }
-      }
-    });
-    return stream;
-  }
-
-  function renderStreamBlocksHtml(sliceBlocks, isZh) {
-    const langKey = isZh ? 'zh' : 'en';
-    const parts = [];
-    let i = 0;
-    while (i < sliceBlocks.length) {
-      const b = sliceBlocks[i];
-      if (b.kind === 'mainHead') {
-        const hRaw = b.heading[langKey];
-        parts.push(`<h2 class="v7-album-heading">${renderNoOrphanTitleHtml(hRaw, escapeHtml)}</h2>`);
-        if (b.sub) {
-          const sRaw = b.sub[langKey];
-          parts.push(`<p class="v7-album-sub">${renderNoOrphanTitleHtml(sRaw, escapeHtml)}</p>`);
-        }
-        i++;
-      } else if (b.kind === 'secHead') {
-        const hRaw = b.heading[langKey];
-        parts.push(`<h3 class="v7-album-heading is-sec-head">${renderNoOrphanTitleHtml(hRaw, escapeHtml)}</h3>`);
-        i++;
-      } else if (b.kind === 'entry' || b.kind === 'entryCont') {
-        const entryGroup = [];
-        while (i < sliceBlocks.length && (sliceBlocks[i].kind === 'entry' || sliceBlocks[i].kind === 'entryCont')) {
-          const eb = sliceBlocks[i];
-          if (eb.kind === 'entry') {
-            entryGroup.push(`
-              <div class="v7-album-record-item">
-                <dt>
-                  <span class="v7-album-period">${escapeHtml(eb.periodStr)}</span>
-                  <strong>${escapeHtml(eb.titleStr)}</strong>
-                </dt>
-                ${eb.detailText ? `<dd>${escapeHtml(eb.detailText)}</dd>` : ''}
-              </div>
-            `);
-          } else {
-            entryGroup.push(`
-              <div class="v7-album-record-item is-cont">
-                <dd>${escapeHtml(eb.detailText)}</dd>
-              </div>
-            `);
-          }
-          i++;
-        }
-        parts.push(`<dl class="v7-album-records">${entryGroup.join('')}</dl>`);
-      } else if (b.kind === 'link' || b.kind === 'linkGroup') {
-        const linkGroup = [];
-        while (i < sliceBlocks.length && (sliceBlocks[i].kind === 'link' || sliceBlocks[i].kind === 'linkGroup')) {
-          if (sliceBlocks[i].kind === 'linkGroup') {
-            linkGroup.push(...sliceBlocks[i].itemsHtml);
-          } else {
-            linkGroup.push(sliceBlocks[i].html);
-          }
-          i++;
-        }
-        parts.push(`<ul class="v7-album-links">${linkGroup.join('')}</ul>`);
-      } else if (b.kind === 'para') {
-        parts.push(`<p class="v7-album-prose">${escapeHtml(b.text)}</p>`);
-        i++;
-      } else {
-        parts.push(b.html);
-        i++;
-      }
-    }
-    return parts.join('');
-  }
-
-  function joinSliceTrim(tokens, start, end) {
-    let s = start;
-    let e = end;
-    while (s < e && (tokens[s] === ' ' || tokens[s] === '\n' || tokens[s] === '\n\n')) s++;
-    while (e > s && (tokens[e - 1] === ' ' || tokens[e - 1] === '\n' || tokens[e - 1] === '\n\n')) e--;
-    return s < e ? tokens.slice(s, e).join('') : '';
-  }
-
-  function packMeasuredLeaves(rawPages, measureBodyEl, isZh, compactPortrait) {
-    const queue = buildContinuousStream(rawPages, isZh, compactPortrait);
-    const leaves = [];
-    let cur = [];
-
-    const fitsLeaf = (blocks, isFirstLeaf) => {
-      measureBodyEl.className = `v7-album-leaf-body${compactPortrait && isFirstLeaf ? ' is-merged-intro' : ''}`;
-      measureBodyEl.innerHTML = renderStreamBlocksHtml(blocks, isZh);
-      return measureBodyEl.scrollHeight <= measureBodyEl.clientHeight + 1;
-    };
-
-    const closeCurrentLeaf = () => {
-      if (cur.length === 0) return;
-      const isFirstLeaf = leaves.length === 0;
-      measureBodyEl.className = `v7-album-leaf-body${compactPortrait && isFirstLeaf ? ' is-merged-intro' : ''}`;
-      measureBodyEl.innerHTML = renderStreamBlocksHtml(cur, isZh);
-      const bodyRect = measureBodyEl.getBoundingClientRect();
-      let maxBot = bodyRect.top;
-      for (const ch of measureBodyEl.children) {
-        const b = ch.getBoundingClientRect().bottom;
-        if (b > maxBot) maxBot = b;
-      }
-      const freePx = Math.max(0, bodyRect.bottom - maxBot);
-      const itemCount = measureBodyEl.querySelectorAll('p, .v7-album-record-item, li, figure').length;
-      const feather = (cur.length >= 2 || itemCount >= 2) && freePx > 24 && freePx < 165;
-      leaves.push({
-        compactPortrait: Boolean(compactPortrait && isFirstLeaf),
-        feather,
-        html: renderStreamBlocksHtml(cur, isZh),
-      });
-      cur = [];
-    };
-
-    const splitTokensIntoCurrentLeaf = (fullText, makeBlock) => {
-      const tokens = tokenizeFlowTokens(fullText);
-      if (tokens.length === 0) return false;
-      const isFirstLeaf = leaves.length === 0;
-      let firstEnd = 1;
-      while (firstEnd < tokens.length && !joinSliceTrim(tokens, 0, firstEnd)) firstEnd++;
-      const firstStr = joinSliceTrim(tokens, 0, firstEnd);
-      if (!firstStr || !fitsLeaf([...cur, makeBlock(firstStr)], isFirstLeaf)) {
-        return null; // Not even the first word/line fits onto cur
-      }
-      let lo = firstEnd;
-      let hi = tokens.length;
-      let best = firstEnd;
-      while (lo <= hi) {
-        const mid = (lo + hi) >> 1;
-        const sample = joinSliceTrim(tokens, 0, mid);
-        if (!sample || fitsLeaf([...cur, makeBlock(sample)], isFirstLeaf)) {
-          best = Math.max(firstEnd, mid);
-          lo = mid + 1;
-        } else {
-          hi = mid - 1;
-        }
-      }
-      return {
-        fitStr: joinSliceTrim(tokens, 0, best) || firstStr,
-        restStr: joinSliceTrim(tokens, best, tokens.length),
-      };
-    };
-
-    const curIsOnlyHeadings = () =>
-      cur.length > 0 && cur.every((b) => b.kind === 'secHead' || b.kind === 'mainHead');
-
-    while (queue.length > 0) {
-      const item = queue[0];
-      const isFirstLeaf = leaves.length === 0;
-
-      // Prevent an orphan section heading at the bottom line of a page without its first line/item (C12)
-      if (item.kind === 'secHead' && cur.length > 0 && queue.length > 1) {
-        const nxt = queue[1];
-        const lookahead = [item];
-        if (nxt.kind === 'para') {
-          const tks = tokenizeFlowTokens(nxt.text);
-          let fe = 1;
-          while (fe < tks.length && !joinSliceTrim(tks, 0, fe)) fe++;
-          const sampleWords = joinSliceTrim(tks, 0, Math.min(tks.length, fe + 5)) || joinSliceTrim(tks, 0, fe) || nxt.text.slice(0, 6);
-          lookahead.push({ kind: 'para', text: sampleWords });
-          if (sampleWords.length === nxt.text.length && queue.length > 2 && queue[2].kind === 'link') {
-            lookahead.push(queue[2]);
-          }
-        } else if (nxt.kind === 'entry') {
-          let firstDetail = '';
-          if (nxt.detailText) {
-            const tks = tokenizeFlowTokens(nxt.detailText);
-            let fe = 1;
-            while (fe < tks.length && !joinSliceTrim(tks, 0, fe)) fe++;
-            firstDetail = joinSliceTrim(tks, 0, fe) || nxt.detailText.slice(0, 4);
-          }
-          lookahead.push({
-            kind: 'entry',
-            periodStr: nxt.periodStr,
-            titleStr: nxt.titleStr,
-            detailText: firstDetail,
-          });
-        } else {
-          lookahead.push(nxt);
-        }
-        if (!fitsLeaf([...cur, ...lookahead], isFirstLeaf)) {
-          closeCurrentLeaf();
-          continue;
-        }
-      }
-
-      if (fitsLeaf([...cur, item], isFirstLeaf)) {
-        cur.push(queue.shift());
-        continue;
-      }
-
-      if (item.kind === 'para') {
-        const res = splitTokensIntoCurrentLeaf(item.text, (s) => ({ kind: 'para', text: s }));
-        if (res) {
-          cur.push({ kind: 'para', text: res.fitStr });
-          closeCurrentLeaf();
-          if (res.restStr) {
-            queue[0] = { kind: 'para', text: res.restStr };
-          } else {
-            queue.shift();
-          }
-          continue;
-        }
-        if (cur.length > 0 && !curIsOnlyHeadings()) {
-          closeCurrentLeaf();
-          continue;
-        }
-        cur.push(queue.shift());
-        closeCurrentLeaf();
-        continue;
-      }
-
-      if (item.kind === 'entry') {
-        if (item.detailText) {
-          const res = splitTokensIntoCurrentLeaf(
-            item.detailText,
-            (s) => ({ kind: 'entry', periodStr: item.periodStr, titleStr: item.titleStr, detailText: s })
-          );
-          if (res) {
-            cur.push({ kind: 'entry', periodStr: item.periodStr, titleStr: item.titleStr, detailText: res.fitStr });
-            closeCurrentLeaf();
-            if (res.restStr) {
-              queue[0] = { kind: 'entryCont', detailText: res.restStr };
-            } else {
-              queue.shift();
-            }
-            continue;
-          }
-        }
-        // Never leave a job/education title (<dt>) standing alone at the foot of a non-empty page without its first line!
-        if (cur.length > 0 && !curIsOnlyHeadings()) {
-          closeCurrentLeaf();
-          continue;
-        }
-        if (item.detailText) {
-          cur.push({ kind: 'entry', periodStr: item.periodStr, titleStr: item.titleStr, detailText: '' });
-          closeCurrentLeaf();
-          queue[0] = { kind: 'entryCont', detailText: item.detailText };
-        } else {
-          cur.push(queue.shift());
-          closeCurrentLeaf();
-        }
-        continue;
-      }
-
-      if (item.kind === 'entryCont') {
-        const res = splitTokensIntoCurrentLeaf(item.detailText, (s) => ({ kind: 'entryCont', detailText: s }));
-        if (res) {
-          cur.push({ kind: 'entryCont', detailText: res.fitStr });
-          closeCurrentLeaf();
-          if (res.restStr) {
-            queue[0] = { kind: 'entryCont', detailText: res.restStr };
-          } else {
-            queue.shift();
-          }
-          continue;
-        }
-        if (cur.length > 0 && !curIsOnlyHeadings()) {
-          closeCurrentLeaf();
-          continue;
-        }
-        cur.push(queue.shift());
-        closeCurrentLeaf();
-        continue;
-      }
-
-      if (cur.length > 0 && !curIsOnlyHeadings()) {
-        closeCurrentLeaf();
-        continue;
-      }
-      cur.push(queue.shift());
-      closeCurrentLeaf();
-    }
-
-    if (cur.length > 0) {
-      const isFirstLeaf = leaves.length === 0;
-      leaves.push({
-        compactPortrait: Boolean(compactPortrait && isFirstLeaf),
-        feather: false,
-        html: renderStreamBlocksHtml(cur, isZh),
-      });
-    }
-    return leaves;
+          const isEmail = lk.id === 'email';
+          const text = (useCompact && lk.compactLabel)
+            ? lk.compactLabel[langKey]
+            : lk.label[langKey];
+          return `
+            <li class="v7-badge-link-item${isEmail ? ' is-full-row' : ''}">
+              <a class="v7-badge-ink-link" href="${escapeHtml(href)}"${lk.external ? ' target="_blank" rel="noopener"' : ''}>
+                ${escapeHtml(text)}
+              </a>
+            </li>
+          `;
+        }).join('')}
+      </ul>
+    `;
   }
 
   function render(focusSelectors = null) {
     const isZh = getLang() === 'zh';
     const langKey = isZh ? 'zh' : 'en';
-    const rawPages = data.personalAlbum?.pages || [];
+    const badge = data.personalBadge || {};
+    const front = badge.front || {};
+    const back = badge.back || {};
     const layoutMode = getStationLayoutMode();
-    const isSinglePage = layoutMode === 'portrait';
-    const compactPortrait = isSinglePage || window.innerHeight <= 520;
     const artUrl = (layoutMode === 'portrait' && station.artPortrait)
       ? station.artPortrait
       : (layoutMode === 'square' && station.artSquare)
         ? station.artSquare
         : station.art;
 
-    if (isSinglePage) {
+    const frameClass = layoutMode === 'portrait'
+      ? 'v7-portrait-lock-frame v7-badge-portrait-frame'
+      : layoutMode === 'square'
+        ? 'v7-square-lock-frame v7-badge-square-frame'
+        : 'v7-art-lock-frame v7-badge-art-frame';
+    const sceneModeClass = layoutMode === 'portrait'
+      ? ' is-portrait-art'
+      : layoutMode === 'square'
+        ? ' is-square-art'
+        : '';
+
+    const useCompactLinks = layoutMode === 'portrait' || window.innerHeight <= 620 || window.innerWidth < 1180;
+
+    if (!flipped) {
+      const mainName = front.name?.[langKey] || (isZh ? '侯煜欣' : 'Yuxin Hou');
+      const altName = front.altName?.[langKey] || (isZh ? 'Yuxin Hou' : '侯煜欣');
+      const altLang = isZh ? 'en' : 'zh-CN';
+      const roleStr = front.role?.[langKey] || '';
+      const nowLabel = front.nowLabel?.[langKey] || (isZh ? '当前所在' : 'Now');
+      const nowStr = front.now?.[langKey] || '';
+      const portraitSrc = badge.portrait || '/assets/portrait.jpg';
+
       mountEl.innerHTML = `
-        <div class="v7-object-scene v7-album-scene is-portrait-art" data-station="album">
+        <div class="v7-object-scene v7-badge-scene${sceneModeClass}" data-station="badge" data-badge-face="front">
           ${renderPaperCornerBack(station.returnLabel[langKey])}
-          <div class="v7-portrait-lock-frame v7-album-portrait-frame" style="background-image:url('${escapeHtml(artUrl)}')">
-            <article class="v7-album-single-mount" aria-label="${escapeHtml(station.title[langKey])}">
-              <div class="v7-album-leaf">
-                <div class="v7-album-leaf-body" id="v7-alb-measure-body"></div>
-                <footer class="v7-album-turn-bar" id="v7-alb-foot">
-                  ${renderInkTurnArrow(-1, 'v7-alb-probe-l', 'prev')}
-                  <span class="v7-album-folio">1 / 6</span>
-                  ${renderInkTurnArrow(1, 'v7-alb-probe-r', 'next')}
-                </footer>
-              </div>
-            </article>
-          </div>
-        </div>
-      `;
-
-      const measureEl = mountEl.querySelector('#v7-alb-measure-body');
-      const footEl = mountEl.querySelector('#v7-alb-foot');
-      const leaves = packMeasuredLeaves(rawPages, measureEl, isZh, compactPortrait);
-      maxCursorCache = Math.max(0, leaves.length - 1);
-      if (cursor > maxCursorCache) cursor = maxCursorCache;
-      if (cursor < 0) cursor = 0;
-
-      const cur = leaves[cursor] || { compactPortrait: false, feather: false, html: '' };
-      measureEl.className = `v7-album-leaf-body${cur.compactPortrait ? ' is-merged-intro' : ''}${cur.feather ? ' is-feathered' : ''}`;
-      measureEl.innerHTML = cur.html;
-      footEl.innerHTML = `
-        ${cursor > 0
-          ? renderInkTurnArrow(-1, 'v7-alb-prev', isZh ? '上一页' : 'Previous page')
-          : '<span></span>'}
-        <span class="v7-album-folio">${cursor + 1} / ${leaves.length}</span>
-        ${cursor < leaves.length - 1
-          ? renderInkTurnArrow(1, 'v7-alb-next', isZh ? '下一页' : 'Next page')
-          : '<span></span>'}
-      `;
-    } else {
-      const frameClass = layoutMode === 'square'
-        ? 'v7-square-lock-frame v7-album-square-frame'
-        : 'v7-art-lock-frame v7-album-art-frame';
-      const sceneClass = layoutMode === 'square' ? ' is-square-art' : '';
-      mountEl.innerHTML = `
-        <div class="v7-object-scene v7-album-scene${sceneClass}" data-station="album">
-          ${renderPaperCornerBack(station.returnLabel[langKey])}
-
           <div class="${frameClass}" style="background-image:url('${escapeHtml(artUrl)}')">
-            <article class="v7-album-spread-mount" aria-label="${escapeHtml(station.title[langKey])}">
-              <div class="v7-album-page-col is-left">
-                <div class="v7-album-leaf">
-                  <div class="v7-album-leaf-body" id="v7-alb-left-body"></div>
-                  <footer class="v7-album-leaf-foot is-spread-foot" id="v7-alb-left-foot">
-                    ${renderInkTurnArrow(-1, 'v7-alb-probe-l', 'prev')}
-                    <span class="v7-album-folio">1 / 6</span>
-                    <span></span>
-                  </footer>
+            <article class="v7-badge-card-mount is-front" id="v7-badge-card" aria-label="${escapeHtml(station.title[langKey])}">
+              <div class="v7-badge-front-body" id="v7-badge-front-surface">
+                <div class="v7-badge-photo-frame">
+                  <img src="${escapeHtml(portraitSrc)}" alt="${escapeHtml(isZh ? '侯煜欣头像' : 'Portrait of Yuxin Hou')}" />
+                </div>
+                <div class="v7-badge-name-block">
+                  <h2 class="v7-badge-name">${escapeHtml(mainName)} <span class="v7-badge-alt-name" lang="${altLang}">${escapeHtml(altName)}</span></h2>
+                  <p class="v7-badge-role">${renderNoOrphanTitleHtml(roleStr, escapeHtml)}</p>
+                </div>
+                <div class="v7-badge-now-box">
+                  <span class="v7-badge-now-kicker">${escapeHtml(nowLabel)}</span>
+                  <span class="v7-badge-now-place">${renderNoOrphanTitleHtml(nowStr, escapeHtml)}</span>
                 </div>
               </div>
-              <div class="v7-album-page-col is-right">
-                <div class="v7-album-leaf">
-                  <div class="v7-album-leaf-body" id="v7-alb-right-body"></div>
-                  <footer class="v7-album-leaf-foot is-spread-foot" id="v7-alb-right-foot">
-                    <span></span>
-                    <span class="v7-album-folio">2 / 6</span>
-                    ${renderInkTurnArrow(1, 'v7-alb-probe-r', 'next')}
-                  </footer>
-                </div>
-              </div>
+              <footer class="v7-badge-foot is-front-foot">
+                <span></span>
+                <span></span>
+                ${renderInkTurnArrow(1, 'v7-badge-to-back', isZh ? '翻到工牌背面' : 'Turn badge to back')}
+              </footer>
+            </article>
+          </div>
+        </div>
+      `;
+      backPagesCount = 1;
+    } else {
+      const introText = (back.intro?.[langKey] || '').trim();
+      const links = Array.isArray(back.links) ? back.links : [];
+      const linksMarkup = renderLinksListHtml(links, isZh, useCompactLinks);
+
+      mountEl.innerHTML = `
+        <div class="v7-object-scene v7-badge-scene${sceneModeClass}" data-station="badge" data-badge-face="back">
+          ${renderPaperCornerBack(station.returnLabel[langKey])}
+          <div class="${frameClass}" style="background-image:url('${escapeHtml(artUrl)}')">
+            <article class="v7-badge-card-mount is-back" id="v7-badge-card" aria-label="${escapeHtml(station.title[langKey])}">
+              <div class="v7-badge-back-body" id="v7-badge-back-body"></div>
+              <footer class="v7-badge-foot is-back-foot" id="v7-badge-back-foot">
+                ${renderInkTurnArrow(-1, 'v7-badge-probe-l', 'prev')}
+                <span class="v7-album-folio">1 / 2</span>
+                ${renderInkTurnArrow(1, 'v7-badge-probe-r', 'next')}
+              </footer>
             </article>
           </div>
         </div>
       `;
 
-      const leftBodyEl = mountEl.querySelector('#v7-alb-left-body');
-      const rightBodyEl = mountEl.querySelector('#v7-alb-right-body');
-      const leftFootEl = mountEl.querySelector('#v7-alb-left-foot');
-      const rightFootEl = mountEl.querySelector('#v7-alb-right-foot');
+      const bodyEl = mountEl.querySelector('#v7-badge-back-body');
+      const footEl = mountEl.querySelector('#v7-badge-back-foot');
 
-      const leaves = packMeasuredLeaves(rawPages, leftBodyEl, isZh, compactPortrait);
-      const spreadCount = Math.max(1, Math.ceil(leaves.length / 2));
-      maxCursorCache = spreadCount - 1;
-      if (cursor > maxCursorCache) cursor = maxCursorCache;
-      if (cursor < 0) cursor = 0;
-
-      const leftLeaf = leaves[cursor * 2] || { compactPortrait: false, feather: false, html: '' };
-      const rightLeaf = leaves[cursor * 2 + 1] || null;
-
-      leftBodyEl.className = `v7-album-leaf-body${leftLeaf.compactPortrait ? ' is-merged-intro' : ''}${leftLeaf.feather ? ' is-feathered' : ''}`;
-      leftBodyEl.innerHTML = leftLeaf.html;
-      rightBodyEl.className = `v7-album-leaf-body${rightLeaf?.compactPortrait ? ' is-merged-intro' : ''}${rightLeaf?.feather ? ' is-feathered' : ''}`;
-      rightBodyEl.innerHTML = rightLeaf ? rightLeaf.html : '';
-
-      leftFootEl.innerHTML = `
-        ${cursor > 0
-          ? renderInkTurnArrow(-1, 'v7-alb-prev', isZh ? '上一页' : 'Previous page')
-          : '<span></span>'}
-        <span class="v7-album-folio">${cursor * 2 + 1} / ${leaves.length}</span>
-        <span></span>
+      bodyEl.innerHTML = `
+        ${introText ? `<p class="v7-badge-prose">${escapeHtml(introText)}</p>` : ''}
+        ${linksMarkup}
       `;
-      rightFootEl.innerHTML = `
-        <span></span>
-        ${rightLeaf ? `<span class="v7-album-folio">${cursor * 2 + 2} / ${leaves.length}</span>` : '<span></span>'}
-        ${cursor < spreadCount - 1
-          ? renderInkTurnArrow(1, 'v7-alb-next', isZh ? '下一页' : 'Next page')
-          : '<span></span>'}
-      `;
+
+      if (bodyEl.scrollHeight <= bodyEl.clientHeight + 1) {
+        backPagesCount = 1;
+        backPage = 0;
+        footEl.innerHTML = `
+          ${renderInkTurnArrow(-1, 'v7-badge-to-front', isZh ? '翻回工牌正面' : 'Turn badge to front')}
+          <span></span>
+          <span></span>
+        `;
+      } else {
+        const introLeaves = introText
+          ? paginateProseByDomMeasurement(introText, (sample) => {
+              bodyEl.innerHTML = `<p class="v7-badge-prose">${escapeHtml(sample)}</p>`;
+              return bodyEl.scrollHeight <= bodyEl.clientHeight + 1;
+            })
+          : [];
+        const linkPages = [];
+        let cursor = 0;
+        while (cursor < links.length) {
+          let end = cursor + 1;
+          while (end <= links.length) {
+            bodyEl.innerHTML = renderLinksListHtml(links.slice(cursor, end), isZh, useCompactLinks);
+            if (bodyEl.scrollHeight > bodyEl.clientHeight + 1) break;
+            end++;
+          }
+          const safeEnd = Math.max(cursor + 1, end - 1);
+          linkPages.push(links.slice(cursor, safeEnd));
+          cursor = safeEnd;
+        }
+        const pages = [
+          ...introLeaves.map((txt) => `<p class="v7-badge-prose">${escapeHtml(txt)}</p>`),
+          ...linkPages.map((slice) => renderLinksListHtml(slice, isZh, useCompactLinks)),
+        ];
+        backPagesCount = Math.max(1, pages.length);
+        if (backPage >= backPagesCount) backPage = backPagesCount - 1;
+        if (backPage < 0) backPage = 0;
+        bodyEl.innerHTML = pages[backPage] || '';
+
+        const leftBtn = backPage === 0
+          ? renderInkTurnArrow(-1, 'v7-badge-to-front', isZh ? '翻回工牌正面' : 'Turn badge to front')
+          : renderInkTurnArrow(-1, 'v7-badge-back-prev', isZh ? '上一页' : 'Previous page');
+        const rightBtn = backPage < backPagesCount - 1
+          ? renderInkTurnArrow(1, 'v7-badge-back-next', isZh ? '下一页' : 'Next page')
+          : '<span></span>';
+        footEl.innerHTML = `
+          ${leftBtn}
+          <span class="v7-album-folio">${backPage + 1} / ${backPagesCount}</span>
+          ${rightBtn}
+        `;
+      }
     }
 
-    const exitAlbum = () => {
-      sfx.playBookCover(false);
+    const exitBadge = () => {
+      sfx.playPageTurn(0.95);
       onExit();
     };
-    mountEl.querySelector('#v7-station-back').addEventListener('click', exitAlbum, { signal });
-    wireBackdropDismiss(mountEl, exitAlbum, signal);
+    mountEl.querySelector('#v7-station-back').addEventListener('click', exitBadge, { signal });
+    wireBackdropDismiss(mountEl, exitBadge, signal);
 
-    mountEl.querySelector('#v7-alb-prev')?.addEventListener('click', () => {
-      if (cursor > 0) {
-        cursor--;
+    const flipToBack = () => {
+      flipped = true;
+      backPage = 0;
+      sfx.playPageTurn(1.08);
+      render(['#v7-badge-to-front', '#v7-badge-back-next']);
+      emitRoute(false);
+    };
+
+    const flipToFront = () => {
+      flipped = false;
+      backPage = 0;
+      sfx.playPageTurn(0.96);
+      render(['#v7-badge-to-back']);
+      emitRoute(false);
+    };
+
+    mountEl.querySelector('#v7-badge-to-back')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      flipToBack();
+    }, { signal });
+
+    mountEl.querySelector('#v7-badge-front-surface')?.addEventListener('click', () => {
+      if (window.getSelection?.()?.toString()) return;
+      flipToBack();
+    }, { signal });
+
+    mountEl.querySelector('#v7-badge-to-front')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      flipToFront();
+    }, { signal });
+
+    mountEl.querySelector('#v7-badge-back-prev')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (backPage > 0) {
+        backPage--;
         sfx.playPageTurn();
-        render(['#v7-alb-prev', '#v7-alb-next']);
+        render(['#v7-badge-back-prev', '#v7-badge-to-front', '#v7-badge-back-next']);
         emitRoute(false);
       }
     }, { signal });
 
-    mountEl.querySelector('#v7-alb-next')?.addEventListener('click', () => {
-      if (cursor < maxCursorCache) {
-        cursor++;
+    mountEl.querySelector('#v7-badge-back-next')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (backPage < backPagesCount - 1) {
+        backPage++;
         sfx.playPageTurn();
-        render(['#v7-alb-next', '#v7-alb-prev']);
+        render(['#v7-badge-back-next', '#v7-badge-back-prev', '#v7-badge-to-front']);
         emitRoute(false);
       }
     }, { signal });
@@ -1975,29 +1709,48 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
   }
 
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowRight' && cursor < maxCursorCache) {
-      e.preventDefault();
-      cursor++;
-      sfx.playPageTurn();
-      render(['#v7-alb-next', '#v7-alb-prev']);
-      emitRoute(false);
-    } else if (e.key === 'ArrowLeft' && cursor > 0) {
-      e.preventDefault();
-      cursor--;
-      sfx.playPageTurn();
-      render(['#v7-alb-prev', '#v7-alb-next']);
-      emitRoute(false);
+    if (e.key === 'ArrowRight') {
+      if (!flipped) {
+        e.preventDefault();
+        flipped = true;
+        backPage = 0;
+        sfx.playPageTurn(1.08);
+        render(['#v7-badge-to-front', '#v7-badge-back-next']);
+        emitRoute(false);
+      } else if (backPage < backPagesCount - 1) {
+        e.preventDefault();
+        backPage++;
+        sfx.playPageTurn();
+        render(['#v7-badge-back-next', '#v7-badge-back-prev', '#v7-badge-to-front']);
+        emitRoute(false);
+      }
+    } else if (e.key === 'ArrowLeft') {
+      if (flipped && backPage > 0) {
+        e.preventDefault();
+        backPage--;
+        sfx.playPageTurn();
+        render(['#v7-badge-back-prev', '#v7-badge-to-front']);
+        emitRoute(false);
+      } else if (flipped) {
+        e.preventDefault();
+        flipped = false;
+        backPage = 0;
+        sfx.playPageTurn(0.96);
+        render(['#v7-badge-to-back']);
+        emitRoute(false);
+      }
     }
   }, { signal });
 
   installViewportReflow(signal, () => render());
   mountEl.addEventListener('v7:lang', () => render(), { signal });
-  sfx.playBookCover(true);
+  sfx.playPageTurn(1.04);
   render();
 
   return {
     applyRoute(rt) {
-      cursor = Math.max(0, (Number(rt?.page) || 1) - 1);
+      flipped = Boolean(rt?.flipped);
+      backPage = Math.max(0, (Number(rt?.page) || 1) - 1);
       render();
     },
   };

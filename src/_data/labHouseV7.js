@@ -1297,19 +1297,11 @@ export default async function buildLabHouseV7(opts = {}) {
   // -------------------------------------------------------------------------
 
   // -------------------------------------------------------------------------
-  // CATEGORY 3: ABOUT ME -> Personal Album on the Sunlit Oak Window Bench
-  //             Strictly built from ui.js, biography.js, site.json, and portrait.jpg
+  // CATEGORY 3: ABOUT ME -> Painted Credential Badge with Lanyard on the Writing Desk
+  //             Strictly built from ui.js, biography.js, site.json, places.json ("now"), and portrait.jpg.
+  //             Full multi-page curriculum (education, startup/advisory, nonprofits, and 5 press/talk links)
+  //             lives in full at /about/ (/zh/about/), linked directly on the back of the badge.
   // -------------------------------------------------------------------------
-  const eduMilestones = milestones
-    .filter((m) => m.group === 'education')
-    .sort((a, b) => b.start - a.start || b.end - a.end)
-    .map((m) => ({
-      id: m.id,
-      period: { en: m.en.period, zh: m['zh-CN'].period },
-      title: { en: m.en.title, zh: m['zh-CN'].title },
-      detail: { en: m.en.description, zh: m['zh-CN'].description },
-    }));
-
   const pressLinks = milestones.flatMap((m) =>
     (Array.isArray(m.links) ? m.links : []).map((lk) => ({
       label: { en: lk.en, zh: lk['zh-CN'] || lk.en },
@@ -1317,109 +1309,113 @@ export default async function buildLabHouseV7(opts = {}) {
       external: true,
     }))
   );
-  const startupMilestone = milestones.find((m) => m.id === 'startup');
-  const communityMilestones = milestones
-    .filter((m) => m.group === 'community')
-    .sort((a, b) => b.end - a.end || b.start - a.start)
-    .map((m) => ({
-      id: m.id,
-      period: { en: m.en.period, zh: m['zh-CN'].period },
-      title: { en: m.en.title, zh: m['zh-CN'].title },
-      detail: { en: m.en.description, zh: m['zh-CN'].description },
-    }));
 
-  const personalAlbum = {
+  const princetonMilestone = milestones.find((m) => m.id === 'princeton');
+  const rawPlacesList = Array.isArray(rawPlaces) ? rawPlaces : (rawPlaces?.cards || []);
+  const configuredNowId = (!Array.isArray(rawPlaces) && typeof rawPlaces?.now === 'string' && rawPlaces.now.trim())
+    ? rawPlaces.now.trim()
+    : 'pin-princeton';
+  const configuredNowObj = (!Array.isArray(rawPlaces) && rawPlaces?.now && typeof rawPlaces.now === 'object')
+    ? rawPlaces.now
+    : rawPlacesList.find((p) => p.id === configuredNowId);
+
+  const whereNowText = (configuredNowId === 'pin-princeton' && princetonMilestone)
+    ? {
+        en: `${princetonMilestone.en.title}\nVisiting Student Research Collaborator (${princetonMilestone.en.period.replace(/[-–]/g, '\u2060–\u2060')})`,
+        zh: `${princetonMilestone['zh-CN'].title}\n访问学生研究合作者\u2060（${princetonMilestone['zh-CN'].period.replace(/[-–]/g, '\u2060–\u2060')}）`,
+      }
+    : {
+        en: configuredNowObj?.badgeNow?.en || configuredNowObj?.place?.en || 'Princeton University',
+        zh: configuredNowObj?.badgeNow?.['zh-CN'] || configuredNowObj?.place?.['zh-CN'] || configuredNowObj?.place?.zh || '普林斯顿大学',
+      };
+
+  const stripLeadSentence = (txt, sepRe) => {
+    const idx = txt.search(sepRe);
+    return idx >= 0 ? txt.slice(idx + 1).trim() : txt.trim();
+  };
+  const researchSentenceEn = stripLeadSentence(uiEn.heroText, /\.\s+/);
+  const productSentenceEn = (uiEn.aboutMore.split(/\.\s+/)[0] || uiEn.aboutMore).replace(/\.?$/, '.');
+  const researchSentenceZh = stripLeadSentence(uiZh.heroText, /。/);
+  const productSentenceZh = `${(uiZh.aboutMore.split('。')[0] || uiZh.aboutMore).replace(/。?$/, '')}。`;
+
+  const badgeBackLinks = [
+    {
+      id: 'about',
+      label: { en: 'About & Experience', zh: '完整履历与关于' },
+      compactLabel: { en: 'About & CV', zh: '关于与履历' },
+      url: '/about/',
+      urlZh: '/zh/about/',
+      external: false,
+    },
+    {
+      id: 'chat',
+      label: { en: 'AI Companion', zh: 'AI 作品集助手' },
+      compactLabel: { en: 'AI Chat', zh: 'AI 助手' },
+      url: '/chat/',
+      urlZh: '/zh/chat/',
+      external: false,
+    },
+    {
+      id: 'cv-en',
+      label: { en: 'CV (EN PDF)', zh: '英文简历（PDF）' },
+      compactLabel: { en: 'CV (EN)', zh: '英文简历' },
+      url: '/assets/resumes/Yuxin_Hou_Resume_EN.pdf',
+      external: true,
+    },
+    {
+      id: 'cv-zh',
+      label: { en: 'CV (中文 PDF)', zh: '中文简历（PDF）' },
+      compactLabel: { en: 'CV (中文)', zh: '中文简历' },
+      url: '/assets/resumes/Hou_Yuxin_Resume_CN.pdf',
+      external: true,
+    },
+    {
+      id: 'scholar',
+      label: { en: 'Google Scholar', zh: 'Google Scholar' },
+      compactLabel: { en: 'Scholar', zh: 'Scholar' },
+      url: 'https://scholar.google.com/citations?user=NX7qkNAAAAAJ',
+      external: true,
+    },
+    {
+      id: 'github',
+      label: { en: 'GitHub · houx15', zh: 'GitHub · houx15' },
+      compactLabel: { en: 'GitHub', zh: 'GitHub' },
+      url: site.github,
+      external: true,
+    },
+    {
+      id: 'email',
+      label: { en: site.email, zh: site.email },
+      compactLabel: { en: site.email, zh: site.email },
+      url: `mailto:${site.email}`,
+      external: false,
+    },
+  ];
+
+  const personalBadge = {
     portrait: '/assets/portrait.jpg',
-    pages: [
-      {
-        id: 'album-p1-portrait',
-        heading: { en: 'Yuxin Hou · 侯煜欣', zh: '侯煜欣 · Yuxin Hou' },
-        sub: {
-          en: uiEn.role,
-          zh: uiZh.role,
-        },
-        portrait: '/assets/portrait.jpg',
-        portraitCaption: {
-          en: uiEn.identity,
-          zh: uiZh.identity,
-        },
-        entries: [],
-        links: [],
+    front: {
+      name: { en: 'Yuxin Hou', zh: '侯煜欣' },
+      altName: { en: '侯煜欣', zh: 'Yuxin Hou' },
+      role: {
+        en: 'Sociology PhD · Peking University',
+        zh: '北京大学 · 社会学博士生',
       },
-      {
-        id: 'album-p2-intro-cv',
-        heading: null,
-        paragraphs: {
-          en: [uiEn.heroText, uiEn.aboutMore],
-          zh: [uiZh.heroText, uiZh.aboutMore],
-        },
-        entries: [],
-        links: [
-          { label: { en: 'Curriculum Vitae (PDF)', zh: '英文简历（PDF）' }, url: '/assets/resumes/Yuxin_Hou_Resume_EN.pdf', external: true },
-          { label: { en: 'Résumé in Chinese (PDF)', zh: '中文简历（PDF）' }, url: '/assets/resumes/Hou_Yuxin_Resume_CN.pdf', external: true },
-          { label: { en: 'Full About Page', zh: '完整关于页' }, url: '/about/', urlZh: '/zh/about/', external: false },
-        ],
+      identity: {
+        en: uiEn.identity,
+        zh: uiZh.identity,
       },
-      {
-        id: 'album-p3-education',
-        heading: { en: 'Academic Training (2015–2028)', zh: '教育与访问经历（2015–2028）' },
-        entries: eduMilestones,
-        links: [],
+      nowLabel: { en: 'Now', zh: '当前所在' },
+      now: whereNowText,
+    },
+    back: {
+      intro: {
+        en: `${researchSentenceEn} ${productSentenceEn}`,
+        zh: `${researchSentenceZh}${productSentenceZh}`,
       },
-      {
-        id: 'album-p4-work',
-        heading: { en: 'Product Building & AI Advisory', zh: '产品研发与行业 AI 咨询' },
-        entries: [
-          ...(startupMilestone ? [{
-            id: 'startup',
-            period: { en: startupMilestone.en.period, zh: startupMilestone['zh-CN'].period },
-            title: { en: startupMilestone.en.title, zh: startupMilestone['zh-CN'].title },
-            detail: {
-              en: startupMilestone.en.description,
-              zh: startupMilestone['zh-CN'].description,
-            },
-          }] : []),
-          {
-            id: 'consulting-summary',
-            period: { en: consultingSummary.en.period, zh: consultingSummary['zh-CN'].period },
-            title: {
-              en: `${consultingSummary.en.title} · ${consultingSummary.en.role}`,
-              zh: `${consultingSummary['zh-CN'].title} · ${consultingSummary['zh-CN'].role}`,
-            },
-            detail: { en: consultingSummary.en.description, zh: consultingSummary['zh-CN'].description },
-          },
-        ],
-        links: [],
-      },
-      {
-        id: 'album-p5-community',
-        heading: { en: 'Nonprofits & Fieldwork (2016–2024)', zh: '公益机构与乡村夏令营（2016–2024）' },
-        entries: communityMilestones,
-        links: [],
-      },
-      ...(pressLinks.length > 0 ? [{
-        id: 'album-p6-press',
-        heading: { en: 'Interviews & Public Talks', zh: '访谈与公开分享' },
-        entries: [],
-        links: pressLinks,
-      }] : []),
-      {
-        id: 'album-p7-contact',
-        heading: { en: 'Correspondence & Profiles', zh: '通信与学术主页' },
-        paragraphs: {
-          en: [],
-          zh: [],
-        },
-        entries: [],
-        links: [
-          { label: { en: `Email · ${site.email}`, zh: `邮件 · ${site.email}` }, url: `mailto:${site.email}`, external: false },
-          { label: { en: 'Google Scholar', zh: 'Google Scholar 学术主页' }, url: 'https://scholar.google.com/citations?user=NX7qkNAAAAAJ', external: true },
-          { label: { en: 'GitHub · houx15', zh: 'GitHub · houx15' }, url: site.github, external: true },
-          { label: { en: 'Podcast · Emergence FM (涌现FM)', zh: '播客 · 涌现FM（小宇宙）' }, url: 'https://www.xiaoyuzhoufm.com/podcast/69c0cc5b52e635e0091de4fe', external: true },
-          { label: { en: 'Conversation with AI Companion', zh: '与 AI 作品集助手对话' }, url: '/chat/', urlZh: '/zh/chat/', external: false },
-        ],
-      },
-    ],
+      links: badgeBackLinks,
+    },
+    directoryLinks: [...badgeBackLinks, ...pressLinks],
   };
 
   // -------------------------------------------------------------------------
@@ -1724,8 +1720,8 @@ export default async function buildLabHouseV7(opts = {}) {
       shortTab: { en: 'Study', zh: '书房' },
       defaultMobileScrollFrac: 0.648,
       subtitle: {
-        en: 'Reading notes on the shelf, research papers in the oak cabinet, Daily Nuts on the tea table, articles on the desk, and personal album on the window bench',
-        zh: '书架读书笔记、橡木柜学术论文、茶几每日坚果报纸、书桌文章稿叠与窗台个人册页',
+        en: 'Reading notes on the shelf, research papers in the oak cabinet, Daily Nuts on the tea table, articles and personal badge on the desk',
+        zh: '书架读书笔记、橡木柜学术论文、茶几每日坚果报纸、书桌文章稿叠与个人工牌',
       },
       art: '/assets/lab/v7/art/study-v7.webp',
       grid: { col: 0, row: 0 },
@@ -1880,23 +1876,23 @@ export default async function buildLabHouseV7(opts = {}) {
       art: '/assets/lab/v7/art/station-articles-desk.webp',
       artSquare: '/assets/lab/v7/art/station-articles-desk-square.webp',
       artPortrait: '/assets/lab/v7/art/station-articles-desk-portrait.webp',
-      box: { x: 0.52, y: 0.46, w: 0.19, h: 0.33 },
-      plate: { x: 0.635, y: 0.628, angle: 6.0, material: 'brass', text: { en: 'Articles', zh: '文章' } },
+      box: { x: 0.535, y: 0.48, w: 0.100, h: 0.18 },
+      plate: { x: 0.600, y: 0.620, angle: 6.0, material: 'brass', text: { en: 'Articles', zh: '文章' } },
       shortTitle: { en: 'Articles', zh: '文章' },
       title: { en: 'Writing Desk · Articles & Essays', zh: '窗前书桌 · 文章与随笔稿叠' },
       returnLabel: { en: 'Back to Study', zh: '返回书房' },
     },
     {
-      id: 'study-album',
+      id: 'study-badge',
       category: 'about',
       room: 'study',
-      art: '/assets/lab/v7/art/station-album.webp',
-      artSquare: '/assets/lab/v7/art/station-album-square.webp',
-      artPortrait: '/assets/lab/v7/art/station-album-portrait.webp',
-      box: { x: 0.716, y: 0.632, w: 0.070, h: 0.074 },
-      plate: { x: 0.7615, y: 0.681, skewY: -0.32, scaleX: 0.84, compact: true, material: 'brass', text: { en: 'About Me', zh: '关于我' } },
+      art: '/assets/lab/v7/art/station-badge.webp',
+      artSquare: '/assets/lab/v7/art/station-badge-square.webp',
+      artPortrait: '/assets/lab/v7/art/station-badge-portrait.webp',
+      box: { x: 0.638, y: 0.578, w: 0.088, h: 0.105 },
+      plate: { x: 0.678, y: 0.646, angle: 6.0, compact: true, material: 'brass', text: { en: 'About Me', zh: '关于我' } },
       shortTitle: { en: 'About Me', zh: '关于我' },
-      title: { en: 'Personal Album · About Me', zh: '窗台个人册页 · 关于我' },
+      title: { en: 'Desk Badge · About Me', zh: '书桌工牌 · 关于我' },
       returnLabel: { en: 'Back to Study', zh: '返回书房' },
     },
     {
@@ -1937,7 +1933,7 @@ export default async function buildLabHouseV7(opts = {}) {
       groups: articleGroups,
       items: articleItems,
     },
-    personalAlbum,
+    personalBadge,
     publishedPapers,
     workingPapers,
     bookshelfBooks,

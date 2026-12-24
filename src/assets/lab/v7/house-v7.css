@@ -1589,195 +1589,195 @@ html[data-v7-compact-text="1"] .house-skip,
 }
 
 /* ==========================================================================
-   4. PERSONAL ALBUM -> ABOUT ME (Open Leather Album on Sunlit Walnut Wood)
+   4. DESK CREDENTIAL BADGE WITH LANYARD -> ABOUT ME
+   - Desktop 16:9 (station-badge.webp): cream card inner leather [37.72%..62.13%, 30.69%..86.51%]
+   - Square 3:4 (station-badge-square.webp): cream card inner leather [25.58%..73.50%, 32.99%..83.85%]
+   - Portrait 9:16 (station-badge-portrait.webp): cream card inner leather [17.72%..81.61%, 32.59%..82.29%]
    ========================================================================== */
-.v7-album-scene {
+.v7-badge-scene {
   background-color: #5c3c21;
 }
 
-.v7-album-spread-mount {
+.v7-badge-card-mount {
   position: absolute;
-  left: 22.0%;
-  top: 17.6%;
-  width: 56.0%;
-  height: 57.6%;
+  left: 39.1%;
+  top: 32.6%;
+  width: 21.6%;
+  height: 52.0%;
   z-index: 6;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8.6%;
-  box-sizing: border-box;
-}
-
-.v7-album-page-col {
-  min-width: 0;
-  min-height: 0;
-  padding: 6px 10px 4px;
+  padding: 6px 8px 4px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
+  color: #26170d;
+  overflow: hidden;
 }
 
-.v7-album-page-col.is-left,
-.v7-album-page-col.is-right {
-  padding: 6px 10px 4px;
-}
-
-.v7-album-leaf {
+.v7-badge-front-body {
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  color: #291a10;
-}
-
-.v7-album-leaf-body {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.v7-album-leaf-body.is-feathered {
-  justify-content: space-between;
-}
-
-.v7-album-leaf-body.is-feathered > ul.v7-album-links:last-child:has(> :nth-child(2)),
-.v7-album-leaf-body.is-feathered > dl.v7-album-records:last-child:has(> :nth-child(2)) {
-  flex: 1;
-  justify-content: space-between;
-}
-
-.v7-album-heading {
-  margin: 0;
-  padding-bottom: 5px;
-  border-bottom: 1px solid rgba(86, 58, 36, 0.30);
-  font: 700 clamp(17px, 1.5vw, 27px)/1.24 var(--lab-font-serif, Georgia, "Songti SC", serif);
-  color: #22140b;
-  flex-shrink: 0;
-}
-
-.v7-album-heading.is-sec-head {
-  margin-top: 0;
-  padding-bottom: 2px;
-  font-size: clamp(14.6px, 1.25vw, 22.5px);
-}
-
-.v7-album-sub {
-  margin: 0;
-  font: italic 500 clamp(14.2px, 1.06vw, 20px)/1.36 var(--lab-font-serif, Georgia, "Songti SC", serif);
-  color: #553f2e;
-}
-
-.v7-album-photo-mount {
-  margin: 6px auto 2px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-}
-
-.v7-photo-corners-frame {
-  position: relative;
-  padding: 6px;
-  background: #fbf5e6;
-  border: 1px solid rgba(82, 56, 34, 0.32);
-  box-shadow: 0 2px 6px rgba(34, 20, 9, 0.16);
-}
-
-.v7-photo-corners-frame img {
-  display: block;
-  width: clamp(92px, 8.8vw, 126px);
-  height: clamp(92px, 8.8vw, 126px);
-  object-fit: cover;
-  filter: sepia(0.08) contrast(1.02);
-}
-
-.v7-album-photo-mount figcaption {
-  font: italic 500 clamp(14px, 1.04vw, 19.5px)/1.34 var(--lab-font-serif, Georgia, "Songti SC", serif);
-  color: #56402f;
+  justify-content: space-evenly;
   text-align: center;
+  gap: 6px;
+  cursor: pointer;
 }
 
-.v7-album-prose {
-  margin: 0;
-  font: 400 clamp(14.2px, 1.08vw, 20.5px)/1.54 var(--lab-font-serif, Georgia, "Songti SC", serif);
-  color: #312015;
+.v7-badge-photo-frame {
+  padding: 5px;
+  background: #fdf8ec;
+  border: 1px solid rgba(82, 56, 34, 0.36);
+  box-shadow: 0 2px 6px rgba(34, 20, 9, 0.16);
+  flex-shrink: 0;
 }
 
-.v7-album-records {
-  margin: 2px 0 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.v7-album-record-item dt {
+.v7-badge-photo-frame img {
   display: block;
-  font: 700 clamp(14.5px, 1.08vw, 20.5px)/1.30 var(--lab-font-serif, Georgia, "Songti SC", serif);
-  color: #23150c;
+  width: clamp(82px, min(8.4vw, 15.5dvh), 156px);
+  height: clamp(82px, min(8.4vw, 15.5dvh), 156px);
+  object-fit: cover;
 }
 
-.v7-album-period {
-  margin-right: 6px;
-  font: 700 clamp(12.2px, 0.9vw, 16.5px)/1 var(--lab-font-mono, ui-monospace, monospace);
-  color: #7b2613;
-}
-
-.v7-album-record-item dd {
-  margin: 2px 0 0;
-  font: 400 clamp(14.2px, 1.06vw, 20px)/1.44 var(--lab-font-serif, Georgia, "Songti SC", serif);
-  color: #463222;
-}
-
-.v7-album-links {
-  list-style: none;
-  margin: 2px 0 0;
-  padding: 0;
+.v7-badge-name-block {
   display: flex;
   flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+  padding-bottom: 5px;
+  border-bottom: 1px solid rgba(86, 58, 36, 0.28);
+}
+
+.v7-badge-name {
+  margin: 0;
+  font: 700 clamp(17.5px, 1.42vw, 29px)/1.20 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  color: #21130a;
+}
+
+.v7-badge-alt-name {
+  display: inline-block;
+  margin-left: 4px;
+  font-weight: 500;
+  font-size: 0.84em;
+  color: #5a4230;
+}
+
+.v7-badge-role {
+  margin: 0;
+  font: 600 clamp(14.2px, 1.05vw, 21.5px)/1.28 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  color: #3a2617;
+}
+
+.v7-badge-now-box {
+  width: 100%;
+  padding: 5px 6px;
+  box-sizing: border-box;
+  border-top: 1px dashed rgba(86, 58, 36, 0.30);
+  border-bottom: 1px dashed rgba(86, 58, 36, 0.30);
+  background: rgba(244, 231, 203, 0.42);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   gap: 2px;
 }
 
-.v7-album-ink-link {
+.v7-badge-now-kicker {
+  font: 700 clamp(11.2px, 0.78vw, 15px)/1.1 var(--lab-font-mono, ui-monospace, monospace);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #7f2713;
+}
+
+.v7-badge-now-place {
+  font: 600 clamp(14.0px, 1.02vw, 20.5px)/1.28 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  color: #26170d;
+  white-space: pre-line;
+}
+
+.v7-badge-back-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.v7-badge-prose {
+  margin: 0;
+  font: 400 clamp(14.2px, 1.06vw, 22px)/1.44 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  color: #2e1d12;
+}
+
+.v7-badge-links {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0 0;
+  border-top: 1px solid rgba(86, 58, 36, 0.24);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1px 6px;
+}
+
+.v7-badge-link-item {
+  min-width: 0;
+  display: flex;
+}
+
+.v7-badge-link-item.is-full-row {
+  grid-column: 1 / -1;
+}
+
+.v7-badge-ink-link {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
   min-width: 44px;
-  padding: 2px 4px;
+  max-width: 100%;
+  padding: 1px 3px;
   box-sizing: border-box;
   color: #154652;
-  font: italic 700 clamp(14.5px, 1.08vw, 20.5px)/1.26 var(--lab-font-serif, Georgia, "Songti SC", serif);
+  font: italic 700 clamp(14.0px, 1.00vw, 19.5px)/1.20 var(--lab-font-serif, Georgia, "Songti SC", serif);
   text-decoration: underline;
   text-decoration-style: dotted;
   text-underline-offset: 3px;
+  overflow-wrap: anywhere;
 }
 
-.v7-album-ink-link:hover {
+.v7-badge-ink-link:hover {
   color: #7b2613;
 }
 
-/* Uniform 44px height on both left and right spread footers so 1 / N and 2 / N ALWAYS sit on one line! */
-.v7-album-leaf-foot {
-  margin-top: auto;
-  padding-top: 4px;
-  text-align: center;
-  flex-shrink: 0;
-}
-
-.v7-album-leaf-foot.is-spread-foot {
+.v7-badge-foot {
   display: grid;
   grid-template-columns: 44px 1fr 44px;
   height: 44px;
   min-height: 44px;
-  padding: 0;
   box-sizing: border-box;
   align-items: center;
+  flex-shrink: 0;
+  padding-top: 2px;
+  border-top: 1px solid rgba(43, 29, 20, 0.22);
 }
 
+.v7-badge-foot > :first-child {
+  justify-self: start;
+}
+
+.v7-badge-foot > :nth-child(2) {
+  justify-self: center;
+}
+
+.v7-badge-foot > :last-child {
+  justify-self: end;
+}
+
+/* Shared turn-bar & folio classes also used by single-page Reading Notes */
 .v7-album-turn-bar {
   display: grid;
   grid-template-columns: 44px 1fr 44px;
@@ -1789,17 +1789,14 @@ html[data-v7-compact-text="1"] .house-skip,
   border-top: 1px solid rgba(43, 29, 20, 0.26);
 }
 
-.v7-album-leaf-foot.is-spread-foot > :first-child,
 .v7-album-turn-bar > :first-child {
   justify-self: start;
 }
 
-.v7-album-leaf-foot.is-spread-foot > :nth-child(2),
 .v7-album-turn-bar > :nth-child(2) {
   justify-self: center;
 }
 
-.v7-album-leaf-foot.is-spread-foot > :last-child,
 .v7-album-turn-bar > :last-child {
   justify-self: end;
 }
@@ -1810,86 +1807,92 @@ html[data-v7-compact-text="1"] .house-skip,
   white-space: nowrap;
 }
 
-/* Square / Half-Screen 3:4 Album Spread (station-album-square.webp):
-   top paper L=[13.8%..47.4%], R=[50.5%..86.3%] -> symmetric 2.6% inner cream margin on both left and right pages! */
-.v7-album-scene.is-square-art .v7-album-spread-mount {
-  left: 15.8%;
-  top: 28.0%;
-  width: 68.4%;
-  height: 39.6%;
-  gap: 9.2%;
+/* Square / Half-Screen 3:4 Badge (station-badge-square.webp) */
+.v7-badge-scene.is-square-art .v7-badge-card-mount {
+  left: 27.6%;
+  top: 34.8%;
+  width: 43.9%;
+  height: 47.2%;
+  padding: 8px 10px 4px;
 }
 
-.v7-album-scene.is-square-art .v7-album-page-col.is-left,
-.v7-album-scene.is-square-art .v7-album-page-col.is-right {
-  padding: 6px 8px 4px;
+.v7-badge-scene.is-square-art .v7-badge-name {
+  font-size: clamp(19px, 2.2vw, 25px);
 }
 
-.v7-album-scene.is-square-art .v7-album-heading.is-sec-head {
-  font-size: 18px;
+.v7-badge-scene.is-square-art .v7-badge-role,
+.v7-badge-scene.is-square-art .v7-badge-prose {
+  font-size: clamp(14.2px, 1.58vw, 17.5px);
 }
 
-.v7-album-scene.is-square-art .v7-album-leaf-body {
-  gap: 10px;
+.v7-badge-scene.is-square-art .v7-badge-ink-link {
+  font-size: clamp(14.2px, 1.52vw, 17px);
 }
 
-.v7-album-scene.is-square-art .v7-album-heading {
-  font-size: 20.5px;
+/* Portrait Phone 9:16 Badge (station-badge-portrait.webp) */
+.v7-badge-scene.is-portrait-art .v7-badge-card-mount {
+  left: 20.0%;
+  top: 33.4%;
+  width: 59.3%;
+  height: 48.0%;
+  padding: 4px 6px 3px;
 }
 
-.v7-album-scene.is-square-art .v7-album-sub,
-.v7-album-scene.is-square-art .v7-album-photo-mount figcaption {
-  font-size: 15.5px;
+@media (max-height: 700px) {
+  .v7-badge-scene.is-portrait-art .v7-badge-photo-frame {
+    padding: 3px;
+  }
+
+  .v7-badge-scene.is-portrait-art .v7-badge-photo-frame img {
+    width: 48px;
+    height: 48px;
+  }
+
+  .v7-badge-scene.is-portrait-art .v7-badge-front-body {
+    gap: 2px;
+  }
+
+  .v7-badge-scene.is-portrait-art .v7-badge-name-block {
+    padding-bottom: 3px;
+    gap: 1px;
+  }
+
+  .v7-badge-scene.is-portrait-art .v7-badge-now-box {
+    padding: 3px 4px;
+    gap: 1px;
+  }
 }
 
-.v7-album-scene.is-square-art .v7-album-prose,
-.v7-album-scene.is-square-art .v7-album-record-item dt,
-.v7-album-scene.is-square-art .v7-album-record-item dd {
-  font-size: clamp(14.8px, 1.72vw, 16.5px);
-  line-height: 1.52;
-}
-
-.v7-album-scene.is-square-art .v7-album-ink-link {
-  font-size: clamp(14.5px, 1.65vw, 16.2px);
-  line-height: 1.34;
-}
-
-.v7-album-scene.is-square-art .v7-album-period {
-  font-size: 13.2px;
-}
-
-/* Portrait Phone 9:16 Single-Page Open Album (station-album-portrait.webp):
-   cream right page spans [12.5%..77.0%, 13.5%..84.0%] */
-.v7-album-single-mount {
-  position: absolute;
-  left: 15.2%;
-  top: 15.0%;
-  width: 60.2%;
-  height: 67.5%;
-  z-index: 6;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  box-sizing: border-box;
-  padding: 6px 6px 4px;
-}
-
-.v7-album-leaf-body.is-merged-intro {
-  gap: 5px;
-}
-
-.v7-album-photo-mount.is-compact {
-  margin: 3px auto 2px;
-  gap: 4px;
-}
-
-.v7-album-photo-mount.is-compact .v7-photo-corners-frame {
+.v7-badge-scene.is-portrait-art .v7-badge-photo-frame {
   padding: 4px;
 }
 
-.v7-album-photo-mount.is-compact .v7-photo-corners-frame img {
-  width: 80px;
-  height: 80px;
+.v7-badge-scene.is-portrait-art .v7-badge-photo-frame img {
+  width: clamp(60px, 11dvh, 96px);
+  height: clamp(60px, 11dvh, 96px);
+}
+
+.v7-badge-scene.is-portrait-art .v7-badge-name {
+  font-size: 17.2px;
+}
+
+.v7-badge-scene.is-portrait-art .v7-badge-role {
+  font-size: 14.2px;
+}
+
+.v7-badge-scene.is-portrait-art .v7-badge-now-place {
+  font-size: 14px;
+  line-height: 1.24;
+}
+
+.v7-badge-scene.is-portrait-art .v7-badge-prose {
+  font-size: 14.2px;
+  line-height: 1.38;
+}
+
+.v7-badge-scene.is-portrait-art .v7-badge-ink-link {
+  font-size: 14px;
+  line-height: 1.18;
 }
 
 /* ==========================================================================
@@ -2885,18 +2888,52 @@ html[data-v7-compact-text="1"] .house-skip,
     top: 50.0%;
   }
 
-  /* 2. Personal Album (16:9 proportional zoom anchored below 52px HUD buttons so name & headings are never covered!) */
-  .v7-album-art-frame {
-    width: max(100vw, calc((100dvh - 62px) / 0.576 * 16 / 9));
-    height: max(calc(100vw * 9 / 16), calc((100dvh - 62px) / 0.576));
+  /* 2. Desk Badge (16:9 proportional zoom anchored below 52px HUD buttons so badge card never touches HUD buttons!) */
+  .v7-badge-art-frame {
+    width: max(100vw, calc((100dvh - 60px) / 0.54 * 16 / 9));
+    height: max(calc(100vw * 9 / 16), calc((100dvh - 60px) / 0.54));
     left: 50.0%;
-    top: 56px;
-    transform: translate(-50%, -17.6%);
+    top: 54px;
+    transform: translate(-50%, -31.8%);
   }
 
-  .v7-photo-corners-frame img {
-    width: 60px;
-    height: 60px;
+  .v7-badge-photo-frame {
+    padding: 3px;
+  }
+
+  .v7-badge-photo-frame img {
+    width: 56px;
+    height: 56px;
+  }
+
+  .v7-badge-front-body {
+    gap: 2px;
+  }
+
+  .v7-badge-name {
+    font-size: 16.2px;
+  }
+
+  .v7-badge-role {
+    font-size: 14px;
+  }
+
+  .v7-badge-now-box {
+    padding: 3px 4px;
+  }
+
+  .v7-badge-now-place {
+    font-size: 14px;
+    line-height: 1.2;
+  }
+
+  .v7-badge-prose {
+    font-size: 14.2px;
+    line-height: 1.36;
+  }
+
+  .v7-badge-ink-link {
+    font-size: 14px;
   }
 
   /* 3. Research Papers (16:9 proportional zoom fitting all 5 folders + full sheet + lower drawer card inside 720x450 & 844x390 below HUD buttons!) */

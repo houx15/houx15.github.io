@@ -128,7 +128,7 @@ test(
       { id: 'room-workshop', enter: async (p) => p.evaluate(() => window.__v7Debug.enterRoom('workshop')) },
       { id: 'room-studio', enter: async (p) => p.evaluate(() => window.__v7Debug.enterRoom('studio')) },
       { id: 'open-articles-toc', enter: async (p) => { await p.evaluate(() => window.__v7Debug.openStation('study-desk-articles')); await p.waitForSelector('.v7-articles-sheet.is-toc'); } },
-      { id: 'open-album', enter: async (p) => { await p.evaluate(() => window.__v7Debug.openStation('study-album')); await p.waitForSelector('.v7-album-leaf'); } },
+      { id: 'open-badge', enter: async (p) => { await p.evaluate(() => window.__v7Debug.openStation('study-badge')); await p.waitForSelector('.v7-badge-card-mount'); } },
       { id: 'open-papers-cabinet', enter: async (p) => { await p.evaluate(() => window.__v7Debug.openStation('study-papers-cabinet')); await p.waitForSelector('#v7-papers-offprint'); } },
       { id: 'open-bookshelf-note', enter: async (p) => { await p.evaluate(() => window.__v7Debug.openStation('study-bookshelf')); await p.waitForSelector('#v7-active-book'); } },
       { id: 'open-projects-computer', enter: async (p) => { await p.evaluate(() => window.__v7Debug.openStation('workshop-computer')); await p.waitForSelector('.v7-crt-screen-bezel'); } },
