@@ -5,7 +5,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { chromium } from 'playwright';
 import buildLabHouseV7 from '../src/_data/labHouseV7.js';
 import { acquireSharedTestSite } from './helpers/site-build.mjs';
@@ -59,6 +59,26 @@ function makeSolidPng(width, height, [r, g, b]) {
   }
   const idat = zlib.deflateSync(raw, { level: 1 });
   return Buffer.concat([sig, pngChunk('IHDR', ihdr), pngChunk('IDAT', idat), pngChunk('IEND', Buffer.alloc(0))]);
+}
+
+// A small stand-in for the live site, in its own process because runCli blocks this one. It serves tmpRoot/live.json, or 404.
+async function startLiveStandIn(t, tmpRoot) {
+  const file = path.join(tmpRoot, 'live.json');
+  const child = spawn(process.execPath, ['-e', `
+    const srv = require('http').createServer((q, r) => require('fs').readFile(${JSON.stringify(file)}, (e, b) => r.writeHead(e ? 404 : 200).end(b)));
+    srv.listen(0, '127.0.0.1', () => console.log(srv.address().port));`], { stdio: ['ignore', 'pipe', 'inherit'] });
+  t.after(() => child.kill());
+  const port = await new Promise((resolve) => child.stdout.once('data', (d) => resolve(String(d).trim())));
+  process.env.PICTURES_LIVE_LIST_URL = `http://127.0.0.1:${port}/`;
+  return {
+    // What a visitor sees after the site list went live, in the shape the site really serves.
+    show: async (listPath) => {
+      const { pictureWorks } = await buildLabHouseV7({ pictureWorks: JSON.parse(await fs.readFile(listPath, 'utf8')) });
+      await fs.writeFile(file, JSON.stringify({ pictureWorks }));
+    },
+    raw: (text) => fs.writeFile(file, text),
+    gone: () => fs.rm(file, { force: true }),
+  };
 }
 
 async function setupPretendedWranglerEnv(tmpRoot) {
@@ -185,6 +205,7 @@ test('Review #27 Hold 1 & Point 3: preview before publish --remove, replaced pic
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'rev27-h1-'));
   t.after(() => fs.rm(tmp, { recursive: true, force: true }));
   const { cacheDir, runCli, listBucketFiles } = await setupPretendedWranglerEnv(tmp);
+  const live = await startLiveStandIn(t, tmp);
   const inDir = path.join(tmp, 'in');
   const listPath = path.join(tmp, 'list.json');
 
@@ -224,6 +245,8 @@ test('Review #27 Hold 1 & Point 3: preview before publish --remove, replaced pic
   // Before `clean`, old files of two.png AND old replaced files of one.png are still in buckets (3 originals, 6 public)
   assert.equal((await listBucketFiles('houx15-pictures-public')).length, 6);
   assert.equal((await listBucketFiles('houx15-pictures-originals')).length, 3);
+
+  await live.show(listPath);
 
   // `clean` without "yes" deletes nothing
   r = runCli(['clean', inDir, '--manifest', listPath], { input: 'no\n' });
@@ -399,6 +422,199 @@ test('Review #27 Hold 3, Hold 4, Point 1, Point 2 & Point 5: publish requires ma
   await fs.rm(path.join(inDir, memFiles[0]));
   r = runCli(['publish', inDir, '--public-url', 'https://x.example.workers.dev', '--cache-dir', cacheDir, '--manifest', listPath]);
   assert.notEqual(r.status, 0, 'Missing memory file while site has works must stop publish');
+});
+
+// One pictures folder with short helpers for the tests below. A colour is a picture.
+async function setupRound(t, name) {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), name));
+  t.after(() => fs.rm(tmp, { recursive: true, force: true }));
+  const env = await setupPretendedWranglerEnv(tmp);
+  const live = await startLiveStandIn(t, tmp);
+  const inDir = path.join(tmp, 'in');
+  const listPath = path.join(tmp, 'list.json');
+  const memPath = path.join(inDir, '.pictures-memory.json');
+  const run = (cmd, ...rest) => env.runCli([cmd, inDir, '--manifest', listPath, '--cache-dir', env.cacheDir,
+    ...(cmd === 'preview' ? ['--no-serve'] : []), ...(cmd === 'publish' ? ['--public-url', 'https://x.example.workers.dev'] : []),
+    ...rest.filter((x) => typeof x === 'string')], rest.find((x) => typeof x === 'object'));
+  const ok = (...args) => { const r = run(...args); assert.equal(r.status, 0, r.stderr); return r.stdout; };
+  return {
+    ...env, live, inDir, listPath, memPath, run, ok,
+    put: async (rel, rgb) => {
+      await fs.mkdir(path.dirname(path.join(inDir, rel)), { recursive: true });
+      await fs.writeFile(path.join(inDir, rel), makeSolidPng(300, 200, rgb));
+      const dir = path.dirname(path.join(inDir, rel));
+      const names = (await fs.readdir(dir)).filter((f) => f.endsWith('.png'));
+      await fs.writeFile(path.join(dir, 'series.txt'), names.map((f) => `[${f}]\nalt: Picture ${f}`).join('\n'));
+    },
+    move: async (from, to) => {
+      const text = `\n[${path.basename(to)}]\nalt: Picture ${path.basename(from)}\n`;
+      await fs.mkdir(path.dirname(path.join(inDir, to)), { recursive: true });
+      await fs.rename(path.join(inDir, from), path.join(inDir, to));
+      await fs.appendFile(path.join(inDir, path.dirname(to), 'series.txt'), text);
+    },
+    both: (...args) => { ok('preview', ...args); return ok('publish', ...args); },
+    refs: async () => JSON.parse(await fs.readFile(listPath, 'utf8')).series.flatMap((s) => s.works.map((w) => `${s.id}/${w.id}`)).sort(),
+    paths: async () => JSON.parse(await fs.readFile(listPath, 'utf8')).series.flatMap((s) => s.works.flatMap((w) => w.sizes.map((z) => z.path))).sort(),
+    cloud: async () => [...await env.listBucketFiles('houx15-pictures-originals'), ...await env.listBucketFiles('houx15-pictures-public')],
+  };
+}
+
+test('Second look #27, 1: clean keeps what the live site shows, deletes nothing when it cannot read it, and names a broken upload as such', async (t) => {
+  const f = await setupRound(t, 'rev27b-clean-');
+  await f.put('Sea/one.png', [40, 110, 180]);
+  await f.put('Sea/two.png', [180, 90, 50]);
+  f.both();
+  await f.live.show(f.listPath);
+  await fs.rm(path.join(f.inDir, 'Sea/two.png'));
+  await f.put('Sea/one.png', [20, 160, 130]);
+  f.both('--remove', 'sea/two');
+  const before = await f.cloud();
+  assert.equal(before.length, 6);
+
+  // The live site still has the old list: old pictures and their originals stay
+  assert.match(f.ok('clean', '--yes'), /live site, kept: .*sea\//);
+  assert.deepEqual(await f.cloud(), before);
+
+  // Not reachable, not JSON, without pictureWorks, or with a damaged list
+  for (const text of [null, '<html>', '{"version":7}', '{"pictureWorks":{"series":[{"id":"sea"}]}}']) {
+    await (text === null ? f.live.gone() : f.live.raw(text));
+    const r = f.run('clean', '--yes');
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /Nothing deleted: cannot read the picture list of the live site/);
+    assert.deepEqual(await f.cloud(), before);
+  }
+
+  // An upload that broke off is kept while it is the last preview, and is never called removed
+  await f.live.show(f.listPath);
+  await f.put('Sea/three.png', [5, 5, 90]);
+  f.ok('preview');
+  assert.notEqual(f.run('publish', { failAt: 2 }).status, 0);
+  assert.doesNotMatch(f.ok('clean', { input: 'no\n' }), /three/);
+  await fs.rm(path.join(f.inDir, 'Sea/three.png'));
+  f.ok('preview');
+  const out = f.ok('clean', '--yes');
+  assert.match(out, /sea\/one \(replaced\)/);
+  assert.match(out, /sea\/two \(removed\)/);
+  assert.match(out, /sea\/three \(unfinished upload\)/);
+  assert.equal((await f.cloud()).length, 2);
+  assert.deepEqual(await f.listBucketFiles('houx15-pictures-public'), await f.paths());
+});
+
+test('Second look #27, 2: a renamed folder is the same series, a moved picture leaves its old series, a copy leaves the old one in place', async (t) => {
+  const f = await setupRound(t, 'rev27b-move-');
+  for (const [i, n] of ['one', 'two', 'three'].entries()) await f.put(`Sea/${n}.png`, [40 + i * 60, 110, 180]);
+  await f.put('Land/hill.png', [80, 140, 70]);
+  f.both();
+  const refs = await f.refs();
+
+  // Renamed, with one picture replaced and one taken out at the same time
+  await fs.rename(path.join(f.inDir, 'Sea'), path.join(f.inDir, 'Ocean'));
+  await f.put('Ocean/two.png', [1, 2, 3]);
+  await fs.rm(path.join(f.inDir, 'Ocean/three.png'));
+  assert.match(f.both(), /sea\/three/);
+  assert.deepEqual(await f.refs(), refs);
+  const list = JSON.parse(await fs.readFile(f.listPath, 'utf8'));
+  assert.equal(list.series.find((s) => s.id === 'sea').name, 'Ocean');
+
+  // Moved to another series; also when the upload breaks off in between
+  await f.move('Ocean/one.png', 'Land/first.png');
+  await f.put('Land/dale.png', [9, 99, 9]);
+  f.ok('preview');
+  assert.notEqual(f.run('publish', { failAt: 1 }).status, 0);
+  assert.match(f.ok('publish'), /Moved to another series: sea\/one -> land\/first/);
+  assert.deepEqual(await f.refs(), ['land/dale', 'land/first', 'land/hill', 'sea/three', 'sea/two']);
+
+  // The same picture in both folders: the one in the old place stays, the copy is a new work
+  await f.put('Air/copy.png', [80, 140, 70]);
+  f.both();
+  assert.deepEqual(await f.refs(), ['air/copy', 'land/dale', 'land/first', 'land/hill', 'sea/three', 'sea/two']);
+
+  // Only one of three pictures is found in a new folder while the old folder is gone: it moved, the others stay listed
+  await f.move('Land/dale.png', 'Field/dale.png');
+  await fs.rename(path.join(f.inDir, 'Land'), path.join(path.dirname(f.inDir), 'put-away'));
+  f.both();
+  assert.deepEqual(await f.refs(), ['air/copy', 'field/dale', 'land/first', 'land/hill', 'sea/three', 'sea/two']);
+});
+
+test('Second look #27, 3: an unreadable memory stops every command untouched, an old one brings nothing back, a missing one neither loses nor doubles', async (t) => {
+  const f = await setupRound(t, 'rev27b-memory-');
+  await f.put('Sea/one.png', [40, 110, 180]);
+  await f.put('Sea/two.png', [180, 90, 50]);
+  await f.put('Sea/three.png', [90, 20, 150]);
+  f.both();
+  await f.live.show(f.listPath);
+  const old = await fs.readFile(f.memPath, 'utf8');
+  const oldList = await fs.readFile(f.listPath, 'utf8');
+  await fs.rm(path.join(f.inDir, 'Sea/two.png'));
+  f.both('--remove', 'sea/two');
+  const good = await fs.readFile(f.memPath, 'utf8');
+  const list = await fs.readFile(f.listPath, 'utf8');
+
+  for (const bad of [good.slice(0, good.length / 2), '', '{}', '[]']) {
+    await fs.writeFile(f.memPath, bad);
+    for (const cmd of ['preview', 'publish', 'clean']) {
+      const r = f.run(cmd, { input: 'yes\n' });
+      assert.notEqual(r.status, 0, cmd);
+      assert.match(r.stderr, /Cannot read "\.pictures-memory\.json".*backup/, cmd);
+      assert.equal(await fs.readFile(f.memPath, 'utf8'), bad, cmd);
+    }
+  }
+  assert.equal(await fs.readFile(f.listPath, 'utf8'), list);
+
+  // An older memory: sea/two is named, not added; its files stay; putting the picture back brings it back
+  await fs.writeFile(f.memPath, old);
+  assert.match(f.ok('preview'), /not added: sea\/two .*put its picture into the folder/);
+  assert.match(f.ok('publish'), /not added: sea\/two/);
+  assert.deepEqual(await f.refs(), ['sea/one', 'sea/three']);
+  await f.live.show(f.listPath);
+  assert.doesNotMatch(f.ok('clean', { input: 'no\n' }), /two/);
+  await f.put('Sea/two.png', [180, 90, 50]);
+  f.both();
+  assert.deepEqual(await f.refs(), ['sea/one', 'sea/three', 'sea/two']);
+  assert.deepEqual(JSON.parse(await fs.readFile(f.listPath, 'utf8')).series[0].works.map((w) => w.sizes[0].path).sort(),
+    JSON.parse(oldList).series[0].works.map((w) => w.sizes[0].path).sort());
+
+  // No memory and no backup, one file renamed and one away meanwhile: stops with the way out, then recognises the pictures
+  await fs.rm(f.memPath);
+  await f.move('Sea/one.png', 'Sea/first.png');
+  await fs.rename(path.join(f.inDir, 'Sea/two.png'), path.join(path.dirname(f.inDir), 'two.png'));
+  assert.match(f.run('publish').stderr, /git pull.*--rebuild-memory/);
+  assert.match(f.ok('preview'), /missing in \.pictures-memory\.json/);
+  assert.match(f.run('publish').stderr, /--rebuild-memory/);
+  const r = f.run('publish', '--rebuild-memory');
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /recognised for sea\/two\./);
+  await fs.rename(path.join(path.dirname(f.inDir), 'two.png'), path.join(f.inDir, 'Sea/two.png'));
+  f.ok('preview');
+  f.ok('publish', '--rebuild-memory');
+  assert.deepEqual(await f.refs(), ['sea/first', 'sea/three', 'sea/two']);
+  f.both();
+  assert.equal((await f.refs()).length, 3);
+});
+
+test('Second look #27: one ordinary round (publish, rename the series, replace one, take one out, publish, clean before and after the site is live)', async (t) => {
+  const f = await setupRound(t, 'rev27b-round-');
+  for (const [i, n] of ['one', 'two', 'three'].entries()) await f.put(`Sea/${n}.png`, [40 + i * 60, 110, 180]);
+  f.both();
+  await f.live.show(f.listPath);
+
+  await fs.rename(path.join(f.inDir, 'Sea'), path.join(f.inDir, 'Ocean'));
+  await f.put('Ocean/one.png', [7, 77, 7]);
+  await fs.rm(path.join(f.inDir, 'Ocean/two.png'));
+  assert.match(f.ok('preview'), /kept until publish --remove sea\/two/);
+  const out = f.ok('publish', '--remove', 'sea/two');
+  assert.match(out, /1 original\(s\), 1 public/);
+  assert.match(out, /Removed from list: sea\/two/);
+  assert.deepEqual(await f.refs(), ['sea/one', 'sea/three']);
+
+  f.ok('clean', '--yes');
+  assert.equal((await f.cloud()).length, 8, 'before the live list changes, nothing is deleted');
+  await f.live.show(f.listPath);
+  assert.match(f.ok('clean', '--yes'), /Cleaned 4 /);
+  assert.deepEqual(await f.listBucketFiles('houx15-pictures-public'), await f.paths());
+  assert.equal((await f.listBucketFiles('houx15-pictures-originals')).length, 2);
+  assert.match(f.ok('clean', '--yes'), /No unused/);
+  assert.match(f.both(), /0 original\(s\), 0 public/);
 });
 
 let kbBrowserPromise = null;

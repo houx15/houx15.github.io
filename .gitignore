@@ -4,6 +4,7 @@ _preview/
 .DS_Store
 .cache/
 .wrangler/
+.pictures-memory.json
 .verification/
 *.log
 .env

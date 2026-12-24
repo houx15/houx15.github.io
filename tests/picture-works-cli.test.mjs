@@ -417,7 +417,7 @@ test('macOS native 12-picture Stage 2 pipeline: HEIC+GPS+rotation, wide-gamut Di
 
   const pocketRef = `${stillSeries.id}/${pocketWork.id}`;
   await fs.rm(path.join(picturesFolder, '静物习作', '掌心海岸.png'));
-  await previewPictures({ folderPath: picturesFolder, cacheDir });
+  await previewPictures({ folderPath: picturesFolder, cacheDir, siteManifestPath });
   const pub3 = await publishPictures({
     folderPath: picturesFolder,
     publicBaseUrl: 'https://houx15-pictures.example.workers.dev',
@@ -439,9 +439,13 @@ test('macOS native 12-picture Stage 2 pipeline: HEIC+GPS+rotation, wide-gamut Di
   assert.deepEqual(pub4.removedWorks, [pocketRef]);
   assert.equal(r2Calls.deletedOriginals.length, 0, 'publish changes the list only; clean deletes from storage');
 
+  const liveSrv = http.createServer(async (_, res) => res.end(`{"pictureWorks":${await fs.readFile(siteManifestPath, 'utf8')}}`));
+  await new Promise((r) => liveSrv.listen(0, '127.0.0.1', r));
+  t.after(() => new Promise((r) => { liveSrv.closeAllConnections(); liveSrv.close(r); }));
   const cleaned = await cleanUnusedPictures({
     folderPath: picturesFolder,
     siteManifestPath,
+    liveListUrl: `http://127.0.0.1:${liveSrv.address().port}/`,
     uploader: mockUploader,
   });
   assert.equal(cleaned.deletedCount, 2);
