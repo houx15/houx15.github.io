@@ -87,6 +87,28 @@ eleventyComputed:
     </div>
   </div>
 
+  <button type="button" class="v7-hud-medallion v7-room-pan-btn is-left" id="v7-room-pan-left" hidden
+    aria-label="{{ '查看房间左侧器物与房门' if isZh else 'Show left part of room' }}"
+    data-aria-en="Show left part of room"
+    data-aria-zh="查看房间左侧器物与房门">
+    <svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M13 6L7 11l6 5"/>
+      <path d="M8 11h8"/>
+    </svg>
+    <span class="v7-sr-only" data-i18n-en="Show left part of room" data-i18n-zh="查看房间左侧器物与房门">{{ '查看房间左侧器物与房门' if isZh else 'Show left part of room' }}</span>
+  </button>
+
+  <button type="button" class="v7-hud-medallion v7-room-pan-btn is-right" id="v7-room-pan-right" hidden
+    aria-label="{{ '查看房间右侧器物与房门' if isZh else 'Show right part of room' }}"
+    data-aria-en="Show right part of room"
+    data-aria-zh="查看房间右侧器物与房门">
+    <svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M9 6l6 5-6 5"/>
+      <path d="M14 11H6"/>
+    </svg>
+    <span class="v7-sr-only" data-i18n-en="Show right part of room" data-i18n-zh="查看房间右侧器物与房门">{{ '查看房间右侧器物与房门' if isZh else 'Show right part of room' }}</span>
+  </button>
+
   <div id="v7-closeup-stage" class="v7-closeup-stage" role="region" aria-label="{{ '器物内页视图' if isZh else 'In-world object view' }}" hidden>
     <div id="v7-closeup-mount" class="v7-closeup-mount"></div>
   </div>

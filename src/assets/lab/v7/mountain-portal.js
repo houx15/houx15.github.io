@@ -8,7 +8,7 @@ import { renderNoOrphanTitleHtml } from './text-layout.js';
 
 const DESKTOP_CARD_COLS = [21.55, 32.48, 43.40];
 // Positioned strictly below the bottom pixel of every painted brass thumbtack (pinBot = 62.83%, 71.30%, 79.89%)
-const DESKTOP_CARD_ROWS = [62.95, 71.42, 80.02];
+const DESKTOP_CARD_ROWS = [62.90, 71.38, 79.98];
 const PORTRAIT_CARD_COLS = [11.60, 38.15, 64.65];
 // Positioned strictly below the bottom pixel of every painted brass thumbtack (pinBot = 46.58%, 62.57%, 78.57%)
 const PORTRAIT_CARD_ROWS = [46.90, 62.90, 78.90];
@@ -70,7 +70,7 @@ export function mountMountainPortal(mountEl, { data, getLang, sfx, signal, onExi
     const cols = isPortrait ? PORTRAIT_CARD_COLS : DESKTOP_CARD_COLS;
     const rows = isPortrait ? PORTRAIT_CARD_ROWS : DESKTOP_CARD_ROWS;
     const cardW = isPortrait ? 23.55 : 9.75;
-    const cardH = isPortrait ? 12.15 : 5.58;
+    const cardH = isPortrait ? 12.15 : 5.78;
     const slice = races.slice(boardPage * CARDS_PER_BOARD, (boardPage + 1) * CARDS_PER_BOARD);
 
     const cardsMarkup = slice.map((r, idx) => {
@@ -214,16 +214,44 @@ export function mountMountainPortal(mountEl, { data, getLang, sfx, signal, onExi
       sfx.playBikeBell();
     }, { signal });
 
+    const fitRaceCardTitles = () => {
+      const isUltraCompactLandscape = !isPortrait && window.innerWidth < 760 && window.innerHeight <= 520;
+      const minFs = isUltraCompactLandscape ? 11.5 : (isPortrait ? 12.0 : 14.0);
+      mountEl.querySelectorAll('.v7-bib-card:not(.is-flipped)').forEach((cardEl) => {
+        const hitEl = cardEl.querySelector('.v7-painted-card-hit');
+        const titleEl = cardEl.querySelector('.v7-painted-card-title');
+        if (!hitEl || !titleEl) return;
+        titleEl.style.fontSize = '';
+        let fs = parseFloat(window.getComputedStyle(titleEl).fontSize) || 14;
+        for (let step = 0; step < 12 && fs > minFs; step++) {
+          const cr = cardEl.getBoundingClientRect();
+          const tr = titleEl.getBoundingClientRect();
+          if (hitEl.scrollHeight <= hitEl.clientHeight && tr.bottom <= cr.bottom - 1.6) {
+            break;
+          }
+          fs = Math.max(minFs, Math.round((fs - 0.25) * 20) / 20);
+          titleEl.style.fontSize = `${fs}px`;
+        }
+      });
+    };
+    fitRaceCardTitles();
+    document.fonts?.ready?.then(() => {
+      if (!signal.aborted) fitRaceCardTitles();
+    });
+
     if (focusSelectors) {
       focusFirstMatch(mountEl, focusSelectors);
     }
   }
 
   let lastIsPortrait = isPhonePortrait();
+  let lastSizeSig = `${window.innerWidth}x${window.innerHeight}`;
   window.addEventListener('resize', () => {
     const nowP = isPhonePortrait();
-    if (nowP !== lastIsPortrait) {
+    const nowSig = `${window.innerWidth}x${window.innerHeight}`;
+    if (nowP !== lastIsPortrait || nowSig !== lastSizeSig) {
       lastIsPortrait = nowP;
+      lastSizeSig = nowSig;
       render();
     }
   }, { signal });

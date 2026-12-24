@@ -274,6 +274,8 @@ async function initHouseV7() {
   const langSwitchEl = document.getElementById('language-switch');
   const soundBtn = document.getElementById('v7-sound-btn');
   const soundLabel = document.getElementById('v7-sound-label');
+  const roomPanLeftBtn = document.getElementById('v7-room-pan-left');
+  const roomPanRightBtn = document.getElementById('v7-room-pan-right');
   const enterHouseBtn = document.getElementById('v7-enter-house-btn');
   if (!stageEl || !canvas || !hotspotLayer || !closeupStage || !closeupMount) return;
 
@@ -600,15 +602,179 @@ async function initHouseV7() {
     return clamp(leftFrac, 0, 1 - visFrac);
   }
 
+  function getRoomInteractiveSpan(roomId) {
+    const room = roomsById.get(roomId);
+    if (!room) return { minX0: 0.05, maxX1: 0.95 };
+    let minX0 = 1;
+    let maxX1 = 0;
+    for (const st of data.stations) {
+      if (st.room !== roomId || !st.box) continue;
+      minX0 = Math.min(minX0, st.box.x);
+      maxX1 = Math.max(maxX1, st.box.x + st.box.w);
+    }
+    for (const d of room.doors) {
+      const x0 = d.leaf ? d.leaf.x0 : d.box.x;
+      const x1 = d.leaf ? d.leaf.x1 : (d.box.x + d.box.w);
+      minX0 = Math.min(minX0, x0);
+      maxX1 = Math.max(maxX1, x1);
+    }
+    return minX0 < maxX1 ? { minX0, maxX1 } : { minX0: 0.05, maxX1: 0.95 };
+  }
+
+  function getRoomPanStops(roomId, vpW, trackW) {
+    if (!(trackW > vpW + 2)) return [0];
+    const visFrac = vpW / trackW;
+    const maxLeft = Math.max(0, 1 - visFrac);
+    const initLeft = computeInitialLeftFrac(vpW, trackW, true);
+    const raw = [initLeft];
+
+    if (roomId === 'study') {
+      const leftEnd = clamp(visFrac < 0.30 ? 0.053 : 0.030, 0, maxLeft);
+      raw.push(leftEnd);
+      if (visFrac < 0.30) {
+        raw.push(clamp(0.237, 0, maxLeft));
+      } else if (visFrac < 0.52) {
+        raw.push(clamp(0.188, 0, maxLeft));
+      } else if (initLeft - leftEnd > visFrac * 0.85) {
+        raw.push(clamp((leftEnd + initLeft) * 0.5, 0, maxLeft));
+      }
+      raw.push(clamp(Math.max(initLeft, 0.966 - visFrac), 0, maxLeft));
+    } else if (roomId === 'workshop') {
+      const leftEnd = clamp(0.045, 0, maxLeft);
+      raw.push(leftEnd);
+      if (initLeft - leftEnd > visFrac * 0.92) {
+        raw.push(clamp((leftEnd + initLeft) * 0.5, 0, maxLeft));
+      }
+      raw.push(clamp(Math.max(initLeft, 0.964 - visFrac), 0, maxLeft));
+    } else if (roomId === 'studio') {
+      const leftEnd = clamp(0.022, 0, maxLeft);
+      raw.push(leftEnd);
+      if (initLeft - leftEnd > visFrac * 0.92) {
+        raw.push(clamp((leftEnd + initLeft) * 0.5, 0, maxLeft));
+      }
+      raw.push(clamp(Math.max(initLeft, 0.962 - visFrac), 0, maxLeft));
+    }
+
+    const sortedPx = raw
+      .map((f) => Math.round(clamp(f * trackW, 0, trackW - vpW)))
+      .sort((a, b) => a - b);
+    const deduped = [];
+    for (const px of sortedPx) {
+      if (deduped.length === 0 || px - deduped[deduped.length - 1] >= 18) {
+        deduped.push(px);
+      }
+    }
+    return deduped.length > 0 ? deduped : [0];
+  }
+
+  let activePanTargetPx = null;
+  let activePanTimer = 0;
+
+  function syncRoomPanButtons() {
+    if (!roomPanLeftBtn || !roomPanRightBtn) return;
+    if (state.mode !== 'room' || !scrollViewport || scrollViewport === stageEl || document.body.classList.contains('is-compact-text-mode')) {
+      roomPanLeftBtn.hidden = true;
+      roomPanRightBtn.hidden = true;
+      return;
+    }
+    const { vpW, vpH } = getViewportSize();
+    const { scrollable, trackW } = computeTrackLayout(vpW, vpH);
+    const maxScroll = Math.max(0, trackW - vpW);
+    const visFrac = trackW > 0 ? vpW / trackW : 1;
+    if (!scrollable || maxScroll <= 6 || visFrac >= 0.80) {
+      roomPanLeftBtn.hidden = true;
+      roomPanRightBtn.hidden = true;
+      return;
+    }
+    const sl = activePanTargetPx !== null ? activePanTargetPx : scrollViewport.scrollLeft;
+    const visL = sl / trackW;
+    const visR = (sl + vpW) / trackW;
+    const { minX0, maxX1 } = getRoomInteractiveSpan(state.room);
+    const hasMoreLeft = sl > 6 && minX0 < visL - 0.016;
+    const hasMoreRight = sl < maxScroll - 6 && maxX1 > visR + 0.016;
+    roomPanLeftBtn.hidden = !hasMoreLeft;
+    roomPanRightBtn.hidden = !hasMoreRight;
+  }
+
+  function stepRoomPan(dir) {
+    if (state.mode !== 'room' || !scrollViewport || scrollViewport === stageEl) return;
+    const { vpW, vpH } = getViewportSize();
+    const { scrollable, trackW } = computeTrackLayout(vpW, vpH);
+    if (!scrollable || trackW <= vpW + 2) return;
+    const maxScroll = Math.max(0, trackW - vpW);
+    const curPx = activePanTargetPx !== null ? activePanTargetPx : scrollViewport.scrollLeft;
+    const stops = getRoomPanStops(state.room, vpW, trackW);
+    let targetPx = null;
+    if (dir < 0) {
+      for (let i = stops.length - 1; i >= 0; i--) {
+        if (stops[i] < curPx - 16) {
+          targetPx = stops[i];
+          break;
+        }
+      }
+      if (targetPx === null) targetPx = 0;
+    } else {
+      for (let i = 0; i < stops.length; i++) {
+        if (stops[i] > curPx + 16) {
+          targetPx = stops[i];
+          break;
+        }
+      }
+      if (targetPx === null) targetPx = maxScroll;
+    }
+    targetPx = clamp(targetPx, 0, maxScroll);
+    sfx.playSwitchSnap();
+    if (activePanTimer) {
+      clearTimeout(activePanTimer);
+      activePanTimer = 0;
+    }
+    if (state.reducedMotion) {
+      activePanTargetPx = null;
+      scrollViewport.scrollLeft = targetPx;
+      syncRoomPanButtons();
+    } else {
+      activePanTargetPx = targetPx;
+      syncRoomPanButtons();
+      scrollViewport.scrollTo({ left: targetPx, behavior: 'smooth' });
+      activePanTimer = window.setTimeout(() => {
+        activePanTargetPx = null;
+        activePanTimer = 0;
+        syncRoomPanButtons();
+      }, 420);
+    }
+  }
+
+  let defaultScrollRaf = 0;
+
   function applyDefaultScrollForCurrentView(vpW, trackW, scrollable) {
+    activePanTargetPx = null;
+    if (activePanTimer) {
+      clearTimeout(activePanTimer);
+      activePanTimer = 0;
+    }
+    if (defaultScrollRaf) {
+      cancelAnimationFrame(defaultScrollRaf);
+      defaultScrollRaf = 0;
+    }
     if (!scrollViewport || scrollViewport === stageEl) return;
     if (!scrollable || trackW <= vpW + 2) {
       scrollViewport.scrollLeft = 0;
+      syncRoomPanButtons();
       return;
     }
     const maxScroll = Math.max(0, trackW - vpW);
     const leftFrac = computeInitialLeftFrac(vpW, trackW, scrollable);
-    scrollViewport.scrollLeft = Math.round(clamp(leftFrac * trackW, 0, maxScroll));
+    const targetPx = Math.round(clamp(leftFrac * trackW, 0, maxScroll));
+    void scrollViewport.offsetWidth;
+    scrollViewport.scrollLeft = targetPx;
+    syncRoomPanButtons();
+    defaultScrollRaf = requestAnimationFrame(() => {
+      defaultScrollRaf = 0;
+      if (activePanTargetPx === null && scrollViewport) {
+        scrollViewport.scrollLeft = targetPx;
+        syncRoomPanButtons();
+      }
+    });
   }
 
   function enterFloorPlan({ pushHistory = true } = {}) {
@@ -643,9 +809,14 @@ async function initHouseV7() {
     if (pushHistory) {
       recordHistoryRoute({ kind: 'room', room: roomId }, { push: true });
     }
-    if (focusFirst) {
+    if (focusFirst && state.lastInputWasKeyboard) {
       requestAnimationFrame(() => {
-        hotspotLayer.querySelector('.v7-hotspot')?.focus({ preventScroll: true });
+        const allBtns = [...hotspotLayer.querySelectorAll('.v7-hotspot')];
+        const visBtn = allBtns.find((el) => {
+          const r = el.getBoundingClientRect();
+          return r.left >= -2 && r.right <= (window.innerWidth || 1440) + 2;
+        });
+        (visBtn || allBtns[0])?.focus({ preventScroll: true });
       });
     }
   }
@@ -1540,6 +1711,7 @@ async function initHouseV7() {
     if (state.mode === 'station' || state.mode === 'portal') {
       hotspotLayer.innerHTML = '';
       hotspotLayer.dataset.mode = 'overlay';
+      syncRoomPanButtons();
       return;
     }
 
@@ -1591,6 +1763,7 @@ async function initHouseV7() {
         el.style.width = `${Math.max(44, fb.w * fpCoordsDr.dw).toFixed(1)}px`;
         el.style.height = `${Math.max(44, fb.h * fpCoordsDr.dh).toFixed(1)}px`;
       }
+      syncRoomPanButtons();
       return;
     }
 
@@ -1669,7 +1842,24 @@ async function initHouseV7() {
       el.style.width = `${hr.w.toFixed(1)}px`;
       el.style.height = `${hr.h.toFixed(1)}px`;
     }
+    syncRoomPanButtons();
   }
+
+  scrollViewport?.addEventListener('scroll', () => {
+    if (activePanTargetPx !== null && Math.abs(scrollViewport.scrollLeft - activePanTargetPx) <= 2) {
+      activePanTargetPx = null;
+      if (activePanTimer) {
+        clearTimeout(activePanTimer);
+        activePanTimer = 0;
+      }
+    }
+    if (activePanTargetPx === null) {
+      syncRoomPanButtons();
+    }
+  }, { passive: true });
+
+  roomPanLeftBtn?.addEventListener('click', () => stepRoomPan(-1));
+  roomPanRightBtn?.addEventListener('click', () => stepRoomPan(1));
 
   // Desktop mouse wheel & drag-pan ergonomics whenever the room painting is wider than the window (S1-3)
   scrollViewport?.addEventListener('wheel', (e) => {

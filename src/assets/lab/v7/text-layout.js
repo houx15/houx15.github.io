@@ -7,6 +7,75 @@
 const CJK_NO_LINE_START_RE = /^[，。、；：！？）》」』】”’〉》〕〗〙〛—…·,.;:!?)\]}%‰℃°]+/;
 const CJK_NO_LINE_END_RE = /[（《「『【“‘〈《〔〖〘〚(\[{]+$/;
 
+function clampMetric(v, lo, hi) {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+// Single canonical book-page geometry & typography calculator called by BOTH pagination and canvas rendering
+// so page division and offscreen drawing can never diverge at any window width or aspect ratio.
+export function computeBookPageMetrics(pw, ph, side = 'left', perspectiveTaper = false) {
+  const taperPad = perspectiveTaper ? pw * 0.085 : 0;
+  const padOuter = Math.round(pw * 0.115 + taperPad);
+  const padInner = Math.round(pw * 0.125);
+  const padLeft = side === 'left' ? padOuter : padInner;
+  const padRight = side === 'right' ? padOuter : padInner;
+  const padTop = Math.round(ph * (perspectiveTaper ? 0.115 : 0.095));
+  const padBot = Math.round(ph * (perspectiveTaper ? 0.125 : 0.095));
+  const textW = Math.max(80, pw - padOuter - padInner);
+
+  const kickerSize = clampMetric(Math.round(pw * 0.035 * 2) / 2, 12.0, 15.5);
+  const titleSize = clampMetric(Math.round(pw * 0.052 * 2) / 2, 15.5, 24.0);
+  const subSize = clampMetric(Math.round(pw * 0.038 * 2) / 2, 13.0, 17.0);
+  const bodySize = clampMetric(Math.round(pw * 0.041 * 2) / 2, 14.0, 20.5);
+  const folioSize = clampMetric(Math.round(pw * 0.034 * 2) / 2, 12.0, 15.5);
+  const linkFontSz = clampMetric(Math.round(pw * 0.041 * 2) / 2, 14.0, 19.5);
+
+  const kickerFont = `700 ${kickerSize}px ui-monospace, "SFMono-Regular", Menlo, monospace`;
+  const titleFont = `700 ${titleSize}px "Newsreader", Georgia, "Songti SC", serif`;
+  const subFont = `italic 500 ${subSize}px "Newsreader", Georgia, serif`;
+  const bodyFont = `400 ${bodySize}px "Newsreader", Georgia, "Songti SC", serif`;
+  const folioFont = `italic 500 ${folioSize}px "Newsreader", Georgia, serif`;
+  const linkFont = `italic 600 ${linkFontSz}px "Newsreader", Georgia, "Songti SC", serif`;
+
+  const kickerLh = kickerSize * 1.15;
+  const titleLh = titleSize * 1.26;
+  const subLh = subSize * 1.34;
+  const bodyLh = bodySize * 1.54;
+  const sourceLinksRowH = Math.max(28, Math.round(linkFontSz * 1.65));
+
+  return {
+    pw,
+    ph,
+    side,
+    padOuter,
+    padInner,
+    padLeft,
+    padRight,
+    padTop,
+    padBot,
+    textW,
+    kickerSize,
+    titleSize,
+    subSize,
+    bodySize,
+    folioSize,
+    linkFontSz,
+    kickerFont,
+    titleFont,
+    subFont,
+    bodyFont,
+    folioFont,
+    linkFont,
+    kickerLh,
+    titleLh,
+    subLh,
+    bodyLh,
+    sourceLinksRowH,
+    maxBottomNoUrl: ph - padBot - Math.round(folioSize + 2),
+    maxBottomWithUrl: ph - padBot - Math.round(folioSize + 24),
+  };
+}
+
 export function tokenizeKinsokuUnits(para) {
   const raw = String(para).match(/\s+|[A-Za-z0-9]+(?:[._/'’-][A-Za-z0-9]+)*|./gu) || [];
   const units = [];
@@ -25,9 +94,16 @@ export function tokenizeKinsokuUnits(para) {
       pendingOpen += piece;
       continue;
     }
-    if (CJK_NO_LINE_START_RE.test(piece) && !pendingOpen && units.length > 0 && units[units.length - 1] !== ' ') {
-      units[units.length - 1] += piece;
-      continue;
+    if (CJK_NO_LINE_START_RE.test(piece) && !pendingOpen && units.length > 0) {
+      if (units[units.length - 1] !== ' ') {
+        units[units.length - 1] += piece;
+        continue;
+      }
+      if (units.length >= 2) {
+        units.pop();
+        units[units.length - 1] += ' ' + piece;
+        continue;
+      }
     }
     units.push(pendingOpen + piece);
     pendingOpen = '';
@@ -42,12 +118,36 @@ export function tokenizeKinsokuUnits(para) {
   return units;
 }
 
+function splitOversizedToken(ctx, tok, maxWidth) {
+  if (!tok || ctx.measureText(tok).width <= maxWidth) return [tok];
+  const chars = Array.from(tok);
+  if (chars.length <= 1) return [tok];
+  const pieces = [];
+  let acc = '';
+  for (const ch of chars) {
+    const cand = acc + ch;
+    if (acc && ctx.measureText(cand).width > maxWidth) {
+      pieces.push(acc);
+      acc = ch;
+    } else {
+      acc = cand;
+    }
+  }
+  if (acc) pieces.push(acc);
+  return pieces;
+}
+
 export function wrapTextLines(ctx, text, maxWidth) {
   if (!text) return [];
   const paragraphs = String(text).split(/\n+/);
   const lines = [];
   for (const para of paragraphs) {
-    const tokens = tokenizeKinsokuUnits(para);
+    const rawTokens = tokenizeKinsokuUnits(para);
+    const tokens = [];
+    for (const rt of rawTokens) {
+      if (rt === ' ') tokens.push(rt);
+      else tokens.push(...splitOversizedToken(ctx, rt, maxWidth));
+    }
     let cur = '';
     for (const tok of tokens) {
       if (tok === ' ') {
@@ -68,15 +168,26 @@ export function wrapTextLines(ctx, text, maxWidth) {
   for (let i = 1; i < lines.length; i++) {
     const leadMatch = lines[i].match(CJK_NO_LINE_START_RE);
     if (leadMatch && lines[i - 1].length > 1) {
-      const carry = Array.from(lines[i - 1]);
-      const moved = carry.pop();
-      lines[i - 1] = carry.join('').trimEnd();
-      lines[i] = moved + lines[i];
+      // Pull an entire trailing ASCII word/token (never slicing one letter off an English word!) or one CJK unit
+      const tailUnitMatch = lines[i - 1].match(/([A-Za-z0-9]+(?:[._/'’-][A-Za-z0-9]+)*|[^\sA-Za-z0-9])\s*$/u);
+      if (tailUnitMatch && tailUnitMatch.index > 0) {
+        const moved = tailUnitMatch[1];
+        const prefix = lines[i - 1].slice(0, tailUnitMatch.index).trimEnd();
+        const joiner = /[A-Za-z0-9]$/.test(moved) && /^[A-Za-z0-9]/.test(lines[i]) ? ' ' : '';
+        const candNext = moved + joiner + lines[i];
+        if (prefix && ctx.measureText(candNext).width <= maxWidth) {
+          lines[i - 1] = prefix;
+          lines[i] = candNext;
+        }
+      }
     }
     const tailMatch = lines[i - 1].match(CJK_NO_LINE_END_RE);
     if (tailMatch && lines[i - 1].length > tailMatch[0].length) {
-      lines[i - 1] = lines[i - 1].slice(0, -tailMatch[0].length).trimEnd();
-      lines[i] = tailMatch[0] + lines[i];
+      const candNext = tailMatch[0] + lines[i];
+      if (ctx.measureText(candNext).width <= maxWidth) {
+        lines[i - 1] = lines[i - 1].slice(0, -tailMatch[0].length).trimEnd();
+        lines[i] = candNext;
+      }
     }
   }
 
@@ -89,9 +200,13 @@ export function wrapTextLines(ctx, text, maxWidth) {
       && prevChars.length >= 3
       && /[\u4e00-\u9fff]$/.test(prevChars[prevChars.length - 1])
     ) {
-      const moved = prevChars.pop();
-      lines[lastIdx - 1] = prevChars.join('').trimEnd();
-      lines[lastIdx] = moved + lines[lastIdx];
+      const moved = prevChars[prevChars.length - 1];
+      const candLast = moved + lines[lastIdx];
+      if (ctx.measureText(candLast).width <= maxWidth) {
+        prevChars.pop();
+        lines[lastIdx - 1] = prevChars.join('').trimEnd();
+        lines[lastIdx] = candLast;
+      }
     }
   }
   return lines;

@@ -327,9 +327,31 @@ html[data-v7-compact-text="1"] .house-skip,
   opacity: 0;
 }
 
-.v7-stage.is-focusing-object #v7-map-token {
+.v7-stage.is-focusing-object #v7-map-token,
+.v7-stage.is-focusing-object .v7-room-pan-btn {
   opacity: 0;
   pointer-events: none;
+}
+
+/* Round brass edge pan buttons on narrow/scrollable rooms: low over floor, clear of all objects & plates */
+.v7-room-pan-btn {
+  position: absolute;
+  bottom: 12px;
+  z-index: 15;
+}
+
+.v7-room-pan-btn.is-left {
+  left: 12px;
+}
+
+.v7-room-pan-btn.is-right {
+  right: 12px;
+}
+
+.v7-room-pan-btn svg {
+  width: 20px;
+  height: 20px;
+  opacity: 0.94;
 }
 
 /* Semantic Room & Floor-Plan Hotspots (>= 44x44px, unmistakable focus outline) */
@@ -782,6 +804,25 @@ html[data-v7-compact-text="1"] .house-skip,
   color: #301f14;
   line-break: strict;
   overflow-wrap: break-word;
+}
+
+.v7-note-source-links {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  margin: -2px 0;
+}
+
+.v7-note-source-link {
+  font: italic 700 clamp(14.2px, 1.8vw, 16.5px)/1.2 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  padding: 0 4px;
+}
+
+.v7-note-source-sep {
+  color: #654d3b;
+  font-weight: 600;
+  user-select: none;
 }
 
 /* ==========================================================================
@@ -2866,15 +2907,25 @@ html[data-v7-compact-text="1"] .house-skip,
     top: 18%;
   }
 
-  /* 7. Sport Corkboard (16:9 proportional zoom framing all 9 race cards + bell inside 720x450 & 844x390!) */
+  /* 7. Sport Corkboard (16:9 proportional zoom framing all 9 race cards + bell inside 640x400, 720x450 & 844x390!) */
   .v7-mountain-art-frame {
-    --v7-mtn-w: max(100vw, calc(215dvh * 16 / 9), min(calc(255dvh * 16 / 9), calc((100vw - 24px) / 0.365)));
+    --v7-mtn-w: max(100vw, calc(215dvh * 16 / 9), min(calc(278dvh * 16 / 9), calc((100vw - 18px) / 0.362)));
     --v7-mtn-h: calc(var(--v7-mtn-w) * 9 / 16);
     width: var(--v7-mtn-w);
     height: var(--v7-mtn-h);
     left: 50%;
-    top: 53%;
+    top: 53.5%;
     transform: translate(-39.5%, -74.0%);
+  }
+
+  .v7-mountain-scene .v7-painted-card-hit {
+    padding: 1px 3px 1px;
+    gap: 0.5px;
+    line-height: 1;
+  }
+
+  .v7-mountain-scene .v7-painted-card-meta {
+    line-height: 1;
   }
 
   /* 8. Travel Globe Postcard: compact vertical rhythm so whole card + coordinates + 44px step buttons fit well inside 390px! */
@@ -2923,6 +2974,7 @@ html[data-v7-compact-text="1"] .house-skip,
 @media (prefers-reduced-motion: reduce) {
   #v7-canvas,
   .v7-hotspot,
+  .v7-room-pan-btn,
   .v7-closeup-stage,
   .v7-papers-lower-layer,
   .v7-postcard-inner,

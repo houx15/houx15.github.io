@@ -153,6 +153,23 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
     }, { push });
   }
 
+  const SOURCE_LINKS_TOKEN = 'V7SOURCELINKS0';
+
+  function renderPortraitNoteProseHtml(textSample, srcLinks) {
+    if (!textSample) return '';
+    return textSample
+      .split(/\n{2,}/)
+      .filter(Boolean)
+      .map((p) => {
+        if (p.trim() === SOURCE_LINKS_TOKEN) {
+          if (!srcLinks || srcLinks.length === 0) return '';
+          return `<div class="v7-note-source-links">${srcLinks.map((lk, idx) => `${idx > 0 ? '<span class="v7-note-source-sep" aria-hidden="true">·</span>' : ''}<a class="v7-ink-link v7-note-source-link" href="${escapeHtml(lk.url)}" target="_blank" rel="noopener">${escapeHtml(lk.label)}</a>`).join('')}</div>`;
+        }
+        return `<p class="v7-note-single-prose">${escapeHtml(p)}</p>`;
+      })
+      .join('');
+  }
+
   function buildMeasuredSinglePages(book, langKey, bodyEl) {
     if (!book || !bodyEl) return [];
     const rawPages = book.pages || [];
@@ -161,17 +178,21 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
     for (const pg of rawPages) {
       const kickerStr = pg.kicker?.[langKey] || '';
       const headStr = pg.heading?.[langKey] || '';
-      const fullBody = pg.body?.[langKey] || '';
+      const rawBody = pg.body?.[langKey] || '';
+      const srcLinks = Array.isArray(pg.sourceLinks?.[langKey]) ? pg.sourceLinks[langKey] : [];
+      let fullBody = rawBody;
+      if (srcLinks.length > 0) {
+        const paras = rawBody.split(/\n{2,}/).filter(Boolean);
+        if (paras.length > 0) {
+          fullBody = [paras[0], SOURCE_LINKS_TOKEN, ...paras.slice(1)].join('\n\n');
+        } else {
+          fullBody = SOURCE_LINKS_TOKEN;
+        }
+      }
 
       const setDom = (textSample, isFirstChunk) => {
         const headHtml = renderNoOrphanTitleHtml(headStr, escapeHtml);
-        const proseHtml = textSample
-          ? textSample
-              .split(/\n{2,}/)
-              .filter(Boolean)
-              .map((p) => `<p class="v7-note-single-prose">${escapeHtml(p)}</p>`)
-              .join('')
-          : '';
+        const proseHtml = renderPortraitNoteProseHtml(textSample, srcLinks);
         bodyEl.innerHTML = `
           ${isFirstChunk && kickerStr ? `<span class="v7-note-single-kicker">${escapeHtml(kickerStr)}</span>` : ''}
           ${isFirstChunk && headStr ? `<h2 class="v7-note-single-heading">${headHtml}</h2>` : ''}
@@ -189,10 +210,11 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
           kicker: idx === 0 ? pg.kicker : null,
           heading: idx === 0 ? pg.heading : null,
           prose: ch,
+          sourceLinks: srcLinks,
         });
       });
     }
-    return out.length > 0 ? out : [{ kicker: null, heading: book.title, prose: '' }];
+    return out.length > 0 ? out : [{ kicker: null, heading: book.title, prose: '', sourceLinks: [] }];
   }
 
   function render(focusSelectors = null) {
@@ -269,13 +291,7 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
         const curHead = cur.heading ? cur.heading[langKey] : '';
         const curHeadHtml = renderNoOrphanTitleHtml(curHead, escapeHtml);
 
-        const curProseHtml = cur.prose
-          ? cur.prose
-              .split(/\n{2,}/)
-              .filter(Boolean)
-              .map((p) => `<p class="v7-note-single-prose">${escapeHtml(p)}</p>`)
-              .join('')
-          : '';
+        const curProseHtml = renderPortraitNoteProseHtml(cur.prose, cur.sourceLinks);
 
         bodyEl.innerHTML = `
           ${cur.kicker ? `<span class="v7-note-single-kicker">${escapeHtml(cur.kicker[langKey])}</span>` : ''}

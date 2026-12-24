@@ -112,12 +112,61 @@ function extractParagraphsFromHtml(html, maxParas = 3, maxChars = 560, fallbackS
   return paras;
 }
 
+function extractTrailingNoteActionLinks(html) {
+  const $ = load(html || '');
+  $('figure, style, script, pre, table, .katex-display, [data-chart], sup.footnote-ref, section.footnotes').remove();
+  const firstP = $('p').first();
+  const sourceLinks = [];
+  if (firstP.length > 0) {
+    const contents = firstP.contents().toArray();
+    let idx = contents.length - 1;
+    while (idx >= 0) {
+      const node = contents[idx];
+      if (node.type === 'text' && !String(node.data || '').trim()) {
+        idx--;
+        continue;
+      }
+      if (node.type === 'tag' && node.tagName === 'a') {
+        const href = ($(node).attr('href') || '').trim();
+        const label = $(node).text().replace(/\s+/g, ' ').trim();
+        // Match short trailing action links preceded by a separator like "·" or "|" (e.g. "· 在线全文 · PDF")
+        let prevIdx = idx - 1;
+        while (prevIdx >= 0 && contents[prevIdx].type === 'text' && !String(contents[prevIdx].data || '').trim()) {
+          prevIdx--;
+        }
+        const prevNode = prevIdx >= 0 ? contents[prevIdx] : null;
+        const prevText = prevNode?.type === 'text' ? String(prevNode.data || '') : '';
+        const hasSep = /[·|/｜]\s*$/.test(prevText);
+        if (hasSep && label && label.length <= 24 && (/^https?:\/\//i.test(href) || href.startsWith('/'))) {
+          sourceLinks.unshift({ label, url: href });
+          $(node).remove();
+          if (prevNode?.type === 'text') {
+            prevNode.data = prevText.replace(/\s*[·|/｜]\s*$/, '');
+          }
+          idx = prevIdx;
+          continue;
+        }
+      }
+      break;
+    }
+    // If unlinked plain words like "· 在线全文 · PDF" appear without addresses, omit them cleanly
+    const cleanedFirst = firstP.text().replace(/(?:\s*[·|/｜]\s*(?:在线全文|PDF|HTML|Online full text))+\s*$/i, '').trim();
+    if (!cleanedFirst || /^(?:在线全文|PDF|HTML)(?:\s*[·|/｜]\s*(?:在线全文|PDF|HTML))*$/i.test(cleanedFirst)) {
+      firstP.remove();
+    } else if (sourceLinks.length === 0 && cleanedFirst !== firstP.text().trim()) {
+      firstP.text(cleanedFirst);
+    }
+  }
+  return { cleanedHtml: $.html(), sourceLinks };
+}
+
 function buildNoteBookData(entry) {
-  const $ = load(entry.html || '');
+  const prepEn = extractTrailingNoteActionLinks(entry.html || '');
+  const $ = load(prepEn.cleanedHtml || '');
   $('figure, style, script, pre, table, [data-chart], sup.footnote-ref, section.footnotes').remove();
 
   const blocksEn = [];
-  const introParas = extractParagraphsFromHtml(entry.html, 3, 420);
+  const introParas = extractParagraphsFromHtml(prepEn.cleanedHtml, 3, 420);
   const introEn = clipProseAtBoundary((introParas.join('\n\n') || entry.summary || '').trim(), 420);
   if (introEn) blocksEn.push(introEn);
 
@@ -148,18 +197,22 @@ function buildNoteBookData(entry) {
   }
 
   const fullEn = blocksEn.join('\n\n').trim() || clipProseAtBoundary(entry.summary || entry.title, 420);
-  const fullZh = entry.zh?.html
+  const prepZh = entry.zh?.html ? extractTrailingNoteActionLinks(entry.zh.html) : null;
+  const fullZh = prepZh
     ? (() => {
-        const zhParas = extractParagraphsFromHtml(entry.zh.html, 5, 860, entry.zh.summary || fullEn);
+        const zhParas = extractParagraphsFromHtml(prepZh.cleanedHtml, 5, 860, entry.zh.summary || fullEn);
         return zhParas.join('\n\n').trim() || fullEn;
       })()
     : fullEn;
+  const linksEn = prepEn.sourceLinks;
+  const linksZh = prepZh ? (prepZh.sourceLinks.length > 0 ? prepZh.sourceLinks : linksEn) : linksEn;
 
   const singlePages = [
     {
       kicker: { en: entry.date, zh: entry.date },
       heading: { en: entry.title, zh: entry.zh?.title || entry.title },
       body: { en: fullEn, zh: fullZh },
+      sourceLinks: { en: linksEn, zh: linksZh },
       url: entry.url,
     },
   ];
@@ -171,6 +224,7 @@ function buildNoteBookData(entry) {
         kicker: null,
         heading: null,
         body: { en: '', zh: '' },
+        sourceLinks: { en: [], zh: [] },
         url: null,
       },
     },
@@ -834,7 +888,7 @@ export default async function buildLabHouseV7(opts = {}) {
       room: 'study',
       art: '/assets/lab/v7/art/station-bookshelf.webp',
       artPortrait: '/assets/lab/v7/art/station-bookshelf-portrait.webp',
-      box: { x: 0.235, y: 0.21, w: 0.175, h: 0.55 },
+      box: { x: 0.238, y: 0.21, w: 0.170, h: 0.55 },
       plate: { x: 0.326, y: 0.302, angle: 3.1, material: 'brass', text: { en: 'Reading Notes', zh: '读书笔记' } },
       shortTitle: { en: 'Reading Notes', zh: '读书笔记' },
       title: { en: 'Walnut Bookshelf · Reading Notes', zh: '胡桃木书架 · 读书笔记' },
@@ -850,7 +904,7 @@ export default async function buildLabHouseV7(opts = {}) {
       artAltSquare: '/assets/lab/v7/art/station-papers-lower-square.webp',
       artPortrait: '/assets/lab/v7/art/station-papers-cabinet-portrait.webp',
       artAltPortrait: '/assets/lab/v7/art/station-papers-lower-portrait.webp',
-      box: { x: 0.415, y: 0.51, w: 0.082, h: 0.23 },
+      box: { x: 0.415, y: 0.51, w: 0.080, h: 0.23 },
       plate: { x: 0.4675, y: 0.718, skewY: -0.11, scaleX: 0.93, compact: true, material: 'brass', text: { en: 'Papers', zh: '研究论文' } },
       shortTitle: { en: 'Papers', zh: '研究论文' },
       title: { en: 'Oak Filing Cabinet · Research Papers', zh: '橡木档案柜 · 学术论文' },
@@ -862,7 +916,7 @@ export default async function buildLabHouseV7(opts = {}) {
       room: 'study',
       href: dailyNutsUrl,
       external: true,
-      box: { x: 0.190, y: 0.778, w: 0.145, h: 0.142 },
+      box: { x: 0.192, y: 0.780, w: 0.118, h: 0.118 },
       plate: null, // Painted directly as 'DAILY NUTS · 每日坚果' masthead on the tea-table newspaper
       shortTitle: { en: 'Daily Nuts', zh: '每日坚果' },
       title: { en: 'DAILY NUTS · 每日坚果 (Today’s Newspaper)', zh: '每日坚果 · DAILY NUTS（今日报纸）' },
