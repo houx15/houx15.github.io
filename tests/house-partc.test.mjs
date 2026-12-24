@@ -171,43 +171,148 @@ test(
           await page.click('#v7-art-leaf-next');
         }
 
-        // 3. PERSONAL ALBUM: every non-final leaf (single-page or 2-page spread) <= 2 free lines
+        // 3. PERSONAL ALBUM:
+        //    - The 3 intro CV links (CV EN, CV ZH, Full About) must ALWAYS stay together on the same leaf
+        //    - No heading (h2/h3) or job/education title (dt) may EVER stand alone at the foot of a leaf without its first line
+        //    - Every non-final leaf fills down to <= 2 free lines (or right up to the height of an unbreakable keep-together starter on the next leaf)
         await page.goto(`http://127.0.0.1:${port}${prefix}/#album`, { waitUntil: 'networkidle' });
         await page.waitForSelector('.v7-album-leaf-body');
+        const measureAlbumLeaf = async (sel) => {
+          return page.evaluate((sel) => {
+            const bodyEl = document.querySelector(sel);
+            if (!bodyEl || !bodyEl.children.length) return null;
+            const bodyRect = bodyEl.getBoundingClientRect();
+            const sampleEl = bodyEl.querySelector('.v7-album-prose, dd') || bodyEl;
+            const cs = window.getComputedStyle(sampleEl);
+            const fsPx = parseFloat(cs.fontSize) || 14;
+            const lhPx = parseFloat(cs.lineHeight) || (fsPx * 1.5);
+
+            let maxBot = bodyRect.top;
+            const walker = document.createTreeWalker(bodyEl, NodeFilter.SHOW_TEXT);
+            let n;
+            while ((n = walker.nextNode())) {
+              if (!n.nodeValue || !n.nodeValue.trim()) continue;
+              const rng = document.createRange();
+              rng.selectNodeContents(n);
+              for (const r of rng.getClientRects()) {
+                if (r.width > 0.5 && r.height > 0.5 && r.bottom > maxBot) maxBot = r.bottom;
+              }
+            }
+            for (const el of bodyEl.querySelectorAll('img, figure, li, a, dt, dd, h2, h3, p')) {
+              const r = el.getBoundingClientRect();
+              if (r.width > 0.5 && r.height > 0.5 && r.bottom > maxBot) maxBot = r.bottom;
+            }
+            const freePx = Math.max(0, bodyRect.bottom - maxBot);
+
+            // Check no orphan heading (h2/h3) or orphan job/degree title (dt without dd) at the foot of the leaf
+            const lastChild = bodyEl.lastElementChild;
+            const orphanHeading = Boolean(lastChild && (lastChild.tagName === 'H2' || lastChild.tagName === 'H3'));
+            const dts = [...bodyEl.querySelectorAll('.v7-album-record-item')];
+            const lastRecord = dts[dts.length - 1];
+            const orphanDt = Boolean(
+              lastChild &&
+              lastChild.tagName === 'DL' &&
+              lastRecord &&
+              lastRecord.querySelector('dt') &&
+              (!lastRecord.querySelector('dd') || !(lastRecord.querySelector('dd').textContent || '').trim())
+            );
+
+            // Check how many of the 3 intro links appear on this leaf
+            const hrefs = [...bodyEl.querySelectorAll('a.v7-album-ink-link')].map((a) => a.getAttribute('href') || '');
+            const introCount = hrefs.filter((h) =>
+              h.includes('Yuxin_Hou_Resume_EN.pdf') ||
+              h.includes('Hou_Yuxin_Resume_CN.pdf') ||
+              h === '/about/' ||
+              h === '/zh/about/'
+            ).length;
+
+            // Measure the unbreakable keep-together starter height at the top of THIS leaf (if it starts with h3, dt+first-line, or the 3-link intro ul)
+            const firstChild = bodyEl.firstElementChild;
+            let starterPx = 0;
+            if (firstChild) {
+              if (firstChild.tagName === 'H3') {
+                const second = firstChild.nextElementSibling;
+                let bot = firstChild.getBoundingClientRect().bottom;
+                if (second) {
+                  const firstItem = second.querySelector('.v7-album-record-item, li') || second;
+                  const dd = firstItem.querySelector?.('dd');
+                  if (dd) {
+                    const ddRect = dd.getBoundingClientRect();
+                    const ddLh = parseFloat(window.getComputedStyle(dd).lineHeight) || lhPx;
+                    bot = Math.min(ddRect.bottom, ddRect.top + ddLh + 2);
+                  } else {
+                    bot = Math.min(firstItem.getBoundingClientRect().bottom, firstItem.getBoundingClientRect().top + lhPx * 2.2);
+                  }
+                }
+                starterPx = Math.max(0, bot - firstChild.getBoundingClientRect().top) + 16;
+              } else if (firstChild.tagName === 'DL') {
+                const firstRec = firstChild.querySelector('.v7-album-record-item');
+                if (firstRec && firstRec.querySelector('dt')) {
+                  const dtTop = firstRec.getBoundingClientRect().top;
+                  const dd = firstRec.querySelector('dd');
+                  let bot = firstRec.getBoundingClientRect().bottom;
+                  if (dd) {
+                    const ddRect = dd.getBoundingClientRect();
+                    const ddLh = parseFloat(window.getComputedStyle(dd).lineHeight) || lhPx;
+                    bot = Math.min(ddRect.bottom, ddRect.top + ddLh + 2);
+                  }
+                  starterPx = Math.max(0, bot - dtTop) + 14;
+                }
+              } else if (firstChild.tagName === 'UL' && introCount === 3) {
+                starterPx = firstChild.getBoundingClientRect().height + 14;
+              }
+            }
+
+            return {
+              freePx,
+              lhPx,
+              freeLines: freePx / lhPx,
+              orphanHeading,
+              orphanDt,
+              introCount,
+              starterPx,
+            };
+          }, sel);
+        };
+
+        const collectedLeaves = [];
         for (let step = 0; step < 20; step++) {
           const isSingle = (await page.locator('#v7-alb-measure-body').count()) > 0;
           const hasNext = (await page.locator('#v7-alb-next').count()) > 0;
           if (isSingle) {
-            if (!hasNext) break;
-            const m = await measureContainerFreeLines(page, '#v7-alb-measure-body', '.v7-album-prose, dd');
-            assert.ok(
-              m && m.freeLines <= 2.08,
-              `Album ${langTag} ${sizeTag} page ${step + 1}: non-final page has ${m?.freeLines.toFixed(2)} free lines (> 2 allowed, freePx=${m?.freePx.toFixed(1)}, lh=${m?.lhPx.toFixed(1)})`
-            );
+            const m = await measureAlbumLeaf('#v7-alb-measure-body');
+            if (m) collectedLeaves.push({ label: `page ${step + 1}`, m });
           } else {
-            const rightHasContent = await page.evaluate(() => {
-              const rb = document.querySelector('#v7-alb-right-body');
-              return Boolean(rb && rb.children.length > 0);
-            });
-            if (rightHasContent) {
-              // Left leaf is definitely non-final whenever right leaf has content
-              const ml = await measureContainerFreeLines(page, '#v7-alb-left-body', '.v7-album-prose, dd');
-              assert.ok(
-                ml && ml.freeLines <= 2.08,
-                `Album ${langTag} ${sizeTag} spread ${step + 1} left leaf: non-final leaf has ${ml?.freeLines.toFixed(2)} free lines (> 2 allowed, freePx=${ml?.freePx.toFixed(1)}, lh=${ml?.lhPx.toFixed(1)})`
-              );
-            }
-            if (hasNext && rightHasContent) {
-              const mr = await measureContainerFreeLines(page, '#v7-alb-right-body', '.v7-album-prose, dd');
-              assert.ok(
-                mr && mr.freeLines <= 2.08,
-                `Album ${langTag} ${sizeTag} spread ${step + 1} right leaf: non-final leaf has ${mr?.freeLines.toFixed(2)} free lines (> 2 allowed, freePx=${mr?.freePx.toFixed(1)}, lh=${mr?.lhPx.toFixed(1)})`
-              );
-            }
-            if (!hasNext) break;
+            const ml = await measureAlbumLeaf('#v7-alb-left-body');
+            const mr = await measureAlbumLeaf('#v7-alb-right-body');
+            if (ml) collectedLeaves.push({ label: `spread ${step + 1} left leaf`, m: ml });
+            if (mr) collectedLeaves.push({ label: `spread ${step + 1} right leaf`, m: mr });
           }
+          if (!hasNext) break;
           await page.click('#v7-alb-next');
         }
+
+        let sawIntroGroup = false;
+        for (let idx = 0; idx < collectedLeaves.length; idx++) {
+          const { label, m } = collectedLeaves[idx];
+          assert.equal(m.orphanHeading, false, `Album ${langTag} ${sizeTag} ${label}: heading stood alone at the foot of the page`);
+          assert.equal(m.orphanDt, false, `Album ${langTag} ${sizeTag} ${label}: job/education title stood alone at the foot of the page without its first line`);
+          assert.ok(
+            m.introCount === 0 || m.introCount === 3,
+            `Album ${langTag} ${sizeTag} ${label}: the 3 intro links (CV EN, CV ZH, Full About) must stay together on 1 page (got ${m.introCount} on this leaf)`
+          );
+          if (m.introCount === 3) sawIntroGroup = true;
+
+          if (idx < collectedLeaves.length - 1) {
+            const nextStarterPx = collectedLeaves[idx + 1].m.starterPx || 0;
+            const maxAllowedFreePx = Math.max(2.08 * m.lhPx, nextStarterPx);
+            assert.ok(
+              m.freePx <= maxAllowedFreePx,
+              `Album ${langTag} ${sizeTag} ${label}: non-final leaf has ${m.freeLines.toFixed(2)} free lines (freePx=${m.freePx.toFixed(1)} > allowed=${maxAllowedFreePx.toFixed(1)}, nextStarterPx=${nextStarterPx.toFixed(1)})`
+            );
+          }
+        }
+        assert.equal(sawIntroGroup, true, `Album ${langTag} ${sizeTag}: missing the 3 intro links page`);
 
         // 4. READING NOTE: full-bleed window coverage (zero brown bars at 844x390 or any size) + <= 2 free lines on non-final pages
         await page.goto(`http://127.0.0.1:${port}${prefix}/#notes`, { waitUntil: 'networkidle' });

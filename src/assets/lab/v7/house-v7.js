@@ -826,12 +826,12 @@ async function initHouseV7() {
 
     if (mat === 'paper-drawer-ink') {
       const cardInnerW = ((plate.cardWidthPct || 0.0258) * dr.dw) / Math.max(0.85, Math.cos(angleRad));
-      const maxTextW = Math.max(12, cardInnerW * 0.84);
+      const maxTextW = Math.max(8, cardInnerW * 0.82);
       let fPx = clamp((isZh ? 8.6 : 9.2) * dr.scale, 6.6, 11.2);
       ctx.font = `700 ${fPx.toFixed(2)}px ${fontFamily}`;
       let measuredW = ctx.measureText(label).width;
-      if (measuredW > maxTextW) {
-        fPx = Math.max(4.4, fPx * (maxTextW / measuredW));
+      if (measuredW > maxTextW && measuredW > 0) {
+        fPx = fPx * (maxTextW / measuredW);
         ctx.font = `700 ${fPx.toFixed(2)}px ${fontFamily}`;
         measuredW = ctx.measureText(label).width;
       }
@@ -849,13 +849,13 @@ async function initHouseV7() {
     }
 
     if (mat === 'bookmark-ink') {
-      const cardInnerW = ((plate.cardWidthPct || 0.0315) * dr.dw) / Math.max(0.85, Math.cos(angleRad));
-      const maxTextW = Math.max(14, cardInnerW * 0.84);
-      let fPx = clamp((isZh ? 9.0 : 8.6) * dr.scale, 6.6, 11.0);
+      const cardInnerW = ((plate.cardWidthPct || 0.0192) * dr.dw) / Math.max(0.85, Math.cos(angleRad));
+      const maxTextW = Math.max(8, cardInnerW * 0.82);
+      let fPx = clamp((isZh ? 5.8 : 6.2) * dr.scale, 3.6, 7.2);
       ctx.font = `${isZh ? '' : 'italic '}700 ${fPx.toFixed(2)}px ${fontFamily}`;
       let measuredW = ctx.measureText(label).width;
-      if (measuredW > maxTextW) {
-        fPx = Math.max(4.4, fPx * (maxTextW / measuredW));
+      if (measuredW > maxTextW && measuredW > 0) {
+        fPx = fPx * (maxTextW / measuredW);
         ctx.font = `${isZh ? '' : 'italic '}700 ${fPx.toFixed(2)}px ${fontFamily}`;
         measuredW = ctx.measureText(label).width;
       }

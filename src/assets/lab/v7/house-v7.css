@@ -1452,15 +1452,13 @@
 }
 
 .v7-album-record-item dt {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px;
-  font: 700 14.5px/1.28 var(--lab-font-serif, Georgia, "Songti SC", serif);
+  display: block;
+  font: 700 14.5px/1.30 var(--lab-font-serif, Georgia, "Songti SC", serif);
   color: #23150c;
 }
 
 .v7-album-period {
+  margin-right: 6px;
   font: 700 12.2px/1 var(--lab-font-mono, ui-monospace, monospace);
   color: #7b2613;
 }

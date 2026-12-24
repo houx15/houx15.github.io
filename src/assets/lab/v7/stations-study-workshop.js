@@ -1364,18 +1364,35 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
           detailText: (en.detail?.[langKey] || '').trim(),
         });
       }
-      for (const lk of (sec.links || [])) {
-        const href = (isZh && lk.urlZh) ? lk.urlZh : lk.url;
+      const secLinks = sec.links || [];
+      if (sec.id === 'album-p2-intro-cv' && secLinks.length > 1) {
         stream.push({
-          kind: 'link',
-          html: `
-            <li>
-              <a class="v7-album-ink-link" href="${escapeHtml(href)}"${lk.external ? ' target="_blank" rel="noopener"' : ''}>
-                ${escapeHtml(lk.label[langKey])}
-              </a>
-            </li>
-          `,
+          kind: 'linkGroup',
+          itemsHtml: secLinks.map((lk) => {
+            const href = (isZh && lk.urlZh) ? lk.urlZh : lk.url;
+            return `
+              <li>
+                <a class="v7-album-ink-link" href="${escapeHtml(href)}"${lk.external ? ' target="_blank" rel="noopener"' : ''}>
+                  ${escapeHtml(lk.label[langKey])}
+                </a>
+              </li>
+            `;
+          }),
         });
+      } else {
+        for (const lk of secLinks) {
+          const href = (isZh && lk.urlZh) ? lk.urlZh : lk.url;
+          stream.push({
+            kind: 'link',
+            html: `
+              <li>
+                <a class="v7-album-ink-link" href="${escapeHtml(href)}"${lk.external ? ' target="_blank" rel="noopener"' : ''}>
+                  ${escapeHtml(lk.label[langKey])}
+                </a>
+              </li>
+            `,
+          });
+        }
       }
     });
     return stream;
@@ -1423,10 +1440,14 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
           i++;
         }
         parts.push(`<dl class="v7-album-records">${entryGroup.join('')}</dl>`);
-      } else if (b.kind === 'link') {
+      } else if (b.kind === 'link' || b.kind === 'linkGroup') {
         const linkGroup = [];
-        while (i < sliceBlocks.length && sliceBlocks[i].kind === 'link') {
-          linkGroup.push(sliceBlocks[i].html);
+        while (i < sliceBlocks.length && (sliceBlocks[i].kind === 'link' || sliceBlocks[i].kind === 'linkGroup')) {
+          if (sliceBlocks[i].kind === 'linkGroup') {
+            linkGroup.push(...sliceBlocks[i].itemsHtml);
+          } else {
+            linkGroup.push(sliceBlocks[i].html);
+          }
           i++;
         }
         parts.push(`<ul class="v7-album-links">${linkGroup.join('')}</ul>`);
@@ -1473,7 +1494,7 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
       }
       const freePx = Math.max(0, bodyRect.bottom - maxBot);
       const itemCount = measureBodyEl.querySelectorAll('p, .v7-album-record-item, li, figure').length;
-      const feather = (cur.length >= 2 || itemCount >= 2) && freePx > 24 && freePx < 130;
+      const feather = (cur.length >= 2 || itemCount >= 2) && freePx > 24 && freePx < 165;
       leaves.push({
         compactPortrait: Boolean(compactPortrait && isFirstLeaf),
         feather,
@@ -1525,11 +1546,18 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
           while (fe < tks.length && !joinSliceTrim(tks, 0, fe)) fe++;
           starter = { kind: 'para', text: joinSliceTrim(tks, 0, fe) || nxt.text.slice(0, 4) };
         } else if (nxt.kind === 'entry') {
+          let firstDetail = '';
+          if (nxt.detailText) {
+            const tks = tokenizeFlowTokens(nxt.detailText);
+            let fe = 1;
+            while (fe < tks.length && !joinSliceTrim(tks, 0, fe)) fe++;
+            firstDetail = joinSliceTrim(tks, 0, fe) || nxt.detailText.slice(0, 4);
+          }
           starter = {
             kind: 'entry',
             periodStr: nxt.periodStr,
             titleStr: nxt.titleStr,
-            detailText: '',
+            detailText: firstDetail,
           };
         }
         if (!fitsLeaf([...cur, item, starter], isFirstLeaf)) {
@@ -1581,20 +1609,13 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
             }
             continue;
           }
-          // If <dt> + 1 line of <dd> didn't fit, check if <dt> itself fits on cur so we don't leave 2-3 free lines
-          const dtOnly = { kind: 'entry', periodStr: item.periodStr, titleStr: item.titleStr, detailText: '' };
-          if (fitsLeaf([...cur, dtOnly], isFirstLeaf)) {
-            cur.push(dtOnly);
-            closeCurrentLeaf();
-            queue[0] = { kind: 'entryCont', detailText: item.detailText };
-            continue;
-          }
         }
+        // Never leave a job/education title (<dt>) standing alone at the foot of a non-empty page without its first line!
         if (cur.length > 0) {
           closeCurrentLeaf();
           continue;
         }
-        // Empty leaf where <dt> + 1 line of <dd> exceeded leaf height: put <dt> alone and flow detailText next
+        // Empty leaf fallback where <dt> + 1 line of <dd> exceeded leaf height
         if (item.detailText) {
           cur.push({ kind: 'entry', periodStr: item.periodStr, titleStr: item.titleStr, detailText: '' });
           closeCurrentLeaf();
