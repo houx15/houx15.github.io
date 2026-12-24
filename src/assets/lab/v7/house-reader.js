@@ -1,6 +1,6 @@
 // In-House Study Writing Desk Article Reader Controller
 // - Synchronizes UI chrome language (en / zh) with the House homepage (houx15_lab_lang)
-// - Controls the Evening Desk Lamp toggle (houx15-house-lamp + prefers-color-scheme)
+// - Controls the Evening Desk Lamp toggle (houx15-house-lamp; day unless visitor turned lamp down)
 // - Tracks current reading section in the margin Contents slip and closes mobile Contents on tap
 // - Connects Return-to-Desk navigation cleanly back to #desk?line=<slug> when coming from or entering the House
 
@@ -48,10 +48,7 @@ function resolveInitialLampState() {
   const qLamp = params.get('lamp');
   if (qLamp === '1' || qLamp === 'dark') return true;
   if (qLamp === '0' || qLamp === 'light') return false;
-  const saved = readStored(LAMP_STORAGE_KEY);
-  if (saved === 'dark') return true;
-  if (saved === 'light') return false;
-  return Boolean(window.matchMedia?.('(prefers-color-scheme: dark)').matches);
+  return readStored(LAMP_STORAGE_KEY) === 'dark';
 }
 
 function initHouseDeskReader() {
@@ -100,6 +97,15 @@ function initHouseDeskReader() {
   lampBtn?.addEventListener('click', () => {
     applyLamp(!isDarkLamp);
     writeStored(LAMP_STORAGE_KEY, isDarkLamp ? 'dark' : 'light');
+  });
+
+  window.addEventListener('pageshow', () => {
+    applyLamp(resolveInitialLampState());
+  });
+  window.addEventListener('storage', (e) => {
+    if (!e.key || e.key === LAMP_STORAGE_KEY) {
+      applyLamp(resolveInitialLampState());
+    }
   });
 
   // 2. UI Chrome Language (EN / 中) in-place switch

@@ -2007,3 +2007,93 @@ test('Part D: All site pages resolve through Table of Kinds with single-object c
 
   assert.deepEqual(errors, []);
 });
+
+test('Reading pages ignore system dark mode: dark system with nothing stored stays day (house -> page -> back)', async (t) => {
+  const http = await import('node:http');
+  const { chromium } = await import('playwright');
+  const siteDir = await getBuiltSiteDir();
+  const MIME = {
+    '.html': 'text/html; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.js': 'application/javascript; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.webp': 'image/webp',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.svg': 'image/svg+xml',
+    '.woff2': 'font/woff2',
+  };
+  const srv = http.createServer(async (req, res) => {
+    try {
+      const u = new URL(req.url, 'http://127.0.0.1');
+      let rel = decodeURIComponent(u.pathname);
+      if (rel.endsWith('/')) rel += 'index.html';
+      const fp = path.resolve(siteDir, '.' + rel);
+      if (!fp.startsWith(siteDir)) { res.writeHead(403).end(); return; }
+      const buf = await fs.readFile(fp);
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(fp)] || 'application/octet-stream' }).end(buf);
+    } catch {
+      res.writeHead(404).end('Not found');
+    }
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const port = srv.address().port;
+  t.after(() => srv.close());
+
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+
+  const ctx = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    colorScheme: 'dark',
+    reducedMotion: 'reduce',
+  });
+  t.after(() => ctx.close());
+
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
+  await page.waitForSelector('#v7-hotspot-layer [data-hotspot-id="study-desk-articles"]');
+  assert.equal(await page.evaluate(() => window.matchMedia('(prefers-color-scheme: dark)').matches), true);
+  assert.equal(await page.evaluate(() => localStorage.getItem('houx15-house-lamp')), null);
+  assert.equal(await page.locator('#house-lamp-btn').count(), 0, 'House has no lamp button; house is always day');
+  assert.equal(await page.getAttribute('html', 'data-house-lamp'), null, 'House sets no dark lamp state');
+
+  // Open Writing Desk stack -> select first article -> open full article page
+  await page.click('[data-hotspot-id="study-desk-articles"]');
+  await page.waitForSelector('.v7-toc-line-btn');
+  await page.locator('.v7-toc-line-btn').first().click();
+  await page.waitForSelector('.v7-excerpt-full-link');
+  await Promise.all([
+    page.waitForURL((u) => u.pathname !== '/'),
+    page.click('.v7-excerpt-full-link'),
+  ]);
+  await page.waitForSelector('#house-lamp-btn');
+  assert.equal(await page.getAttribute('html', 'data-house-lamp'), 'light', 'Reading page opened on dark system with nothing stored must open by day');
+  assert.equal(await page.getAttribute('#house-lamp-btn', 'aria-pressed'), 'false');
+
+  // Return to the house via the back medallion -> day everywhere
+  await Promise.all([
+    page.waitForURL((u) => u.pathname === '/'),
+    page.click('#house-back-desk'),
+  ]);
+  await page.waitForSelector('.v7-toc-line-btn');
+  assert.equal(await page.getAttribute('html', 'data-house-lamp'), null, 'House remains day on return');
+
+  // Turning the lamp down on a reading page persists across reading pages while leaving the house in day
+  await page.locator('.v7-toc-line-btn').first().click();
+  await page.waitForSelector('.v7-excerpt-full-link');
+  await Promise.all([
+    page.waitForURL((u) => u.pathname !== '/'),
+    page.click('.v7-excerpt-full-link'),
+  ]);
+  await page.waitForSelector('#house-lamp-btn');
+  await page.click('#house-lamp-btn');
+  assert.equal(await page.getAttribute('html', 'data-house-lamp'), 'dark');
+  await page.goto(`http://127.0.0.1:${port}/about/`, { waitUntil: 'networkidle' });
+  assert.equal(await page.getAttribute('html', 'data-house-lamp'), 'dark', 'Stored dark lamp applies on reading pages');
+
+  assert.deepEqual(errors, []);
+});
