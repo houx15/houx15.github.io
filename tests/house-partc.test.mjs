@@ -522,15 +522,25 @@ test(
           };
         });
         for (const pm of studyPlates.plates) {
+          assert.equal(pm.mat, 'brass', `Study plate "${pm.label}" (${langTag} ${sizeTag}) must use the uniform small brass plate`);
           assert.ok(
             pm.textW <= pm.plateInnerW * 0.90,
             `Study plate "${pm.label}" (${langTag} ${sizeTag}) overflows/touches painted plate: textW=${pm.textW.toFixed(1)} vs innerW=${pm.plateInnerW.toFixed(1)}`
           );
           if (pm.label === 'Articles' || pm.label === '文章') {
+            const halfW = (pm.outerW || pm.plateInnerW) * 0.5;
             const screenCx = studyPlates.canvasLeft + pm.cx;
             assert.ok(
-              screenCx - pm.plateInnerW * 0.5 >= 0 && screenCx + pm.plateInnerW * 0.5 <= studyPlates.vw,
+              screenCx - halfW >= 0 && screenCx + halfW <= studyPlates.vw,
               `Study primary plate "${pm.label}" (${langTag} ${sizeTag}) cut off at viewport edge: screenCx=${screenCx.toFixed(1)}, vw=${studyPlates.vw}`
+            );
+          }
+          if ((pm.label === 'About Me' || pm.label === '关于我') && width === 390 && height === 664) {
+            const halfW = (pm.outerW || pm.plateInnerW) * 0.5;
+            const screenCx = studyPlates.canvasLeft + pm.cx;
+            assert.ok(
+              screenCx - halfW >= 0 && screenCx + halfW <= studyPlates.vw,
+              `Study plate "${pm.label}" (${langTag} 390x664) cut off at right edge: [${(screenCx - halfW).toFixed(1)}..${(screenCx + halfW).toFixed(1)}] vs ${studyPlates.vw}`
             );
           }
         }
@@ -549,7 +559,7 @@ test(
           );
         }
 
-        // B. Papers brass drawer frames ("Published", "Working") and all 5 folder tabs ("US–China AI", etc.) inside painted plates
+        // B. Papers brass drawer frames ("Published", "Working") and all 5 folder tabs ("Governance", etc.) inside painted plates/ears
         for (const drawerRoute of ['#papers/published/trust-imputation', '#papers/working/opinion-structures']) {
           await page.goto(`http://127.0.0.1:${port}${prefix}/${drawerRoute}`, { waitUntil: 'networkidle' });
           await page.waitForSelector('#v7-drawer-pub-btn');
@@ -564,45 +574,71 @@ test(
             const frame = document.querySelector('.v7-art-lock-frame, .v7-square-lock-frame, .v7-portrait-lock-frame').getBoundingClientRect();
             const pubEl = document.querySelector('#v7-drawer-pub-btn .v7-drawer-card-ink');
             const workEl = document.querySelector('#v7-drawer-work-btn .v7-drawer-card-ink');
+            const pubCs = getComputedStyle(pubEl);
+            const workCs = getComputedStyle(workEl);
             const pubInk = pubEl.getBoundingClientRect();
             const workInk = workEl.getBoundingClientRect();
-            const drawerFrontFrac = mode === 'portrait' ? 0.68 : mode === 'square' ? 0.50 : 0.36;
+            const cardWidths = {
+              desktop: { published: [0.0595, 0.0461], working: [0.0536, 0.0595] },
+              square: { published: [0.0822, 0.0613], working: [0.0741, 0.0810] },
+              portrait: { published: [0.1190, 0.0880], working: [0.1085, 0.1190] },
+            }[mode][drawer];
             const tabs = [...document.querySelectorAll('.v7-painted-folder-tab')].map((btn) => {
               const ink = btn.querySelector('.v7-painted-folder-ink');
               const r = ink.getBoundingClientRect();
               const earW = Number(btn.dataset.earW) || 0.09;
+              const yT = Number(btn.dataset.earYt) || 0;
+              const yB = Number(btn.dataset.earYb) || 100;
+              const xL = Number(btn.dataset.earXl) || 0;
+              const earTopPx = frame.top + (yT / 100) * frame.height;
+              const earBotPx = frame.top + (yB / 100) * frame.height;
+              const earLeftPx = frame.left + (xL / 100) * frame.width;
+              const earRightPx = earLeftPx + frame.width * earW;
               return {
                 text: ink.textContent.trim(),
                 inkW: r.width,
+                inkH: r.height,
                 earPx: frame.width * earW,
                 fs: parseFloat(getComputedStyle(ink).fontSize),
+                topMargin: r.top - earTopPx,
+                botMargin: earBotPx - r.bottom,
+                leftMargin: r.left - earLeftPx,
+                rightMargin: earRightPx - r.right,
               };
             });
             return {
               pubText: pubEl.textContent.trim(),
               pubW: pubInk.width,
-              pubFs: parseFloat(getComputedStyle(pubEl).fontSize),
-              pubClipped: pubEl.scrollWidth > pubEl.clientWidth + 1,
+              pubFs: parseFloat(pubCs.fontSize),
+              pubHasBox: pubCs.backgroundImage !== 'none' || (pubCs.backgroundColor !== 'rgba(0, 0, 0, 0)' && pubCs.backgroundColor !== 'transparent'),
+              pubMax: frame.width * cardWidths[0],
               workText: workEl.textContent.trim(),
               workW: workInk.width,
-              workFs: parseFloat(getComputedStyle(workEl).fontSize),
-              workClipped: workEl.scrollWidth > workEl.clientWidth + 1,
-              maxCardPx: frame.width * drawerFrontFrac * 0.45,
+              workFs: parseFloat(workCs.fontSize),
+              workHasBox: workCs.backgroundImage !== 'none' || (workCs.backgroundColor !== 'rgba(0, 0, 0, 0)' && workCs.backgroundColor !== 'transparent'),
+              workMax: frame.width * cardWidths[1],
               tabs,
             };
           });
+          assert.equal(plateFit.pubHasBox, false, `Papers "${plateFit.pubText}" must not draw a white box over the brass frame`);
+          assert.equal(plateFit.workHasBox, false, `Papers "${plateFit.workText}" must not draw a white box over the brass frame`);
           assert.ok(
-            plateFit.pubFs >= 10.95 && !plateFit.pubClipped && plateFit.pubW <= plateFit.maxCardPx,
-            `Papers "${plateFit.pubText}" (${drawerRoute} ${langTag} ${sizeTag}) card invalid: fs=${plateFit.pubFs}px, w=${plateFit.pubW.toFixed(1)}px vs max=${plateFit.maxCardPx.toFixed(1)}px`
+            plateFit.pubFs >= 7.5 && plateFit.pubW <= plateFit.pubMax * 0.86,
+            `Papers "${plateFit.pubText}" (${drawerRoute} ${langTag} ${sizeTag}) must stay inside brass frame with painted paper visible around it: fs=${plateFit.pubFs}px, w=${plateFit.pubW.toFixed(1)}px vs framePaper=${plateFit.pubMax.toFixed(1)}px`
           );
           assert.ok(
-            plateFit.workFs >= 10.95 && !plateFit.workClipped && plateFit.workW <= plateFit.maxCardPx,
-            `Papers "${plateFit.workText}" (${drawerRoute} ${langTag} ${sizeTag}) card invalid: fs=${plateFit.workFs}px, w=${plateFit.workW.toFixed(1)}px vs max=${plateFit.maxCardPx.toFixed(1)}px`
+            plateFit.workFs >= 7.5 && plateFit.workW <= plateFit.workMax * 0.86,
+            `Papers "${plateFit.workText}" (${drawerRoute} ${langTag} ${sizeTag}) must stay inside brass frame with painted paper visible around it: fs=${plateFit.workFs}px, w=${plateFit.workW.toFixed(1)}px vs framePaper=${plateFit.workMax.toFixed(1)}px`
           );
           for (const tb of plateFit.tabs) {
             assert.ok(
-              tb.fs >= 10.95 && tb.inkW <= tb.earPx * 0.96,
-              `Papers folder tab "${tb.text}" (${drawerRoute} ${langTag} ${sizeTag}) invalid: fs=${tb.fs}px, ${tb.inkW.toFixed(1)}px vs ${tb.earPx.toFixed(1)}px`
+              tb.fs >= 9.0 &&
+              tb.inkW <= tb.earPx * 0.94 &&
+              tb.topMargin >= 0.4 &&
+              tb.botMargin >= 0.4 &&
+              tb.leftMargin >= 0.5 &&
+              tb.rightMargin >= 0.5,
+              `Papers folder tab "${tb.text}" (${drawerRoute} ${langTag} ${sizeTag}) touched/crossed its tab outline: fs=${tb.fs}px, w=${tb.inkW.toFixed(1)}/${tb.earPx.toFixed(1)}px, margins=[T:${tb.topMargin.toFixed(1)}, B:${tb.botMargin.toFixed(1)}, L:${tb.leftMargin.toFixed(1)}, R:${tb.rightMargin.toFixed(1)}]`
             );
           }
         }

@@ -563,6 +563,43 @@ async function initHouseV7() {
     }
   }
 
+  function computeInitialLeftFrac(vpW, trackW, scrollable) {
+    if (!scrollable || trackW <= vpW + 2) return 0;
+    const visFrac = vpW / trackW;
+
+    // Wide windows (visFrac >= 0.80, e.g. 1440x900, 1180x820):
+    // both doors show wide wooden panel spans beside their handles so both door plates sit whole!
+    if (visFrac >= 0.80) {
+      const frac = state.mode === 'room' && (state.room === 'study' || state.room === 'studio')
+        ? 0.54
+        : 0.50;
+      return clamp((1 - visFrac) * frac, 0, 1 - visFrac);
+    }
+
+    let leftFrac = (1 - visFrac) * 0.5;
+    if (state.mode === 'floorplan') {
+      leftFrac = visFrac >= 0.42 ? 0.13 : 0.152;
+    } else if (visFrac >= 0.42) {
+      // Sideways tablet & half-screen windows (e.g. 1024x768, 960x990, 768x1024):
+      // frame main room objects + whole right door & panel sign (never splitting both doors across handles!).
+      if (state.room === 'study') leftFrac = 0.940 - visFrac;
+      else if (state.room === 'workshop') leftFrac = 0.945 - visFrac;
+      else if (state.room === 'studio') leftFrac = 0.942 - visFrac;
+    } else {
+      // B2 Portrait phones (390x844, 390x664, 360x740, 360x640):
+      // Main object & its nameplate stand whole (a little right of the middle), while the adjacent object
+      // on the left (Study: oak filing cabinet; Workshop: end of workbench; Studio: plant / canvases) is cut by the left edge!
+      if (state.room === 'study') {
+        leftFrac = clamp(0.465, 0, 1 - visFrac);
+      } else if (state.room === 'workshop') {
+        leftFrac = clamp(0.574 - 0.58 * visFrac, 0, 1 - visFrac);
+      } else if (state.room === 'studio') {
+        leftFrac = clamp(0.584 - 0.58 * visFrac, 0, 1 - visFrac);
+      }
+    }
+    return clamp(leftFrac, 0, 1 - visFrac);
+  }
+
   function applyDefaultScrollForCurrentView(vpW, trackW, scrollable) {
     if (!scrollViewport || scrollViewport === stageEl) return;
     if (!scrollable || trackW <= vpW + 2) {
@@ -570,38 +607,7 @@ async function initHouseV7() {
       return;
     }
     const maxScroll = Math.max(0, trackW - vpW);
-    const visFrac = vpW / trackW;
-
-    // Wide or tablet-landscape windows (visFrac >= 0.70, e.g. 1440x900, 1180x820, 1024x768):
-    // align so BOTH left and right doors and their entire plaques are visible simultaneously!
-    if (visFrac >= 0.70) {
-      const frac = state.mode === 'room' && state.room === 'study'
-        ? 0.562
-        : (state.mode === 'room' && state.room === 'studio' ? 0.48 : 0.50);
-      scrollViewport.scrollLeft = Math.round(maxScroll * frac);
-      return;
-    }
-
-    let leftFrac = (1 - visFrac) * 0.5;
-    if (state.mode === 'floorplan') {
-      leftFrac = visFrac >= 0.42 ? 0.13 : 0.152;
-    } else if (visFrac >= 0.42) {
-      // Squarish / half-screen windows (e.g. 960x990, 768x1024): frame main objects + entire right door & sign!
-      if (state.room === 'study') leftFrac = 0.935 - visFrac;
-      else if (state.room === 'workshop') leftFrac = 0.945 - visFrac;
-      else if (state.room === 'studio') leftFrac = 0.945 - visFrac;
-    } else {
-      // B2 Portrait phones (390x844, 390x664, 360x740, 360x640):
-      // Main object & its nameplate stand whole (a little right of the middle), while the adjacent object
-      // on the left (Study: oak filing cabinet; Workshop: end of workbench; Studio: plant / canvases) is cut by the left edge!
-      if (state.room === 'study') {
-        leftFrac = clamp(0.456, 0, 1 - visFrac);
-      } else if (state.room === 'workshop') {
-        leftFrac = clamp(0.574 - 0.58 * visFrac, 0, 1 - visFrac);
-      } else if (state.room === 'studio') {
-        leftFrac = clamp(0.584 - 0.58 * visFrac, 0, 1 - visFrac);
-      }
-    }
+    const leftFrac = computeInitialLeftFrac(vpW, trackW, scrollable);
     scrollViewport.scrollLeft = Math.round(clamp(leftFrac * trackW, 0, maxScroll));
   }
 
@@ -920,85 +926,85 @@ async function initHouseV7() {
     g.closePath();
   }
 
-  function drawSinglePhysicalPlate(plate, dr, isZh) {
+  function drawSinglePhysicalPlate(plate, dr, isZh, visRange = null) {
     if (!plate?.text) return;
     const label = (plate.text[isZh ? 'zh' : 'en'] || '').trim();
     if (!label) return;
 
-    const px = dr.dx + plate.x * dr.dw;
-    const py = dr.dy + plate.y * dr.dh;
+    const { vpW } = getViewportSize();
     const angleRad = ((plate.angle || 0) * Math.PI) / 180;
     const mat = plate.material || 'brass';
     const seed = hashSeed(`${plate.text.en}:${mat}`);
     const fontFamily = '"Newsreader", Georgia, "Songti SC", "STSong", serif';
+    const sx = typeof plate.scaleX === 'number' && plate.scaleX > 0 ? plate.scaleX : 1;
 
-    ctx.save();
-    ctx.translate(px, py);
-    if (typeof plate.skewY === 'number' && plate.skewY !== 0) {
-      ctx.transform(1, plate.skewY, 0, 1, 0, 0);
-    } else if (angleRad) {
-      ctx.rotate(angleRad);
-    }
-
-    if (mat === 'paper-drawer-ink' || mat === 'bookmark-ink') {
-      const fPx = clamp(11.4 * dr.scale, 11.2, 18.5);
-      ctx.font = `${!isZh && mat === 'bookmark-ink' ? 'italic ' : ''}700 ${fPx.toFixed(2)}px ${fontFamily}`;
-      const measuredW = ctx.measureText(label).width;
-      const w = Math.max(46, Math.ceil(measuredW / 0.80));
-      const h = Math.round(fPx + 6.5);
-      const x0 = -w * 0.5;
-      const y0 = -h * 0.5;
-
-      ctx.save();
-      ctx.fillStyle = 'rgba(28, 16, 6, 0.24)';
-      traceOrganicPlatePath(ctx, x0 + 0.9, y0 + 1.5, w, h, 2.0, seed);
-      ctx.fill();
-      ctx.restore();
-
-      ctx.save();
-      traceOrganicPlatePath(ctx, x0, y0, w, h, 1.8, seed);
-      ctx.clip();
-      const pg = ctx.createLinearGradient(x0, y0, x0 + w * 0.7, y0 + h);
-      pg.addColorStop(0, '#f7ecd4');
-      pg.addColorStop(0.6, '#ead7b2');
-      pg.addColorStop(1, '#dac194');
-      ctx.fillStyle = pg;
-      ctx.fillRect(x0 - 2, y0 - 2, w + 4, h + 4);
-      ctx.restore();
-
-      ctx.lineWidth = mat === 'paper-drawer-ink' ? 1.25 : 1.05;
-      ctx.strokeStyle = mat === 'paper-drawer-ink' ? '#5b3c1b' : '#4a3019';
-      traceOrganicPlatePath(ctx, x0, y0, w, h, 1.8, seed);
-      ctx.stroke();
-
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = 'rgba(255, 250, 238, 0.45)';
-      ctx.fillText(label, 0.4, 0.8);
-      ctx.fillStyle = '#28180c';
-      ctx.fillText(label, 0, 0.3);
-      if (Array.isArray(window.__v7PlateMetrics)) {
-        window.__v7PlateMetrics.push({ label, mat, fontPx: fPx, textW: measuredW, plateInnerW: w - 4, cx: px, cy: py });
-      }
-      ctx.restore();
-      return;
-    }
-
+    // Keep room brass plates delicate and identical to 5635aee (11.2-13.6px) across phones, tablets,
+    // half-screens, and 1440x900, while scaling up naturally on 1920/2560 large screens (C2).
+    const isCompact = Boolean(plate.compact);
+    const wideScale = Math.min(dr.scale, Math.max(1.14, (vpW / IMG_W) * 1.07));
+    const minPlateFont = dr.scale < 0.78 ? 10.0 : 11.2;
+    const rawPlateFont = isCompact ? (10.7 * wideScale) : (11.4 * wideScale);
     const baseFontPx = mat === 'wall-plaque'
       ? clamp(12.2 * dr.scale, 11.8, 22.0)
-      : clamp(11.8 * dr.scale, 11.4, 20.5);
+      : clamp(rawPlateFont, minPlateFont, isCompact ? 17.6 : 18.8);
 
+    ctx.save();
     ctx.font = `700 ${baseFontPx.toFixed(1)}px ${fontFamily}`;
     const textW = ctx.measureText(label).width;
-    const screwOff = mat === 'wall-plaque' ? 5.8 : 5.2;
-    const screwReserve = (screwOff + 1.8) * 2;
-    const minOuterW = mat === 'wall-plaque' ? 58 : 54;
-    const w = Math.max(minOuterW, textW + (mat === 'wall-plaque' ? 27 : 26), Math.ceil(textW / 0.84 + screwReserve));
+    const screwOff = mat === 'wall-plaque' ? 5.8 : (isCompact ? 3.3 : 5.0);
+    const screwReserve = (screwOff + 1.4) * 2;
+    const minOuterW = mat === 'wall-plaque' ? 58 : (isCompact ? 42 : 52);
+    const padAdd = mat === 'wall-plaque' ? 27 : (isCompact ? 12.5 : 23);
+    const w = Math.max(minOuterW, textW + padAdd, Math.ceil(textW / 0.88 + screwReserve));
+    // Only scale plates down slightly on ultra-short sideways phone viewports (dr.scale < 0.78, e.g. 844x390)
+    const fitScale = (mat !== 'wall-plaque' && dr.scale < 0.78) ? clamp(dr.scale / 0.78, 0.85, 1) : 1;
+    const effSx = sx * fitScale;
+    const effSy = fitScale;
+    const outerScreenW = w * effSx;
+
+    let effX = plate.x;
+    if (Array.isArray(plate.panelSpan) && visRange && dr.dw > 0) {
+      const [p0, p1] = plate.panelSpan;
+      const [visL, visR] = visRange;
+      const halfFrac = (outerScreenW * 0.5 + 3) / dr.dw;
+      const visPanelL = Math.max(p0, visL);
+      const visPanelR = Math.min(p1, visR);
+      if (
+        (effX - halfFrac < visL || effX + halfFrac > visR) &&
+        visPanelR - visPanelL >= halfFrac * 2
+      ) {
+        effX = clamp((visPanelL + visPanelR) * 0.5, visPanelL + halfFrac, visPanelR - halfFrac);
+      }
+    }
+
+    const px = dr.dx + effX * dr.dw;
+    const py = dr.dy + plate.y * dr.dh;
+
+    if (typeof plate.skewY === 'number' && plate.skewY !== 0) {
+      ctx.translate(px, py);
+      ctx.transform(effSx, plate.skewY * effSx, 0, effSy, 0, 0);
+    } else {
+      ctx.translate(px, py);
+      if (effSx !== 1 || effSy !== 1) ctx.scale(effSx, effSy);
+      if (angleRad) ctx.rotate(angleRad);
+    }
+
     if (Array.isArray(window.__v7PlateMetrics)) {
       const innerClearW = w - screwReserve;
-      window.__v7PlateMetrics.push({ label, mat, fontPx: baseFontPx, textW, plateInnerW: innerClearW, cx: px, cy: py });
+      window.__v7PlateMetrics.push({
+        label,
+        mat,
+        fontPx: baseFontPx * fitScale,
+        baseFontPx,
+        fitScale,
+        textW,
+        plateInnerW: innerClearW,
+        outerW: outerScreenW,
+        cx: px,
+        cy: py,
+      });
     }
-    const h = Math.round(baseFontPx + (mat === 'wall-plaque' ? 9 : 8.5));
+    const h = Math.round(baseFontPx + (mat === 'wall-plaque' ? 9 : (isCompact ? 6.8 : 8.0)));
     const x0 = -w * 0.5;
     const y0 = -h * 0.5;
 
@@ -1129,21 +1135,27 @@ async function initHouseV7() {
     if (isFloorplan) {
       for (const r of data.rooms) {
         if (r.floorplanPlate) {
-          drawSinglePhysicalPlate(r.floorplanPlate, dr, isZh);
+          drawSinglePhysicalPlate(r.floorplanPlate, dr, isZh, null);
         }
       }
       return;
     }
 
+    const { vpW, vpH } = getViewportSize();
+    const { scrollable, trackW } = computeTrackLayout(vpW, vpH);
+    const visFrac = trackW > 0 ? Math.min(1, vpW / trackW) : 1;
+    const initL = computeInitialLeftFrac(vpW, trackW, scrollable);
+    const visRange = [initL, Math.min(1, initL + visFrac)];
+
     const room = roomsById.get(state.room);
     if (!room) return;
     const roomStations = data.stations.filter((s) => s.room === state.room);
     for (const s of roomStations) {
-      if (s.plate) drawSinglePhysicalPlate(s.plate, dr, isZh);
+      if (s.plate) drawSinglePhysicalPlate(s.plate, dr, isZh, visRange);
     }
     for (const d of room.doors) {
       if (d.plate && (!state.doorSwing || state.doorSwing.door.id !== d.id)) {
-        drawSinglePhysicalPlate(d.plate, dr, isZh);
+        drawSinglePhysicalPlate(d.plate, dr, isZh, visRange);
       }
     }
   }

@@ -276,38 +276,50 @@ test(
     }
 
     // -------------------------------------------------------------------------
-    // 3. C3 (1024x768 sideways tablet: all door signs whole in all 3 rooms + zero brown bars in Papers)
+    // 3. C3 (1024x768 sideways tablet: zero half-cut door signs; right door sign whole at rest, left door sign whole on scroll, never on handles; full-bleed Papers)
     // -------------------------------------------------------------------------
     {
       const ctx = await browser.newContext({ viewport: { width: 1024, height: 768 } });
       try {
         const page = await ctx.newPage();
-        for (const [roomHash, expectedDoorSigns] of [
-          ['#study', ['Studio', 'Workshop']],
-          ['#workshop', ['Study', 'Sport']],
-          ['#studio', ['Study', 'Places']],
+        for (const [roomHash, rightSign, leftSign] of [
+          ['#study', 'Workshop', 'Studio'],
+          ['#workshop', 'Sport', 'Study'],
+          ['#studio', 'Places', 'Study'],
         ]) {
           await page.goto(`http://127.0.0.1:${port}/${roomHash}`, { waitUntil: 'networkidle' });
           await page.waitForFunction(
-            (expected) => expected.every((lbl) => (window.__v7PlateMetrics || []).some((p) => p.label === lbl)),
-            expectedDoorSigns
+            (expected) => (window.__v7PlateMetrics || []).some((p) => p.label === expected),
+            rightSign
           );
-          const signs = await page.evaluate(() => {
+          const checkDoorSigns = () => page.evaluate(() => {
             const canvasLeft = document.getElementById('v7-canvas').getBoundingClientRect().left;
-            return (window.__v7PlateMetrics || []).map((p) => ({
-              label: p.label,
-              left: canvasLeft + p.cx - (p.plateInnerW * 0.5 + 7),
-              right: canvasLeft + p.cx + (p.plateInnerW * 0.5 + 7),
-            }));
+            return (window.__v7PlateMetrics || []).map((p) => {
+              const halfW = (p.outerW || (p.plateInnerW + 13)) * 0.5;
+              return {
+                label: p.label,
+                mat: p.mat,
+                left: canvasLeft + p.cx - halfW,
+                right: canvasLeft + p.cx + halfW,
+              };
+            });
           });
-          for (const doorLabel of expectedDoorSigns) {
-            const found = signs.find((s) => s.label === doorLabel);
-            assert.ok(found, `1024x768 ${roomHash}: missing plate "${doorLabel}"`);
-            assert.ok(
-              found.left >= 0 && found.right <= 1024,
-              `1024x768 ${roomHash}: door sign "${doorLabel}" cut off at edge ([${found.left.toFixed(1)}..${found.right.toFixed(1)}] vs 1024)`
-            );
+          const restSigns = await checkDoorSigns();
+          for (const s of restSigns) {
+            assert.equal(s.mat, 'brass', `1024x768 ${roomHash}: "${s.label}" must be uniform brass plate`);
+            const partiallyCut = (s.left < 0 && s.right > 0) || (s.left < 1024 && s.right > 1024);
+            assert.equal(partiallyCut, false, `1024x768 ${roomHash}: sign "${s.label}" is cut at screen edge ([${s.left.toFixed(1)}..${s.right.toFixed(1)}])`);
           }
+          const foundRight = restSigns.find((s) => s.label === rightSign);
+          assert.ok(foundRight && foundRight.left >= 4 && foundRight.right <= 1020, `1024x768 ${roomHash}: right door sign "${rightSign}" must be whole on screen`);
+
+          // Scroll left to 0 and verify left door sign is whole in its door panel
+          await page.evaluate(() => {
+            document.getElementById('v7-scroll-viewport').scrollLeft = 0;
+          });
+          const leftSigns = await checkDoorSigns();
+          const foundLeft = leftSigns.find((s) => s.label === leftSign);
+          assert.ok(foundLeft && foundLeft.left >= 4 && foundLeft.right <= 1020, `1024x768 ${roomHash}: left door sign "${leftSign}" must be whole when scrolled left`);
         }
 
         await page.goto(`http://127.0.0.1:${port}/#papers/published/trust-imputation`, { waitUntil: 'networkidle' });
@@ -342,7 +354,11 @@ test(
 
         await page.goto(`http://127.0.0.1:${port}/#study`, { waitUntil: 'networkidle' });
         await page.waitForFunction(() => (window.__v7PlateMetrics || []).length >= 4);
-        const plateFonts = await page.evaluate(() => (window.__v7PlateMetrics || []).map((p) => ({ label: p.label, fontPx: p.fontPx })));
+        const plateFonts = await page.evaluate(() => (window.__v7PlateMetrics || []).map((p) => ({
+          label: p.label,
+          fontPx: p.fontPx,
+          baseFontPx: p.baseFontPx || p.fontPx,
+        })));
         for (const pf of plateFonts) {
           assert.ok(pf.fontPx >= 11, `${key} Study plate "${pf.label}" font ${pf.fontPx}px < 11px`);
         }
@@ -366,7 +382,14 @@ test(
               const r = el.getBoundingClientRect();
               if (r.width < 1 || r.height < 1) continue;
               const fs = parseFloat(cs.fontSize);
-              if (fs < 10.95) {
+              // Drawer brass-frame labels (.v7-drawer-card-ink) and folder-ear labels (.v7-painted-folder-ink)
+              // stay pure ink inside their painted holders on small screens (~8-10px); everything else >= 11px.
+              const minAllowed = el.classList.contains('v7-drawer-card-ink')
+                ? 7.5
+                : el.classList.contains('v7-painted-folder-ink')
+                  ? 9.0
+                  : 10.95;
+              if (fs < minAllowed) {
                 tooSmall.push(`${el.className || el.tagName} ("${n.nodeValue.trim().slice(0, 20)}"): ${fs.toFixed(2)}px`);
               }
             }
@@ -393,6 +416,37 @@ test(
     assert.ok(fontMetricsBySize['2560x1300'].studyPlate >= fontMetricsBySize['1440x900'].studyPlate + 4.0, 'C2: Study room plates must grow with painting at 2560x1300');
     assert.ok(fontMetricsBySize['2560x1300'].tocLine >= fontMetricsBySize['1440x900'].tocLine + 3.0, 'C2: Articles TOC text must grow with painting at 2560x1300');
     assert.ok(fontMetricsBySize['2560x1300'].albumProse >= fontMetricsBySize['1440x900'].albumProse + 3.0, 'C2: Album prose must grow with painting at 2560x1300');
+
+    // Verify Album contact page displays email only once (as mailto: link, never duplicated as plain text)
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      try {
+        const page = await ctx.newPage();
+        for (const prefix of ['', '/zh']) {
+          await page.goto(`http://127.0.0.1:${port}${prefix}/#album`, { waitUntil: 'networkidle' });
+          await page.waitForSelector('.v7-album-leaf-body');
+          let emailHits = 0;
+          let mailtoHits = 0;
+          for (let step = 0; step < 15; step++) {
+            const counts = await page.evaluate(() => {
+              const mount = document.getElementById('v7-closeup-mount');
+              const txt = mount?.innerText || '';
+              const matches = txt.match(/houyx15@gmail\.com/g) || [];
+              const mailtos = mount ? mount.querySelectorAll('a[href="mailto:houyx15@gmail.com"]').length : 0;
+              return { textMatches: matches.length, mailtos };
+            });
+            emailHits += counts.textMatches;
+            mailtoHits += counts.mailtos;
+            if (!(await page.locator('#v7-alb-next').count())) break;
+            await page.click('#v7-alb-next');
+          }
+          assert.equal(emailHits, 1, `Album (${prefix || '/'}) must show email address only once (got ${emailHits})`);
+          assert.equal(mailtoHits, 1, `Album (${prefix || '/'}) must render email as one mailto: link (got ${mailtoHits})`);
+        }
+      } finally {
+        await ctx.close();
+      }
+    }
 
     // -------------------------------------------------------------------------
     // 5. C5 (Beijing postcard paginated compactly without covering the globe)

@@ -429,95 +429,101 @@ const PAPERS_COORDS = {
     published: {
       pubFrame: 'left:25.07%;top:53.64%;',
       pubCardW: 0.0595,
+      pubCardH: 0.0410,
       workFrame: 'left:25.15%;top:77.78%;',
-      workCardW: 0.0446,
+      workCardW: 0.0461,
+      workCardH: 0.0265,
       folderPager: 'left:40.2%;top:39.8%;',
-      earWidths: [0.105, 0.096, 0.091, 0.090, 0.082],
       tabs: [
-        'left:8.5%;top:40.8%;width:10.6%;min-height:44px;align-items:flex-start;padding-top:3px;',
-        'left:9.6%;bottom:59.4%;width:9.8%;min-height:44px;align-items:flex-end;padding-bottom:3px;',
-        'left:20.1%;top:34.9%;transform:translateY(-50%);width:9.6%;min-height:44px;align-items:center;',
-        'left:30.2%;top:31.8%;width:9.0%;min-height:44px;align-items:flex-start;padding-top:1px;',
-        'left:30.1%;bottom:68.7%;width:8.3%;min-height:44px;align-items:flex-end;padding-bottom:1px;',
+        { xL: 8.80, w: 10.20, yT: 40.65, yB: 43.10, anchor: 'top' },
+        { xL: 9.80, w: 9.60, yT: 37.20, yB: 39.65, anchor: 'bottom' },
+        { xL: 20.30, w: 9.40, yT: 33.65, yB: 36.10, anchor: 'mid' },
+        { xL: 30.25, w: 8.55, yT: 31.12, yB: 33.45, anchor: 'top' },
+        { xL: 29.90, w: 8.00, yT: 28.62, yB: 30.88, anchor: 'bottom' },
       ],
     },
     working: {
-      pubFrame: 'left:25.15%;top:34.26%;',
-      pubCardW: 0.0521,
+      pubFrame: 'left:25.07%;top:34.26%;',
+      pubCardW: 0.0536,
+      pubCardH: 0.0370,
       workFrame: 'left:25.07%;top:78.04%;',
       workCardW: 0.0595,
+      workCardH: 0.0397,
       folderPager: 'left:40.2%;top:64.2%;',
-      earWidths: [0.105, 0.096, 0.091, 0.090, 0.082],
       tabs: [
-        'left:8.5%;top:65.2%;width:10.6%;min-height:44px;align-items:flex-start;padding-top:3px;',
-        'left:9.6%;bottom:35.0%;width:9.8%;min-height:44px;align-items:flex-end;padding-bottom:3px;',
-        'left:20.1%;top:59.3%;transform:translateY(-50%);width:9.6%;min-height:44px;align-items:center;',
-        'left:30.2%;top:56.2%;width:9.0%;min-height:44px;align-items:flex-start;padding-top:1px;',
-        'left:30.1%;bottom:44.3%;width:8.3%;min-height:44px;align-items:flex-end;padding-bottom:1px;',
+        { xL: 8.80, w: 10.20, yT: 65.00, yB: 67.45, anchor: 'top' },
+        { xL: 9.80, w: 9.60, yT: 61.55, yB: 63.95, anchor: 'bottom' },
+        { xL: 20.30, w: 9.40, yT: 58.10, yB: 60.50, anchor: 'mid' },
+        { xL: 30.25, w: 8.55, yT: 55.46, yB: 57.80, anchor: 'top' },
+        { xL: 29.90, w: 8.00, yT: 52.96, yB: 55.28, anchor: 'bottom' },
       ],
     },
   },
   square: {
     published: {
-      pubFrame: 'left:49.94%;top:36.41%;',
-      pubCardW: 0.0775,
-      workFrame: 'left:49.94%;top:48.83%;',
+      pubFrame: 'left:49.83%;top:36.41%;',
+      pubCardW: 0.0822,
+      pubCardH: 0.0200,
+      workFrame: 'left:49.94%;top:48.78%;',
       workCardW: 0.0613,
+      workCardH: 0.0139,
       folderPager: 'right:max(14%,calc((100% - 100vw)*0.5 + 10px));top:33.6%;',
-      earWidths: [0.145, 0.132, 0.130, 0.125, 0.118],
       tabs: [
-        'left:27.2%;top:29.8%;width:14.6%;min-height:44px;align-items:flex-start;padding-top:3px;',
-        'left:28.8%;bottom:70.4%;width:13.4%;min-height:44px;align-items:flex-end;padding-bottom:3px;',
-        'left:43.2%;top:27.6%;transform:translateY(-50%);width:13.0%;min-height:44px;align-items:center;',
-        'left:56.6%;top:25.1%;width:12.6%;min-height:44px;align-items:flex-start;padding-top:3px;',
-        'left:56.4%;bottom:75.1%;width:12.0%;min-height:44px;align-items:flex-end;padding-bottom:2px;',
+        { xL: 27.80, w: 13.80, yT: 29.90, yB: 31.55, anchor: 'top' },
+        { xL: 29.10, w: 13.00, yT: 28.24, yB: 29.78, anchor: 'bottom' },
+        { xL: 43.75, w: 12.05, yT: 26.52, yB: 28.08, anchor: 'mid' },
+        { xL: 56.40, w: 12.10, yT: 25.04, yB: 26.56, anchor: 'top' },
+        { xL: 55.85, w: 11.40, yT: 23.38, yB: 24.88, anchor: 'bottom' },
       ],
     },
     working: {
       pubFrame: 'left:49.77%;top:26.48%;',
       pubCardW: 0.0741,
-      workFrame: 'left:49.83%;top:50.00%;',
-      workCardW: 0.0799,
+      pubCardH: 0.0191,
+      workFrame: 'left:49.77%;top:50.00%;',
+      workCardW: 0.0810,
+      workCardH: 0.0208,
       folderPager: 'right:max(14%,calc((100% - 100vw)*0.5 + 10px));top:47.0%;',
-      earWidths: [0.145, 0.132, 0.130, 0.125, 0.118],
       tabs: [
-        'left:27.2%;top:43.6%;width:14.6%;min-height:44px;align-items:flex-start;padding-top:3px;',
-        'left:28.8%;bottom:56.6%;width:13.4%;min-height:44px;align-items:flex-end;padding-bottom:3px;',
-        'left:43.2%;top:40.9%;transform:translateY(-50%);width:13.0%;min-height:44px;align-items:center;',
-        'left:56.6%;top:38.5%;width:12.6%;min-height:44px;align-items:flex-start;padding-top:3px;',
-        'left:56.4%;bottom:61.7%;width:12.0%;min-height:44px;align-items:flex-end;padding-bottom:2px;',
+        { xL: 27.80, w: 13.80, yT: 43.44, yB: 45.08, anchor: 'top' },
+        { xL: 29.10, w: 13.00, yT: 41.70, yB: 43.25, anchor: 'bottom' },
+        { xL: 43.75, w: 12.05, yT: 39.96, yB: 41.53, anchor: 'mid' },
+        { xL: 56.40, w: 12.10, yT: 38.40, yB: 39.93, anchor: 'top' },
+        { xL: 55.85, w: 11.40, yT: 36.75, yB: 38.25, anchor: 'bottom' },
       ],
     },
   },
   portrait: {
     published: {
-      pubFrame: 'left:50.13%;top:30.28%;',
-      pubCardW: 0.1164,
-      workFrame: 'left:50.13%;top:44.00%;',
+      pubFrame: 'left:50.00%;top:30.28%;',
+      pubCardW: 0.1190,
+      pubCardH: 0.0223,
+      workFrame: 'left:50.10%;top:43.94%;',
       workCardW: 0.0880,
+      workCardH: 0.0155,
       folderPager: 'right:max(8.5%,calc((100% - 100vw)*0.5 + 6px));top:27.2%;',
-      earWidths: [0.200, 0.188, 0.178, 0.174, 0.150],
       tabs: [
-        'left:17.4%;top:23.0%;width:20.2%;min-height:44px;align-items:flex-start;padding-top:2px;',
-        'left:19.2%;bottom:77.2%;width:19.0%;min-height:44px;align-items:flex-end;padding-bottom:2px;',
-        'left:41.0%;top:20.1%;transform:translateY(-50%);width:16.8%;min-height:44px;align-items:center;',
-        'left:60.0%;top:17.8%;width:17.4%;min-height:44px;align-items:flex-start;padding-top:2px;',
-        'left:58.2%;bottom:82.4%;width:15.2%;min-height:44px;align-items:flex-end;padding-bottom:2px;',
+        { xL: 17.60, w: 20.20, yT: 23.16, yB: 24.90, anchor: 'top' },
+        { xL: 19.50, w: 19.00, yT: 21.30, yB: 23.02, anchor: 'bottom' },
+        { xL: 41.00, w: 17.75, yT: 19.45, yB: 21.16, anchor: 'mid' },
+        { xL: 59.75, w: 17.70, yT: 17.74, yB: 19.45, anchor: 'top' },
+        { xL: 59.00, w: 16.60, yT: 15.96, yB: 17.62, anchor: 'bottom' },
       ],
     },
     working: {
-      pubFrame: 'left:49.93%;top:19.35%;',
-      pubCardW: 0.1071,
-      workFrame: 'left:50.13%;top:45.20%;',
-      workCardW: 0.1164,
+      pubFrame: 'left:50.00%;top:19.38%;',
+      pubCardW: 0.1085,
+      pubCardH: 0.0216,
+      workFrame: 'left:50.00%;top:45.20%;',
+      workCardW: 0.1190,
+      workCardH: 0.0231,
       folderPager: 'right:max(8.5%,calc((100% - 100vw)*0.5 + 6px));top:41.8%;',
-      earWidths: [0.200, 0.188, 0.178, 0.174, 0.150],
       tabs: [
-        'left:17.2%;top:38.0%;width:20.4%;min-height:44px;align-items:flex-start;padding-top:2px;',
-        'left:19.2%;bottom:62.2%;width:19.0%;min-height:44px;align-items:flex-end;padding-bottom:2px;',
-        'left:41.0%;top:34.9%;transform:translateY(-50%);width:16.8%;min-height:44px;align-items:center;',
-        'left:60.0%;top:32.5%;width:17.4%;min-height:44px;align-items:flex-start;padding-top:2px;',
-        'left:58.2%;bottom:67.7%;width:15.2%;min-height:44px;align-items:flex-end;padding-bottom:2px;',
+        { xL: 17.60, w: 20.20, yT: 37.98, yB: 39.71, anchor: 'top' },
+        { xL: 19.50, w: 19.00, yT: 36.12, yB: 37.83, anchor: 'bottom' },
+        { xL: 41.00, w: 17.75, yT: 34.18, yB: 35.91, anchor: 'mid' },
+        { xL: 59.75, w: 17.70, yT: 32.47, yB: 34.18, anchor: 'top' },
+        { xL: 59.00, w: 16.60, yT: 30.68, yB: 32.36, anchor: 'bottom' },
       ],
     },
   },
@@ -579,21 +585,33 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
       const globalIdx = folderPage * FOLDERS_PER_DRAWER + localIdx;
       const fullLabel = (p.tabLabel || p.title)[langKey];
       const earWord = (p.earLabel || p.tabLabel || p.title)[langKey];
-      let tabStyle = coords.tabs[localIdx] || coords.tabs[0];
-      let earW = coords.earWidths?.[localIdx] || 0.09;
+      const tb = coords.tabs[localIdx] || coords.tabs[0];
+      let xL = tb.xL;
+      let wPct = tb.w;
       if (isNarrow4x3Desktop && localIdx === 0) {
-        tabStyle = tabStyle.replace('left:8.5%;', 'left:11.9%;').replace('width:10.6%;', 'width:7.3%;');
-        earW = 0.073;
+        xL = 11.90;
+        wPct = 7.10;
       } else if (isNarrow4x3Desktop && localIdx === 1) {
-        tabStyle = tabStyle.replace('left:9.6%;', 'left:12.1%;').replace('width:9.8%;', 'width:7.2%;');
-        earW = 0.072;
+        xL = 12.10;
+        wPct = 7.30;
       }
+      const earHPct = Math.max(1.2, tb.yB - tb.yT);
+      const yMid = (tb.yT + tb.yB) * 0.5;
+      const posStyle = tb.anchor === 'top'
+        ? `left:${xL.toFixed(2)}%;top:${tb.yT.toFixed(2)}%;width:${wPct.toFixed(2)}%;min-height:44px;align-items:flex-start;`
+        : tb.anchor === 'bottom'
+          ? `left:${xL.toFixed(2)}%;bottom:${(100 - tb.yB).toFixed(2)}%;width:${wPct.toFixed(2)}%;min-height:44px;align-items:flex-end;`
+          : `left:${xL.toFixed(2)}%;top:${yMid.toFixed(2)}%;transform:translateY(-50%);width:${wPct.toFixed(2)}%;min-height:44px;align-items:center;`;
       return `
         <button type="button" class="v7-painted-folder-tab${globalIdx === folderIdx ? ' is-pulled' : ''}"
-          style="${tabStyle}"
-          data-ear-w="${earW}"
+          style="${posStyle}"
+          data-ear-w="${(wPct / 100).toFixed(4)}"
+          data-ear-h="${(earHPct / 100).toFixed(4)}"
+          data-ear-yt="${tb.yT.toFixed(2)}"
+          data-ear-yb="${tb.yB.toFixed(2)}"
+          data-ear-xl="${xL.toFixed(2)}"
           data-folder="${globalIdx}" aria-pressed="${globalIdx === folderIdx ? 'true' : 'false'}">
-          <span class="v7-painted-folder-ink">${escapeHtml(earWord)}</span>
+          <span class="v7-folder-ear-slot"><span class="v7-painted-folder-ink">${escapeHtml(earWord)}</span></span>
           ${fullLabel !== earWord ? `<span class="v7-sr-only"> — ${escapeHtml(fullLabel)}</span>` : ''}
         </button>
       `;
@@ -709,24 +727,58 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
       `;
     };
 
-    // Measure and fit folder-tab ear words inside their painted cream tabs while enforcing C1 >= 11px minimum print
+    // Measure and fit drawer-card ink strictly inside the painted brass frame's white paper (leaving visible paper all around!)
+    // and center every folder-tab ear word strictly inside its painted cream tab ear.
     const fitAllPapersPlates = () => {
       const artFrameEl = mountEl.querySelector('.v7-art-lock-frame, .v7-square-lock-frame, .v7-portrait-lock-frame');
       if (!artFrameEl) return;
-      const frameW = artFrameEl.getBoundingClientRect().width;
-      fitSpanToMaxWidth(
+      const frameRect = artFrameEl.getBoundingClientRect();
+      const frameW = frameRect.width;
+      const frameH = frameRect.height;
+
+      const fitDrawerInk = (spanEl, cardWFrac, cardHFrac) => {
+        if (!spanEl) return;
+        spanEl.style.letterSpacing = '';
+        const maxW = frameW * cardWFrac * 0.80;
+        const maxH = frameH * cardHFrac * 0.72;
+        if (maxW < 42) {
+          spanEl.style.letterSpacing = '-0.025em';
+        }
+        fitSpanToMaxWidth(spanEl, maxW, 7.6);
+        const curFs = parseFloat(window.getComputedStyle(spanEl).fontSize) || 10.5;
+        if (maxH > 7 && curFs > maxH) {
+          spanEl.style.fontSize = `${Math.max(7.6, Math.floor(maxH * 20) / 20)}px`;
+        }
+      };
+
+      fitDrawerInk(
         mountEl.querySelector('#v7-drawer-pub-btn .v7-drawer-card-ink'),
-        Math.max(54, frameW * (coords.pubCardW || 0.055) * 0.88),
-        11.0
+        coords.pubCardW || 0.0595,
+        coords.pubCardH || 0.022
       );
-      fitSpanToMaxWidth(
+      fitDrawerInk(
         mountEl.querySelector('#v7-drawer-work-btn .v7-drawer-card-ink'),
-        Math.max(54, frameW * (coords.workCardW || 0.055) * 0.88),
-        11.0
+        coords.workCardW || 0.0461,
+        coords.workCardH || 0.0155
       );
+
       mountEl.querySelectorAll('.v7-painted-folder-tab').forEach((tabBtn) => {
         const earW = Number(tabBtn.dataset.earW) || 0.09;
-        fitSpanToMaxWidth(tabBtn.querySelector('.v7-painted-folder-ink'), frameW * earW * 0.88, 11.0);
+        const earH = Number(tabBtn.dataset.earH) || 0.017;
+        const slotEl = tabBtn.querySelector('.v7-folder-ear-slot');
+        const inkEl = tabBtn.querySelector('.v7-painted-folder-ink');
+        const slotHPx = Math.max(10, frameH * earH);
+        if (slotEl) {
+          slotEl.style.height = `${slotHPx.toFixed(1)}px`;
+        }
+        fitSpanToMaxWidth(inkEl, frameW * earW * 0.88, 9.2);
+        if (inkEl) {
+          const curFs = parseFloat(window.getComputedStyle(inkEl).fontSize) || 11;
+          const maxFsByH = Math.max(9.2, slotHPx - 3.2);
+          if (curFs > maxFsByH) {
+            inkEl.style.fontSize = `${(Math.floor(maxFsByH * 20) / 20)}px`;
+          }
+        }
       });
     };
     fitAllPapersPlates();
