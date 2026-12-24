@@ -81,9 +81,11 @@ function isInWashedChinaProvince(lonDeg, latDeg, washedIds) {
   for (const pid of washedIds) {
     const rings = CHINA_PROVINCE_RINGS[pid];
     if (!rings) continue;
+    let inside = false;
     for (const ring of rings) {
-      if (pointInRing(lonDeg, latDeg, ring)) return true;
+      if (pointInRing(lonDeg, latDeg, ring)) inside = !inside;
     }
+    if (inside) return true;
   }
   return false;
 }
@@ -105,54 +107,63 @@ function paintChinaWatercolorWash(texCtx, texW, texH, chinaWashProvinces) {
   washCanvas.width = texW;
   washCanvas.height = texH;
   const wCtx = washCanvas.getContext('2d');
+  if (!wCtx) return;
+
+  const maskCanvas = document.createElement('canvas');
+  maskCanvas.width = texW;
+  maskCanvas.height = texH;
+  const mCtx = maskCanvas.getContext('2d');
+  if (!mCtx) return;
 
   const lonToX = (lon) => ((lon + 180) / 360) * texW;
   const latToY = (lat) => ((90 - lat) / 180) * texH;
 
-  const traceProvince = (pid) => {
+  const fillProvinceMask = (ctx2d, pid) => {
     const rings = CHINA_PROVINCE_RINGS[pid];
     if (!rings) return false;
+    ctx2d.beginPath();
     for (const ring of rings) {
       if (!ring || ring.length < 3) continue;
-      wCtx.moveTo(lonToX(ring[0][0]), latToY(ring[0][1]));
+      ctx2d.moveTo(lonToX(ring[0][0]), latToY(ring[0][1]));
       for (let i = 1; i < ring.length; i++) {
-        wCtx.lineTo(lonToX(ring[i][0]), latToY(ring[i][1]));
+        ctx2d.lineTo(lonToX(ring[i][0]), latToY(ring[i][1]));
       }
-      wCtx.closePath();
+      ctx2d.closePath();
     }
+    ctx2d.fill('evenodd');
     return true;
   };
 
-  // Unified soft watercolor wash across all 21 visited provinces (no harsh administrative border strokes)
+  // Build clean per-province union mask first (respecting interior holes like Tianjin inside Hebei,
+  // with zero shared-border seams between adjacent visited provinces)
+  mCtx.fillStyle = 'rgb(196, 114, 92)';
+  for (const item of entries) {
+    fillProvinceMask(mCtx, typeof item === 'string' ? item : item.id);
+  }
+
   wCtx.save();
   try { wCtx.filter = 'blur(1.5px)'; } catch {}
-  wCtx.fillStyle = 'rgba(196, 114, 92, 0.52)';
-  wCtx.beginPath();
-  for (const item of entries) {
-    traceProvince(typeof item === 'string' ? item : item.id);
-  }
-  wCtx.fill();
+  wCtx.globalAlpha = 0.52;
+  wCtx.drawImage(maskCanvas, 0, 0);
   wCtx.restore();
 
-  // Gentle inner body so wash stays even and soft
-  wCtx.fillStyle = 'rgba(196, 114, 92, 0.24)';
-  wCtx.beginPath();
-  for (const item of entries) {
-    traceProvince(typeof item === 'string' ? item : item.id);
-  }
-  wCtx.fill();
+  wCtx.save();
+  wCtx.globalAlpha = 0.24;
+  wCtx.drawImage(maskCanvas, 0, 0);
+  wCtx.restore();
 
   // Guizhou (home) & Yunnan (favourite): just one subtle shade warmer, no more
   const accented = entries.filter((it) => typeof it === 'object' && (it.role === 'home' || it.role === 'favourite'));
   if (accented.length > 0) {
+    mCtx.clearRect(0, 0, texW, texH);
+    mCtx.fillStyle = 'rgb(186, 94, 72)';
+    for (const item of accented) {
+      fillProvinceMask(mCtx, item.id);
+    }
     wCtx.save();
     try { wCtx.filter = 'blur(1.0px)'; } catch {}
-    wCtx.fillStyle = 'rgba(186, 94, 72, 0.22)';
-    wCtx.beginPath();
-    for (const item of accented) {
-      traceProvince(item.id);
-    }
-    wCtx.fill();
+    wCtx.globalAlpha = 0.22;
+    wCtx.drawImage(maskCanvas, 0, 0);
     wCtx.restore();
   }
 
@@ -458,9 +469,11 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
   texCanvas.width = texW;
   texCanvas.height = texH;
   const texCtx = texCanvas.getContext('2d', { willReadFrequently: true });
-  texCtx.drawImage(texImg, 0, 0, texW, texH);
-  paintChinaWatercolorWash(texCtx, texW, texH, data.chinaWashProvinces);
-  const texPixels = texCtx.getImageData(0, 0, texW, texH).data;
+  if (texCtx) {
+    texCtx.drawImage(texImg, 0, 0, texW, texH);
+    paintChinaWatercolorWash(texCtx, texW, texH, data.chinaWashProvinces);
+  }
+  const texPixels = texCtx ? texCtx.getImageData(0, 0, texW, texH).data : null;
 
   const washedProvinceIds = (data.chinaWashProvinces || []).map((x) => (typeof x === 'string' ? x : x.id));
   const cards = data.travelPins || [];
@@ -552,8 +565,8 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
   sphCanvas.width = SPH;
   sphCanvas.height = SPH;
   const sphCtx = sphCanvas.getContext('2d');
-  const sphImgData = sphCtx.createImageData(SPH, SPH);
-  const outPx = sphImgData.data;
+  const sphImgData = sphCtx ? sphCtx.createImageData(SPH, SPH) : null;
+  const outPx = sphImgData ? sphImgData.data : null;
 
   const half = SPH / 2;
   const rad = half - 2;
@@ -1325,7 +1338,7 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
 
   function frame(now) {
     rafId = 0;
-    if (signal?.aborted) return;
+    if (signal?.aborted || !ctx || !sphCtx || !texPixels || !outPx) return;
 
     const dt = Math.max(0.001, Math.min(0.05, (now - lastFrameTs) / 1000));
     lastFrameTs = now;

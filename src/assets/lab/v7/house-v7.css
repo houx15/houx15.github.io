@@ -2853,22 +2853,21 @@ html[data-v7-compact-text="1"] .house-skip,
 }
 
 .v7-postcard-country-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2.5px;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 9px;
+  row-gap: 2.5px;
+  align-items: baseline;
 }
 
 .v7-country-row {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  column-gap: 8px;
-  align-items: baseline;
+  display: contents;
 }
 
 .v7-country-lead {
   font-weight: 700;
   color: #24150a;
-  min-width: 4.1em;
+  white-space: nowrap;
 }
 
 .v7-country-stops {

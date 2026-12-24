@@ -50,6 +50,10 @@ html[data-house-lamp="dark"] {
     0 14px 34px rgba(0, 0, 0, 0.56);
 }
 
+html:has(> body.house-desk-reader) {
+  font-size: 100%;
+}
+
 body.house-desk-reader {
   position: relative;
   min-height: 100vh;
@@ -57,7 +61,7 @@ body.house-desk-reader {
   background-color: #4a3420;
   color: var(--hr-ink);
   font-family: var(--hr-font-serif);
-  font-size: 18px;
+  font-size: 1.125rem;
   line-height: 1.84;
   -webkit-font-smoothing: antialiased;
 }
@@ -97,7 +101,7 @@ body.house-desk-reader .skip-link {
   border: 1.5px solid #3c2614;
   background: #fbf2dd;
   color: #23150b;
-  font: 600 14px/1.3 var(--hr-font-serif);
+  font: 600 0.875rem/1.3 var(--hr-font-serif);
   text-decoration: none;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
 }
@@ -147,6 +151,10 @@ body.house-desk-reader .skip-link:focus {
   font: 700 13.5px/1 var(--hr-font-serif);
 }
 
+.house-brass-medallion[hidden] {
+  display: none !important;
+}
+
 .house-brass-medallion svg {
   width: 20px;
   height: 20px;
@@ -157,7 +165,8 @@ body.house-desk-reader .skip-link:focus {
   text-decoration: none;
 }
 
-.house-brass-medallion[aria-pressed="true"] {
+.house-brass-medallion[aria-pressed="true"],
+.house-brass-medallion[aria-expanded="true"] {
   background: radial-gradient(circle at 34% 30%, #ffe6a3 0%, #d79f43 58%, #8f5d1e 100%);
   box-shadow:
     0 0 16px rgba(245, 188, 86, 0.48),
@@ -201,8 +210,9 @@ body.house-desk-reader main#main {
   background:
     linear-gradient(180deg, var(--hr-paper) 0%, var(--hr-paper-deep) 100%);
   box-shadow: var(--hr-slip-shadow);
-  font-size: 13.8px;
+  font-size: 0.8625rem;
   line-height: 1.48;
+  overflow-wrap: anywhere;
 }
 
 .house-toc-rail-head {
@@ -216,14 +226,14 @@ body.house-desk-reader main#main {
 }
 
 .house-toc-rail-title {
-  font: 700 12.5px/1.2 var(--hr-font-mono);
+  font: 700 0.78125rem/1.2 var(--hr-font-mono);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--hr-ink-soft);
 }
 
 .house-toc-house-link {
-  font: 500 13px/1.2 var(--hr-font-serif);
+  font: 500 0.8125rem/1.2 var(--hr-font-serif);
   color: var(--hr-accent);
   text-decoration: none;
 }
@@ -257,7 +267,7 @@ body.house-desk-reader main#main {
 
 .house-toc-list li.toc-h3 a {
   padding-left: 20px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--hr-ink-faint);
 }
 
@@ -300,7 +310,7 @@ html[data-house-lamp="dark"] .house-toc-list a[aria-current="location"] {
   padding-bottom: 12px;
   margin-bottom: 28px;
   border-bottom: 1px solid var(--hr-rule);
-  font: 500 13.5px/1.3 var(--hr-font-serif);
+  font: 500 0.84375rem/1.3 var(--hr-font-serif);
   color: var(--hr-ink-soft);
 }
 
@@ -331,7 +341,7 @@ html[data-house-lamp="dark"] .house-toc-list a[aria-current="location"] {
 }
 
 .house-folio-meta-right {
-  font: 500 12.5px/1.2 var(--hr-font-mono);
+  font: 500 0.78125rem/1.2 var(--hr-font-mono);
   color: var(--hr-ink-faint);
   letter-spacing: 0.02em;
 }
@@ -346,7 +356,7 @@ html[data-house-lamp="dark"] .house-toc-list a[aria-current="location"] {
 .house-article-header h1 {
   margin: 0 0 16px;
   font-family: var(--hr-font-serif);
-  font-size: clamp(27px, 2.5vw, 36px);
+  font-size: clamp(1.6875rem, 2.5vw, 2.25rem);
   font-weight: 700;
   line-height: 1.32;
   letter-spacing: -0.015em;
@@ -355,7 +365,7 @@ html[data-house-lamp="dark"] .house-toc-list a[aria-current="location"] {
 
 .house-article-summary {
   margin: 0 0 16px;
-  font-size: 17px;
+  font-size: 1.0625rem;
   line-height: 1.68;
   color: var(--hr-ink-soft);
 }
@@ -365,7 +375,7 @@ html[data-house-lamp="dark"] .house-toc-list a[aria-current="location"] {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 16px;
-  font-size: 14px;
+  font-size: 0.875rem;
   color: var(--hr-ink-faint);
 }
 
@@ -390,7 +400,7 @@ body.house-desk-reader .article-tags a {
   border: 1px solid var(--hr-rule);
   border-radius: 2px;
   color: var(--hr-ink-soft);
-  font: 500 13px/1.3 var(--hr-font-serif);
+  font: 500 0.8125rem/1.3 var(--hr-font-serif);
 }
 
 body.house-desk-reader .article-tags a:hover {
@@ -405,7 +415,7 @@ body.house-desk-reader .article-tags a:hover {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 18px;
-  font-size: 14.5px;
+  font-size: 0.90625rem;
 }
 
 .house-source-links a {
@@ -438,7 +448,7 @@ body.house-desk-reader .article-tags a:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font: 600 15px/1.3 var(--hr-font-serif);
+  font: 600 0.9375rem/1.3 var(--hr-font-serif);
   color: var(--hr-ink);
   list-style: none;
 }
@@ -448,7 +458,7 @@ body.house-desk-reader .article-tags a:hover {
 }
 
 .house-toc-mobile-chevron {
-  font: 500 12px/1 var(--hr-font-mono);
+  font: 500 0.75rem/1 var(--hr-font-mono);
   color: var(--hr-ink-faint);
 }
 
@@ -464,7 +474,7 @@ body.house-desk-reader .article-tags a:hover {
   min-height: 38px;
   display: flex;
   align-items: center;
-  font-size: 14.5px;
+  font-size: 0.90625rem;
 }
 
 /* Optional Machine Translation Banner Harmony */
@@ -486,7 +496,7 @@ body.house-desk-reader .translation-actions button {
 /* Long-Form Prose Styling */
 body.house-desk-reader .prose {
   font-family: var(--hr-font-serif);
-  font-size: 18px;
+  font-size: 1.125rem;
   line-height: 1.84;
   color: var(--hr-ink);
 }
@@ -499,7 +509,7 @@ body.house-desk-reader .prose h2 {
   margin: 2.15em 0 0.72em;
   padding-bottom: 0.28em;
   border-bottom: 1px solid var(--hr-rule);
-  font-size: 23px;
+  font-size: 1.4375rem;
   font-weight: 700;
   line-height: 1.36;
   letter-spacing: -0.01em;
@@ -513,7 +523,7 @@ body.house-desk-reader .prose > h2:first-child {
 
 body.house-desk-reader .prose h3 {
   margin: 1.65em 0 0.55em;
-  font-size: 19.5px;
+  font-size: 1.21875rem;
   font-weight: 700;
   line-height: 1.40;
   color: var(--hr-ink);
@@ -567,7 +577,7 @@ body.house-desk-reader .prose figcaption {
   margin-top: 12px;
   padding-top: 10px;
   border-top: 1px dashed var(--hr-rule);
-  font-size: 14.5px;
+  font-size: 0.90625rem;
   line-height: 1.64;
   color: var(--hr-ink-soft);
 }
@@ -575,7 +585,7 @@ body.house-desk-reader .prose figcaption {
 body.house-desk-reader .prose p.house-figure-raw-link {
   margin: -18px 0 26px;
   text-align: right;
-  font-size: 13.5px;
+  font-size: 0.84375rem;
 }
 
 body.house-desk-reader .prose p.house-figure-raw-link a {
@@ -600,7 +610,7 @@ body.house-desk-reader .prose .table-scroll {
 body.house-desk-reader .prose table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 15.5px;
+  font-size: 0.96875rem;
   line-height: 1.62;
 }
 
@@ -647,7 +657,7 @@ body.house-desk-reader .prose pre {
   border: 1px solid var(--hr-rule-strong);
   background: var(--hr-paper-code);
   overflow-x: auto;
-  font-size: 14.5px;
+  font-size: 0.90625rem;
   line-height: 1.66;
 }
 
@@ -700,7 +710,7 @@ body.house-desk-reader .prose hr.footnotes-sep {
 
 body.house-desk-reader .prose section.footnotes {
   margin-top: 12px;
-  font-size: 15px;
+  font-size: 0.9375rem;
   line-height: 1.70;
   color: var(--hr-ink-soft);
 }
@@ -747,7 +757,7 @@ body.house-desk-reader .prose a.footnote-backref {
   align-items: center;
   justify-content: space-between;
   gap: 12px 24px;
-  font-size: 14.5px;
+  font-size: 0.90625rem;
   color: var(--hr-ink-soft);
 }
 
@@ -778,8 +788,20 @@ body.house-desk-reader .prose a.footnote-backref {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--hr-ink-faint);
+}
+
+/* AI Companion Dialog Harmony in Light & Dark Lamp States */
+body.house-desk-reader .comic-dialog {
+  color-scheme: light;
+  z-index: 50;
+}
+
+@media (max-width: 600px) {
+  body.house-desk-reader .comic-dialog {
+    inset: auto 8px 12px auto;
+  }
 }
 
 /* Wide Window Scaling (>= 1900px, e.g. 2560x1300) */
@@ -799,7 +821,7 @@ body.house-desk-reader .prose a.footnote-backref {
   }
 
   body.house-desk-reader .prose {
-    font-size: 19px;
+    font-size: 1.1875rem;
     line-height: 1.86;
   }
 }
@@ -851,7 +873,7 @@ body.house-desk-reader .prose a.footnote-backref {
   .house-folio-bar {
     margin-bottom: 18px;
     padding-bottom: 10px;
-    font-size: 13px;
+    font-size: 0.8125rem;
   }
 
   .house-article-header {
@@ -860,28 +882,28 @@ body.house-desk-reader .prose a.footnote-backref {
   }
 
   .house-article-header h1 {
-    font-size: 24px;
+    font-size: 1.5rem;
     line-height: 1.34;
     margin-bottom: 12px;
   }
 
   .house-article-summary {
-    font-size: 15.5px;
+    font-size: 0.96875rem;
     line-height: 1.64;
   }
 
   body.house-desk-reader .prose {
-    font-size: 17px;
+    font-size: 1.0625rem;
     line-height: 1.82;
   }
 
   body.house-desk-reader .prose h2 {
-    font-size: 20.5px;
+    font-size: 1.28125rem;
     margin-top: 1.85em;
   }
 
   body.house-desk-reader .prose h3 {
-    font-size: 18px;
+    font-size: 1.125rem;
   }
 
   body.house-desk-reader .prose figure {
@@ -890,11 +912,11 @@ body.house-desk-reader .prose a.footnote-backref {
   }
 
   body.house-desk-reader .prose figcaption {
-    font-size: 13.8px;
+    font-size: 0.8625rem;
   }
 
   body.house-desk-reader .prose table {
-    font-size: 14.2px;
+    font-size: 0.8875rem;
     line-height: 1.56;
   }
 
@@ -909,19 +931,35 @@ body.house-desk-reader .prose a.footnote-backref {
   }
 
   body.house-desk-reader .prose section.footnotes {
-    font-size: 14.2px;
+    font-size: 0.8875rem;
   }
 }
 
-/* Print Stylesheet */
+/* Print Stylesheet (Identical Dark Ink on White Paper Whether Lamp is Light or Dark) */
 @media print {
-  html[data-house-lamp="dark"] {
-    color-scheme: light;
+  :root,
+  html[data-house-lamp="dark"],
+  html[data-house-lamp="light"] {
+    color-scheme: light !important;
+    --hr-paper: #ffffff !important;
+    --hr-paper-deep: #ffffff !important;
+    --hr-paper-plate: #ffffff !important;
+    --hr-paper-code: #f5f5f3 !important;
+    --hr-ink: #111111 !important;
+    --hr-ink-soft: #333333 !important;
+    --hr-ink-faint: #555555 !important;
+    --hr-accent: #111111 !important;
+    --hr-accent-teal: #111111 !important;
+    --hr-rule: #cccccc !important;
+    --hr-rule-strong: #888888 !important;
+    --hr-target-bg: transparent !important;
+    --hr-sheet-shadow: none !important;
+    --hr-slip-shadow: none !important;
   }
 
   body.house-desk-reader {
-    background: #fff !important;
-    color: #111 !important;
+    background: #ffffff !important;
+    color: #111111 !important;
     font-size: 11.5pt;
     line-height: 1.65;
   }
@@ -934,7 +972,9 @@ body.house-desk-reader .prose a.footnote-backref {
   .house-folio-bar,
   .house-manuscript-colophon,
   .skip-link,
-  .article-translation {
+  .article-translation,
+  .comic-dialog,
+  .privacy-dialog {
     display: none !important;
   }
 
@@ -952,14 +992,24 @@ body.house-desk-reader .prose a.footnote-backref {
     padding: 0 !important;
     border: none !important;
     box-shadow: none !important;
-    background: #fff !important;
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+
+  html[data-house-lamp="dark"] body.house-desk-reader .prose figure img {
+    filter: none !important;
   }
 
   body.house-desk-reader .prose figure,
   body.house-desk-reader .prose pre,
   body.house-desk-reader .prose table {
     break-inside: avoid;
-    background: #fff !important;
+    background: #ffffff !important;
+  }
+
+  body.house-desk-reader .prose th {
+    background: #f5f5f3 !important;
+    color: #111111 !important;
   }
 
   body.house-desk-reader .prose h2,
@@ -968,9 +1018,13 @@ body.house-desk-reader .prose a.footnote-backref {
   }
 
   body.house-desk-reader .prose .table-scroll,
-  body.house-desk-reader .prose pre,
   body.house-desk-reader .prose .katex-display {
     overflow: visible !important;
-    white-space: pre-wrap;
+    white-space: normal !important;
+  }
+
+  body.house-desk-reader .prose pre {
+    overflow: visible !important;
+    white-space: pre-wrap !important;
   }
 }

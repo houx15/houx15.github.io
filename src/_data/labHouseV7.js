@@ -1228,7 +1228,7 @@ export default async function buildLabHouseV7(opts = {}) {
   const includeDrafts = opts.drafts ?? (process.env.SITE_DRAFTS === '1');
   const [sportsRaw, placesRaw, papersRaw, portfolioRaw, siteRaw, loadedEntries] = await Promise.all([
     fs.readFile(path.join(root, 'src/_data/sports.json'), 'utf8'),
-    fs.readFile(path.join(root, 'src/_data/places.json'), 'utf8').catch(() => '[]'),
+    opts.places ? Promise.resolve(null) : fs.readFile(path.join(root, 'src/_data/places.json'), 'utf8').catch(() => '[]'),
     fs.readFile(path.join(root, 'src/_data/papers.json'), 'utf8'),
     fs.readFile(path.join(root, 'src/_data/portfolio.json'), 'utf8'),
     fs.readFile(path.join(root, 'src/_data/site.json'), 'utf8'),
@@ -1237,7 +1237,7 @@ export default async function buildLabHouseV7(opts = {}) {
   const publishedEntries = opts.extraEntries ? [...loadedEntries, ...opts.extraEntries] : loadedEntries;
 
   const rawSports = JSON.parse(sportsRaw);
-  const rawPlaces = JSON.parse(placesRaw);
+  const rawPlaces = opts.places ? structuredClone(opts.places) : JSON.parse(placesRaw);
   const rawPapers = JSON.parse(papersRaw);
   validateHouseData({ rawPapers, rawSports, rawPlaces });
   const rawPortfolio = JSON.parse(portfolioRaw);
@@ -1767,12 +1767,19 @@ export default async function buildLabHouseV7(opts = {}) {
   };
 
   const formatMilestoneStationLine = (m, lang) => {
-    if (lang === 'zh') {
-      const item = m['zh-CN'];
-      return `${item.period} · ${item.title}：${item.description}`;
+    const item = lang === 'zh' ? m['zh-CN'] : m.en;
+    let title = String(item.title || '');
+    const desc = String(item.description || '');
+    const dotIdx = title.lastIndexOf(' · ');
+    if (dotIdx > 0) {
+      const tail = title.slice(dotIdx + 3).trim();
+      if (tail && desc.toLowerCase().includes(tail.toLowerCase())) {
+        title = title.slice(0, dotIdx).trim();
+      }
     }
-    const item = m.en;
-    return `${item.period} · ${item.title}: ${item.description}`;
+    return lang === 'zh'
+      ? `${item.period} · ${title}：${desc}`
+      : `${item.period} · ${title}: ${desc}`;
   };
 
   const chinaWashProvinces = [];

@@ -61,8 +61,11 @@ function initHouseDeskReader() {
     }
   });
 
-  // 1. Evening Desk Lamp state
+  // 1. Reveal JS-only desk controls (lamp & AI companion) and initialize Evening Desk Lamp state
   const lampBtn = document.getElementById('house-lamp-btn');
+  const companionBtn = document.getElementById('house-companion-btn');
+  if (lampBtn) lampBtn.hidden = false;
+  if (companionBtn) companionBtn.hidden = false;
   let isDarkLamp = resolveInitialLampState();
 
   function applyLamp(dark) {

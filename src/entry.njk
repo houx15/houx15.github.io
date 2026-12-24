@@ -21,7 +21,7 @@ article: true
 {% set articleTags %}
 {% if listing == 'writing' or entry.tags.length %}<ul class="article-tags" aria-label="{{ '主题' if ui.prefix else 'Topics' }}">{% if listing == 'writing' %}<li><a href="{{ ui.prefix }}/writing/?type={{ writingCategory }}">{% if writingCategory == 'ideas' %}{{ '想法' if ui.prefix else 'Ideas' }}{% elif writingCategory == 'findings' %}{{ '发现' if ui.prefix else 'Findings' }}{% else %}{{ '笔记' if ui.prefix else 'Notes' }}{% endif %}</a></li>{% endif %}{% for tag in entry.tags %}<li><a href="{{ ui.prefix }}/{{ listing }}/?tag={{ tag | urlencode }}">{{ tag }}</a></li>{% endfor %}</ul>{% endif %}
 {% endset %}
-{% set isHouseDeskReader = entry.type == 'blog' and entry.slug == 'review-hub' %}
+{% set isHouseDeskReader = true if entry.houseDeskReader else false %}
 {% if isHouseDeskReader %}
 <div class="house-desk-layout">
   {% if entry.headings.length > 1 %}

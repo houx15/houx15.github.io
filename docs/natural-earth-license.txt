@@ -1,0 +1,18 @@
+Natural Earth — Public Domain Terms of Use
+Source: https://www.naturalearthdata.com/about/terms-of-use/
+Dataset: Natural Earth 1:10m Cultural Vectors — Admin 1 – States, Provinces
+         (ne_10m_admin_1_states_provinces, release v5.1.2)
+Repository tag: https://github.com/nvkelso/natural-earth-vector/tree/v5.1.2
+
+All versions of Natural Earth raster + vector map data found on
+naturalearthdata.com are in the public domain. You may use the maps in any
+manner, including modifying the content and design, electronic dissemination,
+and offset printing. The primary authors, Tom Patterson and Nathaniel Vaughn
+Kelso, and all other contributors renounce all financial claim to the maps and
+invites you to use them for personal, educational, and commercial purposes.
+
+No permission is needed to use Natural Earth. Crediting the authors is
+unnecessary. However, if you wish to cite the map data, simply use one of the
+following:
+- Short text: Made with Natural Earth.
+- Long text: Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com.

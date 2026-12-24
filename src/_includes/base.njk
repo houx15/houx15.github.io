@@ -1,6 +1,6 @@
 {% set ui = locales[1] if lang == 'zh-CN' or (page.url | isChinese) else locales[0] %}
 {% set pageName = entry.author if article and entry.author else ui.name %}
-{% set isHouseDeskReader = article and entry and entry.type == 'blog' and entry.slug == 'review-hub' %}
+{% set isHouseDeskReader = true if (houseDeskReader or (article and entry and entry.houseDeskReader)) else false %}
 <!doctype html>
 <html lang="{{ lang or ui.lang }}">
 <head>
@@ -16,7 +16,7 @@
   <meta property="og:description" content="{{ description or ui.heroText }}">
   <meta property="og:url" content="{{ site.url }}{{ page.url }}">
   <link rel="stylesheet" href="/assets/style.css?v={{ stylesheetVersion }}">
-  {% if not isHouseDeskReader %}<link rel="stylesheet" href="/assets/companion.css?v={{ stylesheetVersion }}">{% endif %}
+  <link rel="stylesheet" href="/assets/companion.css?v={{ stylesheetVersion }}">
   <link rel="stylesheet" href="/assets/blog.css?v={{ stylesheetVersion }}">
   {% if personalWriting or (article and entry.type == 'blog' and entry.category == 'personal') %}<link rel="stylesheet" href="/assets/personal-writing.css?v={{ stylesheetVersion }}">{% endif %}
   {% if article %}<link rel="stylesheet" href="/assets/katex/katex.min.css">{% endif %}
@@ -40,7 +40,19 @@
   </div>
   <div class="house-desk-hud-right">
     <a class="house-brass-medallion" id="language-switch" href="{{ page.url | switchLanguage(entries, ui.lang) }}" hreflang="{{ 'en' if ui.prefix else 'zh-CN' }}" lang="{{ 'en' if ui.prefix else 'zh-CN' }}" aria-label="{{ ui.languageLabel }}">{{ 'EN' if ui.prefix else '中' }}</a>
-    <button type="button" class="house-brass-medallion" id="house-lamp-btn" aria-pressed="false"
+    <button type="button" class="house-brass-medallion" id="house-companion-btn" hidden
+      data-companion-open data-companion-still aria-haspopup="dialog" aria-controls="companion-dialog" aria-expanded="false"
+      aria-label="{{ '打开团子的纸页，一起读' if ui.prefix or lang == 'zh-CN' else 'Open the guide’s page and read together' }}"
+      data-aria-en="Open the guide’s page and read together"
+      data-aria-zh="打开团子的纸页，一起读">
+      <svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4.5 6.2c0-1.1.9-2 2-2h9c1.1 0 2 .9 2 2v6.6c0 1.1-.9 2-2 2H9.6l-3.6 2.7v-2.7H6.5c-1.1 0-2-.9-2-2V6.2z"/>
+        <path d="M8.2 8.7h5.6"/>
+        <path d="M8.2 11.4h3.6"/>
+      </svg>
+      <span class="sr-only">{{ '一起读？' if ui.prefix or lang == 'zh-CN' else 'Read together?' }}</span>
+    </button>
+    <button type="button" class="house-brass-medallion" id="house-lamp-btn" hidden aria-pressed="false"
       aria-label="{{ '台灯夜间阅读' if ui.prefix else 'Evening desk lamp' }}"
       data-aria-en="Evening desk lamp"
       data-aria-zh="台灯夜间阅读">
@@ -57,8 +69,12 @@
     {{ content | safe }}
   </main>
   <dialog class="privacy-dialog" id="privacy-dialog" aria-labelledby="privacy-dialog-title"><div class="privacy-dialog-header"><h2 id="privacy-dialog-title">{{ 'AI 助手与对话数据' if ui.prefix else 'AI assistant and conversation data' }}</h2><button type="button" data-privacy-close aria-label="{{ '关闭说明' if ui.prefix else 'Close notice' }}">×</button></div><div class="prose privacy-dialog-content">{% include 'assistant-privacy.njk' %}</div></dialog>
+  {% if pageClass != 'chat-page' %}
+  <dialog id="companion-dialog" class="comic-dialog" aria-label="{{ '团子的纸页' if ui.prefix or lang == 'zh-CN' else 'The guide’s page' }}"><div class="comic-panel-bar"><button type="button" class="comic-panel-handle" data-panel-drag aria-label="{{ '移动聊天窗口，可拖动或使用方向键' if ui.prefix or lang == 'zh-CN' else 'Move chat window: drag or use arrow keys' }}"><span aria-hidden="true">⠿</span> {{ '一起读' if ui.prefix or lang == 'zh-CN' else 'Read together' }}</button><button type="button" class="comic-close" data-companion-close aria-label="{{ '收起聊天' if ui.prefix or lang == 'zh-CN' else 'Close chat' }}">×</button></div>{% include 'companion.njk' %}</dialog>
+  {% endif %}
   <script type="module" src="/assets/privacy-dialog.js?v={{ assistantVersion }}"></script>
   <script type="module" src="/assets/lab/v7/house-reader.js?v={{ stylesheetVersion }}"></script>
+  <script type="module" src="/assets/portfolio.js?v={{ assistantVersion }}"></script>
   {% else %}
   <a class="skip-link" href="#main">{{ ui.skip }}</a>
   <header class="site-header">

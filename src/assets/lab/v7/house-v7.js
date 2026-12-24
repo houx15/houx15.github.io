@@ -64,6 +64,7 @@ function getDoorLeafSprite(roomImg, door) {
   c.width = cw;
   c.height = ch;
   const g = c.getContext('2d');
+  if (!g) return null;
 
   const lx0 = 0;
   const lx1 = cw;
@@ -337,6 +338,10 @@ async function initHouseV7() {
   }
 
   const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    revealFallbackDirectoryOnFailure();
+    return;
+  }
   const sfx = createHouseV7Sfx();
   const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 

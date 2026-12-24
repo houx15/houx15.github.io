@@ -25,3 +25,8 @@ The homepage at `/` and `/zh/` (and its development preview route `/lab/house/`)
 4. **Addresses, Keyboard & Fallback**:
    - Every room and opened state writes and restores URL history so Browser Back, Forward, Reload, and shared links work naturally, and returning from a full article restores focus to that line of the contents list.
    - Complete server-rendered accessible HTML directory (`#classic-view`) works with screen readers, keyboard navigation, in-place language switching, and `<noscript>`, while `/classic/` and `/zh/classic/` remain available directly.
+
+## Map Data & Open Licences
+
+- **China Provincial Outlines (`src/assets/lab/v7/china-provinces-geo.js`)**: Derived from **Natural Earth** 1:10m Cultural Vectors, *Admin 1 – States, Provinces* (`ne_10m_admin_1_states_provinces`, release `v5.1.2`, https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-1-states-provinces/), dedicated to the **Public Domain** (https://www.naturalearthdata.com/about/terms-of-use/; full notice in `docs/natural-earth-license.txt`).
+- **Typography & Icons**: Display and essay serif fonts carry SIL Open Font License 1.1 notices in `src/assets/personal-type/`; Feather icons carry the MIT License in `docs/feather-license.txt`.

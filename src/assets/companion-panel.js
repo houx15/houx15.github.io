@@ -26,6 +26,7 @@ export function bindCompanionPanel(panel,handle,view=window) {
 
 // A tap opens the companion; a deliberate drag only changes its position.
 export function bindCompanionLauncher(launcher,view=window) {
+  if(launcher.dataset?.companionStill!==undefined)return;
   let drag, suppressClick=false;
   const place=(x,y)=>{
     const box=launcher.getBoundingClientRect();

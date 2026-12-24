@@ -6,7 +6,7 @@ import { agentOrigin, turnstileSiteKey } from './assistant-config.js';
 // is never parsed; links, code, equations, media and heading IDs remain untouched.
 export function translationTargets(article, document) {
   const nodes=new Map();
-  for(const [id,selector] of [['title','.article-heading h1'],['summary','.article-summary']]) {
+  for(const [id,selector] of [['title','.article-heading h1, .house-article-header h1'],['summary','.article-summary, .house-article-summary']]) {
     const element=article.querySelector(selector);
     if(element?.textContent.trim())nodes.set(id,{get:()=>element.textContent,set:value=>{element.textContent=value;}});
   }
@@ -32,13 +32,13 @@ export function initArticleTranslation(root, document, win=window) {
   const status=root.querySelector('[data-translation-status]'), challenge=root.querySelector('[data-translation-challenge]'), notice=root.querySelector('[data-translation-notice]');
   const zh=root.dataset.uiLanguage==='zh-CN', target=root.dataset.sourceLanguage==='zh-CN'?'en':'zh-CN';
   let controller,translated=null,total=0,received=0;
-  const toc=article.querySelector('.toc');
-  const originalTOC=toc?[...toc.querySelectorAll('a')].map(link=>[link,link.textContent]):[];
+  const tocScope=article.closest?.('.house-desk-layout')||article;
+  const originalTOC=tocScope?.querySelectorAll?[...tocScope.querySelectorAll('.toc a, .house-toc-list a')].map(link=>[link,link.textContent]):[];
   function display(values,translation) {
     for(const [id,text] of values)nodes.get(id).set(text);
     prose.lang=translation?target:root.dataset.sourceLanguage;
-    article.querySelector('.article-heading h1').lang=prose.lang;
-    article.querySelector('.article-summary').lang=prose.lang;
+    const titleEl=article.querySelector('.article-heading h1, .house-article-header h1');if(titleEl)titleEl.lang=prose.lang;
+    const summaryEl=article.querySelector('.article-summary, .house-article-summary');if(summaryEl)summaryEl.lang=prose.lang;
     for(const [link,text] of originalTOC) {
       let heading;try{heading=document.getElementById(decodeURIComponent(link.hash.slice(1)));}catch{}
       link.textContent=translation&&heading?heading.textContent:text;

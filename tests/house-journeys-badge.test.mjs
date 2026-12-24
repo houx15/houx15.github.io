@@ -1,35 +1,25 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import buildLabHouseV7 from '../src/_data/labHouseV7.js';
 import { CHINA_PROVINCE_RINGS } from '../src/assets/lab/v7/china-provinces-geo.js';
 
 const ROOT = path.resolve('.');
 
-let sharedIsolatedSitePromise = null;
-function getSharedIsolatedSiteDir() {
-  if (!sharedIsolatedSitePromise) {
-    sharedIsolatedSitePromise = (async () => {
-      const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'house-jb-site-'));
-      process.on('exit', () => {
-        try { fsSync.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
-      });
-      for (const name of ['src', 'lib', 'content', 'eleventy.config.js', 'package.json']) {
-        await fs.cp(path.join(ROOT, name), path.join(tmpDir, name), { recursive: true });
-      }
-      await fs.symlink(path.join(ROOT, 'node_modules'), path.join(tmpDir, 'node_modules'), 'dir');
+let sharedBuiltSitePromise = null;
+function getBuiltSiteDir() {
+  if (!sharedBuiltSitePromise) {
+    sharedBuiltSitePromise = (async () => {
       execFileSync(process.execPath, [path.join(ROOT, 'node_modules/@11ty/eleventy/cmd.cjs')], {
-        cwd: tmpDir,
+        cwd: ROOT,
         stdio: 'pipe',
       });
-      return path.join(tmpDir, '_site');
+      return path.join(ROOT, '_site');
     })();
   }
-  return sharedIsolatedSitePromise;
+  return sharedBuiltSitePromise;
 }
 
 test('places.json contains every owner-named place and province exactly once, in exact journey order, with correct spellings and zero duplicate regional cards', async () => {
@@ -197,20 +187,12 @@ test('places.json contains every owner-named place and province exactly once, in
   }
 });
 
-test('changing "now" in one line in places.json moves the opening card, globeNow marker, and study-pin set', async (t) => {
-  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'house-now-line-'));
-  t.after(() => fs.rm(tmpDir, { recursive: true, force: true }));
-  for (const rel of ['content', 'src/_data']) {
-    await fs.cp(path.join(ROOT, rel), path.join(tmpDir, rel), { recursive: true });
-  }
-
-  const placesPath = path.join(tmpDir, 'src/_data/places.json');
-  const raw = await fs.readFile(placesPath, 'utf8');
+test('changing "now" in one line in places.json moves the opening card, globeNow marker, and study-pin set', async () => {
+  const raw = await fs.readFile(path.join(ROOT, 'src/_data/places.json'), 'utf8');
   const updated = raw.replace('"now": "pin-princeton"', '"now": "oxford"');
   assert.notEqual(updated, raw);
-  await fs.writeFile(placesPath, updated);
 
-  const house = await buildLabHouseV7({ root: tmpDir });
+  const house = await buildLabHouseV7({ root: ROOT, places: JSON.parse(updated) });
   assert.equal(house.travelPins[0].id, 'journey-britain', 'Opening card must switch to journey-britain');
   assert.equal(house.travelPins[0].isNow, true);
   assert.equal(house.globeNow.id, 'oxford');
@@ -283,7 +265,7 @@ test('Refined desk badge & phone globe reachability meet layout, typography, lin
   const http = await import('node:http');
   const { chromium } = await import('playwright');
 
-  const siteDir = await getSharedIsolatedSiteDir();
+  const siteDir = await getBuiltSiteDir();
   const MIME = {
     '.html': 'text/html; charset=utf-8',
     '.css': 'text/css; charset=utf-8',
@@ -427,7 +409,7 @@ test('Part C: /blog/review-hub/ stays in the house on the Study Writing Desk acr
   const http = await import('node:http');
   const { chromium } = await import('playwright');
 
-  const siteDir = await getSharedIsolatedSiteDir();
+  const siteDir = await getBuiltSiteDir();
   const MIME = {
     '.html': 'text/html; charset=utf-8',
     '.css': 'text/css; charset=utf-8',
@@ -487,7 +469,8 @@ test('Part C: /blog/review-hub/ stays in the house on the Study Writing Desk acr
       });
       const stateEn = await page.evaluate(() => ({
         hasOldHeader: Boolean(document.querySelector('.site-header')),
-        hasDumpling: Boolean(document.querySelector('.dumpling, .reading-sprites, .companion-launcher')),
+        hasDumpling: [...document.querySelectorAll('.dumpling, .reading-sprites, .companion-launcher')]
+          .some((el) => !el.closest('#companion-dialog')),
         uiLang: document.documentElement.dataset.houseUiLang,
         crumbText: document.querySelector('.house-folio-crumb[data-desk-link]')?.textContent?.trim(),
         tocTitle: document.querySelector('.house-toc-rail-title')?.textContent?.trim(),
@@ -563,7 +546,7 @@ test('Painted globe map registration holds 35+ coastal control points within ~0.
   const http = await import('node:http');
   const { chromium } = await import('playwright');
 
-  const siteDir = await getSharedIsolatedSiteDir();
+  const siteDir = await getBuiltSiteDir();
   const MIME = {
     '.html': 'text/html; charset=utf-8',
     '.css': 'text/css; charset=utf-8',
@@ -842,5 +825,613 @@ test('Painted globe map registration holds 35+ coastal control points within ~0.
     }
   } finally {
     await ctx.close();
+  }
+});
+
+test('Repair 1: china-provinces-geo.js uses Natural Earth Public Domain Admin-1 outlines with explicit source and licence notes and zero DataV points', async () => {
+  const geoFilePath = path.join(ROOT, 'src/assets/lab/v7/china-provinces-geo.js');
+  const geoRaw = await fs.readFile(geoFilePath, 'utf8');
+  const houseDocRaw = await fs.readFile(path.join(ROOT, 'docs/house-v7.md'), 'utf8');
+  const neLicenseRaw = await fs.readFile(path.join(ROOT, 'docs/natural-earth-license.txt'), 'utf8');
+
+  assert.match(geoRaw, /Natural Earth/i, 'china-provinces-geo.js must name Natural Earth as its source');
+  assert.match(geoRaw, /Public Domain/i, 'china-provinces-geo.js must state its Public Domain licence');
+  assert.match(geoRaw, /naturalearthdata\.com/i, 'china-provinces-geo.js must cite naturalearthdata.com');
+  assert.match(houseDocRaw, /Natural Earth/i, 'docs/house-v7.md must record the Natural Earth source and Public Domain licence');
+  assert.match(houseDocRaw, /Public Domain/i);
+  assert.match(neLicenseRaw, /Natural Earth/i);
+  assert.match(neLicenseRaw, /Public Domain/i);
+
+  // Confirm none of the old DataV/AMap vertex sequences remain in the file
+  assert.equal(
+    geoRaw.includes('[117.35,40.58],[117.47,40.65],[117.34,40.67]'),
+    false,
+    'Old Alibaba DataV / AMap vertices must be completely absent from china-provinces-geo.js'
+  );
+
+  const mod = await import(`../src/assets/lab/v7/china-provinces-geo.js?v=${Date.now()}`);
+  assert.ok(mod.CHINA_PROVINCE_GEO_SOURCE, 'Must export CHINA_PROVINCE_GEO_SOURCE metadata');
+  assert.match(mod.CHINA_PROVINCE_GEO_SOURCE.license, /Public Domain/i);
+
+  const requiredProvinces = [
+    ['guizhou', 106.71, 26.57],
+    ['yunnan', 102.71, 25.04],
+    ['beijing', 116.40, 39.90],
+    ['guangxi', 108.32, 22.82],
+    ['chongqing', 106.55, 29.56],
+    ['sichuan', 104.06, 30.67],
+    ['guangdong', 113.26, 23.13],
+    ['fujian', 119.30, 26.08],
+    ['zhejiang', 120.15, 30.28],
+    ['shanghai', 121.47, 31.23],
+    ['jiangsu', 118.78, 32.06],
+    ['shandong', 117.00, 36.67],
+    ['liaoning', 123.43, 41.80],
+    ['xinjiang', 87.62, 43.79],
+    ['shanxi', 112.55, 37.87],
+    ['shaanxi', 108.94, 34.26],
+    ['qinghai', 101.78, 36.62],
+    ['hebei', 114.51, 38.04],
+    ['henan', 113.65, 34.76],
+    ['hubei', 114.30, 30.59],
+    ['hunan', 112.98, 28.19],
+  ];
+
+  const pointInRing = (lon, lat, ring) => {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const xi = ring[i][0], yi = ring[i][1];
+      const xj = ring[j][0], yj = ring[j][1];
+      if (((yi > lat) !== (yj > lat)) && (lon < ((xj - xi) * (lat - yi)) / ((yj - yi) || 1e-9) + xi)) {
+        inside = !inside;
+      }
+    }
+    return inside;
+  };
+
+  for (const [pid, capLon, capLat] of requiredProvinces) {
+    const rings = mod.CHINA_PROVINCE_RINGS[pid];
+    assert.ok(Array.isArray(rings) && rings.length > 0, `Missing Natural Earth rings for ${pid}`);
+    for (const ring of rings) {
+      assert.ok(ring.length >= 4, `Ring for ${pid} must have >= 4 vertices`);
+    }
+    const containsCapital = rings.reduce((acc, ring) => (pointInRing(capLon, capLat, ring) ? !acc : acc), false);
+    assert.equal(containsCapital, true, `Natural Earth polygon for ${pid} must contain its capital (${capLon}, ${capLat})`);
+  }
+});
+
+test('Shared reader rule: review-hub is listed in one shared module rather than hardcoded in base.njk and entry.njk', async () => {
+  const baseRaw = await fs.readFile(path.join(ROOT, 'src/_includes/base.njk'), 'utf8');
+  const entryRaw = await fs.readFile(path.join(ROOT, 'src/entry.njk'), 'utf8');
+  assert.equal(baseRaw.includes('review-hub'), false, 'base.njk must not hardcode review-hub');
+  assert.equal(entryRaw.includes('review-hub'), false, 'entry.njk must not hardcode review-hub');
+
+  const readerMod = await import('../src/_data/houseReader.js');
+  assert.equal(readerMod.isHouseReaderEntry({ type: 'blog', slug: 'review-hub' }), true);
+  assert.equal(readerMod.isHouseReaderEntry({ type: 'notes', slug: 'other' }), false);
+});
+
+test('Repair 2: article translation button on /blog/review-hub/ translates title, summary, prose, and both TOCs, and handles original, cancel, and error', { timeout: 90000 }, async (t) => {
+  const http = await import('node:http');
+  const { chromium } = await import('playwright');
+
+  const siteDir = await getBuiltSiteDir();
+  const corpus = JSON.parse(await fs.readFile(path.join(siteDir, 'assets/agent-corpus.json'), 'utf8'));
+  const doc = corpus.documents.find((d) => d.id === 'blog/review-hub/zh-CN');
+  assert.ok(doc && Array.isArray(doc.translationNodes) && doc.translationNodes.length > 10);
+
+  const MIME = {
+    '.html': 'text/html; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.js': 'application/javascript; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.webp': 'image/webp',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.svg': 'image/svg+xml',
+    '.woff2': 'font/woff2',
+  };
+  const srv = http.createServer(async (req, res) => {
+    try {
+      const u = new URL(req.url, 'http://127.0.0.1');
+      let rel = decodeURIComponent(u.pathname);
+      if (rel.endsWith('/')) rel += 'index.html';
+      const fp = path.resolve(siteDir, '.' + rel);
+      if (!fp.startsWith(siteDir)) { res.writeHead(403).end(); return; }
+      const buf = await fs.readFile(fp);
+      res.writeHead(200, { 'content-type': MIME[path.extname(fp).toLowerCase()] || 'application/octet-stream' });
+      res.end(buf);
+    } catch {
+      res.writeHead(404).end('Not found');
+    }
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const port = srv.address().port;
+  t.after(() => srv.close());
+
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  t.after(() => ctx.close());
+
+  await ctx.addInitScript(() => {
+    window.turnstile = {
+      render(_container, opts) {
+        setTimeout(() => opts.callback('mock-turnstile-token'), 5);
+        return 'mock-widget';
+      },
+      remove() {},
+    };
+  });
+
+  let mode = 'hang';
+  let releaseHang = null;
+  const corsHeaders = {
+    'access-control-allow-origin': '*',
+    'access-control-allow-methods': 'POST, OPTIONS',
+    'access-control-allow-headers': 'content-type, authorization',
+  };
+  await ctx.route('https://agent.kookat.icu/**', async (route) => {
+    if (route.request().method() === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers: corsHeaders });
+      return;
+    }
+    const u = new URL(route.request().url());
+    if (u.pathname === '/v2/sessions') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: corsHeaders,
+        body: JSON.stringify({ sessionToken: 'mock-session-token', expiresAt: Date.now() + 300_000 }),
+      });
+      return;
+    }
+    if (u.pathname === '/v2/translate') {
+      if (mode === 'error') {
+        await route.fulfill({
+          status: 503,
+          contentType: 'application/json',
+          headers: corsHeaders,
+          body: JSON.stringify({ error: 'unavailable' }),
+        });
+        return;
+      }
+      if (mode === 'hang') {
+        await new Promise((res) => { releaseHang = res; });
+        try { await route.abort(); } catch {}
+        return;
+      }
+      const events = [
+        { type: 'translation_start', documentId: doc.id, targetLanguage: 'en', revision: corpus.revision, nodes: doc.translationNodes },
+        ...doc.translationNodes.map((n) => ({
+          type: 'translation_node',
+          nodeId: n.id,
+          text: n.id === 'title'
+            ? 'review-hub: Human-AI Collaborative Review for Open Outputs'
+            : n.id === 'summary'
+              ? 'Translated summary of review-hub.'
+              : `EN[${n.id}] ${n.text.slice(0, 18)}`,
+          cached: false,
+        })),
+        { type: 'done', outcome: 'complete' },
+      ];
+      const sseBody = events
+        .map((ev, i) => {
+          const payload = { version: 2, id: `tr:${i}`, requestId: 'tr', ...ev };
+          return `id: ${payload.id}\nevent: ${payload.type}\ndata: ${JSON.stringify(payload)}\n\n`;
+        })
+        .join('');
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/event-stream; charset=utf-8',
+        headers: corsHeaders,
+        body: sseBody,
+      });
+    }
+  });
+
+  const page = await ctx.newPage();
+  const pageErrors = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+
+  await page.goto(`http://127.0.0.1:${port}/blog/review-hub/`, { waitUntil: 'networkidle' });
+  await page.waitForSelector('[data-article-translation]:not([hidden])');
+
+  const origTitle = (await page.textContent('.house-article-header h1')).trim();
+  const origSummary = (await page.textContent('.house-article-summary')).trim();
+  const origFirstToc = (await page.textContent('.house-desk-toc-rail .house-toc-list a')).trim();
+  const origFirstMobileToc = (await page.textContent('#house-mobile-toc .house-toc-list a')).trim();
+
+  // 1. Cancel mid-request
+  mode = 'hang';
+  await page.click('[data-translate]');
+  await page.waitForSelector('[data-translation-cancel]:not([hidden])');
+  await page.click('[data-translation-cancel]');
+  if (releaseHang) releaseHang();
+  await page.waitForFunction(() => document.querySelector('[data-translation-cancel]')?.hidden === true);
+  assert.match(await page.textContent('[data-translation-status]'), /已取消翻译|Translation cancelled/);
+  assert.equal((await page.textContent('.house-article-header h1')).trim(), origTitle);
+
+  // 2. Server error leaves original unchanged
+  mode = 'error';
+  await page.click('[data-translate]');
+  await page.waitForFunction(() => /翻译未完成|Translation did not finish/.test(document.querySelector('[data-translation-status]')?.textContent || ''));
+  assert.equal((await page.textContent('.house-article-header h1')).trim(), origTitle);
+  assert.equal((await page.textContent('.house-article-summary')).trim(), origSummary);
+
+  // 3. Complete translation updates title, summary, prose, and BOTH desktop and mobile TOCs
+  mode = 'success';
+  await page.click('[data-translate]');
+  await page.waitForFunction(() => document.querySelector('[data-article-translation]')?.dataset.translated === 'true');
+  assert.equal(pageErrors.length, 0, `Unexpected page errors: ${pageErrors.join('; ')}`);
+  assert.equal((await page.textContent('.house-article-header h1')).trim(), 'review-hub: Human-AI Collaborative Review for Open Outputs');
+  assert.equal((await page.textContent('.house-article-summary')).trim(), 'Translated summary of review-hub.');
+  assert.equal(await page.getAttribute('.house-article-header h1', 'lang'), 'en');
+  assert.equal(await page.getAttribute('.prose', 'lang'), 'en');
+  assert.equal(await page.$eval('[data-original]', (el) => !el.hidden), true);
+  assert.equal(await page.$eval('[data-translation-notice]', (el) => !el.hidden), true);
+
+  const transFirstToc = (await page.textContent('.house-desk-toc-rail .house-toc-list a')).trim();
+  const transFirstMobileToc = (await page.textContent('#house-mobile-toc .house-toc-list a')).trim();
+  assert.match(transFirstToc, /^EN\[t\d+\]/, 'Desktop contents rail must show translated section headings');
+  assert.equal(transFirstMobileToc, transFirstToc, 'Mobile contents list must also show translated section headings');
+
+  // 4. Back to original restores title, summary, prose, and both TOCs
+  await page.click('[data-original]');
+  assert.equal((await page.textContent('.house-article-header h1')).trim(), origTitle);
+  assert.equal((await page.textContent('.house-article-summary')).trim(), origSummary);
+  assert.equal((await page.textContent('.house-desk-toc-rail .house-toc-list a')).trim(), origFirstToc);
+  assert.equal((await page.textContent('#house-mobile-toc .house-toc-list a')).trim(), origFirstMobileToc);
+  assert.equal(await page.getAttribute('.prose', 'lang'), 'zh-CN');
+});
+
+test('Repair 3: AI companion opens from a still brass desk button with full article context, section tracking, and selection prefill (no floating figure)', { timeout: 90000 }, async (t) => {
+  const http = await import('node:http');
+  const { chromium } = await import('playwright');
+
+  const siteDir = await getBuiltSiteDir();
+  const MIME = {
+    '.html': 'text/html; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.js': 'application/javascript; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.webp': 'image/webp',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.svg': 'image/svg+xml',
+    '.woff2': 'font/woff2',
+  };
+  const srv = http.createServer(async (req, res) => {
+    try {
+      const u = new URL(req.url, 'http://127.0.0.1');
+      let rel = decodeURIComponent(u.pathname);
+      if (rel.endsWith('/')) rel += 'index.html';
+      const fp = path.resolve(siteDir, '.' + rel);
+      if (!fp.startsWith(siteDir)) { res.writeHead(403).end(); return; }
+      const buf = await fs.readFile(fp);
+      res.writeHead(200, { 'content-type': MIME[path.extname(fp).toLowerCase()] || 'application/octet-stream' });
+      res.end(buf);
+    } catch {
+      res.writeHead(404).end('Not found');
+    }
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const port = srv.address().port;
+  t.after(() => srv.close());
+
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  t.after(() => ctx.close());
+
+  await ctx.addInitScript(() => {
+    window.turnstile = {
+      render(_container, opts) {
+        setTimeout(() => opts.callback('mock-turnstile-token'), 5);
+        return 'mock-widget';
+      },
+      remove() {},
+    };
+  });
+
+  let lastAskBody = null;
+  const chatCors = {
+    'access-control-allow-origin': '*',
+    'access-control-allow-methods': 'POST, OPTIONS',
+    'access-control-allow-headers': 'content-type, authorization',
+  };
+  await ctx.route('https://agent.kookat.icu/**', async (route) => {
+    if (route.request().method() === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers: chatCors });
+      return;
+    }
+    const u = new URL(route.request().url());
+    if (u.pathname === '/v2/sessions') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: chatCors,
+        body: JSON.stringify({ sessionToken: 'mock-session-token', expiresAt: Date.now() + 300_000 }),
+      });
+      return;
+    }
+    if (u.pathname === '/v2/agent') {
+      lastAskBody = JSON.parse(route.request().postData() || '{}');
+      const events = [
+        {
+          type: 'source',
+          source: { id: 'blog/review-hub/zh-CN:0', label: 'review-hub', url: '/blog/review-hub/' },
+        },
+        {
+          type: 'answer',
+          text: '这篇文章讨论面向开放产出的人机协同审阅系统。',
+          sourceIds: ['blog/review-hub/zh-CN:0'],
+          revision: 'rev1',
+        },
+        { type: 'done', outcome: 'complete' },
+      ];
+      const sse = events
+        .map((ev, i) => {
+          const payload = { version: 2, id: `ch:${i}`, requestId: 'ch', ...ev };
+          return `id: ${payload.id}\nevent: ${payload.type}\ndata: ${JSON.stringify(payload)}\n\n`;
+        })
+        .join('');
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/event-stream; charset=utf-8',
+        headers: chatCors,
+        body: sse,
+      });
+    }
+  });
+
+  const page = await ctx.newPage();
+  await page.goto(`http://127.0.0.1:${port}/blog/review-hub/`, { waitUntil: 'networkidle' });
+  await page.waitForSelector('#house-companion-btn:not([hidden])');
+
+  const closedCheck = await page.evaluate(() => {
+    const btn = document.getElementById('house-companion-btn');
+    const dialog = document.getElementById('companion-dialog');
+    return {
+      hasFloatingLauncher: Boolean(document.querySelector('.companion-launcher')),
+      hasReadingProgress: Boolean(document.querySelector('.reading-progress')),
+      hasOldHeader: Boolean(document.querySelector('.site-header')),
+      hasOldFooter: Boolean(document.querySelector('.site-footer')),
+      inHudRight: Boolean(btn?.closest('.house-desk-hud-right')),
+      isBrassMedallion: Boolean(btn?.classList.contains('house-brass-medallion')),
+      hasDumplingInBtn: Boolean(btn?.querySelector('.dumpling')),
+      dialogOpenInitially: Boolean(dialog?.open),
+      rectBeforeDrag: btn?.getBoundingClientRect(),
+    };
+  });
+  assert.equal(closedCheck.hasFloatingLauncher, false, 'No floating .companion-launcher figure may appear');
+  assert.equal(closedCheck.hasReadingProgress, false, 'Progress line stays away');
+  assert.equal(closedCheck.hasOldHeader, false, 'Old header stays away');
+  assert.equal(closedCheck.hasOldFooter, false, 'Old footer stays away');
+  assert.equal(closedCheck.inHudRight, true, 'Companion button must sit beside the two other brass buttons in .house-desk-hud-right');
+  assert.equal(closedCheck.isBrassMedallion, true);
+  assert.equal(closedCheck.hasDumplingInBtn, false, 'Desk companion button must be a still brass medallion, not a figure');
+  assert.equal(closedCheck.dialogOpenInitially, false);
+
+  // Attempting to drag the brass HUD button must NOT detach or float it over the text
+  const box0 = closedCheck.rectBeforeDrag;
+  await page.mouse.move(box0.left + box0.width / 2, box0.top + box0.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box0.left - 140, box0.top + 180, { steps: 5 });
+  await page.mouse.up();
+  const boxAfterDrag = await page.$eval('#house-companion-btn', (el) => el.getBoundingClientRect());
+  assert.ok(Math.abs(boxAfterDrag.left - box0.left) <= 1 && Math.abs(boxAfterDrag.top - box0.top) <= 1, 'Brass HUD companion button must remain still');
+
+  // Close if mouseup opened it, then test prose selection -> clicking brass button prefills passage question
+  if (await page.$eval('#companion-dialog', (d) => d.open)) {
+    await page.click('[data-companion-close]');
+  }
+  await page.evaluate(() => {
+    const h2 = document.querySelector('main article .prose h2[id]');
+    h2.scrollIntoView({ block: 'start' });
+    const p = h2.nextElementSibling;
+    const range = document.createRange();
+    range.selectNodeContents(p);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+  });
+  // Even with text selected, no floating speech bubble covers the article
+  const srOnlyBubble = await page.$eval('#house-companion-btn span', (el) => {
+    const cs = getComputedStyle(el);
+    return cs.clip === 'rect(0px, 0px, 0px, 0px)' || cs.width === '1px';
+  });
+  assert.equal(srOnlyBubble, true, 'Selection must not pop a floating bubble over the article');
+
+  await page.click('#house-companion-btn');
+  await page.waitForSelector('#companion-dialog[open]');
+
+  const openCheck = await page.evaluate(() => {
+    const root = document.querySelector('[data-companion]');
+    const input = root.querySelector('textarea');
+    const actionBtns = [...root.querySelectorAll('.comic-reading-actions button')].map((b) => b.textContent.trim());
+    return {
+      docId: root.dataset.documentId,
+      isArticle: root.dataset.article,
+      draftValue: input.value,
+      invitation: root.querySelector('[data-invitation]')?.textContent?.trim(),
+      actionBtns,
+    };
+  });
+  assert.equal(openCheck.docId, 'blog/review-hub/zh-CN');
+  assert.equal(openCheck.isArticle, 'true');
+  assert.match(openCheck.draftValue, /^请结合原文解释这段话：/);
+  assert.deepEqual(openCheck.actionBtns, ['这篇讲了什么', '相关内容']);
+
+  // Submit question and confirm article pageContext (documentId + sectionAnchor) is sent to the AI backend
+  await page.click('[data-companion-form] button[type="submit"]');
+  await page.waitForFunction(() => document.querySelector('[data-companion-log]')?.textContent?.includes('面向开放产出的人机协同审阅系统'));
+  assert.equal(lastAskBody?.pageContext?.documentId, 'blog/review-hub/zh-CN');
+  assert.ok(lastAskBody?.pageContext?.sectionAnchor, 'Live companion request must include current sectionAnchor');
+});
+
+test('Repair 4 & Also: dark-lamp print is dark on white, rem text follows 200% browser text size, no-JS hides buttons, no-canvas globe has zero errors, China back & Doha-Urumqi align cleanly', { timeout: 90000 }, async (t) => {
+  const http = await import('node:http');
+  const { chromium } = await import('playwright');
+
+  const siteDir = await getBuiltSiteDir();
+  const MIME = {
+    '.html': 'text/html; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.js': 'application/javascript; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.webp': 'image/webp',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.svg': 'image/svg+xml',
+    '.woff2': 'font/woff2',
+  };
+  const srv = http.createServer(async (req, res) => {
+    try {
+      const u = new URL(req.url, 'http://127.0.0.1');
+      let rel = decodeURIComponent(u.pathname);
+      if (rel.endsWith('/')) rel += 'index.html';
+      const fp = path.resolve(siteDir, '.' + rel);
+      if (!fp.startsWith(siteDir)) { res.writeHead(403).end(); return; }
+      const buf = await fs.readFile(fp);
+      res.writeHead(200, { 'content-type': MIME[path.extname(fp).toLowerCase()] || 'application/octet-stream' });
+      res.end(buf);
+    } catch {
+      res.writeHead(404).end('Not found');
+    }
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const port = srv.address().port;
+  t.after(() => srv.close());
+
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+
+  // 1. Dark lamp + print media -> dark ink on white paper; 200% browser text size -> prose grows proportionally
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    try {
+      const page = await ctx.newPage();
+      await page.goto(`http://127.0.0.1:${port}/blog/review-hub/?lamp=dark`, { waitUntil: 'networkidle' });
+      assert.equal(await page.getAttribute('html', 'data-house-lamp'), 'dark');
+
+      await page.emulateMedia({ media: 'print' });
+      const printColors = await page.evaluate(() => {
+        const parseRgb = (s) => (s.match(/\d+/g) || []).slice(0, 3).map(Number);
+        return {
+          h1: parseRgb(getComputedStyle(document.querySelector('.house-article-header h1')).color),
+          summary: parseRgb(getComputedStyle(document.querySelector('.house-article-summary')).color),
+          proseP: parseRgb(getComputedStyle(document.querySelector('.prose p')).color),
+          tableTd: parseRgb(getComputedStyle(document.querySelector('.prose table td')).color),
+          tableThBg: parseRgb(getComputedStyle(document.querySelector('.prose table th')).backgroundColor),
+          manuscriptBg: parseRgb(getComputedStyle(document.querySelector('.house-desk-manuscript')).backgroundColor),
+        };
+      });
+      for (const [key, rgb] of [['h1', printColors.h1], ['summary', printColors.summary], ['proseP', printColors.proseP], ['tableTd', printColors.tableTd]]) {
+        assert.ok(rgb.length === 3 && Math.max(...rgb) <= 85, `Dark-lamp print ${key} must be dark ink, got rgb(${rgb.join(',')})`);
+      }
+      assert.deepEqual(printColors.manuscriptBg, [255, 255, 255], 'Dark-lamp print manuscript background must be white');
+      assert.ok(Math.min(...printColors.tableThBg) >= 235, `Dark-lamp print table header background must be light, got rgb(${printColors.tableThBg.join(',')})`);
+
+      await page.emulateMedia({ media: 'screen' });
+
+      // Simulate 200% browser text size (html font-size = 200% -> 32px)
+      await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+      const scaled = await page.evaluate(() => ({
+        prosePx: parseFloat(getComputedStyle(document.querySelector('.prose')).fontSize),
+        h2Px: parseFloat(getComputedStyle(document.querySelector('.prose h2')).fontSize),
+        overflowX: document.documentElement.scrollWidth - window.innerWidth,
+      }));
+      assert.ok(scaled.prosePx >= 32, `At 200% browser text size, prose font-size must grow to >= 32px (got ${scaled.prosePx}px)`);
+      assert.ok(scaled.h2Px >= 40, `At 200% browser text size, h2 font-size must grow proportionally (got ${scaled.h2Px}px)`);
+      assert.ok(scaled.overflowX <= 1, `At 200% browser text size, page must not overflow horizontally (got +${scaled.overflowX}px)`);
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // 2. Without JavaScript: lamp button and companion button are hidden
+  {
+    const noJsCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, javaScriptEnabled: false });
+    try {
+      const page = await noJsCtx.newPage();
+      await page.goto(`http://127.0.0.1:${port}/blog/review-hub/`, { waitUntil: 'domcontentloaded' });
+      const lampVisible = await page.locator('#house-lamp-btn').isVisible();
+      const compCount = await page.locator('#house-companion-btn').count();
+      const compVisible = compCount > 0 ? await page.locator('#house-companion-btn').isVisible() : false;
+      assert.equal(lampVisible, false, 'Lamp button must be hidden when JavaScript is disabled');
+      assert.equal(compVisible, false, 'Companion button must be hidden when JavaScript is disabled');
+    } finally {
+      await noJsCtx.close();
+    }
+  }
+
+  // 3. Globe without 2D canvas: zero script errors and nothing broken
+  {
+    const noCanvasCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    try {
+      await noCanvasCtx.addInitScript(() => {
+        HTMLCanvasElement.prototype.getContext = () => null;
+      });
+      const page = await noCanvasCtx.newPage();
+      const errors = [];
+      page.on('pageerror', (err) => errors.push(err.message));
+      await page.goto(`http://127.0.0.1:${port}/#places`, { waitUntil: 'networkidle' });
+      assert.deepEqual(errors, [], `Globe without 2D canvas must throw zero script errors, got: ${errors.join('; ')}`);
+      const readableContent = await page.evaluate(() => {
+        const cardTitle = document.querySelector('.v7-postcard-title')?.textContent?.trim();
+        const dirVisible = !document.getElementById('v7-stage') || document.getElementById('v7-stage').hidden;
+        const classicHeading = document.querySelector('#classic-view h1, #classic-view h2')?.textContent?.trim();
+        return Boolean(cardTitle || (dirVisible && classicHeading));
+      });
+      assert.equal(readableContent, true, 'Without 2D canvas, either the globe postcard or accessible directory must render cleanly');
+    } finally {
+      await noCanvasCtx.close();
+    }
+  }
+
+  // 4. China card back says "Mechanical Engineering" once & Doha—Urumqi aligns all 6 country place columns
+  {
+    const cardCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    try {
+      const page = await cardCtx.newPage();
+      await page.goto(`http://127.0.0.1:${port}/#places/place-china?back=1`, { waitUntil: 'networkidle' });
+      await page.waitForSelector('#v7-postcard-body');
+      const chinaBackEn = await page.textContent('#v7-postcard-body');
+      assert.equal(
+        (chinaBackEn.match(/Mechanical Engineering/g) || []).length,
+        1,
+        `China back EN must say "Mechanical Engineering" once, got: ${chinaBackEn}`
+      );
+
+      await page.goto(`http://127.0.0.1:${port}/zh/#places/place-china?back=1`, { waitUntil: 'networkidle' });
+      await page.waitForSelector('#v7-postcard-body');
+      const chinaBackZh = await page.textContent('#v7-postcard-body');
+      assert.equal(
+        (chinaBackZh.match(/机械工程/g) || []).length,
+        1,
+        `China back ZH must say "机械工程" once, got: ${chinaBackZh}`
+      );
+
+      for (const prefix of ['', '/zh']) {
+        for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+          await page.setViewportSize(vp);
+          await page.goto(`http://127.0.0.1:${port}${prefix}/#places/journey-doha-urumqi`, { waitUntil: 'networkidle' });
+          await page.waitForSelector('.v7-country-stops');
+          const offsets = await page.$$eval('.v7-country-stops', (els) => els.map((el) => el.offsetLeft));
+          assert.equal(offsets.length, 6);
+          const spread = Math.max(...offsets) - Math.min(...offsets);
+          assert.ok(
+            spread <= 1,
+            `${vp.width}x${vp.height} ${prefix || '/en'} Doha—Urumqi country stop columns must share one left edge, got offsetLefts=${JSON.stringify(offsets)}`
+          );
+        }
+      }
+    } finally {
+      await cardCtx.close();
+    }
   }
 });
