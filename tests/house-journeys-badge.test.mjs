@@ -378,3 +378,139 @@ test('Refined desk badge & phone globe reachability meet layout, typography, lin
     }
   }
 });
+
+test('Part C: /blog/review-hub/ stays in the house on the Study Writing Desk across viewports, languages, footnotes, figures, table, keyboard, and lamp state', { timeout: 90000 }, async (t) => {
+  const http = await import('node:http');
+  const { chromium } = await import('playwright');
+
+  const siteDir = path.join(ROOT, '_site');
+  const MIME = {
+    '.html': 'text/html; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.js': 'application/javascript; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.webp': 'image/webp',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.svg': 'image/svg+xml',
+    '.woff2': 'font/woff2',
+  };
+  const srv = http.createServer(async (req, res) => {
+    try {
+      const u = new URL(req.url, 'http://127.0.0.1');
+      let rel = decodeURIComponent(u.pathname);
+      if (rel.endsWith('/')) rel += 'index.html';
+      const fp = path.resolve(siteDir, '.' + rel);
+      if (!fp.startsWith(siteDir)) { res.writeHead(403).end(); return; }
+      const buf = await fs.readFile(fp);
+      res.writeHead(200, { 'content-type': MIME[path.extname(fp).toLowerCase()] || 'application/octet-stream' });
+      res.end(buf);
+    } catch {
+      res.writeHead(404).end('Not found');
+    }
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const port = srv.address().port;
+  t.after(() => srv.close());
+
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+
+  // 1. Navigating from /#desk/review-hub (EN) via "Read full article" preserves English UI chrome & same paper/font
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'light' });
+    try {
+      const page = await ctx.newPage();
+      await page.goto(`http://127.0.0.1:${port}/#desk/review-hub`, { waitUntil: 'networkidle' });
+      await page.waitForSelector('#v7-read-full-article');
+      await Promise.all([
+        page.waitForURL(`http://127.0.0.1:${port}/blog/review-hub/`),
+        page.click('#v7-read-full-article'),
+      ]);
+      await page.waitForSelector('.house-desk-manuscript');
+      // Scroll through lazy-loaded figures so each decodes cleanly
+      await page.evaluate(async () => {
+        for (const img of document.querySelectorAll('.prose figure img')) {
+          img.scrollIntoView({ block: 'center' });
+          if (!img.complete) {
+            await new Promise((res) => {
+              img.addEventListener('load', res, { once: true });
+              img.addEventListener('error', res, { once: true });
+            });
+          }
+        }
+        window.scrollTo(0, 0);
+      });
+      const stateEn = await page.evaluate(() => ({
+        hasOldHeader: Boolean(document.querySelector('.site-header')),
+        hasDumpling: Boolean(document.querySelector('.dumpling, .reading-sprites, .companion-launcher')),
+        uiLang: document.documentElement.dataset.houseUiLang,
+        crumbText: document.querySelector('.house-folio-crumb[data-desk-link]')?.textContent?.trim(),
+        tocTitle: document.querySelector('.house-toc-rail-title')?.textContent?.trim(),
+        canonical: document.querySelector('link[rel="canonical"]')?.getAttribute('href'),
+        h1Count: document.querySelectorAll('h1').length,
+        figsLoaded: [...document.querySelectorAll('.prose figure img')].every((img) => img.complete && img.naturalWidth > 0),
+        figCount: document.querySelectorAll('.prose figure img').length,
+        proseFont: getComputedStyle(document.querySelector('.prose')).fontFamily,
+      }));
+      assert.equal(stateEn.hasOldHeader, false, 'Old site-header must not render on in-house reader');
+      assert.equal(stateEn.hasDumpling, false, 'Old dumpling mascot must not render on in-house reader');
+      assert.equal(stateEn.uiLang, 'en', 'Coming from English house must preserve English UI chrome');
+      assert.equal(stateEn.crumbText, 'Study Writing Desk');
+      assert.equal(stateEn.tocTitle, 'Contents');
+      assert.equal(stateEn.canonical, 'https://houx15.github.io/blog/review-hub/');
+      assert.equal(stateEn.h1Count, 1);
+      assert.equal(stateEn.figCount, 4);
+      assert.equal(stateEn.figsLoaded, true, 'All 4 figures in review-hub must load cleanly');
+      assert.match(stateEn.proseFont, /Georgia/i);
+
+      // Test Evening Desk Lamp toggle
+      assert.equal(await page.getAttribute('html', 'data-house-lamp'), 'light');
+      await page.click('#house-lamp-btn');
+      assert.equal(await page.getAttribute('html', 'data-house-lamp'), 'dark');
+      assert.equal(await page.getAttribute('#house-lamp-btn', 'aria-pressed'), 'true');
+      await page.click('#house-lamp-btn');
+      assert.equal(await page.getAttribute('html', 'data-house-lamp'), 'light');
+
+      // Test footnote jump and backref
+      const firstFnHref = await page.getAttribute('.prose sup.footnote-ref a', 'href');
+      assert.ok(firstFnHref?.startsWith('#fn'));
+      await page.click('.prose sup.footnote-ref a');
+      assert.ok(page.url().endsWith(firstFnHref));
+      await page.click(`${firstFnHref} a.footnote-backref`);
+      assert.ok(page.url().includes('#fnref'));
+    } finally {
+      await ctx.close();
+    }
+  }
+
+  // 2. Phone 390x844 direct arrival in Chinese UI: zero horizontal overflow, mobile Contents details works, way into house present
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'light' });
+    try {
+      const page = await ctx.newPage();
+      await page.goto(`http://127.0.0.1:${port}/blog/review-hub/?ui=zh`, { waitUntil: 'networkidle' });
+      await page.waitForSelector('.house-desk-manuscript');
+      const phoneCheck = await page.evaluate(() => ({
+        overflowX: document.documentElement.scrollWidth - window.innerWidth,
+        crumbText: document.querySelector('.house-folio-crumb[data-desk-link]')?.textContent?.trim(),
+        deskHref: document.querySelector('#house-back-desk')?.getAttribute('href'),
+        mobileTocVisible: getComputedStyle(document.getElementById('house-mobile-toc')).display !== 'none',
+        desktopTocHidden: getComputedStyle(document.querySelector('.house-desk-toc-rail')).display === 'none',
+      }));
+      assert.ok(phoneCheck.overflowX <= 1, `Phone 390x844 must not overflow horizontally (got +${phoneCheck.overflowX}px)`);
+      assert.equal(phoneCheck.crumbText, '书房书桌');
+      assert.equal(phoneCheck.deskHref, '/zh/#desk?line=review-hub');
+      assert.equal(phoneCheck.mobileTocVisible, true);
+      assert.equal(phoneCheck.desktopTocHidden, true);
+
+      // Opening mobile contents and clicking a section closes the details panel and jumps to heading
+      await page.click('#house-mobile-toc summary');
+      assert.equal(await page.$eval('#house-mobile-toc', (el) => el.open), true);
+      await page.click('#house-mobile-toc .house-toc-list a >> nth=3');
+      assert.equal(await page.$eval('#house-mobile-toc', (el) => el.open), false);
+    } finally {
+      await ctx.close();
+    }
+  }
+});

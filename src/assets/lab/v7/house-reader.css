@@ -1,0 +1,976 @@
+/* In-House Study Writing Desk Long-Form Article Reader
+   - Same warm cotton manuscript paper, sunlit oak & sage-leather desk atmosphere, and serif faces
+     as the Study Writing Desk (#desk), with comfortable long-form measure, margin contents slip,
+     figures, tables, code, KaTeX formulas, footnotes, print stylesheet, and evening desk-lamp mode. */
+
+:root {
+  --hr-paper: #f8f1df;
+  --hr-paper-deep: #f2e6cb;
+  --hr-paper-plate: #fdf9ef;
+  --hr-paper-code: #efe3c8;
+  --hr-ink: #23160c;
+  --hr-ink-soft: #5c4633;
+  --hr-ink-faint: #7b624b;
+  --hr-accent: #8b3119;
+  --hr-accent-teal: #184e5b;
+  --hr-rule: rgba(88, 60, 36, 0.24);
+  --hr-rule-strong: rgba(74, 48, 26, 0.38);
+  --hr-target-bg: rgba(218, 165, 78, 0.22);
+  --hr-sheet-shadow:
+    0 1px 0 #efe1c2,
+    0 4px 0 #e4d2ad,
+    0 5px 0 rgba(72, 47, 25, 0.30),
+    0 22px 52px rgba(20, 11, 4, 0.38);
+  --hr-slip-shadow:
+    0 1px 0 #efe1c2,
+    0 14px 32px rgba(20, 11, 4, 0.28);
+  --hr-font-serif: Georgia, "Times New Roman", "Songti SC", "Noto Serif SC", serif;
+  --hr-font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+
+html[data-house-lamp="dark"] {
+  color-scheme: dark;
+  --hr-paper: #221b14;
+  --hr-paper-deep: #1b150f;
+  --hr-paper-plate: #2a2119;
+  --hr-paper-code: #2e241b;
+  --hr-ink: #eadfcd;
+  --hr-ink-soft: #c2b097;
+  --hr-ink-faint: #9d896f;
+  --hr-accent: #e59a54;
+  --hr-accent-teal: #83c2cf;
+  --hr-rule: rgba(226, 198, 158, 0.18);
+  --hr-rule-strong: rgba(226, 198, 158, 0.32);
+  --hr-target-bg: rgba(229, 154, 84, 0.20);
+  --hr-sheet-shadow:
+    0 1px 0 #18120d,
+    0 4px 0 #130e0a,
+    0 24px 58px rgba(0, 0, 0, 0.68);
+  --hr-slip-shadow:
+    0 14px 34px rgba(0, 0, 0, 0.56);
+}
+
+body.house-desk-reader {
+  position: relative;
+  min-height: 100vh;
+  margin: 0;
+  background-color: #4a3420;
+  color: var(--hr-ink);
+  font-family: var(--hr-font-serif);
+  font-size: 18px;
+  line-height: 1.84;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Fixed Painted Study Writing Desk Surface Behind the Manuscript Sheet */
+.house-desk-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(28, 17, 8, 0.08) 0%, rgba(22, 13, 6, 0.44) 100%),
+    url('/assets/lab/v7/art/station-articles-desk.webp') center center / cover no-repeat;
+  transition: filter 240ms ease;
+}
+
+@media (max-width: 760px) and (orientation: portrait) {
+  .house-desk-backdrop {
+    background:
+      radial-gradient(ellipse at 50% 45%, rgba(28, 17, 8, 0.12) 0%, rgba(22, 13, 6, 0.48) 100%),
+      url('/assets/lab/v7/art/station-articles-desk-portrait.webp') center center / cover no-repeat;
+  }
+}
+
+html[data-house-lamp="dark"] .house-desk-backdrop {
+  filter: brightness(0.40) saturate(0.88) sepia(0.16);
+}
+
+/* Skip Link */
+body.house-desk-reader .skip-link {
+  position: fixed;
+  top: -120px;
+  left: 72px;
+  z-index: 60;
+  padding: 10px 18px;
+  border-radius: 4px;
+  border: 1.5px solid #3c2614;
+  background: #fbf2dd;
+  color: #23150b;
+  font: 600 14px/1.3 var(--hr-font-serif);
+  text-decoration: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+body.house-desk-reader .skip-link:focus {
+  top: 14px;
+}
+
+/* Top-Left & Top-Right Brushed-Brass Medallions (Matching House HUD Exactly) */
+.house-desk-hud-left,
+.house-desk-hud-right {
+  position: fixed;
+  top: 16px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.house-desk-hud-left {
+  left: 16px;
+}
+
+.house-desk-hud-right {
+  right: 16px;
+}
+
+.house-brass-medallion {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1.6px solid #3c2512;
+  background: radial-gradient(circle at 34% 30%, #faecc4 0%, #dfc07c 54%, #b58c44 100%);
+  color: #26160a;
+  box-shadow:
+    0 4px 12px rgba(16, 9, 3, 0.36),
+    inset 0 1px 1.5px rgba(255, 250, 232, 0.85);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: none;
+  font: 700 13.5px/1 var(--hr-font-serif);
+}
+
+.house-brass-medallion svg {
+  width: 20px;
+  height: 20px;
+}
+
+.house-brass-medallion:hover {
+  background: radial-gradient(circle at 34% 30%, #fff4d4 0%, #e7ca88 56%, #c1974d 100%);
+  text-decoration: none;
+}
+
+.house-brass-medallion[aria-pressed="true"] {
+  background: radial-gradient(circle at 34% 30%, #ffe6a3 0%, #d79f43 58%, #8f5d1e 100%);
+  box-shadow:
+    0 0 16px rgba(245, 188, 86, 0.48),
+    0 4px 12px rgba(0, 0, 0, 0.5),
+    inset 0 1px 2px rgba(255, 245, 210, 0.85);
+}
+
+.house-brass-medallion:focus-visible {
+  outline: 2.5px solid #fff3cf;
+  outline-offset: 3px;
+}
+
+/* Main Desk Workspace Grid */
+body.house-desk-reader main#main {
+  position: relative;
+  z-index: 2;
+  width: min(1100px, calc(100% - 32px));
+  max-width: none;
+  margin: 0 auto;
+  padding: 40px 0 84px;
+}
+
+.house-desk-layout {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 796px);
+  justify-content: center;
+  align-items: start;
+  gap: 28px;
+}
+
+/* Left Margin Contents Slip (Desktop >= 1160px) */
+.house-desk-toc-rail {
+  position: sticky;
+  top: 76px;
+  max-height: calc(100dvh - 104px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 18px 18px 20px;
+  border-radius: 3px;
+  border: 1px solid var(--hr-rule-strong);
+  background:
+    linear-gradient(180deg, var(--hr-paper) 0%, var(--hr-paper-deep) 100%);
+  box-shadow: var(--hr-slip-shadow);
+  font-size: 13.8px;
+  line-height: 1.48;
+}
+
+.house-toc-rail-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 9px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--hr-rule);
+}
+
+.house-toc-rail-title {
+  font: 700 12.5px/1.2 var(--hr-font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--hr-ink-soft);
+}
+
+.house-toc-house-link {
+  font: 500 13px/1.2 var(--hr-font-serif);
+  color: var(--hr-accent);
+  text-decoration: none;
+}
+
+.house-toc-house-link:hover {
+  text-decoration: underline;
+}
+
+.house-toc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.house-toc-list li {
+  margin: 0;
+}
+
+.house-toc-list a {
+  display: block;
+  padding: 5px 6px 5px 10px;
+  border-left: 2px solid transparent;
+  color: var(--hr-ink-soft);
+  text-decoration: none;
+  border-radius: 0 2px 2px 0;
+  transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
+}
+
+.house-toc-list li.toc-h3 a {
+  padding-left: 20px;
+  font-size: 13px;
+  color: var(--hr-ink-faint);
+}
+
+.house-toc-list a:hover {
+  color: var(--hr-ink);
+  background: rgba(139, 49, 25, 0.06);
+}
+
+.house-toc-list a[aria-current="location"] {
+  border-left-color: var(--hr-accent);
+  color: var(--hr-ink);
+  font-weight: 600;
+  background: rgba(139, 49, 25, 0.08);
+}
+
+html[data-house-lamp="dark"] .house-toc-list a[aria-current="location"] {
+  background: rgba(229, 154, 84, 0.12);
+}
+
+/* Primary Cotton Paper Manuscript Sheet */
+.house-desk-manuscript {
+  position: relative;
+  min-width: 0;
+  padding: 46px 64px 58px;
+  border-radius: 3px;
+  border: 1px solid var(--hr-rule-strong);
+  background:
+    repeating-linear-gradient(0deg, rgba(126, 94, 56, 0.018) 0 2px, transparent 2px 6px),
+    linear-gradient(180deg, var(--hr-paper) 0%, var(--hr-paper-deep) 100%);
+  box-shadow: var(--hr-sheet-shadow);
+}
+
+/* Top Running Folio Bar (Way back to the Study Writing Desk & House) */
+.house-folio-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding-bottom: 12px;
+  margin-bottom: 28px;
+  border-bottom: 1px solid var(--hr-rule);
+  font: 500 13.5px/1.3 var(--hr-font-serif);
+  color: var(--hr-ink-soft);
+}
+
+.house-folio-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.house-folio-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  color: var(--hr-accent);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.house-folio-crumb:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.house-folio-sep {
+  color: var(--hr-ink-faint);
+}
+
+.house-folio-meta-right {
+  font: 500 12.5px/1.2 var(--hr-font-mono);
+  color: var(--hr-ink-faint);
+  letter-spacing: 0.02em;
+}
+
+/* Article Heading Block */
+.house-article-header {
+  margin-bottom: 28px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--hr-rule);
+}
+
+.house-article-header h1 {
+  margin: 0 0 16px;
+  font-family: var(--hr-font-serif);
+  font-size: clamp(27px, 2.5vw, 36px);
+  font-weight: 700;
+  line-height: 1.32;
+  letter-spacing: -0.015em;
+  color: var(--hr-ink);
+}
+
+.house-article-summary {
+  margin: 0 0 16px;
+  font-size: 17px;
+  line-height: 1.68;
+  color: var(--hr-ink-soft);
+}
+
+.house-article-byline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  font-size: 14px;
+  color: var(--hr-ink-faint);
+}
+
+.house-meta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 18px;
+  margin-top: 12px;
+}
+
+body.house-desk-reader .article-tags {
+  margin: 0 !important;
+  gap: 6px 8px;
+}
+
+body.house-desk-reader .article-tags a {
+  min-height: 36px;
+  padding: 3px 10px;
+  background: var(--hr-paper-code) !important;
+  border: 1px solid var(--hr-rule);
+  border-radius: 2px;
+  color: var(--hr-ink-soft);
+  font: 500 13px/1.3 var(--hr-font-serif);
+}
+
+body.house-desk-reader .article-tags a:hover {
+  color: var(--hr-accent);
+  border-color: var(--hr-accent);
+}
+
+.house-source-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  font-size: 14.5px;
+}
+
+.house-source-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  color: var(--hr-accent-teal);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.house-source-links a:hover {
+  color: var(--hr-accent);
+}
+
+/* Mobile / Tablet Collapsible Contents Index (< 1160px) */
+.house-desk-toc-mobile {
+  display: none;
+  margin: 0 0 26px;
+  border: 1px solid var(--hr-rule);
+  border-radius: 3px;
+  background: var(--hr-paper-plate);
+}
+
+.house-desk-toc-mobile summary {
+  min-height: 44px;
+  padding: 10px 16px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 600 15px/1.3 var(--hr-font-serif);
+  color: var(--hr-ink);
+  list-style: none;
+}
+
+.house-desk-toc-mobile summary::-webkit-details-marker {
+  display: none;
+}
+
+.house-toc-mobile-chevron {
+  font: 500 12px/1 var(--hr-font-mono);
+  color: var(--hr-ink-faint);
+}
+
+.house-desk-toc-mobile[open] summary {
+  border-bottom: 1px solid var(--hr-rule);
+}
+
+.house-desk-toc-mobile nav {
+  padding: 10px 14px 14px;
+}
+
+.house-desk-toc-mobile .house-toc-list a {
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  font-size: 14.5px;
+}
+
+/* Optional Machine Translation Banner Harmony */
+body.house-desk-reader .article-translation {
+  border-top: 0;
+  border-bottom: 1px solid var(--hr-rule);
+  padding-top: 0;
+  padding-bottom: 18px;
+  margin: 0 0 22px;
+}
+
+body.house-desk-reader .translation-actions button {
+  border-color: var(--hr-rule-strong);
+  color: var(--hr-ink);
+  background: var(--hr-paper-plate);
+  font-family: var(--hr-font-serif);
+}
+
+/* Long-Form Prose Styling */
+body.house-desk-reader .prose {
+  font-family: var(--hr-font-serif);
+  font-size: 18px;
+  line-height: 1.84;
+  color: var(--hr-ink);
+}
+
+body.house-desk-reader .prose p {
+  margin: 0 0 1.18em;
+}
+
+body.house-desk-reader .prose h2 {
+  margin: 2.15em 0 0.72em;
+  padding-bottom: 0.28em;
+  border-bottom: 1px solid var(--hr-rule);
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 1.36;
+  letter-spacing: -0.01em;
+  color: var(--hr-ink);
+  scroll-margin-top: 28px;
+}
+
+body.house-desk-reader .prose > h2:first-child {
+  margin-top: 0.2em;
+}
+
+body.house-desk-reader .prose h3 {
+  margin: 1.65em 0 0.55em;
+  font-size: 19.5px;
+  font-weight: 700;
+  line-height: 1.40;
+  color: var(--hr-ink);
+  scroll-margin-top: 28px;
+}
+
+body.house-desk-reader .prose a {
+  color: var(--hr-accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+body.house-desk-reader .prose a:hover {
+  color: var(--hr-accent-teal);
+}
+
+body.house-desk-reader .prose strong {
+  font-weight: 700;
+  color: var(--hr-ink);
+}
+
+body.house-desk-reader .prose blockquote {
+  margin: 1.4em 0;
+  padding: 6px 0 6px 20px;
+  border-left: 3px solid var(--hr-accent);
+  color: var(--hr-ink-soft);
+}
+
+/* Figures & Original-Image Companion Links */
+body.house-desk-reader .prose figure {
+  margin: 30px 0 28px;
+  padding: 18px 18px 14px;
+  border: 1px solid var(--hr-rule);
+  border-radius: 3px;
+  background: var(--hr-paper-plate);
+}
+
+body.house-desk-reader .prose figure img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 2px;
+}
+
+html[data-house-lamp="dark"] body.house-desk-reader .prose figure img {
+  filter: brightness(0.92) contrast(0.98);
+}
+
+body.house-desk-reader .prose figcaption {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--hr-rule);
+  font-size: 14.5px;
+  line-height: 1.64;
+  color: var(--hr-ink-soft);
+}
+
+body.house-desk-reader .prose p.house-figure-raw-link {
+  margin: -18px 0 26px;
+  text-align: right;
+  font-size: 13.5px;
+}
+
+body.house-desk-reader .prose p.house-figure-raw-link a {
+  color: var(--hr-accent-teal);
+  text-decoration: none;
+  border-bottom: 1px dotted currentColor;
+}
+
+body.house-desk-reader .prose p.house-figure-raw-link a:hover {
+  color: var(--hr-accent);
+}
+
+/* Tables */
+body.house-desk-reader .prose .table-scroll {
+  margin: 26px 0;
+  border: 1px solid var(--hr-rule-strong);
+  border-radius: 3px;
+  background: var(--hr-paper-plate);
+  overflow-x: auto;
+}
+
+body.house-desk-reader .prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15.5px;
+  line-height: 1.62;
+}
+
+@media (min-width: 641px) {
+  body.house-desk-reader .prose th:first-child,
+  body.house-desk-reader .prose td:first-child {
+    white-space: nowrap;
+  }
+}
+
+body.house-desk-reader .prose th,
+body.house-desk-reader .prose td {
+  padding: 11px 15px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--hr-rule);
+}
+
+body.house-desk-reader .prose tbody tr:last-child td {
+  border-bottom: none;
+}
+
+body.house-desk-reader .prose th {
+  background: var(--hr-paper-code);
+  color: var(--hr-ink);
+  font-weight: 700;
+}
+
+/* Inline Code, Code Blocks & KaTeX Formulas */
+body.house-desk-reader .prose code {
+  font-family: var(--hr-font-mono);
+  font-size: 0.85em;
+  padding: 0.14em 0.36em;
+  border-radius: 3px;
+  background: var(--hr-paper-code);
+  border: 1px solid var(--hr-rule);
+  color: var(--hr-ink);
+}
+
+body.house-desk-reader .prose pre {
+  margin: 24px 0;
+  padding: 16px 20px;
+  border-radius: 3px;
+  border: 1px solid var(--hr-rule-strong);
+  background: var(--hr-paper-code);
+  overflow-x: auto;
+  font-size: 14.5px;
+  line-height: 1.66;
+}
+
+body.house-desk-reader .prose pre code {
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+body.house-desk-reader .prose .katex {
+  color: var(--hr-ink);
+}
+
+body.house-desk-reader .prose .katex-display {
+  margin: 24px 0;
+  padding: 10px 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/* Footnotes & References */
+body.house-desk-reader .prose sup.footnote-ref {
+  font-size: 0.74em;
+  line-height: 0;
+  vertical-align: super;
+}
+
+body.house-desk-reader .prose sup.footnote-ref a {
+  display: inline-block;
+  padding: 2px 3px;
+  color: var(--hr-accent-teal);
+  text-decoration: none;
+  font-family: var(--hr-font-mono);
+  font-weight: 600;
+}
+
+body.house-desk-reader .prose sup.footnote-ref a:hover {
+  color: var(--hr-accent);
+  text-decoration: underline;
+}
+
+body.house-desk-reader .prose sup.footnote-ref a:target {
+  background: var(--hr-target-bg);
+  border-radius: 2px;
+}
+
+body.house-desk-reader .prose hr.footnotes-sep {
+  display: none;
+}
+
+body.house-desk-reader .prose section.footnotes {
+  margin-top: 12px;
+  font-size: 15px;
+  line-height: 1.70;
+  color: var(--hr-ink-soft);
+}
+
+body.house-desk-reader .prose .footnotes-list {
+  margin: 0;
+  padding-left: 24px;
+}
+
+body.house-desk-reader .prose .footnote-item {
+  margin-bottom: 10px;
+  padding: 4px 6px;
+  border-radius: 3px;
+  scroll-margin-top: 64px;
+}
+
+body.house-desk-reader .prose .footnote-item:target {
+  background: var(--hr-target-bg);
+}
+
+body.house-desk-reader .prose .footnote-item p {
+  margin: 0;
+}
+
+body.house-desk-reader .prose a.footnote-backref {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  min-height: 26px;
+  margin-left: 4px;
+  color: var(--hr-accent);
+  text-decoration: none;
+  font-family: var(--hr-font-serif);
+}
+
+/* Bottom Manuscript Colophon (Way into the House & Archive) */
+.house-manuscript-colophon {
+  margin-top: 48px;
+  padding-top: 20px;
+  border-top: 1px solid var(--hr-rule-strong);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  font-size: 14.5px;
+  color: var(--hr-ink-soft);
+}
+
+.house-colophon-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+
+.house-colophon-nav a,
+.house-colophon-meta a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--hr-accent);
+  text-decoration: none;
+}
+
+.house-colophon-nav a:hover,
+.house-colophon-meta a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.house-colophon-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  font-size: 13px;
+  color: var(--hr-ink-faint);
+}
+
+/* Wide Window Scaling (>= 1900px, e.g. 2560x1300) */
+@media (min-width: 1900px) {
+  body.house-desk-reader main#main {
+    width: min(1200px, calc(100% - 64px));
+    padding-top: 52px;
+  }
+
+  .house-desk-layout {
+    grid-template-columns: 260px minmax(0, 860px);
+    gap: 36px;
+  }
+
+  .house-desk-manuscript {
+    padding: 56px 76px 68px;
+  }
+
+  body.house-desk-reader .prose {
+    font-size: 19px;
+    line-height: 1.86;
+  }
+}
+
+/* Tablet & Phone (< 1160px, including 390x844) */
+@media (max-width: 1159px) {
+  .house-desk-hud-left,
+  .house-desk-hud-right {
+    position: absolute;
+  }
+
+  .house-desk-layout {
+    grid-template-columns: minmax(0, 780px);
+  }
+
+  .house-desk-toc-rail {
+    display: none;
+  }
+
+  .house-desk-toc-mobile {
+    display: block;
+  }
+
+  body.house-desk-reader main#main {
+    padding-top: 68px;
+  }
+}
+
+@media (max-width: 640px) {
+  .house-desk-hud-left {
+    top: 10px;
+    left: 10px;
+  }
+
+  .house-desk-hud-right {
+    top: 10px;
+    right: 10px;
+  }
+
+  body.house-desk-reader main#main {
+    width: calc(100% - 16px);
+    padding: 62px 0 44px;
+  }
+
+  .house-desk-manuscript {
+    padding: 22px 18px 32px;
+  }
+
+  .house-folio-bar {
+    margin-bottom: 18px;
+    padding-bottom: 10px;
+    font-size: 13px;
+  }
+
+  .house-article-header {
+    margin-bottom: 20px;
+    padding-bottom: 16px;
+  }
+
+  .house-article-header h1 {
+    font-size: 24px;
+    line-height: 1.34;
+    margin-bottom: 12px;
+  }
+
+  .house-article-summary {
+    font-size: 15.5px;
+    line-height: 1.64;
+  }
+
+  body.house-desk-reader .prose {
+    font-size: 17px;
+    line-height: 1.82;
+  }
+
+  body.house-desk-reader .prose h2 {
+    font-size: 20.5px;
+    margin-top: 1.85em;
+  }
+
+  body.house-desk-reader .prose h3 {
+    font-size: 18px;
+  }
+
+  body.house-desk-reader .prose figure {
+    margin: 22px 0 22px;
+    padding: 12px 12px 10px;
+  }
+
+  body.house-desk-reader .prose figcaption {
+    font-size: 13.8px;
+  }
+
+  body.house-desk-reader .prose table {
+    font-size: 14.2px;
+    line-height: 1.56;
+  }
+
+  body.house-desk-reader .prose th,
+  body.house-desk-reader .prose td {
+    padding: 9px 10px;
+  }
+
+  body.house-desk-reader .prose th:first-child,
+  body.house-desk-reader .prose td:first-child {
+    min-width: 4.8em;
+  }
+
+  body.house-desk-reader .prose section.footnotes {
+    font-size: 14.2px;
+  }
+}
+
+/* Print Stylesheet */
+@media print {
+  html[data-house-lamp="dark"] {
+    color-scheme: light;
+  }
+
+  body.house-desk-reader {
+    background: #fff !important;
+    color: #111 !important;
+    font-size: 11.5pt;
+    line-height: 1.65;
+  }
+
+  .house-desk-backdrop,
+  .house-desk-hud-left,
+  .house-desk-hud-right,
+  .house-desk-toc-rail,
+  .house-desk-toc-mobile,
+  .house-folio-bar,
+  .house-manuscript-colophon,
+  .skip-link,
+  .article-translation {
+    display: none !important;
+  }
+
+  body.house-desk-reader main#main {
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .house-desk-layout {
+    display: block !important;
+  }
+
+  .house-desk-manuscript {
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #fff !important;
+  }
+
+  body.house-desk-reader .prose figure,
+  body.house-desk-reader .prose pre,
+  body.house-desk-reader .prose table {
+    break-inside: avoid;
+    background: #fff !important;
+  }
+
+  body.house-desk-reader .prose h2,
+  body.house-desk-reader .prose h3 {
+    break-after: avoid;
+  }
+
+  body.house-desk-reader .prose .table-scroll,
+  body.house-desk-reader .prose pre,
+  body.house-desk-reader .prose .katex-display {
+    overflow: visible !important;
+    white-space: pre-wrap;
+  }
+}

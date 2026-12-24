@@ -21,6 +21,103 @@ article: true
 {% set articleTags %}
 {% if listing == 'writing' or entry.tags.length %}<ul class="article-tags" aria-label="{{ '主题' if ui.prefix else 'Topics' }}">{% if listing == 'writing' %}<li><a href="{{ ui.prefix }}/writing/?type={{ writingCategory }}">{% if writingCategory == 'ideas' %}{{ '想法' if ui.prefix else 'Ideas' }}{% elif writingCategory == 'findings' %}{{ '发现' if ui.prefix else 'Findings' }}{% else %}{{ '笔记' if ui.prefix else 'Notes' }}{% endif %}</a></li>{% endif %}{% for tag in entry.tags %}<li><a href="{{ ui.prefix }}/{{ listing }}/?tag={{ tag | urlencode }}">{{ tag }}</a></li>{% endfor %}</ul>{% endif %}
 {% endset %}
+{% set isHouseDeskReader = entry.type == 'blog' and entry.slug == 'review-hub' %}
+{% if isHouseDeskReader %}
+<div class="house-desk-layout">
+  {% if entry.headings.length > 1 %}
+  <aside class="house-desk-toc-rail" aria-label="{{ '目录' if ui.prefix else 'Contents' }}" data-aria-en="Contents" data-aria-zh="目录">
+    <div class="house-toc-rail-head">
+      <span class="house-toc-rail-title" data-i18n-en="Contents" data-i18n-zh="目录">{{ '目录' if ui.prefix else 'Contents' }}</span>
+    </div>
+    <nav aria-label="{{ '文章目录' if ui.prefix else 'Article contents' }}" data-aria-en="Article contents" data-aria-zh="文章目录">
+      <ul class="house-toc-list">
+        {% for heading in entry.headings %}
+        <li class="toc-{{ heading.level }}"><a href="#{{ heading.id }}">{{ heading.title }}</a></li>
+        {% endfor %}
+      </ul>
+    </nav>
+  </aside>
+  {% endif %}
+
+  <article class="house-desk-manuscript">
+    <div class="house-folio-bar">
+      <nav class="house-folio-crumbs" aria-label="{{ '位置导航' if ui.prefix else 'Breadcrumb' }}" data-aria-en="Breadcrumb" data-aria-zh="位置导航">
+        <a class="house-folio-crumb" href="{{ ui.prefix }}/" data-desk-link data-i18n-en="Study Writing Desk" data-i18n-zh="书房书桌">{{ '书房书桌' if ui.prefix else 'Study Writing Desk' }}</a>
+        <span class="house-folio-sep" aria-hidden="true">·</span>
+        <a class="house-folio-crumb" href="{{ ui.prefix }}/writing/" data-writing-link data-i18n-en="All Writing" data-i18n-zh="全部文章">{{ '全部文章' if ui.prefix else 'All Writing' }}</a>
+      </nav>
+    </div>
+
+    <header class="house-article-header">
+      <h1>{{ entry.title }}</h1>
+      {% if entry.summary %}<p class="house-article-summary">{{ entry.summary }}</p>{% endif %}
+      <div class="house-article-byline">
+        <span>{{ entry.author or ui.name }}</span>
+        <span aria-hidden="true">·</span>
+        <time datetime="{{ entry.date }}" data-i18n-en="{{ entry.date | dateLabel('en') }}" data-i18n-zh="{{ entry.date | dateLabel('zh-CN') }}">{{ entry.date | dateLabel(ui.lang) }}</time>
+        <span aria-hidden="true">·</span>
+        <span data-i18n-en="{{ entry.readingTime }} {{ locales[0].minRead }}" data-i18n-zh="{{ entry.readingTime }} {{ locales[1].minRead }}">{{ entry.readingTime }} {{ ui.minRead }}</span>
+        {% if entry.updated and entry.updated != entry.date %}
+        <span aria-hidden="true">·</span>
+        <span data-i18n-en="{{ locales[0].updated }} {{ entry.updated | dateLabel('en') }}" data-i18n-zh="{{ locales[1].updated }} {{ entry.updated | dateLabel('zh-CN') }}">{{ ui.updated }} {{ entry.updated | dateLabel(ui.lang) }}</span>
+        {% endif %}
+      </div>
+      <div class="house-meta-bar">
+        <ul class="article-tags" aria-label="{{ '主题' if ui.prefix else 'Topics' }}" data-aria-en="Topics" data-aria-zh="主题">
+          <li><a href="{{ ui.prefix }}/writing/?type={{ writingCategory }}" data-tag-href-en="/writing/?type={{ writingCategory }}" data-tag-href-zh="/zh/writing/?type={{ writingCategory }}" data-i18n-en="{{ 'Ideas' if writingCategory == 'ideas' else ('Findings' if writingCategory == 'findings' else 'Notes') }}" data-i18n-zh="{{ '想法' if writingCategory == 'ideas' else ('发现' if writingCategory == 'findings' else '笔记') }}">{% if writingCategory == 'ideas' %}{{ '想法' if ui.prefix else 'Ideas' }}{% elif writingCategory == 'findings' %}{{ '发现' if ui.prefix else 'Findings' }}{% else %}{{ '笔记' if ui.prefix else 'Notes' }}{% endif %}</a></li>
+          {% for tag in entry.tags %}
+          <li><a href="{{ ui.prefix }}/{{ listing }}/?tag={{ tag | urlencode }}" data-tag-href-en="/{{ listing }}/?tag={{ tag | urlencode }}" data-tag-href-zh="/zh/{{ listing }}/?tag={{ tag | urlencode }}">{{ tag }}</a></li>
+          {% endfor %}
+        </ul>
+        {% if entry.links.length %}
+        <ul class="house-source-links">
+          {% for link in entry.links %}
+          <li><a href="{{ link.url }}" target="_blank" rel="noopener">{{ link.label }}</a></li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </div>
+    </header>
+
+    <section class="article-translation" data-article-translation data-document-id="{{ entry.type }}/{{ entry.slug }}/{{ entry.lang }}" data-source-language="{{ entry.lang }}" data-ui-language="{{ ui.lang }}" aria-label="{{ '文章翻译' if ui.prefix else 'Article translation' }}" hidden>
+      <div class="translation-actions"><button type="button" data-translate>{{ '全文翻译 · English' if entry.lang == 'zh-CN' else 'Translate full article · 中文' }}</button><button type="button" data-original hidden>{{ '返回原文' if ui.prefix else 'Read original' }}</button><button type="button" data-translation-cancel hidden>{{ '取消翻译' if ui.prefix else 'Cancel translation' }}</button></div>
+      <p data-translation-notice hidden>{{ '机器翻译，未经作者审校。代码、公式与图片保留原样；可随时返回原文并与 AI 讨论。' if ui.prefix else 'Machine translation, not reviewed by the author. Code, equations and images remain unchanged. You can return to the original and continue chatting with the AI.' }}</p>
+      <p data-translation-status role="status" aria-live="polite"></p><div data-translation-challenge hidden></div>
+    </section>
+
+    {% if entry.headings.length > 1 %}
+    <details class="house-desk-toc-mobile" id="house-mobile-toc">
+      <summary>
+        <span data-i18n-en="Contents ({{ entry.headings.length }})" data-i18n-zh="目录（{{ entry.headings.length }} 节）">{{ ('目录（' + (entry.headings.length | string) + ' 节）') if ui.prefix else ('Contents (' + (entry.headings.length | string) + ')') }}</span>
+        <span class="house-toc-mobile-chevron" aria-hidden="true">+ / −</span>
+      </summary>
+      <nav aria-label="{{ '移动版文章目录' if ui.prefix else 'Mobile article contents' }}" data-aria-en="Mobile article contents" data-aria-zh="移动版文章目录">
+        <ul class="house-toc-list">
+          {% for heading in entry.headings %}
+          <li class="toc-{{ heading.level }}"><a href="#{{ heading.id }}">{{ heading.title }}</a></li>
+          {% endfor %}
+        </ul>
+      </nav>
+    </details>
+    {% endif %}
+
+    <div class="prose" lang="{{ entry.lang }}">{{ entry.html | safe }}</div>
+
+    <footer class="house-manuscript-colophon">
+      <nav class="house-colophon-nav" aria-label="{{ '文末导航' if ui.prefix else 'Article footer navigation' }}" data-aria-en="Article footer navigation" data-aria-zh="文末导航">
+        <a href="{{ ui.prefix }}/" data-desk-link data-i18n-en="Return to Study Writing Desk" data-i18n-zh="返回书房书桌">{{ '返回书房书桌' if ui.prefix else 'Return to Study Writing Desk' }}</a>
+        <a href="{{ ui.prefix }}/" data-house-link data-i18n-en="Enter the House" data-i18n-zh="进入手绘小屋">{{ '进入手绘小屋' if ui.prefix else 'Enter the House' }}</a>
+        <a href="{{ ui.prefix }}/writing/" data-writing-link data-i18n-en="All Writing" data-i18n-zh="全部文章">{{ '全部文章' if ui.prefix else 'All Writing' }}</a>
+      </nav>
+      <div class="house-colophon-meta">
+        <span>© {{ year }} {{ entry.author or ui.name }}</span>
+        <a class="privacy-link" href="{{ ui.prefix }}/privacy/" data-privacy-open data-i18n-en="Privacy policy" data-i18n-zh="隐私条款">{{ '隐私条款' if ui.prefix else 'Privacy policy' }}</a>
+      </div>
+    </footer>
+  </article>
+</div>
+<script type="module" src="/assets/article-translation.js?v={{ assistantVersion }}"></script>
+{% else %}
 {% set hasReadingRail = not personalWriting or entry.headings.length > 1 %}
 <article>
   <header class="article-heading">
@@ -55,3 +152,4 @@ article: true
 <script type="module" src="/assets/article-translation.js?v={{ assistantVersion }}"></script>
 
 {% if hasReadingRail %}<script type="module" src="/assets/reading-rail.js?v={{ assistantVersion }}"></script>{% endif %}
+{% endif %}

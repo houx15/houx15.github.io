@@ -162,6 +162,8 @@ test('launched category-ordered House homepage at / and /zh/ includes SEO, acces
     path.join(siteDir, 'assets/lab/v7/stations-study-workshop.js'),
     path.join(siteDir, 'assets/lab/v7/stations-studio-factory.js'),
     path.join(siteDir, 'assets/lab/v7/text-layout.js'),
+    path.join(siteDir, 'assets/lab/v7/house-reader.css'),
+    path.join(siteDir, 'assets/lab/v7/house-reader.js'),
   ];
   for (const vp of uiSourceAndAssetFiles) {
     const txt = await fs.readFile(vp, 'utf8');
@@ -182,6 +184,8 @@ test('launched category-ordered House homepage at / and /zh/ includes SEO, acces
     path.join(siteDir, 'assets/lab/v7/stations-study-workshop.js'),
     path.join(siteDir, 'assets/lab/v7/stations-studio-factory.js'),
     path.join(siteDir, 'assets/lab/v7/text-layout.js'),
+    path.join(siteDir, 'assets/lab/v7/house-reader.css'),
+    path.join(siteDir, 'assets/lab/v7/house-reader.js'),
   ];
   for (const vp of v7Files) {
     const txt = await fs.readFile(vp, 'utf8');
