@@ -102,7 +102,9 @@ test('launched category-ordered House homepage at / and /zh/ includes SEO, acces
   await fs.access(path.join(siteDir, 'assets/lab/v7/art/floorplan-v7.webp'));
   await fs.access(path.join(siteDir, 'assets/lab/v7/art/study-v7.webp'));
   await fs.access(path.join(siteDir, 'assets/lab/v7/art/station-articles-desk.webp'));
-  await fs.access(path.join(siteDir, 'assets/lab/v7/art/station-album.webp'));
+  await fs.access(path.join(siteDir, 'assets/lab/v7/art/station-badge.webp'));
+  await fs.access(path.join(siteDir, 'assets/lab/v7/art/station-badge-square.webp'));
+  await fs.access(path.join(siteDir, 'assets/lab/v7/art/station-badge-portrait.webp'));
   await fs.access(path.join(siteDir, 'assets/lab/v7/art/station-papers-lower.webp'));
   assert.deepEqual(houseV7Data.rooms.map((r) => r.id), ['study', 'workshop', 'studio']);
 
@@ -137,7 +139,8 @@ test('launched category-ordered House homepage at / and /zh/ includes SEO, acces
   assert.equal(houseV7Data.workingPapers.length, papersJson.working.length);
   assert.equal(houseV7Data.races.length, sportsJson.length);
   assert.ok(houseV7Data.races.filter((r) => r.isTriathlon).length >= 1);
-  assert.ok(houseV7Data.travelPins.length >= placesJson.length);
+  const placesCardsCount = Array.isArray(placesJson) ? placesJson.length : placesJson.cards.length;
+  assert.ok(houseV7Data.travelPins.length >= placesCardsCount);
 
   // Forbid invented facts, internal authoring notes, and emoji codepoints in House UI code, styles, and room/station plates
   const emojiRe = /\p{Emoji_Presentation}|\uFE0F|[\u{1F1E6}-\u{1FAFF}]/u;
@@ -153,11 +156,14 @@ test('launched category-ordered House homepage at / and /zh/ includes SEO, acces
     path.join(siteDir, 'assets/lab/v7/house-v7.css'),
     path.join(siteDir, 'assets/lab/v7/house-v7.js'),
     path.join(siteDir, 'assets/lab/v7/sfx.js'),
+    path.join(siteDir, 'assets/lab/v7/china-provinces-geo.js'),
     path.join(siteDir, 'assets/lab/v7/globe-portal.js'),
     path.join(siteDir, 'assets/lab/v7/mountain-portal.js'),
     path.join(siteDir, 'assets/lab/v7/stations-study-workshop.js'),
     path.join(siteDir, 'assets/lab/v7/stations-studio-factory.js'),
     path.join(siteDir, 'assets/lab/v7/text-layout.js'),
+    path.join(siteDir, 'assets/lab/v7/house-reader.css'),
+    path.join(siteDir, 'assets/lab/v7/house-reader.js'),
   ];
   for (const vp of uiSourceAndAssetFiles) {
     const txt = await fs.readFile(vp, 'utf8');
@@ -172,11 +178,14 @@ test('launched category-ordered House homepage at / and /zh/ includes SEO, acces
     path.join(siteDir, 'assets/lab/v7/house-v7.css'),
     path.join(siteDir, 'assets/lab/v7/house-v7.js'),
     path.join(siteDir, 'assets/lab/v7/sfx.js'),
+    path.join(siteDir, 'assets/lab/v7/china-provinces-geo.js'),
     path.join(siteDir, 'assets/lab/v7/globe-portal.js'),
     path.join(siteDir, 'assets/lab/v7/mountain-portal.js'),
     path.join(siteDir, 'assets/lab/v7/stations-study-workshop.js'),
     path.join(siteDir, 'assets/lab/v7/stations-studio-factory.js'),
     path.join(siteDir, 'assets/lab/v7/text-layout.js'),
+    path.join(siteDir, 'assets/lab/v7/house-reader.css'),
+    path.join(siteDir, 'assets/lab/v7/house-reader.js'),
   ];
   for (const vp of v7Files) {
     const txt = await fs.readFile(vp, 'utf8');

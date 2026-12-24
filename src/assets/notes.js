@@ -75,7 +75,7 @@ export function initNotes(root, win = globalThis) {
   });
   win.addEventListener?.('popstate',restore);
   win.addEventListener?.('pageshow',restore);
-  if (filters) filters.hidden = !items.length;
+  if (filters) filters.hidden = items.length < 8;
   root.querySelector('.notes-tools').hidden = false;
   restore();
 }

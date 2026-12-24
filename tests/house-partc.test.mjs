@@ -171,148 +171,49 @@ test(
           await page.click('#v7-art-leaf-next');
         }
 
-        // 3. PERSONAL ALBUM:
-        //    - The 3 intro CV links (CV EN, CV ZH, Full About) must ALWAYS stay together on the same leaf
-        //    - No heading (h2/h3) or job/education title (dt) may EVER stand alone at the foot of a leaf without its first line
-        //    - Every non-final leaf fills down to <= 2 free lines (or right up to the height of an unbreakable keep-together starter on the next leaf)
-        await page.goto(`http://127.0.0.1:${port}${prefix}/#album`, { waitUntil: 'networkidle' });
-        await page.waitForSelector('.v7-album-leaf-body');
-        const measureAlbumLeaf = async (sel) => {
-          return page.evaluate((sel) => {
-            const bodyEl = document.querySelector(sel);
-            if (!bodyEl || !bodyEl.children.length) return null;
-            const bodyRect = bodyEl.getBoundingClientRect();
-            const sampleEl = bodyEl.querySelector('.v7-album-prose, dd') || bodyEl;
-            const cs = window.getComputedStyle(sampleEl);
-            const fsPx = parseFloat(cs.fontSize) || 14;
-            const lhPx = parseFloat(cs.lineHeight) || (fsPx * 1.5);
-
-            let maxBot = bodyRect.top;
-            const walker = document.createTreeWalker(bodyEl, NodeFilter.SHOW_TEXT);
-            let n;
-            while ((n = walker.nextNode())) {
-              if (!n.nodeValue || !n.nodeValue.trim()) continue;
-              const rng = document.createRange();
-              rng.selectNodeContents(n);
-              for (const r of rng.getClientRects()) {
-                if (r.width > 0.5 && r.height > 0.5 && r.bottom > maxBot) maxBot = r.bottom;
-              }
-            }
-            for (const el of bodyEl.querySelectorAll('img, figure, li, a, dt, dd, h2, h3, p')) {
-              const r = el.getBoundingClientRect();
-              if (r.width > 0.5 && r.height > 0.5 && r.bottom > maxBot) maxBot = r.bottom;
-            }
-            const freePx = Math.max(0, bodyRect.bottom - maxBot);
-
-            // Check no orphan heading (h2/h3) or orphan job/degree title (dt without dd) at the foot of the leaf
-            const lastChild = bodyEl.lastElementChild;
-            const orphanHeading = Boolean(lastChild && (lastChild.tagName === 'H2' || lastChild.tagName === 'H3'));
-            const dts = [...bodyEl.querySelectorAll('.v7-album-record-item')];
-            const lastRecord = dts[dts.length - 1];
-            const orphanDt = Boolean(
-              lastChild &&
-              lastChild.tagName === 'DL' &&
-              lastRecord &&
-              lastRecord.querySelector('dt') &&
-              (!lastRecord.querySelector('dd') || !(lastRecord.querySelector('dd').textContent || '').trim())
-            );
-
-            // Check how many of the 3 intro links appear on this leaf
-            const hrefs = [...bodyEl.querySelectorAll('a.v7-album-ink-link')].map((a) => a.getAttribute('href') || '');
-            const introCount = hrefs.filter((h) =>
-              h.includes('Yuxin_Hou_Resume_EN.pdf') ||
-              h.includes('Hou_Yuxin_Resume_CN.pdf') ||
-              h === '/about/' ||
-              h === '/zh/about/'
-            ).length;
-
-            // Measure the unbreakable keep-together starter height at the top of THIS leaf (if it starts with h3, dt+first-line, or the 3-link intro ul)
-            const firstChild = bodyEl.firstElementChild;
-            let starterPx = 0;
-            if (firstChild) {
-              if (firstChild.tagName === 'H3') {
-                const second = firstChild.nextElementSibling;
-                let bot = firstChild.getBoundingClientRect().bottom;
-                if (second) {
-                  const firstItem = second.querySelector('.v7-album-record-item, li') || second;
-                  const dd = firstItem.querySelector?.('dd');
-                  if (dd) {
-                    const ddRect = dd.getBoundingClientRect();
-                    const ddLh = parseFloat(window.getComputedStyle(dd).lineHeight) || lhPx;
-                    bot = Math.min(ddRect.bottom, ddRect.top + ddLh + 2);
-                  } else {
-                    bot = Math.min(firstItem.getBoundingClientRect().bottom, firstItem.getBoundingClientRect().top + lhPx * 2.2);
-                  }
-                }
-                starterPx = Math.max(0, bot - firstChild.getBoundingClientRect().top) + 16;
-              } else if (firstChild.tagName === 'DL') {
-                const firstRec = firstChild.querySelector('.v7-album-record-item');
-                if (firstRec && firstRec.querySelector('dt')) {
-                  const dtTop = firstRec.getBoundingClientRect().top;
-                  const dd = firstRec.querySelector('dd');
-                  let bot = firstRec.getBoundingClientRect().bottom;
-                  if (dd) {
-                    const ddRect = dd.getBoundingClientRect();
-                    const ddLh = parseFloat(window.getComputedStyle(dd).lineHeight) || lhPx;
-                    bot = Math.min(ddRect.bottom, ddRect.top + ddLh + 2);
-                  }
-                  starterPx = Math.max(0, bot - dtTop) + 14;
-                }
-              } else if (firstChild.tagName === 'UL' && introCount === 3) {
-                starterPx = firstChild.getBoundingClientRect().height + 14;
-              }
-            }
-
-            return {
-              freePx,
-              lhPx,
-              freeLines: freePx / lhPx,
-              orphanHeading,
-              orphanDt,
-              introCount,
-              starterPx,
-            };
-          }, sel);
-        };
-
-        const collectedLeaves = [];
-        for (let step = 0; step < 20; step++) {
-          const isSingle = (await page.locator('#v7-alb-measure-body').count()) > 0;
-          const hasNext = (await page.locator('#v7-alb-next').count()) > 0;
-          if (isSingle) {
-            const m = await measureAlbumLeaf('#v7-alb-measure-body');
-            if (m) collectedLeaves.push({ label: `page ${step + 1}`, m });
-          } else {
-            const ml = await measureAlbumLeaf('#v7-alb-left-body');
-            const mr = await measureAlbumLeaf('#v7-alb-right-body');
-            if (ml) collectedLeaves.push({ label: `spread ${step + 1} left leaf`, m: ml });
-            if (mr) collectedLeaves.push({ label: `spread ${step + 1} right leaf`, m: mr });
-          }
-          if (!hasNext) break;
-          await page.click('#v7-alb-next');
-        }
-
-        let sawIntroGroup = false;
-        for (let idx = 0; idx < collectedLeaves.length; idx++) {
-          const { label, m } = collectedLeaves[idx];
-          assert.equal(m.orphanHeading, false, `Album ${langTag} ${sizeTag} ${label}: heading stood alone at the foot of the page`);
-          assert.equal(m.orphanDt, false, `Album ${langTag} ${sizeTag} ${label}: job/education title stood alone at the foot of the page without its first line`);
-          assert.ok(
-            m.introCount === 0 || m.introCount === 3,
-            `Album ${langTag} ${sizeTag} ${label}: the 3 intro links (CV EN, CV ZH, Full About) must stay together on 1 page (got ${m.introCount} on this leaf)`
+        // 3. DESK BADGE:
+        //    - Front shows unchanged /assets/portrait.jpg, name, role, and now without overflow
+        //    - Back shows concise introduction and links (including CV EN, CV ZH, and /about/) without overflow
+        await page.goto(`http://127.0.0.1:${port}${prefix}/#badge`, { waitUntil: 'networkidle' });
+        await page.waitForSelector('.v7-badge-card-mount.is-front');
+        const badgeFrontOk = await page.evaluate(() => {
+          const body = document.querySelector('.v7-badge-front-body');
+          const img = body?.querySelector('img');
+          return Boolean(
+            body &&
+            img &&
+            img.getAttribute('src') === '/assets/portrait.jpg' &&
+            body.scrollHeight <= body.clientHeight + 1 &&
+            body.scrollWidth <= body.clientWidth + 1
           );
-          if (m.introCount === 3) sawIntroGroup = true;
+        });
+        assert.equal(badgeFrontOk, true, `Badge front ${langTag} ${sizeTag} overflowed or lacked portrait.jpg`);
 
-          if (idx < collectedLeaves.length - 1) {
-            const nextStarterPx = collectedLeaves[idx + 1].m.starterPx || 0;
-            const maxAllowedFreePx = Math.max(2.75 * m.lhPx, nextStarterPx);
-            assert.ok(
-              m.freePx <= maxAllowedFreePx,
-              `Album ${langTag} ${sizeTag} ${label}: non-final leaf has ${m.freeLines.toFixed(2)} free lines (freePx=${m.freePx.toFixed(1)} > allowed=${maxAllowedFreePx.toFixed(1)}, nextStarterPx=${nextStarterPx.toFixed(1)})`
-            );
-          }
+        await page.goto(`http://127.0.0.1:${port}${prefix}/#badge?back=1`, { waitUntil: 'networkidle' });
+        await page.waitForSelector('#v7-badge-back-body');
+        const seenBackHrefs = new Set();
+        for (let step = 0; step < 5; step++) {
+          const backSnap = await page.evaluate(() => {
+            const body = document.getElementById('v7-badge-back-body');
+            const hrefs = [...(body?.querySelectorAll('a.v7-badge-ink-link') || [])].map((a) => a.getAttribute('href') || '');
+            return {
+              overH: body ? body.scrollHeight > body.clientHeight + 1 : true,
+              overW: body ? body.scrollWidth > body.clientWidth + 1 : true,
+              hrefs,
+            };
+          });
+          assert.equal(backSnap.overH, false, `Badge back ${langTag} ${sizeTag} leaf ${step + 1} overflowed vertically`);
+          assert.equal(backSnap.overW, false, `Badge back ${langTag} ${sizeTag} leaf ${step + 1} overflowed horizontally`);
+          backSnap.hrefs.forEach((h) => seenBackHrefs.add(h));
+          if ((await page.locator('#v7-badge-back-next').count()) === 0) break;
+          await page.click('#v7-badge-back-next');
         }
-        assert.equal(sawIntroGroup, true, `Album ${langTag} ${sizeTag}: missing the 3 intro links page`);
+        assert.ok(
+          seenBackHrefs.has('/assets/resumes/Yuxin_Hou_Resume_EN.pdf') &&
+          seenBackHrefs.has('/assets/resumes/Hou_Yuxin_Resume_CN.pdf') &&
+          (seenBackHrefs.has('/about/') || seenBackHrefs.has('/zh/about/')),
+          `Badge back ${langTag} ${sizeTag} missing CV or About links`
+        );
 
         // 4. READING NOTE: full-bleed window coverage (zero brown bars at 844x390 or any size) + <= 2 free lines on non-final pages
         await page.goto(`http://127.0.0.1:${port}${prefix}/#notes`, { waitUntil: 'networkidle' });
@@ -426,27 +327,23 @@ test(
       }, b64);
     }
 
-    const albumOutlines = {};
-    for (const [mode, rel, lProbe, rProbe] of [
-      ['desktop', 'assets/lab/v7/art/station-album.webp', 0.34, 0.66],
-      ['square', 'assets/lab/v7/art/station-album-square.webp', 0.30, 0.70],
-      ['portrait', 'assets/lab/v7/art/station-album-portrait.webp', null, 0.45],
+    const badgeOutlines = {};
+    for (const [mode, rel] of [
+      ['desktop', 'assets/lab/v7/art/station-badge.webp'],
+      ['square', 'assets/lab/v7/art/station-badge-square.webp'],
+      ['portrait', 'assets/lab/v7/art/station-badge-portrait.webp'],
     ]) {
       const im = await loadArtRgba(rel);
       const rows = {};
-      for (let yp = 14; yp <= 86; yp++) {
+      for (let yp = 30; yp <= 86; yp++) {
         const y = Math.round((yp / 100) * im.h);
-        const walk = (startPct) => {
-          if (startPct == null) return null;
-          let xl = Math.round(startPct * im.w);
-          let xr = xl;
-          while (xl > 0 && (im.rgba[(y * im.w + xl) * 4] + im.rgba[(y * im.w + xl) * 4 + 1] + im.rgba[(y * im.w + xl) * 4 + 2]) / 3 >= 172) xl--;
-          while (xr < im.w - 1 && (im.rgba[(y * im.w + xr) * 4] + im.rgba[(y * im.w + xr) * 4 + 1] + im.rgba[(y * im.w + xr) * 4 + 2]) / 3 >= 172) xr++;
-          return [xl / im.w, xr / im.w];
-        };
-        rows[yp] = { left: walk(lProbe), right: walk(rProbe) };
+        let xl = Math.round(0.50 * im.w);
+        let xr = xl;
+        while (xl > 0 && (im.rgba[(y * im.w + xl) * 4] + im.rgba[(y * im.w + xl) * 4 + 1] + im.rgba[(y * im.w + xl) * 4 + 2]) / 3 >= 172) xl--;
+        while (xr < im.w - 1 && (im.rgba[(y * im.w + xr) * 4] + im.rgba[(y * im.w + xr) * 4 + 1] + im.rgba[(y * im.w + xr) * 4 + 2]) / 3 >= 172) xr++;
+        rows[yp] = [xl / im.w, xr / im.w];
       }
-      albumOutlines[mode] = rows;
+      badgeOutlines[mode] = rows;
     }
 
     // Trace true brass pin circles & cream card boxes on mountains-v7.webp and mountains-v7-portrait.webp
@@ -643,49 +540,43 @@ test(
           }
         }
 
-        // C. Album left & right page text margins strictly inside painted paper outlines
-        await page.goto(`http://127.0.0.1:${port}${prefix}/#album`, { waitUntil: 'networkidle' });
-        await page.waitForSelector('.v7-album-leaf-body');
-        const albCheck = await page.evaluate((outlines) => {
-          const scene = document.querySelector('.v7-album-scene');
-          const mode = scene.classList.contains('is-portrait-art')
-            ? 'portrait'
-            : scene.classList.contains('is-square-art')
-              ? 'square'
-              : 'desktop';
-          const frame = document.querySelector('.v7-art-lock-frame, .v7-square-lock-frame, .v7-portrait-lock-frame').getBoundingClientRect();
-          const issues = [];
-          const checkSide = (sel, sideKey) => {
-            const root = document.querySelector(sel);
-            if (!root) return;
+        // C. Badge front & back text margins strictly inside painted cream card outlines
+        for (const badgeHash of ['#badge', '#badge?back=1']) {
+          await page.goto(`http://127.0.0.1:${port}${prefix}/${badgeHash}`, { waitUntil: 'networkidle' });
+          await page.waitForSelector('.v7-badge-card-mount');
+          const badgeCheck = await page.evaluate((outlines) => {
+            const scene = document.querySelector('.v7-badge-scene');
+            const mode = scene.classList.contains('is-portrait-art')
+              ? 'portrait'
+              : scene.classList.contains('is-square-art')
+                ? 'square'
+                : 'desktop';
+            const frame = document.querySelector('.v7-art-lock-frame, .v7-square-lock-frame, .v7-portrait-lock-frame').getBoundingClientRect();
+            const issues = [];
+            const root = document.querySelector('.v7-badge-card-mount');
             const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
             let n;
             while ((n = walker.nextNode())) {
               if (!n.nodeValue || !n.nodeValue.trim()) continue;
+              if (n.parentElement?.closest('.v7-sr-only')) continue;
               const rng = document.createRange();
               rng.selectNodeContents(n);
               for (const r of rng.getClientRects()) {
                 if (r.width < 1 || r.height < 1) continue;
-                const midYPct = Math.max(14, Math.min(86, Math.round(((r.top + r.bottom) * 0.5 - frame.top) / frame.height * 100)));
-                const span = outlines[mode]?.[midYPct]?.[sideKey];
+                const midYPct = Math.max(33, Math.min(82, Math.round(((r.top + r.bottom) * 0.5 - frame.top) / frame.height * 100)));
+                const span = outlines[mode]?.[midYPct];
                 if (!span) continue;
                 const pL = frame.left + span[0] * frame.width;
                 const pR = frame.left + span[1] * frame.width;
-                if (r.left < pL + 6 || r.right > pR - 6) {
-                  issues.push(`${sideKey} "${n.nodeValue.trim().slice(0, 24)}" [${r.left.toFixed(1)}..${r.right.toFixed(1)}] vs paper [${pL.toFixed(1)}..${pR.toFixed(1)}]`);
+                if (r.left < pL + 4 || r.right > pR - 4) {
+                  issues.push(`"${n.nodeValue.trim().slice(0, 24)}" [${r.left.toFixed(1)}..${r.right.toFixed(1)}] vs paper [${pL.toFixed(1)}..${pR.toFixed(1)}]`);
                 }
               }
             }
-          };
-          if (mode === 'portrait') {
-            checkSide('#v7-alb-measure-body', 'right');
-          } else {
-            checkSide('#v7-alb-left-body', 'left');
-            checkSide('#v7-alb-right-body', 'right');
-          }
-          return issues;
-        }, albumOutlines);
-        assert.deepEqual(albCheck, [], `Album ${langTag} ${sizeTag} text too close to painted page edge: ${albCheck.join('; ')}`);
+            return issues;
+          }, badgeOutlines);
+          assert.deepEqual(badgeCheck, [], `Badge (${badgeHash}) ${langTag} ${sizeTag} text too close to painted leather edge: ${badgeCheck.join('; ')}`);
+        }
 
         // D. Sport race cards: every rendered text rect strictly clear of the painted brass pin AND inside card borders
         await page.goto(`http://127.0.0.1:${port}${prefix}/#sport`, { waitUntil: 'networkidle' });

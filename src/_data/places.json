@@ -1,58 +1,169 @@
-[
-  {
-    "id": "pin-beijing",
-    "lat": 40.00,
-    "lon": 116.32,
-    "region": "china",
-    "kind": "campus",
-    "place": {
-      "en": "Beijing · Tsinghua & Peking University",
-      "zh-CN": "北京 · 清华大学与北京大学"
+{
+  "now": "pin-princeton",
+  "cards": [
+    {
+      "id": "pin-princeton",
+      "kind": "campus",
+      "region": "global",
+      "lat": 40.3453,
+      "lon": -74.6561,
+      "zoom": 1.0,
+      "place": {
+        "en": "Princeton, New Jersey · USA",
+        "zh-CN": "美国新泽西 · 普林斯顿大学"
+      },
+      "period": "2026 — 2027",
+      "milestoneIds": ["princeton"],
+      "url": null
     },
-    "period": "2015 — 2028",
-    "milestoneIds": ["tsinghua", "tsinghua-education", "pku"],
-    "url": null
-  },
-  {
-    "id": "pin-princeton",
-    "lat": 40.35,
-    "lon": -74.66,
-    "region": "global",
-    "kind": "campus",
-    "place": {
-      "en": "Princeton, New Jersey · USA",
-      "zh-CN": "美国新泽西 · 普林斯顿大学"
+    {
+      "id": "place-china",
+      "kind": "country-wash",
+      "region": "china",
+      "aliases": ["pin-beijing", "pin-zunyi"],
+      "lat": 34.8,
+      "lon": 105.5,
+      "zoom": 1.28,
+      "place": {
+        "en": "China",
+        "zh-CN": "中国"
+      },
+      "milestoneIds": ["tsinghua", "tsinghua-education", "pku", "summer-teaching"],
+      "provinces": [
+        {
+          "id": "guizhou",
+          "name": { "en": "Guizhou", "zh-CN": "贵州" },
+          "role": "home",
+          "pin": { "id": "pin-zunyi", "kind": "community", "lat": 27.70, "lon": 106.93 }
+        },
+        {
+          "id": "yunnan",
+          "name": { "en": "Yunnan", "zh-CN": "云南" },
+          "role": "favourite"
+        },
+        {
+          "id": "beijing",
+          "name": { "en": "Beijing", "zh-CN": "北京" },
+          "role": "study-work",
+          "pin": { "id": "pin-beijing", "kind": "campus", "lat": 39.99, "lon": 116.32 }
+        },
+        { "id": "guangxi", "name": { "en": "Guangxi", "zh-CN": "广西" } },
+        { "id": "chongqing", "name": { "en": "Chongqing", "zh-CN": "重庆" } },
+        { "id": "sichuan", "name": { "en": "Sichuan", "zh-CN": "四川" } },
+        { "id": "guangdong", "name": { "en": "Guangdong", "zh-CN": "广东" } },
+        { "id": "fujian", "name": { "en": "Fujian", "zh-CN": "福建" } },
+        { "id": "zhejiang", "name": { "en": "Zhejiang", "zh-CN": "浙江" } },
+        { "id": "shanghai", "name": { "en": "Shanghai", "zh-CN": "上海" } },
+        { "id": "jiangsu", "name": { "en": "Jiangsu", "zh-CN": "江苏" } },
+        { "id": "shandong", "name": { "en": "Shandong", "zh-CN": "山东" } },
+        { "id": "liaoning", "name": { "en": "Liaoning", "zh-CN": "辽宁" } },
+        { "id": "xinjiang", "name": { "en": "Xinjiang", "zh-CN": "新疆" } },
+        { "id": "shanxi", "name": { "en": "Shanxi", "zh-CN": "山西" } },
+        { "id": "shaanxi", "name": { "en": "Shaanxi", "zh-CN": "陕西" } },
+        { "id": "qinghai", "name": { "en": "Qinghai", "zh-CN": "青海" } },
+        { "id": "hebei", "name": { "en": "Hebei", "zh-CN": "河北" } },
+        { "id": "henan", "name": { "en": "Henan", "zh-CN": "河南" } },
+        { "id": "hubei", "name": { "en": "Hubei", "zh-CN": "湖北" } },
+        { "id": "hunan", "name": { "en": "Hunan", "zh-CN": "湖南" } }
+      ],
+      "url": null
     },
-    "period": "2026 — 2027",
-    "milestoneIds": ["princeton"],
-    "url": null
-  },
-  {
-    "id": "pin-oxford",
-    "lat": 51.75,
-    "lon": -1.25,
-    "region": "global",
-    "kind": "campus",
-    "place": {
-      "en": "Oxford · United Kingdom",
-      "zh-CN": "英国 · 牛津大学"
+    {
+      "id": "journey-doha-urumqi",
+      "kind": "journey",
+      "region": "global",
+      "lat": 39.2,
+      "lon": 56.5,
+      "zoom": 1.32,
+      "place": {
+        "en": "Doha — Urumqi",
+        "zh-CN": "多哈 — 乌鲁木齐"
+      },
+      "stops": [
+        { "id": "doha", "name": { "en": "Doha", "zh-CN": "多哈" }, "country": { "en": "Qatar", "zh-CN": "卡塔尔" }, "lat": 25.2867, "lon": 51.5333 },
+        { "id": "baku", "name": { "en": "Baku", "zh-CN": "巴库" }, "country": { "en": "Azerbaijan", "zh-CN": "阿塞拜疆" }, "lat": 40.3756, "lon": 49.8325 },
+        { "id": "sheki", "name": { "en": "Sheki", "zh-CN": "舍基" }, "country": { "en": "Azerbaijan", "zh-CN": "阿塞拜疆" }, "lat": 41.1919, "lon": 47.1706 },
+        { "id": "sighnaghi", "name": { "en": "Sighnaghi", "zh-CN": "西格纳季" }, "country": { "en": "Georgia", "zh-CN": "格鲁吉亚" }, "lat": 41.6190, "lon": 45.9228 },
+        { "id": "tbilisi", "name": { "en": "Tbilisi", "zh-CN": "第比利斯" }, "country": { "en": "Georgia", "zh-CN": "格鲁吉亚" }, "lat": 41.7225, "lon": 44.7925 },
+        { "id": "kazbegi", "name": { "en": "Kazbegi", "zh-CN": "卡兹别克" }, "country": { "en": "Georgia", "zh-CN": "格鲁吉亚" }, "lat": 42.6575, "lon": 44.6453 },
+        { "id": "batumi", "name": { "en": "Batumi", "zh-CN": "巴统" }, "country": { "en": "Georgia", "zh-CN": "格鲁吉亚" }, "lat": 41.6458, "lon": 41.6417 },
+        { "id": "trabzon", "name": { "en": "Trabzon", "zh-CN": "特拉布宗" }, "country": { "en": "Turkey", "zh-CN": "土耳其" }, "lat": 41.0050, "lon": 39.7225 },
+        { "id": "ankara", "name": { "en": "Ankara", "zh-CN": "安卡拉" }, "country": { "en": "Turkey", "zh-CN": "土耳其" }, "lat": 39.9289, "lon": 32.8547 },
+        { "id": "goreme", "name": { "en": "Göreme", "zh-CN": "格雷梅" }, "country": { "en": "Turkey", "zh-CN": "土耳其" }, "lat": 38.6431, "lon": 34.8289 },
+        { "id": "antalya", "name": { "en": "Antalya", "zh-CN": "安塔利亚" }, "country": { "en": "Turkey", "zh-CN": "土耳其" }, "lat": 36.8869, "lon": 30.7033 },
+        { "id": "fethiye", "name": { "en": "Fethiye", "zh-CN": "费特希耶" }, "country": { "en": "Turkey", "zh-CN": "土耳其" }, "lat": 36.6514, "lon": 29.1231 },
+        { "id": "istanbul", "name": { "en": "Istanbul", "zh-CN": "伊斯坦布尔" }, "country": { "en": "Turkey", "zh-CN": "土耳其" }, "lat": 41.0136, "lon": 28.9550 },
+        { "id": "astana", "name": { "en": "Astana", "zh-CN": "阿斯塔纳" }, "country": { "en": "Kazakhstan", "zh-CN": "哈萨克斯坦" }, "lat": 51.1333, "lon": 71.4333 },
+        { "id": "ili", "name": { "en": "Ili", "zh-CN": "伊犁" }, "country": { "en": "Xinjiang", "zh-CN": "新疆" }, "lat": 43.9080, "lon": 81.2777 },
+        { "id": "urumqi", "name": { "en": "Urumqi", "zh-CN": "乌鲁木齐" }, "country": { "en": "Xinjiang", "zh-CN": "新疆" }, "lat": 43.8225, "lon": 87.6125 }
+      ],
+      "url": null
     },
-    "period": "2016.07",
-    "milestoneIds": ["oxford-summer"],
-    "url": null
-  },
-  {
-    "id": "pin-zunyi",
-    "lat": 27.70,
-    "lon": 106.93,
-    "region": "china",
-    "kind": "community",
-    "place": {
-      "en": "Zunyi, Guizhou",
-      "zh-CN": "贵州遵义 · 乡村夏令营"
+    {
+      "id": "journey-singapore-malaysia",
+      "kind": "journey",
+      "region": "global",
+      "lat": 3.8,
+      "lon": 101.8,
+      "zoom": 1.52,
+      "place": {
+        "en": "Singapore — Langkawi",
+        "zh-CN": "新加坡 — 兰卡威"
+      },
+      "stops": [
+        { "id": "singapore", "name": { "en": "Singapore", "zh-CN": "新加坡" }, "country": { "en": "Singapore", "zh-CN": "新加坡" }, "lat": 1.2833, "lon": 103.8333 },
+        { "id": "johor-bahru", "name": { "en": "Johor Bahru", "zh-CN": "新山" }, "country": { "en": "Malaysia", "zh-CN": "马来西亚" }, "lat": 1.4556, "lon": 103.7611 },
+        { "id": "malacca", "name": { "en": "Malacca", "zh-CN": "马六甲" }, "country": { "en": "Malaysia", "zh-CN": "马来西亚" }, "lat": 2.2000, "lon": 102.2500 },
+        { "id": "kuala-lumpur", "name": { "en": "Kuala Lumpur", "zh-CN": "吉隆坡" }, "country": { "en": "Malaysia", "zh-CN": "马来西亚" }, "lat": 3.1478, "lon": 101.6953 },
+        { "id": "penang", "name": { "en": "Penang", "zh-CN": "槟城" }, "country": { "en": "Malaysia", "zh-CN": "马来西亚" }, "lat": 5.4144, "lon": 100.3292 },
+        { "id": "langkawi", "name": { "en": "Langkawi", "zh-CN": "兰卡威" }, "country": { "en": "Malaysia", "zh-CN": "马来西亚" }, "lat": 6.3500, "lon": 99.8000 }
+      ],
+      "url": null
     },
-    "period": "2016 — 2017",
-    "milestoneIds": ["summer-teaching"],
-    "url": null
-  }
-]
+    {
+      "id": "journey-britain",
+      "kind": "journey",
+      "region": "global",
+      "aliases": ["pin-oxford"],
+      "lat": 52.55,
+      "lon": -1.20,
+      "zoom": 1.58,
+      "place": {
+        "en": "United Kingdom",
+        "zh-CN": "英国"
+      },
+      "milestoneIds": ["oxford-summer"],
+      "stops": [
+        {
+          "id": "oxford",
+          "name": { "en": "Oxford", "zh-CN": "牛津" },
+          "lat": 51.7519,
+          "lon": -1.2578,
+          "pin": { "id": "pin-oxford", "kind": "campus" }
+        },
+        { "id": "london", "name": { "en": "London", "zh-CN": "伦敦" }, "lat": 51.5072, "lon": -0.1275 },
+        { "id": "yorkshire", "name": { "en": "Yorkshire", "zh-CN": "约克郡" }, "lat": 53.9600, "lon": -1.0800 },
+        { "id": "windsor", "name": { "en": "Windsor", "zh-CN": "温莎" }, "lat": 51.4791, "lon": -0.6095 },
+        { "id": "bath", "name": { "en": "Bath", "zh-CN": "巴斯" }, "lat": 51.3814, "lon": -2.3597 },
+        { "id": "cambridge", "name": { "en": "Cambridge", "zh-CN": "剑桥" }, "lat": 52.2050, "lon": 0.1225 }
+      ],
+      "url": null
+    },
+    {
+      "id": "journey-jeju",
+      "kind": "journey",
+      "region": "global",
+      "lat": 33.3800,
+      "lon": 126.5300,
+      "zoom": 1.42,
+      "place": {
+        "en": "Jeju Island · South Korea",
+        "zh-CN": "韩国 · 济州岛"
+      },
+      "stops": [
+        { "id": "jeju", "name": { "en": "Jeju Island", "zh-CN": "济州岛" }, "country": { "en": "South Korea", "zh-CN": "韩国" }, "lat": 33.3800, "lon": 126.5300 }
+      ],
+      "url": null
+    }
+  ]
+}

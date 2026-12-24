@@ -1,0 +1,2276 @@
+/* In-House Study Writing Desk Long-Form Article Reader
+   - Same warm cotton manuscript paper, sunlit oak & sage-leather desk atmosphere, and serif faces
+     as the Study Writing Desk (#desk), with comfortable long-form measure, margin contents slip,
+     figures, tables, code, KaTeX formulas, footnotes, print stylesheet, and evening desk-lamp mode. */
+
+:root {
+  --hr-paper: #f8f1df;
+  --hr-paper-deep: #f2e6cb;
+  --hr-paper-plate: #f5ebd5;
+  --hr-paper-code: #efe3c8;
+  --hr-ink: #23160c;
+  --hr-ink-soft: #5c4633;
+  --hr-ink-faint: #7b624b;
+  --hr-accent: #8b3119;
+  --hr-accent-teal: #184e5b;
+  --hr-rule: rgba(88, 60, 36, 0.24);
+  --hr-rule-strong: rgba(74, 48, 26, 0.38);
+  --hr-target-bg: rgba(218, 165, 78, 0.22);
+  --hr-sheet-shadow:
+    0 1px 0 #efe1c2,
+    0 4px 0 #e4d2ad,
+    0 5px 0 rgba(72, 47, 25, 0.30),
+    0 22px 52px rgba(20, 11, 4, 0.38);
+  --hr-slip-shadow:
+    0 1px 0 #efe1c2,
+    0 14px 32px rgba(20, 11, 4, 0.28);
+  --hr-font-serif: Georgia, "Times New Roman", "Songti SC", "Noto Serif SC", serif;
+  --hr-font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+
+html[data-house-lamp="dark"] {
+  color-scheme: light;
+  --hr-paper: #ddd0b6;
+  --hr-paper-deep: #d2c1a1;
+  --hr-paper-plate: #e8ddc6;
+  --hr-paper-code: #cab895;
+  --hr-ink: #1e150d;
+  --hr-ink-soft: #402e1f;
+  --hr-ink-faint: #533d2a;
+  --hr-accent: #6c2212;
+  --hr-accent-teal: #15444c;
+  --hr-rule: rgba(68, 45, 25, 0.24);
+  --hr-rule-strong: rgba(56, 36, 18, 0.38);
+  --hr-target-bg: rgba(196, 134, 48, 0.26);
+  --hr-sheet-shadow:
+    0 1px 0 #cbb996,
+    0 4px 0 #bda984,
+    0 26px 64px rgba(0, 0, 0, 0.72),
+    0 0 96px rgba(242, 184, 92, 0.14);
+  --hr-slip-shadow:
+    0 1px 0 #cbb996,
+    0 16px 38px rgba(0, 0, 0, 0.62);
+}
+
+html:has(> body.house-desk-reader) {
+  font-size: 100%;
+}
+
+body.house-desk-reader {
+  --ink: var(--hr-ink);
+  --muted: var(--hr-ink-soft);
+  --link: var(--hr-accent);
+  --rule: var(--hr-rule-strong);
+  --surface: var(--hr-paper-code);
+  position: relative;
+  min-height: 100vh;
+  margin: 0;
+  background-color: #4a3420;
+  color: var(--hr-ink);
+  font-family: var(--hr-font-serif);
+  font-size: 1.125rem;
+  line-height: 1.84;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Fixed Painted Object Surface Behind the Manuscript Sheet (driven by Table of Kinds) */
+.house-desk-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(28, 17, 8, 0.08) 0%, rgba(22, 13, 6, 0.44) 100%),
+    var(--hr-backdrop-desktop, url('/assets/lab/v7/art/station-articles-desk.webp')) center center / cover no-repeat;
+  transition: filter 240ms ease;
+}
+
+@media (max-width: 760px) and (orientation: portrait) {
+  .house-desk-backdrop {
+    background:
+      radial-gradient(ellipse at 50% 45%, rgba(28, 17, 8, 0.12) 0%, rgba(22, 13, 6, 0.48) 100%),
+      var(--hr-backdrop-portrait, var(--hr-backdrop-desktop, url('/assets/lab/v7/art/station-articles-desk-portrait.webp'))) center center / cover no-repeat;
+  }
+}
+
+html[data-house-lamp="dark"] .house-desk-backdrop {
+  filter: brightness(0.38) saturate(0.86) sepia(0.18);
+}
+
+html[data-house-lamp="dark"] body.house-desk-reader::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(ellipse 68% 72% at 50% 44%, rgba(255, 198, 112, 0.14) 0%, rgba(12, 7, 3, 0.42) 100%);
+}
+
+/* Skip Link */
+body.house-desk-reader .skip-link {
+  position: fixed;
+  top: -120px;
+  left: 72px;
+  z-index: 60;
+  padding: 10px 18px;
+  border-radius: 4px;
+  border: 1.5px solid #3c2614;
+  background: #fbf2dd;
+  color: #23150b;
+  font: 600 0.875rem/1.3 var(--hr-font-serif);
+  text-decoration: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+body.house-desk-reader .skip-link:focus {
+  top: 14px;
+}
+
+/* Top-Left & Top-Right Brushed-Brass Medallions (Matching House HUD Exactly) */
+.house-desk-hud-left,
+.house-desk-hud-right {
+  position: fixed;
+  top: 16px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.house-desk-hud-left {
+  left: 16px;
+}
+
+.house-desk-hud-right {
+  right: 16px;
+}
+
+.house-brass-medallion {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1.6px solid #3c2512;
+  background: radial-gradient(circle at 34% 30%, #faecc4 0%, #dfc07c 54%, #b58c44 100%);
+  color: #26160a;
+  box-shadow:
+    0 4px 12px rgba(16, 9, 3, 0.36),
+    inset 0 1px 1.5px rgba(255, 250, 232, 0.85);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: none;
+  font: 700 13.5px/1 var(--hr-font-serif);
+}
+
+.house-brass-medallion[hidden] {
+  display: none !important;
+}
+
+.house-brass-medallion svg {
+  width: 20px;
+  height: 20px;
+}
+
+.house-brass-medallion:hover {
+  background: radial-gradient(circle at 34% 30%, #fff4d4 0%, #e7ca88 56%, #c1974d 100%);
+  text-decoration: none;
+}
+
+.house-brass-medallion[aria-pressed="true"],
+.house-brass-medallion[aria-expanded="true"] {
+  background: radial-gradient(circle at 34% 30%, #ffe6a3 0%, #d79f43 58%, #8f5d1e 100%);
+  box-shadow:
+    0 0 16px rgba(245, 188, 86, 0.48),
+    0 4px 12px rgba(0, 0, 0, 0.5),
+    inset 0 1px 2px rgba(255, 245, 210, 0.85);
+}
+
+.house-brass-medallion:focus-visible {
+  outline: 2.5px solid #fff3cf;
+  outline-offset: 3px;
+}
+
+/* Main Desk Workspace Grid */
+body.house-desk-reader main#main {
+  position: relative;
+  z-index: 2;
+  width: min(1100px, calc(100% - 32px));
+  max-width: none;
+  margin: 0 auto;
+  padding: 40px 0 84px;
+}
+
+.house-desk-layout {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 796px);
+  justify-content: center;
+  align-items: start;
+  gap: 28px;
+}
+
+.house-desk-layout.is-no-toc {
+  grid-template-columns: minmax(0, 796px);
+}
+
+body.house-desk-reader .toc {
+  margin: 0;
+  padding: 18px 18px 20px;
+}
+
+/* Left Margin Contents Slip (Desktop >= 1160px) */
+.house-desk-toc-rail {
+  position: sticky;
+  top: 76px;
+  max-height: calc(100dvh - 104px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 18px 18px 20px;
+  border-radius: 3px;
+  border: 1px solid var(--hr-rule-strong);
+  background:
+    linear-gradient(180deg, var(--hr-paper) 0%, var(--hr-paper-deep) 100%);
+  box-shadow: var(--hr-slip-shadow);
+  font-size: 0.8625rem;
+  line-height: 1.48;
+  overflow-wrap: anywhere;
+}
+
+.house-toc-rail-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 9px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--hr-rule);
+}
+
+.house-toc-rail-title {
+  font: 700 0.78125rem/1.2 var(--hr-font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--hr-ink-soft);
+}
+
+.house-toc-house-link {
+  font: 500 0.8125rem/1.2 var(--hr-font-serif);
+  color: var(--hr-accent);
+  text-decoration: none;
+}
+
+.house-toc-house-link:hover {
+  text-decoration: underline;
+}
+
+.house-toc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.house-toc-list li {
+  margin: 0;
+}
+
+.house-toc-list a {
+  display: block;
+  padding: 5px 6px 5px 10px;
+  border-left: 2px solid transparent;
+  color: var(--hr-ink-soft);
+  text-decoration: none;
+  border-radius: 0 2px 2px 0;
+  transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
+}
+
+.house-toc-list li.toc-h3 a {
+  padding-left: 20px;
+  font-size: 0.8125rem;
+  color: var(--hr-ink-faint);
+}
+
+.house-toc-list a:hover {
+  color: var(--hr-ink);
+  background: rgba(139, 49, 25, 0.06);
+}
+
+.house-toc-list a[aria-current="location"] {
+  border-left-color: var(--hr-accent);
+  color: var(--hr-ink);
+  font-weight: 600;
+  background: rgba(139, 49, 25, 0.08);
+}
+
+html[data-house-lamp="dark"] .house-toc-list a[aria-current="location"] {
+  background: rgba(229, 154, 84, 0.12);
+}
+
+/* Primary Cotton Paper Manuscript Sheet */
+.house-desk-manuscript {
+  position: relative;
+  min-width: 0;
+  padding: 46px 64px 58px;
+  border-radius: 3px;
+  border: 1px solid var(--hr-rule-strong);
+  background:
+    repeating-linear-gradient(0deg, rgba(126, 94, 56, 0.018) 0 2px, transparent 2px 6px),
+    linear-gradient(180deg, var(--hr-paper) 0%, var(--hr-paper-deep) 100%);
+  box-shadow: var(--hr-sheet-shadow);
+}
+
+/* Top Running Folio Bar (Way back to the Study Writing Desk & House) */
+.house-folio-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding-bottom: 12px;
+  margin-bottom: 28px;
+  border-bottom: 1px solid var(--hr-rule);
+  font: 500 0.84375rem/1.3 var(--hr-font-serif);
+  color: var(--hr-ink-soft);
+}
+
+.house-folio-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.house-folio-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  color: var(--hr-accent);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.house-folio-crumb:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.house-folio-sep {
+  color: var(--hr-ink-faint);
+}
+
+.house-folio-meta-right {
+  font: 500 0.78125rem/1.2 var(--hr-font-mono);
+  color: var(--hr-ink-faint);
+  letter-spacing: 0.02em;
+}
+
+/* Article Heading Block */
+.house-article-header {
+  margin-bottom: 28px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--hr-rule);
+}
+
+.house-article-header h1 {
+  margin: 0 0 16px;
+  font-family: var(--hr-font-serif);
+  font-size: clamp(1.6875rem, 2.5vw, 2.25rem);
+  font-weight: 700;
+  line-height: 1.32;
+  letter-spacing: -0.015em;
+  color: var(--hr-ink);
+}
+
+.house-article-summary {
+  margin: 0 0 16px;
+  font-size: 1.0625rem;
+  line-height: 1.68;
+  color: var(--hr-ink-soft);
+}
+
+body.house-desk-reader .house-article-byline,
+body.house-desk-reader .house-article-byline.article-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 6px;
+  column-gap: 0;
+  font-size: 0.875rem;
+  color: var(--hr-ink-faint);
+}
+
+body.house-desk-reader .house-article-byline > * + *::before,
+body.house-desk-reader .house-article-byline.article-meta > * + *::before {
+  content: "·";
+  margin: 0 0.55rem;
+  color: var(--hr-ink-faint);
+}
+
+body.house-desk-reader .house-article-byline > .is-row-start::before,
+body.house-desk-reader .house-article-byline.article-meta > .is-row-start::before {
+  content: none;
+  display: none;
+}
+
+.house-author-link.site-name {
+  font: inherit;
+  font-weight: 500;
+  letter-spacing: normal;
+  color: inherit;
+  text-decoration: none;
+}
+
+.house-author-link.site-name:hover {
+  color: var(--hr-accent);
+  text-decoration: underline;
+}
+
+body.house-desk-reader .back-link {
+  margin-bottom: 0;
+  font-size: inherit;
+}
+
+.house-meta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 18px;
+  margin-top: 12px;
+}
+
+body.house-desk-reader .article-tags {
+  margin: 0 !important;
+  gap: 6px 8px;
+}
+
+body.house-desk-reader .article-tags a {
+  min-height: 36px;
+  padding: 3px 10px;
+  background: var(--hr-paper-code) !important;
+  border: 1px solid var(--hr-rule);
+  border-radius: 2px;
+  color: var(--hr-ink-soft);
+  font: 500 0.8125rem/1.3 var(--hr-font-serif);
+}
+
+body.house-desk-reader .article-tags a:hover {
+  color: var(--hr-accent);
+  border-color: var(--hr-accent);
+}
+
+.house-source-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  font-size: 0.90625rem;
+}
+
+.house-source-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  color: var(--hr-accent-teal);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.house-source-links a:hover {
+  color: var(--hr-accent);
+}
+
+/* Mobile / Tablet Collapsible Contents Index (< 1160px) */
+.house-desk-toc-mobile {
+  display: none;
+  margin: 0 0 26px;
+  border: 1px solid var(--hr-rule);
+  border-radius: 3px;
+  background: var(--hr-paper-plate);
+}
+
+.house-desk-toc-mobile summary {
+  min-height: 44px;
+  padding: 10px 16px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 600 0.9375rem/1.3 var(--hr-font-serif);
+  color: var(--hr-ink);
+  list-style: none;
+}
+
+.house-desk-toc-mobile summary::-webkit-details-marker {
+  display: none;
+}
+
+.house-toc-mobile-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  color: var(--hr-ink-soft);
+  transition: transform 0.18s ease;
+}
+
+.house-toc-mobile-chevron svg {
+  width: 15px;
+  height: 15px;
+}
+
+.house-desk-toc-mobile[open] .house-toc-mobile-chevron {
+  transform: rotate(90deg);
+}
+
+.house-desk-toc-mobile[open] summary {
+  border-bottom: 1px solid var(--hr-rule);
+}
+
+.house-desk-toc-mobile nav {
+  padding: 10px 14px 14px;
+}
+
+.house-desk-toc-mobile .house-toc-list a {
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  font-size: 0.90625rem;
+}
+
+/* Optional Machine Translation Banner Harmony */
+body.house-desk-reader .article-translation {
+  border-top: 0;
+  border-bottom: 1px solid var(--hr-rule);
+  padding-top: 0;
+  padding-bottom: 18px;
+  margin: 0 0 22px;
+}
+
+body.house-desk-reader .translation-actions button {
+  padding: 7px 14px;
+  min-height: 38px;
+  border: 1px solid var(--hr-rule-strong);
+  border-radius: 3px;
+  color: var(--hr-ink);
+  background: var(--hr-paper-plate);
+  font-family: var(--hr-font-serif);
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+body.house-desk-reader .translation-actions button:hover {
+  border-color: var(--hr-accent);
+  color: var(--hr-accent);
+}
+
+/* Long-Form Prose Styling */
+body.house-desk-reader .prose {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+  font-family: var(--hr-font-serif);
+  font-size: 1.125rem;
+  line-height: 1.84;
+  color: var(--hr-ink);
+}
+
+body.house-desk-reader .prose hr {
+  border: 0;
+  border-top: 1px solid var(--hr-rule-strong);
+  margin: 28px 0;
+}
+
+body.house-desk-reader .prose p {
+  margin: 0 0 1.18em;
+}
+
+body.house-desk-reader .prose h2 {
+  margin: 2.15em 0 0.72em;
+  padding-bottom: 0.28em;
+  border-bottom: 1px solid var(--hr-rule);
+  font-size: 1.4375rem;
+  font-weight: 700;
+  line-height: 1.36;
+  letter-spacing: -0.01em;
+  color: var(--hr-ink);
+  scroll-margin-top: 28px;
+}
+
+body.house-desk-reader .prose > h2:first-child {
+  margin-top: 0.2em;
+}
+
+body.house-desk-reader .prose h3 {
+  margin: 1.65em 0 0.55em;
+  font-size: 1.21875rem;
+  font-weight: 700;
+  line-height: 1.40;
+  color: var(--hr-ink);
+  scroll-margin-top: 28px;
+}
+
+body.house-desk-reader .prose a {
+  color: var(--hr-accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+body.house-desk-reader .prose a:hover {
+  color: var(--hr-accent-teal);
+}
+
+body.house-desk-reader .prose strong {
+  font-weight: 700;
+  color: var(--hr-ink);
+}
+
+body.house-desk-reader .prose blockquote {
+  margin: 1.4em 0;
+  padding: 6px 0 6px 20px;
+  border-left: 3px solid var(--hr-accent);
+  color: var(--hr-ink-soft);
+}
+
+/* Figures & Original-Image Companion Links */
+body.house-desk-reader .prose figure {
+  margin: 30px 0 28px;
+  padding: 18px 18px 14px;
+  border: 1px solid var(--hr-rule);
+  border-radius: 3px;
+  background: var(--hr-paper-plate);
+}
+
+body.house-desk-reader .prose figure img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 2px;
+}
+
+html[data-house-lamp="dark"] body.house-desk-reader .prose figure img {
+  filter: brightness(0.92) contrast(0.98);
+}
+
+body.house-desk-reader .prose figcaption {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--hr-rule);
+  font-size: 0.90625rem;
+  line-height: 1.64;
+  color: var(--hr-ink-soft);
+}
+
+body.house-desk-reader .prose p.house-figure-raw-link {
+  margin: -18px 0 26px;
+  text-align: right;
+  font-size: 0.84375rem;
+}
+
+body.house-desk-reader .prose p.house-figure-raw-link a {
+  color: var(--hr-accent-teal);
+  text-decoration: none;
+  border-bottom: 1px dotted currentColor;
+}
+
+body.house-desk-reader .prose p.house-figure-raw-link a:hover {
+  color: var(--hr-accent);
+}
+
+/* Tables */
+body.house-desk-reader .prose .table-scroll {
+  margin: 26px 0;
+  border: 1px solid var(--hr-rule-strong);
+  border-radius: 3px;
+  background: var(--hr-paper-plate);
+  overflow-x: auto;
+}
+
+body.house-desk-reader .prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.96875rem;
+  line-height: 1.62;
+}
+
+@media (min-width: 641px) {
+  body.house-desk-reader .prose th:first-child,
+  body.house-desk-reader .prose td:first-child {
+    white-space: nowrap;
+  }
+}
+
+body.house-desk-reader .prose th,
+body.house-desk-reader .prose td {
+  padding: 11px 15px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--hr-rule);
+}
+
+body.house-desk-reader .prose tbody tr:last-child td {
+  border-bottom: none;
+}
+
+body.house-desk-reader .prose th {
+  background: var(--hr-paper-code);
+  color: var(--hr-ink);
+  font-weight: 700;
+}
+
+/* Inline Code, Code Blocks & KaTeX Formulas */
+body.house-desk-reader .prose code {
+  font-family: var(--hr-font-mono);
+  font-size: 0.85em;
+  padding: 0.14em 0.36em;
+  border-radius: 3px;
+  background: var(--hr-paper-code);
+  border: 1px solid var(--hr-rule);
+  color: var(--hr-ink);
+}
+
+body.house-desk-reader .prose pre {
+  margin: 24px 0;
+  padding: 16px 20px;
+  border-radius: 3px;
+  border: 1px solid var(--hr-rule-strong);
+  background: var(--hr-paper-code);
+  overflow-x: auto;
+  font-size: 0.90625rem;
+  line-height: 1.66;
+}
+
+body.house-desk-reader .prose pre code {
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+body.house-desk-reader .prose .katex {
+  color: var(--hr-ink);
+}
+
+body.house-desk-reader .prose .katex-display {
+  margin: 24px 0;
+  padding: 10px 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/* Footnotes & References */
+body.house-desk-reader .prose sup.footnote-ref {
+  font-size: 0.74em;
+  line-height: 0;
+  vertical-align: super;
+}
+
+body.house-desk-reader .prose sup.footnote-ref a {
+  display: inline-block;
+  padding: 2px 3px;
+  color: var(--hr-accent-teal);
+  text-decoration: none;
+  font-family: var(--hr-font-mono);
+  font-weight: 600;
+}
+
+body.house-desk-reader .prose sup.footnote-ref a:hover {
+  color: var(--hr-accent);
+  text-decoration: underline;
+}
+
+body.house-desk-reader .prose sup.footnote-ref a:target {
+  background: var(--hr-target-bg);
+  border-radius: 2px;
+}
+
+body.house-desk-reader .prose hr.footnotes-sep {
+  display: none;
+}
+
+body.house-desk-reader .prose section.footnotes {
+  margin-top: 12px;
+  font-size: 0.9375rem;
+  line-height: 1.70;
+  color: var(--hr-ink-soft);
+}
+
+body.house-desk-reader .prose .footnotes-list {
+  margin: 0;
+  padding-left: 24px;
+}
+
+body.house-desk-reader .prose .footnote-item {
+  margin-bottom: 10px;
+  padding: 4px 6px;
+  border-radius: 3px;
+  scroll-margin-top: 64px;
+}
+
+body.house-desk-reader .prose .footnote-item:target {
+  background: var(--hr-target-bg);
+}
+
+body.house-desk-reader .prose .footnote-item p {
+  margin: 0;
+}
+
+body.house-desk-reader .prose a.footnote-backref {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  min-height: 26px;
+  margin-left: 4px;
+  color: var(--hr-accent);
+  text-decoration: none;
+  font-family: var(--hr-font-serif);
+}
+
+/* Bottom Manuscript Colophon (Way into the House & Archive) */
+.house-manuscript-colophon,
+body.house-desk-reader .house-manuscript-colophon.site-footer {
+  width: 100%;
+  margin: 48px 0 0;
+  padding: 20px 0 0;
+  border-top: 1px solid var(--hr-rule-strong);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  font-size: 0.90625rem;
+  color: var(--hr-ink-soft);
+}
+
+.house-colophon-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+
+.house-colophon-nav a,
+.house-colophon-meta a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--hr-accent);
+  text-decoration: none;
+}
+
+.house-colophon-nav a:hover,
+.house-colophon-meta a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.house-colophon-meta,
+.house-colophon-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  font-size: 0.8125rem;
+  color: var(--hr-ink-faint);
+}
+
+/* ==========================================================================
+   Personal Writing Journal Kind (data-house-kind="journal")
+   - Read directly in the painted cord-bound journal's own page (top cap, seamlessly repeating
+     middle band with cords & leather on the left and worn page stack on the right, bottom cap),
+     over the sunlit oak window-bench wood (zero second sheet, zero blank journal underneath).
+   - In evening lamp mode, the painted page dims warmly under the lamp with dark ink (>= 10:1 contrast).
+   ========================================================================== */
+body.house-desk-reader[data-house-kind="journal"] {
+  --hr-paper: #f5eee0;
+  --hr-paper-deep: #ece2cd;
+  --hr-paper-plate: rgba(255, 251, 242, 0.55);
+  --hr-paper-code: rgba(226, 214, 190, 0.55);
+  --hr-ink: #22201b;
+  --hr-ink-soft: #4e473c;
+  --hr-ink-faint: #665d4f;
+  --hr-accent: #6e3f28;
+  --hr-accent-teal: #214e53;
+  --journal-top-ar: 736 / 64;
+  --journal-bot-ar: 736 / 65;
+  background-color: #4f3721;
+  font-family: Spectral, Georgia, "Songti SC", "Noto Serif CJK SC", serif;
+}
+
+html[data-house-lamp="dark"] body.house-desk-reader[data-house-kind="journal"] {
+  --hr-paper: #d9cbb1;
+  --hr-paper-deep: #cebda0;
+  --hr-paper-plate: rgba(232, 220, 196, 0.45);
+  --hr-paper-code: rgba(201, 184, 154, 0.52);
+  --hr-ink: #1b1712;
+  --hr-ink-soft: #3d3429;
+  --hr-ink-faint: #514536;
+  --hr-accent: #642614;
+  --hr-accent-teal: #154248;
+}
+
+body.house-desk-reader[data-house-kind="journal"] .house-desk-layout.is-journal-book-layout.is-no-toc {
+  grid-template-columns: minmax(0, 900px);
+}
+
+@media (min-width: 1900px) {
+  body.house-desk-reader[data-house-kind="journal"] .house-desk-layout.is-journal-book-layout.is-no-toc {
+    grid-template-columns: minmax(0, 980px);
+  }
+}
+
+.house-journal-book {
+  position: relative;
+  width: 100%;
+  filter: drop-shadow(0 24px 44px rgba(18, 10, 4, 0.46));
+}
+
+html[data-house-lamp="dark"] .house-journal-book {
+  filter: drop-shadow(0 28px 58px rgba(0, 0, 0, 0.76));
+}
+
+.house-journal-cap {
+  width: 100%;
+  background-repeat: no-repeat;
+  background-position: top center;
+  background-size: 100% 100%;
+  pointer-events: none;
+}
+
+.house-journal-cap--top {
+  aspect-ratio: var(--journal-top-ar);
+  background-image: url('/assets/lab/v7/art/journal-page-top.webp');
+  margin-bottom: -0.5px;
+}
+
+.house-journal-cap--bottom {
+  aspect-ratio: var(--journal-bot-ar);
+  background-image: url('/assets/lab/v7/art/journal-page-bottom.webp');
+  margin-top: -0.5px;
+}
+
+.house-journal-mid {
+  position: relative;
+  width: 100%;
+}
+
+.house-journal-mid::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: url('/assets/lab/v7/art/journal-page-mid.webp');
+  background-position: top center;
+  background-size: 100% auto;
+  background-repeat: repeat-y;
+}
+
+html[data-house-lamp="dark"] .house-journal-cap--top,
+html[data-house-lamp="dark"] .house-journal-mid::before,
+html[data-house-lamp="dark"] .house-journal-cap--bottom {
+  filter: brightness(0.83) sepia(0.14) saturate(1.04);
+}
+
+.house-desk-manuscript.house-journal-manuscript {
+  position: relative;
+  z-index: 1;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 10px 12.2% 18px 21.6%;
+}
+
+@media (max-width: 640px) {
+  body.house-desk-reader[data-house-kind="journal"] main#main {
+    width: 100%;
+    overflow-x: clip;
+    padding: 58px 0 36px;
+  }
+
+  .house-journal-book {
+    width: calc(100% + 28px);
+    margin-left: -20px;
+    margin-right: -8px;
+  }
+
+  .house-desk-manuscript.house-journal-manuscript {
+    padding: 6px 10.2% 14px 20.4%;
+  }
+}
+
+body.house-desk-reader[data-house-kind="journal"] .house-article-header h1 {
+  font-family: "Instrument Serif", Georgia, "Songti SC", "Noto Serif CJK SC", serif;
+  font-weight: 400;
+  font-size: clamp(2.35rem, 5.2vw, 3.85rem);
+  line-height: 1.08;
+  letter-spacing: -0.015em;
+  max-width: 18ch;
+  text-wrap: balance;
+}
+
+body.house-desk-reader[data-house-kind="journal"] .house-article-summary {
+  font-family: Spectral, Georgia, "Songti SC", "Noto Serif CJK SC", serif;
+  font-style: italic;
+  font-size: clamp(1.0625rem, 1.5vw, 1.25rem);
+  line-height: 1.52;
+  max-width: 46ch;
+}
+
+body.house-desk-reader[data-house-kind="journal"] .prose {
+  font-family: Spectral, Georgia, "Songti SC", "Noto Serif CJK SC", serif;
+  font-size: 1.15625rem;
+  line-height: 1.72;
+  font-variant-ligatures: common-ligatures;
+}
+
+body.house-desk-reader[data-house-kind="journal"] .prose h2,
+body.house-desk-reader[data-house-kind="journal"] .prose h3 {
+  font-family: "Instrument Serif", Georgia, "Songti SC", "Noto Serif CJK SC", serif;
+  font-weight: 400;
+  letter-spacing: -0.012em;
+}
+
+body.house-desk-reader[data-house-kind="journal"] .prose p:has(br) {
+  margin-bottom: 1.6em;
+}
+
+.house-essay-end-tags {
+  margin: 2.25rem 0 0;
+}
+
+body.house-desk-reader .house-essay-end-tags .article-tags {
+  gap: 4px 12px;
+}
+
+body.house-desk-reader .house-essay-end-tags .article-tags a {
+  background: transparent !important;
+  border: 0 !important;
+  padding: 2px 0 !important;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--hr-ink-soft);
+  font-size: 0.84375rem;
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+}
+
+body.house-desk-reader .house-essay-end-tags .article-tags a:hover {
+  color: var(--hr-accent);
+}
+
+/* Embedded Chart & Empirical Paper Harmony (#ai-paper and MASS note diagrams) in Day & Evening Lamp */
+body.house-desk-reader #ai-paper {
+  --ink: var(--hr-ink);
+  --muted: var(--hr-ink-soft);
+  --paper: transparent;
+  color: var(--hr-ink);
+}
+
+body.house-desk-reader #ai-paper a {
+  color: var(--hr-accent-teal);
+}
+
+body.house-desk-reader #ai-paper .panel {
+  background: var(--hr-paper-plate);
+  border-color: var(--hr-rule-strong);
+  border-radius: 3px;
+}
+
+body.house-desk-reader #ai-paper .readout,
+body.house-desk-reader #ai-paper .time {
+  background: var(--hr-paper-code);
+  border: 1px solid var(--hr-rule);
+  border-radius: 3px;
+  color: var(--hr-ink);
+}
+
+body.house-desk-reader #ai-paper .gap {
+  background: rgba(168, 72, 28, 0.11);
+  border: 1px solid var(--hr-rule);
+  border-radius: 3px;
+  color: var(--hr-ink);
+}
+
+body.house-desk-reader #ai-paper section.figure,
+body.house-desk-reader #ai-paper .figure,
+body.house-desk-reader #ai-paper nav,
+body.house-desk-reader #ai-paper th,
+body.house-desk-reader #ai-paper td {
+  border-color: var(--hr-rule-strong);
+}
+
+body.house-desk-reader #ai-paper .caption,
+body.house-desk-reader #ai-paper .eyebrow,
+body.house-desk-reader #ai-paper .meta {
+  color: var(--hr-ink-soft);
+}
+
+body.house-desk-reader #ai-paper svg text {
+  fill: var(--hr-ink-soft);
+}
+
+body.house-desk-reader #ai-paper svg line[stroke="#dce2dd"],
+body.house-desk-reader #ai-paper svg line[stroke="#ddd"] {
+  stroke: rgba(74, 50, 28, 0.18);
+}
+
+body.house-desk-reader #ai-paper svg rect[fill="#edf0f4"] {
+  fill: rgba(120, 86, 52, 0.11);
+}
+
+body.house-desk-reader .mn-panel,
+body.house-desk-reader .mn-two > div,
+body.house-desk-reader .mn-three > div,
+body.house-desk-reader .mn-center {
+  background: var(--hr-paper-code);
+  border: 1px solid var(--hr-rule);
+  border-radius: 3px;
+  color: var(--hr-ink);
+}
+
+body.house-desk-reader .mn-routes,
+body.house-desk-reader .mn-figure,
+body.house-desk-reader .mn-flow li,
+body.house-desk-reader .mn-details {
+  border-color: var(--hr-rule-strong);
+}
+
+/* ==========================================================================
+   AI Companion as a Desk Note Pad (Same Cotton Paper, Ink & Brass — Zero App Window)
+   - Light & dark lamp harmony (dark when lamp is dark)
+   - On >= 1280px (1440 & 2560), sits beside the manuscript sheet and covers zero text;
+     on 1280..1839px, the sheet shifts left smoothly to make room on the desk.
+   - On < 1280px / phone, rises cleanly from below as a note pad sheet.
+   ========================================================================== */
+body.house-desk-reader .comic-dialog {
+  --comic-paper: var(--hr-paper);
+  color-scheme: inherit;
+  z-index: 45;
+  inset: 76px 16px auto auto;
+  width: min(368px, calc(100vw - 24px));
+  height: min(690px, calc(100dvh - 96px));
+  border-radius: 3px;
+  border: 1px solid var(--hr-rule-strong);
+  background: linear-gradient(180deg, var(--hr-paper) 0%, var(--hr-paper-deep) 100%);
+  color: var(--hr-ink);
+  box-shadow: var(--hr-slip-shadow);
+  font-family: var(--hr-font-serif);
+}
+
+body.house-desk-reader .comic-panel-bar {
+  height: 42px;
+  border-bottom: 1px solid var(--hr-rule);
+  background: transparent;
+}
+
+body.house-desk-reader .comic-panel-handle {
+  color: var(--hr-ink-soft);
+  font: 700 0.78125rem/1.2 var(--hr-font-mono);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+body.house-desk-reader .comic-panel-bar .comic-close {
+  color: var(--hr-ink-soft);
+}
+
+body.house-desk-reader .comic-panel-bar .comic-close:hover {
+  color: var(--hr-accent);
+}
+
+body.house-desk-reader .comic-dialog .comic-room,
+body.house-desk-reader .comic-page .comic-room {
+  background: transparent;
+  color: var(--hr-ink);
+  font-family: var(--hr-font-serif);
+}
+
+body.house-desk-reader .comic-conversation {
+  width: 100%;
+  margin-inline: 0;
+  padding: 6px 4px 16px;
+}
+
+body.house-desk-reader .comic-hello {
+  font-family: var(--hr-font-serif);
+  color: var(--hr-ink);
+}
+
+body.house-desk-reader .comic-invitation,
+body.house-desk-reader .comic-reading-position,
+body.house-desk-reader .comic-session-note,
+body.house-desk-reader .comic-status,
+body.house-desk-reader .comic-progress {
+  color: var(--hr-ink-soft);
+}
+
+body.house-desk-reader .comic-dice-action {
+  border: 1px solid var(--hr-rule-strong);
+  border-radius: 3px;
+  background: var(--hr-paper-plate);
+  color: var(--hr-ink);
+  box-shadow: none;
+  font-family: var(--hr-font-serif);
+}
+
+body.house-desk-reader .comic-dice-action:hover {
+  border-color: var(--hr-accent);
+  color: var(--hr-accent);
+  background: var(--hr-paper-code);
+}
+
+body.house-desk-reader .comic-choices button {
+  border: 1px solid var(--hr-rule);
+  border-radius: 3px;
+  background: var(--hr-paper-plate);
+  color: var(--hr-ink-soft);
+  font-family: var(--hr-font-serif);
+}
+
+body.house-desk-reader .comic-choices button:hover {
+  border-color: var(--hr-accent);
+  color: var(--hr-ink);
+  background: var(--hr-paper-code);
+}
+
+body.house-desk-reader .comic-reading-actions button,
+body.house-desk-reader .comic-reset {
+  color: var(--hr-accent);
+  font-family: var(--hr-font-serif);
+}
+
+body.house-desk-reader .comic-composer {
+  border: 1px solid var(--hr-rule-strong);
+  border-radius: 3px;
+  background: var(--hr-paper-plate);
+}
+
+body.house-desk-reader .comic-composer::before {
+  display: none;
+}
+
+body.house-desk-reader .comic-composer textarea {
+  color: var(--hr-ink);
+  font-family: var(--hr-font-serif);
+}
+
+body.house-desk-reader .comic-composer textarea::placeholder {
+  color: var(--hr-ink-faint);
+}
+
+body.house-desk-reader .comic-composer button {
+  color: var(--hr-accent);
+}
+
+body.house-desk-reader .comic-visitor {
+  border-color: var(--hr-rule-strong);
+  border-radius: 3px;
+  background: var(--hr-paper-code);
+  color: var(--hr-ink);
+}
+
+body.house-desk-reader .comic-story-card,
+body.house-desk-reader .comic-concept-flow {
+  border: 1px solid var(--hr-rule-strong);
+  border-radius: 3px;
+  background: var(--hr-paper-plate);
+  box-shadow: none;
+}
+
+body.house-desk-reader .comic-reading-map blockquote,
+body.house-desk-reader .comic-concept-quote {
+  color: var(--hr-ink-soft);
+  border-color: var(--hr-rule-strong);
+}
+
+body.house-desk-reader .comic-room .comic-jump {
+  border: 1px solid var(--hr-rule-strong);
+  border-radius: 3px;
+  background: var(--hr-paper-plate);
+  color: var(--hr-ink);
+}
+
+@media (min-width: 1280px) and (max-width: 1899px) {
+  body.house-desk-reader.house-companion-open main#main {
+    width: calc(100% - 32px);
+    margin: 0;
+    padding-left: 16px;
+    padding-right: 396px;
+  }
+
+  body.house-desk-reader.house-companion-open .house-desk-layout {
+    grid-template-columns: 204px minmax(0, 760px);
+    gap: 20px;
+  }
+
+  body.house-desk-reader.house-companion-open .house-desk-layout.is-no-toc {
+    grid-template-columns: minmax(0, 760px);
+  }
+
+  body.house-desk-reader.house-companion-open .house-desk-manuscript {
+    padding: 42px 48px 54px;
+  }
+}
+
+@media (min-width: 1900px) {
+  body.house-desk-reader .comic-dialog {
+    inset: 76px 32px auto auto;
+    width: 400px;
+  }
+
+  body.house-desk-reader.house-companion-open main#main {
+    width: min(1160px, calc(100% - 480px));
+    margin-left: max(32px, calc((100% - 1600px) / 2));
+    margin-right: auto;
+  }
+}
+
+@media (max-width: 1279px) {
+  body.house-desk-reader .comic-dialog {
+    inset: auto 12px 12px auto;
+    width: min(420px, calc(100vw - 24px));
+    height: min(580px, 72dvh);
+  }
+}
+
+@media (max-width: 600px) {
+  body.house-desk-reader .comic-dialog {
+    inset: auto 8px 10px auto;
+    width: calc(100vw - 16px);
+    height: min(540px, 70dvh);
+  }
+}
+
+/* Wide Window Scaling (>= 1900px, e.g. 2560x1300) */
+@media (min-width: 1900px) {
+  body.house-desk-reader main#main {
+    width: min(1200px, calc(100% - 64px));
+    padding-top: 52px;
+  }
+
+  .house-desk-layout {
+    grid-template-columns: 260px minmax(0, 860px);
+    gap: 36px;
+  }
+
+  .house-desk-manuscript {
+    padding: 56px 76px 68px;
+  }
+
+  body.house-desk-reader .prose {
+    font-size: 1.1875rem;
+    line-height: 1.86;
+  }
+}
+
+/* Tablet & Phone (< 1160px, including 390x844) */
+@media (max-width: 1159px) {
+  .house-desk-hud-left,
+  .house-desk-hud-right {
+    position: absolute;
+  }
+
+  .house-desk-layout,
+  .house-desk-layout.is-no-toc {
+    grid-template-columns: minmax(0, 780px);
+  }
+
+  .house-desk-toc-rail {
+    display: none;
+  }
+
+  .house-desk-toc-mobile {
+    display: block;
+  }
+
+  body.house-desk-reader main#main {
+    padding-top: 68px;
+  }
+}
+
+@media (max-width: 640px) {
+  .house-desk-hud-left {
+    top: 10px;
+    left: 10px;
+  }
+
+  .house-desk-hud-right {
+    top: 10px;
+    right: 10px;
+  }
+
+  body.house-desk-reader main#main {
+    width: calc(100% - 16px);
+    padding: 62px 0 44px;
+  }
+
+  .house-desk-manuscript {
+    padding: 22px 18px 32px;
+  }
+
+  .house-folio-bar {
+    margin-bottom: 18px;
+    padding-bottom: 10px;
+    font-size: 0.8125rem;
+  }
+
+  .house-article-header {
+    margin-bottom: 20px;
+    padding-bottom: 16px;
+  }
+
+  .house-article-header h1 {
+    font-size: 1.5rem;
+    line-height: 1.34;
+    margin-bottom: 12px;
+  }
+
+  .house-article-summary {
+    font-size: 0.96875rem;
+    line-height: 1.64;
+  }
+
+  body.house-desk-reader .prose {
+    font-size: 1.0625rem;
+    line-height: 1.82;
+  }
+
+  body.house-desk-reader .prose h2 {
+    font-size: 1.28125rem;
+    margin-top: 1.85em;
+  }
+
+  body.house-desk-reader .prose h3 {
+    font-size: 1.125rem;
+  }
+
+  body.house-desk-reader .prose figure {
+    margin: 22px 0 22px;
+    padding: 12px 12px 10px;
+  }
+
+  body.house-desk-reader .prose figcaption {
+    font-size: 0.8625rem;
+  }
+
+  body.house-desk-reader .prose table {
+    font-size: 0.8875rem;
+    line-height: 1.56;
+  }
+
+  body.house-desk-reader .prose th,
+  body.house-desk-reader .prose td {
+    padding: 9px 10px;
+  }
+
+  body.house-desk-reader .prose th:first-child,
+  body.house-desk-reader .prose td:first-child {
+    min-width: 4.8em;
+  }
+
+  body.house-desk-reader .prose section.footnotes {
+    font-size: 0.8875rem;
+  }
+}
+
+/* ==========================================================================
+   Non-Entry House Sheets: Lists (Tables of Contents, Zero Cards), Research,
+   Projects, About/CV, AI Companion Desk Note-Pad (/chat/), Privacy, 404, Classic
+   ========================================================================== */
+body.house-desk-reader .house-folio-bar.site-header {
+  position: static;
+  width: 100%;
+  min-height: 0;
+  margin: 0 0 28px;
+  padding: 0 0 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+body.house-desk-reader .house-folio-bar.site-header nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  grid-row: auto;
+  grid-column: auto;
+  padding: 0;
+  font-size: inherit;
+}
+
+body.house-desk-reader .house-folio-bar.site-header nav a {
+  padding: 0;
+  color: var(--hr-accent);
+}
+
+body.house-desk-reader .house-folio-bar.site-header .site-name {
+  font: inherit;
+  font-weight: 500;
+  letter-spacing: normal;
+  color: var(--hr-ink-soft);
+}
+
+body.house-desk-reader .page-heading {
+  margin: 0 0 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--hr-rule);
+}
+
+body.house-desk-reader.not-found-page .page-heading {
+  border-bottom: 0;
+  padding-bottom: 4px;
+  margin-bottom: 8px;
+}
+
+body.house-desk-reader .page-heading h1 {
+  margin: 0;
+  font-family: var(--hr-font-serif);
+  font-size: clamp(1.75rem, 2.7vw, 2.35rem);
+  font-weight: 700;
+  line-height: 1.28;
+  letter-spacing: -0.015em;
+  color: var(--hr-ink);
+}
+
+body.house-desk-reader .page-heading h1 span {
+  font-weight: 400;
+  font-size: 0.68em;
+  color: var(--hr-ink-soft);
+  margin-left: 0.35em;
+}
+
+body.house-desk-reader[data-house-kind="journal"] .page-heading h1 {
+  font-family: "Instrument Serif", Georgia, "Songti SC", "Noto Serif CJK SC", serif;
+  font-weight: 400;
+  font-size: clamp(2.45rem, 5.2vw, 3.85rem);
+  line-height: 1.06;
+}
+
+body.house-desk-reader .page-heading p {
+  margin: 10px 0 0;
+  color: var(--hr-ink-soft);
+  font-size: 1.03125rem;
+}
+
+/* Writing & Reading-Notes Lists (Table of Contents, Zero Pastel Pills, Zero Cards) */
+body.house-desk-reader .writing-panels {
+  border-bottom: 1px solid var(--hr-rule);
+  margin: 0 0 12px;
+  gap: 0 1.25rem;
+}
+
+body.house-desk-reader .writing-panels a {
+  font-family: var(--hr-font-serif);
+  font-size: 0.9375rem;
+  color: var(--hr-ink-soft);
+}
+
+body.house-desk-reader .writing-panels a[aria-current="page"] {
+  color: var(--hr-accent);
+  border-bottom-color: var(--hr-accent);
+}
+
+body.house-desk-reader .topic-filter {
+  gap: 2px 10px;
+  margin: 10px 0 8px;
+}
+
+body.house-desk-reader .topic-filter a {
+  background: transparent !important;
+  border: 0;
+  border-bottom: 1.5px solid transparent;
+  border-radius: 0;
+  padding: 4px 4px;
+  min-height: 38px;
+  font: 500 0.84375rem/1.35 var(--hr-font-serif);
+  color: var(--hr-ink-soft);
+}
+
+body.house-desk-reader .topic-filter a:hover {
+  color: var(--hr-accent);
+}
+
+body.house-desk-reader .topic-filter a[aria-current="true"] {
+  background: transparent !important;
+  color: var(--hr-ink);
+  font-weight: 700;
+  border-bottom-color: var(--hr-accent);
+}
+
+body.house-desk-reader .notes-tools {
+  margin: 10px 0 22px;
+}
+
+body.house-desk-reader .notes-tools label {
+  font: 600 0.8125rem/1.4 var(--hr-font-serif);
+  color: var(--hr-ink-soft);
+}
+
+body.house-desk-reader .notes-search input {
+  border: 1px solid var(--hr-rule-strong);
+  background: var(--hr-paper-plate);
+  color: var(--hr-ink);
+  font-family: var(--hr-font-serif);
+  font-size: 0.96875rem;
+}
+
+body.house-desk-reader .notes-search button,
+body.house-desk-reader .notes-more {
+  border: 1px solid var(--hr-rule-strong);
+  background: var(--hr-paper-plate);
+  color: var(--hr-accent);
+  font-family: var(--hr-font-serif);
+}
+
+body.house-desk-reader .notes-count {
+  color: var(--hr-ink-faint);
+}
+
+body.house-desk-reader .notes-year {
+  margin-bottom: 26px;
+}
+
+body.house-desk-reader .notes-year h2 {
+  font: 700 0.875rem/1.5 var(--hr-font-mono);
+  letter-spacing: 0.06em;
+  color: var(--hr-accent);
+  padding-top: 13px;
+}
+
+body.house-desk-reader .notes-year ol {
+  border-left-color: var(--hr-rule-strong);
+}
+
+body.house-desk-reader .note-item {
+  border-bottom: 1px solid var(--hr-rule);
+  padding: 13px 0;
+}
+
+body.house-desk-reader .notes-year:last-child .note-item:last-child,
+body.house-desk-reader .product-tile:last-child article {
+  border-bottom: 0 !important;
+}
+
+body.house-desk-reader .note-item::before {
+  background: var(--hr-accent);
+}
+
+body.house-desk-reader .note-item time {
+  font: 500 0.78125rem/1.85 var(--hr-font-mono);
+  color: var(--hr-ink-faint);
+}
+
+body.house-desk-reader .note-item h3 {
+  font-family: var(--hr-font-serif);
+  font-size: 1.09375rem;
+  font-weight: 700;
+  line-height: 1.42;
+  margin: 0 0 4px;
+}
+
+body.house-desk-reader .note-item h3 a {
+  color: var(--hr-ink);
+}
+
+body.house-desk-reader .note-item h3 a:hover {
+  color: var(--hr-accent);
+}
+
+body.house-desk-reader .note-item p {
+  font-size: 0.9375rem;
+  line-height: 1.64;
+  color: var(--hr-ink-soft);
+}
+
+body.house-desk-reader .note-item .article-tags {
+  margin-top: 4px !important;
+  gap: 2px 10px;
+}
+
+body.house-desk-reader .note-item .article-tags a {
+  background: transparent !important;
+  border: 0 !important;
+  min-height: 30px;
+  padding: 2px 0 !important;
+  font-size: 0.78125rem;
+  color: var(--hr-ink-faint);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Personal Writing Archive (/writing/personal/) Inside the Cord-Bound Journal */
+body.house-desk-reader[data-house-kind="journal"] .notes-year {
+  border-top: 1px solid var(--hr-rule);
+}
+
+body.house-desk-reader[data-house-kind="journal"] .notes-year:first-child {
+  border-top: 0;
+}
+
+body.house-desk-reader[data-house-kind="journal"] .essay-filters:not([hidden]) {
+  border-bottom: 1px solid var(--hr-rule);
+  padding-bottom: 4px;
+}
+
+body.house-desk-reader[data-house-kind="journal"] .notes-year ol {
+  border-left: 0;
+  padding-left: 0;
+}
+
+body.house-desk-reader[data-house-kind="journal"] .essay-illustrated {
+  display: block;
+}
+
+body.house-desk-reader[data-house-kind="journal"] .essay-list-image {
+  display: none !important;
+}
+
+body.house-desk-reader[data-house-kind="journal"] .note-item h3 {
+  font-family: "Instrument Serif", Georgia, "Songti SC", "Noto Serif CJK SC", serif;
+  font-weight: 400;
+  font-size: clamp(1.65rem, 3.2vw, 2.35rem);
+  line-height: 1.12;
+  max-width: 26ch;
+}
+
+/* Projects List (/projects/) — Workshop Bench Table of Contents, Zero Cards */
+body.house-desk-reader .filter-status {
+  font: 500 0.8125rem/1.4 var(--hr-font-mono);
+  color: var(--hr-ink-faint);
+  margin: 4px 0 12px;
+}
+
+body.house-desk-reader .product-grid {
+  display: flex !important;
+  flex-direction: column;
+  gap: 0 !important;
+  list-style: none;
+  padding: 0 !important;
+  margin: 8px 0 16px !important;
+  border-top: 1px solid var(--hr-rule-strong);
+}
+
+body.house-desk-reader .product-cover {
+  display: none !important;
+}
+
+body.house-desk-reader .product-tile article {
+  height: auto;
+  border: 0 !important;
+  border-bottom: 1px solid var(--hr-rule) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 13px 0 !important;
+}
+
+body.house-desk-reader .product-copy {
+  padding: 0 !important;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 16px;
+  align-items: baseline;
+}
+
+body.house-desk-reader .product-copy h2,
+body.house-desk-reader .product-copy h3 {
+  grid-column: 1;
+  grid-row: 1;
+  margin: 0 !important;
+  font: 700 1.09375rem/1.38 var(--hr-font-serif);
+  color: var(--hr-ink);
+}
+
+body.house-desk-reader .product-main-link:hover h2,
+body.house-desk-reader .product-main-link:hover h3 {
+  color: var(--hr-accent);
+}
+
+body.house-desk-reader .product-copy .product-meta {
+  grid-column: 2;
+  grid-row: 1;
+  margin: 0 !important;
+  font: 500 0.78125rem/1.4 var(--hr-font-mono);
+  color: var(--hr-ink-faint);
+  white-space: nowrap;
+}
+
+body.house-desk-reader .product-copy > p:not(.product-meta) {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  margin: 3px 0 0 !important;
+  font-size: 0.9375rem;
+  line-height: 1.62;
+  color: var(--hr-ink-soft);
+}
+
+body.house-desk-reader .product-tags {
+  padding: 3px 0 0 !important;
+  margin: 0 !important;
+  gap: 2px 10px !important;
+}
+
+body.house-desk-reader .product-tags a {
+  background: transparent !important;
+  border: 0 !important;
+  min-height: 30px;
+  padding: 2px 0 !important;
+  font-size: 0.78125rem;
+  color: var(--hr-ink-faint);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  body.house-desk-reader .product-copy {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  body.house-desk-reader .product-copy .product-meta {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  body.house-desk-reader .product-copy h2,
+  body.house-desk-reader .product-copy h3 {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  body.house-desk-reader .product-copy > p:not(.product-meta) {
+    grid-column: 1;
+    grid-row: 3;
+  }
+}
+
+/* Research Papers (/research/) — Oak Filing Cabinet Offprint Folder List */
+body.house-desk-reader .research-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px 16px;
+  flex-wrap: wrap;
+}
+
+body.house-desk-reader .research-heading > a {
+  color: var(--hr-accent-teal);
+  font-size: 0.875rem;
+  text-decoration: none;
+  border-bottom: 1px dotted currentColor;
+}
+
+body.house-desk-reader .research-section {
+  margin-top: 26px;
+}
+
+body.house-desk-reader .research-section > h2 {
+  font: 700 1.0625rem/1.35 var(--hr-font-serif);
+  letter-spacing: 0.02em;
+  color: var(--hr-accent);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--hr-rule-strong);
+  margin: 0 0 8px;
+}
+
+body.house-desk-reader .publication-list {
+  margin: 0 0 20px;
+}
+
+body.house-desk-reader .publication-list > li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--hr-rule);
+}
+
+body.house-desk-reader .publication-list > li:last-child {
+  border-bottom: 0;
+}
+
+body.house-desk-reader .paper-citation {
+  font-family: var(--hr-font-serif);
+  font-size: 0.96875rem;
+  line-height: 1.72;
+  color: var(--hr-ink);
+}
+
+body.house-desk-reader .paper-authors strong {
+  color: var(--hr-ink);
+  font-weight: 700;
+}
+
+body.house-desk-reader .paper-note {
+  color: var(--hr-ink-faint);
+  font-size: 0.84375rem;
+}
+
+body.house-desk-reader .paper-action,
+body.house-desk-reader .paper-abstract summary {
+  color: var(--hr-accent-teal);
+  font-size: 0.84375rem;
+}
+
+body.house-desk-reader .paper-abstract-body {
+  border-left: 2px solid var(--hr-accent);
+  background: var(--hr-paper-plate);
+  padding: 10px 16px;
+  margin: 10px 0 4px;
+  color: var(--hr-ink-soft);
+  font-size: 0.925rem;
+}
+
+/* About & Long CV Sheet (/about/) */
+body.house-desk-reader .resume-links {
+  margin: 18px 0 28px;
+  font-size: 0.9375rem;
+}
+
+body.house-desk-reader .resume-links small {
+  color: var(--hr-ink-faint);
+}
+
+body.house-desk-reader .prose figure.timeline-figure {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+body.house-desk-reader .figure-heading h3 {
+  font: 700 1.25rem/1.35 var(--hr-font-serif);
+  color: var(--hr-ink);
+}
+
+body.house-desk-reader .biography-group > h3 {
+  font: 700 0.84375rem/1.5 var(--hr-font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--hr-accent);
+  border-bottom: 1.5px solid var(--hr-rule-strong);
+}
+
+body.house-desk-reader .biography-row {
+  border-bottom: 1px solid var(--hr-rule);
+}
+
+body.house-desk-reader .biography-period {
+  font: 500 0.8125rem/1.65 var(--hr-font-mono);
+  color: var(--hr-ink-faint);
+}
+
+body.house-desk-reader .biography-copy h4,
+body.house-desk-reader .biography-copy .biography-role-line {
+  font-family: var(--hr-font-serif);
+  font-size: 0.96875rem;
+  color: var(--hr-ink);
+}
+
+body.house-desk-reader .biography-copy p,
+body.house-desk-reader .biography-caption {
+  font-family: var(--hr-font-serif);
+  font-size: 0.875rem;
+  color: var(--hr-ink-soft);
+}
+
+body.house-desk-reader .sports-records li {
+  border-bottom: 1px solid var(--hr-rule);
+  font-family: var(--hr-font-serif);
+  font-size: 0.9375rem;
+}
+
+body.house-desk-reader .sports-records time {
+  font-family: var(--hr-font-mono);
+  color: var(--hr-ink-faint);
+}
+
+body.house-desk-reader .contact-list {
+  grid-template-columns: minmax(4.4em, auto) minmax(0, 1fr);
+}
+
+body.house-desk-reader .contact-list dt,
+body.house-desk-reader .contact-list dd,
+body.house-desk-reader .biography-copy,
+body.house-desk-reader .sports-records li,
+body.house-desk-reader .resume-links {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  body.house-desk-reader .contact-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  body.house-desk-reader .contact-list dt {
+    margin-top: 8px;
+    font-weight: 700;
+    color: var(--hr-ink-soft);
+  }
+
+  body.house-desk-reader .sports-records li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  body.house-desk-reader .sports-records .race-distance {
+    grid-column: 1;
+    white-space: normal;
+  }
+}
+
+/* Full-Page AI Companion Desk Note Pad (/chat/) */
+body.house-desk-reader.chat-page {
+  background-color: #4a3420;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+body.house-desk-reader.chat-page main#main {
+  width: min(760px, calc(100% - 24px));
+  height: 100dvh;
+  padding: 58px 0 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+body.house-desk-reader.chat-page .comic-page {
+  flex: 0 1 auto;
+  height: auto;
+  min-height: min(860px, calc(100dvh - 84px));
+  max-height: calc(100dvh - 84px);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--hr-rule-strong);
+  border-radius: 3px;
+  background:
+    repeating-linear-gradient(0deg, rgba(126, 94, 56, 0.018) 0 2px, transparent 2px 6px),
+    linear-gradient(180deg, var(--hr-paper) 0%, var(--hr-paper-deep) 100%);
+  box-shadow: var(--hr-sheet-shadow);
+  overflow: hidden;
+}
+
+body.house-desk-reader.chat-page .comic-back {
+  display: none;
+}
+
+body.house-desk-reader.chat-page .comic-room {
+  height: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-width: none;
+  width: 100%;
+  padding: 36px 28px 18px;
+}
+
+body.house-desk-reader.chat-page .comic-room.has-conversation {
+  padding-top: 64px;
+}
+
+body.house-desk-reader.chat-page .comic-conversation {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+body.house-desk-reader .chat-privacy-link {
+  color: var(--hr-ink-faint);
+  font-family: var(--hr-font-serif);
+  font-size: 0.78125rem;
+}
+
+/* Privacy Dialog & Legacy /classic/ Overview Harmony */
+body.house-desk-reader .privacy-dialog {
+  border: 1px solid var(--hr-rule-strong);
+  border-radius: 3px;
+  background: var(--hr-paper);
+  color: var(--hr-ink);
+}
+
+body.house-desk-reader .privacy-dialog-header {
+  border-bottom: 1px solid var(--hr-rule);
+  background: var(--hr-paper);
+  color: var(--hr-ink);
+}
+
+body.house-desk-reader.home-page {
+  background-color: #4a3420;
+}
+
+body.house-desk-reader.home-page .home-profile {
+  padding: 0;
+}
+
+body.house-desk-reader.home-page .home-ai-stage {
+  height: 240px;
+  border-bottom: 1px solid var(--hr-rule);
+}
+
+body.house-desk-reader.home-page .home-ai-stage .portal-speech {
+  background: var(--hr-paper-plate);
+  color: var(--hr-ink);
+  box-shadow: none;
+  border-radius: 4px;
+  font-family: var(--hr-font-serif);
+}
+
+body.house-desk-reader.home-page .home-research,
+body.house-desk-reader.home-page .home-updates {
+  border-top-color: var(--hr-rule);
+}
+
+body.house-desk-reader.home-page .home-update-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+body.house-desk-reader.home-page .home-update-link {
+  border: 0;
+  border-bottom: 1px solid var(--hr-rule);
+  border-radius: 0;
+  background: transparent;
+}
+
+body.house-desk-reader.home-page .home-update-link > img {
+  display: none;
+}
+
+body.house-desk-reader.home-page .home-update-link > div {
+  padding: 12px 0;
+}
+
+/* Print Stylesheet (Identical Dark Ink on White Paper Whether Lamp is Light or Dark) */
+@media print {
+  :root,
+  html[data-house-lamp="dark"],
+  html[data-house-lamp="light"] {
+    color-scheme: light !important;
+    --hr-paper: #ffffff !important;
+    --hr-paper-deep: #ffffff !important;
+    --hr-paper-plate: #ffffff !important;
+    --hr-paper-code: #f5f5f3 !important;
+    --hr-ink: #111111 !important;
+    --hr-ink-soft: #333333 !important;
+    --hr-ink-faint: #555555 !important;
+    --hr-accent: #111111 !important;
+    --hr-accent-teal: #111111 !important;
+    --hr-rule: #cccccc !important;
+    --hr-rule-strong: #888888 !important;
+    --hr-target-bg: transparent !important;
+    --hr-sheet-shadow: none !important;
+    --hr-slip-shadow: none !important;
+  }
+
+  body.house-desk-reader {
+    background: #ffffff !important;
+    color: #111111 !important;
+    font-size: 11.5pt;
+    line-height: 1.65;
+  }
+
+  .house-desk-backdrop,
+  .house-desk-hud-left,
+  .house-desk-hud-right,
+  .house-desk-toc-rail,
+  .house-desk-toc-mobile,
+  .house-folio-bar,
+  .house-manuscript-colophon,
+  .house-essay-end-tags,
+  .house-journal-cap,
+  .house-journal-cap--top,
+  .house-journal-cap--bottom,
+  .skip-link,
+  .article-translation,
+  .comic-dialog,
+  .privacy-dialog {
+    display: none !important;
+  }
+
+  .house-journal-mid::before,
+  html[data-house-lamp="dark"] body.house-desk-reader::before {
+    display: none !important;
+    content: none !important;
+    background: none !important;
+    filter: none !important;
+  }
+
+  .house-journal-book,
+  html[data-house-lamp="dark"] .house-journal-book,
+  .house-journal-mid {
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    background: #ffffff !important;
+    filter: none !important;
+  }
+
+  body.house-desk-reader main#main {
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .house-desk-layout {
+    display: block !important;
+  }
+
+  .house-desk-manuscript,
+  .house-desk-manuscript.house-journal-manuscript {
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #111111 !important;
+    filter: none !important;
+  }
+
+  html[data-house-lamp="dark"] body.house-desk-reader .prose figure img {
+    filter: none !important;
+  }
+
+  body.house-desk-reader .prose figure,
+  body.house-desk-reader .prose pre,
+  body.house-desk-reader .prose table {
+    break-inside: avoid;
+    background: #ffffff !important;
+  }
+
+  body.house-desk-reader .prose th {
+    background: #f5f5f3 !important;
+    color: #111111 !important;
+  }
+
+  body.house-desk-reader .prose h2,
+  body.house-desk-reader .prose h3 {
+    break-after: avoid;
+  }
+
+  body.house-desk-reader .prose .table-scroll,
+  body.house-desk-reader .prose .katex-display {
+    overflow: visible !important;
+    white-space: normal !important;
+  }
+
+  body.house-desk-reader .prose pre {
+    overflow: visible !important;
+    white-space: pre-wrap !important;
+  }
+}

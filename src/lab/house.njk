@@ -56,6 +56,9 @@ protoJs: /assets/lab/v7/house-v7.js
   {% for art in labHouseV7.articlesStack.items %}
   <a href="{{ art.url.en }}">{{ art.title.en }}</a>
   {% endfor %}
+  {% for ess in labHouseV7.personalJournal.items %}
+  <a href="{{ ess.url.en }}">{{ ess.title.en }}</a>
+  {% endfor %}
   {% for bk in labHouseV7.bookshelfBooks %}
   <a href="{{ bk.url }}">{{ bk.title.en }}</a>
   {% endfor %}

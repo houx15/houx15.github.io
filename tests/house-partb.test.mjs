@@ -76,19 +76,21 @@ async function buildIsolatedSite(t, mutateFn = null) {
   return path.join(tmpDir, '_site');
 }
 
-test('Part B data checks: 5 press links in Album, Personal writing in TOC, imputation reading list, Dalian link, picture-only article fallback, and SITE_DRAFTS=1', async (t) => {
+test('Part B data checks: Desk Badge front/back & preserved press links, Personal writing in TOC, imputation reading list, Dalian link, picture-only article fallback, and SITE_DRAFTS=1', async (t) => {
   const house = await buildLabHouseV7({ root: ROOT });
 
-  // 1. Personal writing as the final line of the contents list
-  const lastRow = house.articlesStack.items.at(-1);
-  assert.equal(lastRow?.slug, 'personal-writing');
-  assert.equal(lastRow?.directUrl?.en, '/writing/personal/');
-  assert.equal(lastRow?.directUrl?.zh, '/zh/writing/personal/');
+  // 1. Personal writing separated into its own Window-Bench Journal object (no longer a trailing row of articlesStack)
+  assert.equal(house.articlesStack.items.some((x) => x.slug === 'personal-writing' || x.category === 'personal'), false);
+  assert.ok(house.personalJournal.items.length >= 2);
+  assert.ok(house.stations.some((s) => s.id === 'study-journal'));
 
-  // 2. Dedicated press links page in the About album (5 press links from biography.js)
-  const pressPage = house.personalAlbum.pages.find((p) => p.id === 'album-p6-press');
-  assert.ok(pressPage, 'Personal album must include dedicated press links page');
-  assert.equal(pressPage.links.length, 5, 'Press page must include all 5 press links');
+  // 2. Desk Badge front & back + all 5 press links preserved in directoryLinks (and on /about/)
+  assert.equal(house.personalBadge.portrait, '/assets/portrait.jpg');
+  assert.ok(house.personalBadge.front.name.en.includes('Yuxin Hou'));
+  assert.ok(house.personalBadge.front.now.en.includes('Princeton'));
+  assert.ok(house.personalBadge.back.links.some((l) => l.url === '/about/'));
+  const pressInDir = house.personalBadge.directoryLinks.filter((l) => /^https:\/\/(mp\.weixin\.qq\.com|www\.sohu\.com)/.test(l.url));
+  assert.equal(pressInDir.length, 5, 'All 5 press/talk links must remain reachable in directoryLinks');
 
   // 3. data-imputation-reading-list linked on trust-imputation paper
   const trustPaper = house.publishedPapers.find((p) => p.id === 'trust-imputation');
@@ -334,7 +336,7 @@ test(
       const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 1 });
       try {
         const page = await ctx.newPage();
-        for (const h of ['#desk', '#album', '#papers', '#notes', '#projects', '#podcast', '#sport']) {
+        for (const h of ['#desk', '#badge', '#badge?back=1', '#papers', '#notes', '#projects', '#podcast', '#sport']) {
           await page.goto(`http://127.0.0.1:${port}/zh/${h}`, { waitUntil: 'networkidle' });
           await page.waitForSelector('#v7-closeup-stage.is-open');
           await page.waitForTimeout(80);
@@ -430,17 +432,11 @@ test(
           assert.ok(edgeWhite.leftRatio < 0.05 && edgeWhite.rightRatio < 0.05, `${vp.width}x${vp.height} Sport white border left/right: ${JSON.stringify(edgeWhite)}`);
         }
 
-        // Album spread folios (1 / N and 2 / N) aligned on one horizontal line on 2-page spread sizes
-        if (vp.width !== 390) {
-          await page.goto(`http://127.0.0.1:${port}/zh/#album`, { waitUntil: 'networkidle' });
-          await page.waitForSelector('.v7-album-spread-mount');
-          const folioDeltaY = await page.evaluate(() => {
-            const folios = [...document.querySelectorAll('.v7-album-spread-mount .v7-album-folio')];
-            if (folios.length < 2) return 0;
-            return Math.abs(folios[0].getBoundingClientRect().top - folios[1].getBoundingClientRect().top);
-          });
-          assert.ok(folioDeltaY <= 1.5, `${vp.width}x${vp.height} Album spread folios misaligned by ${folioDeltaY}px`);
-        }
+        // Desk badge front renders unchanged portrait.jpg and back renders links cleanly
+        await page.goto(`http://127.0.0.1:${port}/zh/#badge`, { waitUntil: 'networkidle' });
+        await page.waitForSelector('.v7-badge-card-mount.is-front');
+        const portraitSrc = await page.$eval('.v7-badge-photo-frame img', (img) => img.getAttribute('src'));
+        assert.equal(portraitSrc, '/assets/portrait.jpg');
 
         // Sideways phone 844x390 Places postcard & coordinates completely inside viewport
         if (vp.width === 844 && vp.height === 390) {
@@ -489,7 +485,7 @@ test(
       const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 1 });
       try {
         const page = await ctx.newPage();
-        for (const h of ['#desk', '#desk/agent-ui', '#album', '#album/4', '#papers', '#notes', '#projects', '#podcast', '#sport', '#places']) {
+        for (const h of ['#desk', '#desk/agent-ui', '#badge', '#badge?back=1', '#papers', '#notes', '#projects', '#podcast', '#sport', '#places']) {
           await page.goto(`http://127.0.0.1:${port}/${h}`, { waitUntil: 'networkidle' });
           await page.waitForSelector('#v7-closeup-stage.is-open');
           await page.waitForTimeout(80);

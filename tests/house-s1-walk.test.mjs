@@ -353,8 +353,8 @@ test(
     const VIEWS = [
       { hash: '#desk', bodySel: '#v7-toc-groups', footSel: '#v7-toc-foot:not([hidden])', proseSel: '.v7-toc-line-btn' },
       { hash: '#desk/agent-ui', bodySel: '#v7-excerpt-prose', footSel: '.v7-stack-folio-foot', proseSel: '.v7-excerpt-prose p' },
-      { hash: '#album', bodySel: '.v7-album-leaf-body', footSel: '.v7-album-turn-bar, .v7-album-leaf-foot', proseSel: '.v7-album-prose, .v7-album-sub' },
-      { hash: '#album/3', bodySel: '.v7-album-leaf-body', footSel: '.v7-album-turn-bar, .v7-album-leaf-foot', proseSel: '.v7-album-record-item dd, .v7-album-prose' },
+      { hash: '#badge', bodySel: '.v7-badge-front-body', footSel: '.v7-badge-foot:not([hidden])', proseSel: '.v7-badge-role, .v7-badge-now-place' },
+      { hash: '#badge?back=1', bodySel: '#v7-badge-back-body', footSel: '.v7-badge-foot:not([hidden])', proseSel: '.v7-badge-prose, .v7-badge-ink-link' },
       { hash: '#papers/published/trust-imputation', bodySel: '#v7-offprint-flow', footSel: '#v7-offprint-foot', proseSel: '.v7-offprint-prose' },
       { hash: '#papers/published/education-policy', bodySel: '#v7-offprint-flow', footSel: '#v7-offprint-foot', proseSel: '.v7-offprint-prose' },
       { hash: '#notes', bodySel: '#v7-note-measure-body', footSel: '#v7-note-turn-bar:not([hidden])', proseSel: '.v7-note-single-prose' },

@@ -233,22 +233,22 @@ test(
         });
         assert.deepEqual(sportZoom, [], `720x450 Sport cards clipped: ${JSON.stringify(sportZoom)}`);
 
-        // Album at 720x450: round HUD buttons never overlap album heading or prose
-        await page.goto(`http://127.0.0.1:${port}/#album`, { waitUntil: 'networkidle' });
-        await page.waitForSelector('.v7-album-spread-mount');
-        const albZoom = await page.evaluate(() => {
+        // Desk Badge at 720x450: round HUD buttons never overlap badge card
+        await page.goto(`http://127.0.0.1:${port}/#badge`, { waitUntil: 'networkidle' });
+        await page.waitForSelector('.v7-badge-card-mount');
+        const badgeZoom = await page.evaluate(() => {
           const hudBtns = [...document.querySelectorAll('#v7-station-back, #language-switch, #v7-sound-btn')].map((b) => b.getBoundingClientRect());
-          const spread = document.querySelector('.v7-album-spread-mount').getBoundingClientRect();
+          const card = document.querySelector('.v7-badge-card-mount').getBoundingClientRect();
           return {
-            spreadTop: spread.top,
-            spreadLeft: spread.left,
-            spreadRight: spread.right,
+            cardTop: card.top,
+            cardLeft: card.left,
+            cardRight: card.right,
             vw: window.innerWidth,
-            overlapsHud: hudBtns.some((h) => !(h.right < spread.left || h.left > spread.right || h.bottom < spread.top + 1 || h.top > spread.bottom)),
+            overlapsHud: hudBtns.some((h) => !(h.right < card.left || h.left > card.right || h.bottom < card.top + 1 || h.top > card.bottom)),
           };
         });
-        assert.equal(albZoom.overlapsHud, false, `720x450 Album overlapped by HUD buttons (spreadTop=${albZoom.spreadTop})`);
-        assert.ok(albZoom.spreadLeft >= 0 && albZoom.spreadRight <= albZoom.vw, '720x450 Album clipped horizontally');
+        assert.equal(badgeZoom.overlapsHud, false, `720x450 Badge overlapped by HUD buttons (cardTop=${badgeZoom.cardTop})`);
+        assert.ok(badgeZoom.cardLeft >= 0 && badgeZoom.cardRight <= badgeZoom.vw, '720x450 Badge clipped horizontally');
       } finally {
         await ctx.close();
       }
@@ -364,7 +364,7 @@ test(
         }
         fontMetricsBySize[key].studyPlate = Math.max(...plateFonts.map((p) => p.fontPx));
 
-        for (const hash of ['#papers', '#sport', '#album', '#desk', '#projects', '#podcast', '#places']) {
+        for (const hash of ['#papers', '#sport', '#badge', '#badge?back=1', '#desk', '#projects', '#podcast', '#places']) {
           await page.goto(`http://127.0.0.1:${port}/${hash}`, { waitUntil: 'networkidle' });
           await page.waitForSelector('#v7-closeup-stage.is-open');
           await page.waitForTimeout(80);
@@ -402,8 +402,8 @@ test(
             fontMetricsBySize[key].raceDate = await page.$eval('.v7-painted-card-date', (el) => parseFloat(getComputedStyle(el).fontSize));
           } else if (hash === '#desk') {
             fontMetricsBySize[key].tocLine = await page.$eval('.v7-toc-line-btn', (el) => parseFloat(getComputedStyle(el).fontSize));
-          } else if (hash === '#album') {
-            fontMetricsBySize[key].albumProse = await page.$eval('.v7-album-prose, .v7-album-sub', (el) => parseFloat(getComputedStyle(el).fontSize));
+          } else if (hash === '#badge?back=1') {
+            fontMetricsBySize[key].badgeProse = await page.$eval('.v7-badge-prose', (el) => parseFloat(getComputedStyle(el).fontSize));
           }
         }
       } finally {
@@ -415,19 +415,19 @@ test(
     assert.ok(fontMetricsBySize['2560x1300'].raceDate >= fontMetricsBySize['1440x900'].raceDate + 2.5, 'C2: Sport race date must grow with painting at 2560x1300');
     assert.ok(fontMetricsBySize['2560x1300'].studyPlate >= fontMetricsBySize['1440x900'].studyPlate + 4.0, 'C2: Study room plates must grow with painting at 2560x1300');
     assert.ok(fontMetricsBySize['2560x1300'].tocLine >= fontMetricsBySize['1440x900'].tocLine + 3.0, 'C2: Articles TOC text must grow with painting at 2560x1300');
-    assert.ok(fontMetricsBySize['2560x1300'].albumProse >= fontMetricsBySize['1440x900'].albumProse + 3.0, 'C2: Album prose must grow with painting at 2560x1300');
+    assert.ok(fontMetricsBySize['2560x1300'].badgeProse >= fontMetricsBySize['1440x900'].badgeProse + 3.0, 'C2: Badge prose must grow with painting at 2560x1300');
 
-    // Verify Album contact page displays email only once (as mailto: link, never duplicated as plain text)
+    // Verify Badge back displays email only once (as mailto: link, never duplicated as plain text)
     {
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
       try {
         const page = await ctx.newPage();
         for (const prefix of ['', '/zh']) {
-          await page.goto(`http://127.0.0.1:${port}${prefix}/#album`, { waitUntil: 'networkidle' });
-          await page.waitForSelector('.v7-album-leaf-body');
+          await page.goto(`http://127.0.0.1:${port}${prefix}/#badge?back=1`, { waitUntil: 'networkidle' });
+          await page.waitForSelector('.v7-badge-back-body');
           let emailHits = 0;
           let mailtoHits = 0;
-          for (let step = 0; step < 15; step++) {
+          for (let step = 0; step < 5; step++) {
             const counts = await page.evaluate(() => {
               const mount = document.getElementById('v7-closeup-mount');
               const txt = mount?.innerText || '';
@@ -437,11 +437,11 @@ test(
             });
             emailHits += counts.textMatches;
             mailtoHits += counts.mailtos;
-            if (!(await page.locator('#v7-alb-next').count())) break;
-            await page.click('#v7-alb-next');
+            if (!(await page.locator('#v7-badge-back-next').count())) break;
+            await page.click('#v7-badge-back-next');
           }
-          assert.equal(emailHits, 1, `Album (${prefix || '/'}) must show email address only once (got ${emailHits})`);
-          assert.equal(mailtoHits, 1, `Album (${prefix || '/'}) must render email as one mailto: link (got ${mailtoHits})`);
+          assert.equal(emailHits, 1, `Badge (${prefix || '/'}) must show email address only once (got ${emailHits})`);
+          assert.equal(mailtoHits, 1, `Badge (${prefix || '/'}) must render email as one mailto: link (got ${mailtoHits})`);
         }
       } finally {
         await ctx.close();
@@ -465,7 +465,7 @@ test(
           const folio = (document.querySelector('#v7-postcard-back-controls .v7-folio-num')?.textContent || '').trim();
           return { height: back.height, vh: window.innerHeight, p1, folio };
         });
-        assert.ok(pc.height <= 235, `C5: Beijing postcard back must stay compact on phone (got ${pc.height.toFixed(1)}px)`);
+        assert.ok(pc.height <= 245, `C5: China/Beijing postcard back must stay compact on phone (got ${pc.height.toFixed(1)}px)`);
         assert.match(pc.folio, /^1 \/ \d+$/, `C5: Beijing postcard must show page count (got "${pc.folio}")`);
         await page.click('#v7-postcard-page-next');
         const p2 = await page.$eval('#v7-postcard-body', (el) => el.textContent.trim());
@@ -504,14 +504,13 @@ test(
           );
         }
 
-        // C9: Open Study -> open Album -> turn 2 pages -> Browser Back closes Album in ONE step!
+        // C9: Open Study -> open Desk Badge -> flip front to back -> Browser Back closes Badge in ONE step!
         await page.goto(`http://127.0.0.1:${port}/#study`, { waitUntil: 'networkidle' });
-        await page.waitForSelector('[data-hotspot-id="study-album"]');
-        await page.click('[data-hotspot-id="study-album"]');
-        await page.waitForSelector('#v7-alb-next');
-        await page.click('#v7-alb-next');
-        await page.click('#v7-alb-next');
-        assert.match(await page.evaluate(() => window.location.hash), /^#album\/3$/);
+        await page.waitForSelector('[data-hotspot-id="study-badge"]');
+        await page.click('[data-hotspot-id="study-badge"]');
+        await page.waitForSelector('#v7-badge-to-back');
+        await page.click('#v7-badge-to-back');
+        assert.match(await page.evaluate(() => window.location.hash), /^#badge\?back=1$/);
         await page.goBack();
         await page.waitForFunction(() => window.__v7Debug.getState().mode === 'room' && window.__v7Debug.getState().room === 'study');
 

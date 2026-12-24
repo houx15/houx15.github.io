@@ -12,16 +12,72 @@ import {
 } from '../assets/lab/v7/text-layout.js';
 
 const ABBREV_WORDS = new Set(
-  'e.g i.e al etc vs v cf viz approx ca fig figs eq eqs sec secs ch chs vol vols no nos p pp ed eds trans rev dept univ inc ltd co corp dr mr mrs ms prof sr jr st mt jan feb mar apr jun jul aug sep sept oct nov dec u.s u.k e.u u.n ph.d m.d b.a m.a b.s m.s a.m p.m'.split(' ')
+  'e.g i.e al etc vs v cf viz approx ca fig figs eq eqs eqn eqns sec secs ch chs vol vols no nos p pp ed eds trans rev dept univ inc ltd co corp dr mr mrs ms prof sr jr st mt jan feb mar apr jun jul aug sep sept oct nov dec u.s u.k e.u u.n ph.d m.d b.a m.a b.s m.s a.m p.m thm thms app apps alg algs def defs tab tabs ref refs lem lems prop props cor cors rem rems resp'.split(' ')
 );
-const BRACKET_PAIRS = { '(': ')', '[': ']', '{': '}', '（': '）', '【': '】', '《': '》', '〈': '〉', '「': '」', '『': '』' };
-const BRACKET_CLOSERS = new Set(Object.values(BRACKET_PAIRS));
+const BRACKET_FAMILIES = {
+  '(': 'rs', '[': 'rs',
+  '{': 'curly',
+  '（': 'fwRound',
+  '【': 'fwLenticular',
+  '《': 'fwDoubleAngle',
+  '〈': 'fwAngle',
+  '「': 'cjkCorner',
+  '『': 'cjkWhiteCorner',
+};
+const CLOSER_FAMILIES = {
+  ')': 'rs', ']': 'rs',
+  '}': 'curly',
+  '）': 'fwRound',
+  '】': 'fwLenticular',
+  '》': 'fwDoubleAngle',
+  '〉': 'fwAngle',
+  '」': 'cjkCorner',
+  '』': 'cjkWhiteCorner',
+};
+const MAX_BRACKET_SPAN = 300;
 
-function isAbbrevBeforeDot(line, dotIdx) {
-  const m = line.slice(0, dotIdx).match(/([A-Za-z]+(?:\.[A-Za-z]+)*)$/);
+function computeValidBracketPartners(line) {
+  const partners = new Int32Array(line.length).fill(-1);
+  const stack = [];
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    const openFam = BRACKET_FAMILIES[ch];
+    if (openFam) {
+      stack.push({ idx: i, fam: openFam });
+      continue;
+    }
+    const closeFam = CLOSER_FAMILIES[ch];
+    if (closeFam) {
+      for (let s = stack.length - 1; s >= 0; s--) {
+        if (stack[s].fam === closeFam) {
+          const openIdx = stack[s].idx;
+          stack.length = s;
+          if (i - openIdx <= MAX_BRACKET_SPAN) {
+            partners[openIdx] = i;
+            partners[i] = openIdx;
+          }
+          break;
+        }
+      }
+    }
+  }
+  return partners;
+}
+
+function isAbbrevBeforeDot(line, dotIdx, sentenceStart = 0) {
+  const segBefore = line.slice(sentenceStart, dotIdx);
+  // Bare numbered list marker (e.g. "1." or "Steps: 1.")
+  if (/^(?:.*[:;，；：—–-]\s*)?\d+$/.test(segBefore.trim())) return true;
+  const before = line.slice(0, dotIdx);
+  const m = before.match(/([A-Za-z]+(?:\.[A-Za-z]+)*)$/);
   if (!m) return false;
   const tok = m[1];
-  if (tok.length === 1 && /^[A-Z]$/.test(tok)) return true;
+  if (tok.length === 1 && /^[A-Z]$/.test(tok)) {
+    if (/\b(?:app|apps|sec|secs|fig|figs|tab|tabs|ch|chs|vol|vols|no|nos|thm|thms|alg|algs|def|defs|eq|eqs|eqn|eqns|lem|lems|prop|props|cor|cors|rem|rems)\.\s+[A-Z]$/i.test(before)) {
+      return false;
+    }
+    return true;
+  }
   if (ABBREV_WORDS.has(tok.toLowerCase())) return true;
   return tok.includes('.') && /^(?:[A-Za-z]\.)+[A-Za-z]$/.test(tok);
 }
@@ -30,7 +86,8 @@ function splitLineIntoSentences(rawLine) {
   const line = String(rawLine || '').trim();
   if (!line) return [];
   const out = [];
-  const brackets = [];
+  const partners = computeValidBracketPartners(line);
+  const activeClosers = [];
   let start = 0;
   let quoteMidSentence = false;
   let inCurlyDoubleQuote = false;
@@ -38,14 +95,15 @@ function splitLineIntoSentences(rawLine) {
 
   for (let i = 0; i < line.length; i++) {
     const ch = line[i];
-    if (BRACKET_PAIRS[ch]) {
-      const closer = BRACKET_PAIRS[ch];
-      if (line.indexOf(closer, i + 1) !== -1) brackets.push(closer);
+    if (BRACKET_FAMILIES[ch]) {
+      if (partners[i] > i) activeClosers.push(partners[i]);
       continue;
     }
-    if (BRACKET_CLOSERS.has(ch)) {
-      const pos = brackets.lastIndexOf(ch);
-      if (pos !== -1) brackets.length = pos;
+    if (CLOSER_FAMILIES[ch]) {
+      if (partners[i] >= 0) {
+        const pos = activeClosers.lastIndexOf(i);
+        if (pos !== -1) activeClosers.length = pos;
+      }
       continue;
     }
     if (ch === '“') {
@@ -73,11 +131,14 @@ function splitLineIntoSentences(rawLine) {
 
     const isCjkTerm = ch === '。' || ch === '！' || ch === '？';
     const isAsciiTerm = ch === '.' || ch === '!' || ch === '?';
-    if ((!isCjkTerm && !isAsciiTerm) || brackets.length > 0) continue;
+    if ((!isCjkTerm && !isAsciiTerm) || activeClosers.length > 0) continue;
 
     if (ch === '.') {
       if (line[i - 1] === '.' || line[i + 1] === '.') continue;
-      if (/[0-9A-Za-z]/.test(line[i + 1] || '') || isAbbrevBeforeDot(line, i)) continue;
+      if (/[0-9A-Za-z]/.test(line[i + 1] || '') || isAbbrevBeforeDot(line, i, start)) continue;
+      const afterDotChar = (line.slice(i + 1).match(/\S/) || [''])[0];
+      if (/^[a-z]$/.test(afterDotChar)) continue;
+      if (/^[0-9]$/.test(afterDotChar) && /\b[A-Z][A-Za-z]{1,6}$/.test(line.slice(0, i))) continue;
     }
 
     let end = i;
@@ -1167,7 +1228,7 @@ export default async function buildLabHouseV7(opts = {}) {
   const includeDrafts = opts.drafts ?? (process.env.SITE_DRAFTS === '1');
   const [sportsRaw, placesRaw, papersRaw, portfolioRaw, siteRaw, loadedEntries] = await Promise.all([
     fs.readFile(path.join(root, 'src/_data/sports.json'), 'utf8'),
-    fs.readFile(path.join(root, 'src/_data/places.json'), 'utf8').catch(() => '[]'),
+    opts.places ? Promise.resolve(null) : fs.readFile(path.join(root, 'src/_data/places.json'), 'utf8').catch(() => '[]'),
     fs.readFile(path.join(root, 'src/_data/papers.json'), 'utf8'),
     fs.readFile(path.join(root, 'src/_data/portfolio.json'), 'utf8'),
     fs.readFile(path.join(root, 'src/_data/site.json'), 'utf8'),
@@ -1176,140 +1237,123 @@ export default async function buildLabHouseV7(opts = {}) {
   const publishedEntries = opts.extraEntries ? [...loadedEntries, ...opts.extraEntries] : loadedEntries;
 
   const rawSports = JSON.parse(sportsRaw);
-  const rawPlaces = JSON.parse(placesRaw);
+  const rawPlaces = opts.places ? structuredClone(opts.places) : JSON.parse(placesRaw);
   const rawPapers = JSON.parse(papersRaw);
-  validateHouseData({ rawPapers, rawSports });
+  validateHouseData({ rawPapers, rawSports, rawPlaces });
   const rawPortfolio = JSON.parse(portfolioRaw);
   const site = JSON.parse(siteRaw);
   const uiEn = locales[0];
   const uiZh = locales[1];
 
   // -------------------------------------------------------------------------
-  // CATEGORY 1: ARTICLES (all published entries in content/blog & content/reports,
-  //             plus the Personal writing archive as the final line of the list)
-  //             -> The Writing Desk: one neat stack of cotton paper
+  // CATEGORY 1A: ARTICLES (all published entries in content/blog & content/reports
+  //              with category !== 'personal') -> The Writing Desk stack
+  // CATEGORY 1B: PERSONAL WRITING (all published entries with category === 'personal')
+  //              -> The Cord-Bound Personal Journal on the Study Window Bench
   // -------------------------------------------------------------------------
-  const articleEntries = publishedEntries
-    .filter((e) => e.type === 'blog' || e.type === 'reports')
-    .sort((a, b) => b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug))
-    .map((e) => {
-      const resEn = extractOpeningBlocksFromHtml(e.html, {
-        mode: 'article',
-        maxChars: 580,
-        fallbackSummary: e.summary || e.title,
-        extractNoteSourceLinks: true,
-        entryUrl: e.url,
-        title: e.title,
-        date: e.date,
-        langKey: 'en',
-      });
-      const resZh = e.zh
-        ? extractOpeningBlocksFromHtml(e.zh.html, {
-            mode: 'article',
-            maxChars: 580,
-            fallbackSummary: e.zh.summary || e.summary || e.zh.title,
-            extractNoteSourceLinks: true,
-            entryUrl: e.zh.url || e.url,
-            title: e.zh.title || e.title,
-            date: e.date,
-            langKey: 'zh',
-          })
-        : null;
-      const blocksEn = resEn.blocks;
-      const blocksZh = resZh && resZh.blocks.length > 0 ? resZh.blocks : blocksEn;
-      const openingEn = flattenBlocksToStrings(blocksEn);
-      const openingZh = flattenBlocksToStrings(blocksZh);
-      const linksEn = resEn.sourceLinks;
-      const linksZh = resZh ? (resZh.sourceLinks.length > 0 ? resZh.sourceLinks : linksEn) : linksEn;
-      const leadEn = Boolean(resEn.sourceLinksLead);
-      const leadZh = resZh && resZh.sourceLinks.length > 0 ? Boolean(resZh.sourceLinksLead) : leadEn;
-      return {
-        id: `${e.type}-${e.slug}`,
-        slug: e.slug,
-        type: e.type,
-        date: e.date,
-        year: e.date.slice(0, 4),
-        monthDay: e.date.slice(5).replace('-', '·'),
-        lang: e.lang || 'en',
-        category: e.category || (e.type === 'reports' ? 'notes' : 'ideas'),
-        title: {
-          en: e.title,
-          zh: e.zh?.title || e.title,
-        },
-        summary: {
-          en: e.summary || '',
-          zh: e.zh?.summary || e.summary || '',
-        },
-        openingBlocks: {
-          en: blocksEn,
-          zh: blocksZh,
-        },
-        opening: {
-          en: openingEn,
-          zh: openingZh,
-        },
-        ...(linksEn.length > 0 || linksZh.length > 0 ? {
-          sourceLinks: { en: linksEn, zh: linksZh },
-          ...(leadEn || leadZh ? { sourceLinksLead: { en: leadEn, zh: leadZh } } : {}),
-        } : {}),
-        url: {
-          en: e.url,
-          zh: e.zh?.url || e.url,
-        },
-        readingTime: e.readingTime,
-      };
+  const mapWritingEntryToSheetItem = (e) => {
+    const resEn = extractOpeningBlocksFromHtml(e.html, {
+      mode: 'article',
+      maxChars: 580,
+      fallbackSummary: e.summary || e.title,
+      extractNoteSourceLinks: true,
+      entryUrl: e.url,
+      title: e.title,
+      date: e.date,
+      langKey: 'en',
     });
-
-  const personalWritingRow = {
-    id: 'archive-personal-writing',
-    slug: 'personal-writing',
-    type: 'collection',
-    date: '',
-    year: '',
-    monthDay: '',
-    lang: 'en',
-    category: 'personal',
-    title: {
-      en: 'Personal writing',
-      zh: '个人随笔',
-    },
-    summary: { en: '', zh: '' },
-    openingBlocks: { en: [], zh: [] },
-    opening: { en: [], zh: [] },
-    url: { en: '/writing/personal/', zh: '/zh/writing/personal/' },
-    directUrl: { en: '/writing/personal/', zh: '/zh/writing/personal/' },
-    readingTime: 0,
+    const resZh = e.zh
+      ? extractOpeningBlocksFromHtml(e.zh.html, {
+          mode: 'article',
+          maxChars: 580,
+          fallbackSummary: e.zh.summary || e.summary || e.zh.title,
+          extractNoteSourceLinks: true,
+          entryUrl: e.zh.url || e.url,
+          title: e.zh.title || e.title,
+          date: e.date,
+          langKey: 'zh',
+        })
+      : null;
+    const blocksEn = resEn.blocks;
+    const blocksZh = resZh && resZh.blocks.length > 0 ? resZh.blocks : blocksEn;
+    const openingEn = flattenBlocksToStrings(blocksEn);
+    const openingZh = flattenBlocksToStrings(blocksZh);
+    const linksEn = resEn.sourceLinks;
+    const linksZh = resZh ? (resZh.sourceLinks.length > 0 ? resZh.sourceLinks : linksEn) : linksEn;
+    const leadEn = Boolean(resEn.sourceLinksLead);
+    const leadZh = resZh && resZh.sourceLinks.length > 0 ? Boolean(resZh.sourceLinksLead) : leadEn;
+    return {
+      id: `${e.type}-${e.slug}`,
+      slug: e.slug,
+      type: e.type,
+      date: e.date,
+      year: e.date.slice(0, 4),
+      monthDay: e.date.slice(5).replace('-', '·'),
+      lang: e.lang || 'en',
+      category: e.category || (e.type === 'reports' ? 'notes' : 'ideas'),
+      title: {
+        en: e.title,
+        zh: e.zh?.title || e.title,
+      },
+      summary: {
+        en: e.summary || '',
+        zh: e.zh?.summary || e.summary || '',
+      },
+      openingBlocks: {
+        en: blocksEn,
+        zh: blocksZh,
+      },
+      opening: {
+        en: openingEn,
+        zh: openingZh,
+      },
+      ...(linksEn.length > 0 || linksZh.length > 0 ? {
+        sourceLinks: { en: linksEn, zh: linksZh },
+        ...(leadEn || leadZh ? { sourceLinksLead: { en: leadEn, zh: leadZh } } : {}),
+      } : {}),
+      url: {
+        en: e.url,
+        zh: e.zh?.url || e.url,
+      },
+      readingTime: e.readingTime,
+    };
   };
 
-  const articleItems = [...articleEntries, personalWritingRow];
+  const groupItemsByYear = (list) => {
+    const yearMap = new Map();
+    for (const item of list) {
+      if (!yearMap.has(item.year)) yearMap.set(item.year, []);
+      yearMap.get(item.year).push(item);
+    }
+    return [...yearMap.entries()]
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([year, items]) => ({ year, items }));
+  };
 
-  const articleYearMap = new Map();
-  for (const art of articleEntries) {
-    if (!articleYearMap.has(art.year)) articleYearMap.set(art.year, []);
-    articleYearMap.get(art.year).push(art);
-  }
-  const articleGroups = [...articleYearMap.entries()]
-    .sort((a, b) => b[0].localeCompare(a[0]))
-    .map(([year, items]) => ({ year, items }));
+  const sortedWritingEntries = publishedEntries
+    .filter((e) => e.type === 'blog' || e.type === 'reports')
+    .sort((a, b) => b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug));
+
+  const articleItems = sortedWritingEntries
+    .filter((e) => e.category !== 'personal')
+    .map(mapWritingEntryToSheetItem);
+  const articleGroups = groupItemsByYear(articleItems);
+
+  const personalJournalItems = sortedWritingEntries
+    .filter((e) => e.category === 'personal')
+    .map(mapWritingEntryToSheetItem);
+  const personalJournalGroups = groupItemsByYear(personalJournalItems);
 
   // -------------------------------------------------------------------------
   // CATEGORY 2: NEWS -> The Newspaper on the Tea Table (direct link to Daily Nuts /today)
   // -------------------------------------------------------------------------
 
   // -------------------------------------------------------------------------
-  // CATEGORY 3: ABOUT ME -> Personal Album on the Sunlit Oak Window Bench
-  //             Strictly built from ui.js, biography.js, site.json, and portrait.jpg
+  // CATEGORY 3: ABOUT ME -> Painted Credential Badge with Lanyard on the Writing Desk
+  //             Strictly built from ui.js, biography.js, site.json, places.json ("now"), and portrait.jpg.
+  //             Full multi-page curriculum (education, startup/advisory, nonprofits, and 5 press/talk links)
+  //             lives in full at /about/ (/zh/about/), linked directly on the back of the badge.
   // -------------------------------------------------------------------------
-  const eduMilestones = milestones
-    .filter((m) => m.group === 'education')
-    .sort((a, b) => b.start - a.start || b.end - a.end)
-    .map((m) => ({
-      id: m.id,
-      period: { en: m.en.period, zh: m['zh-CN'].period },
-      title: { en: m.en.title, zh: m['zh-CN'].title },
-      detail: { en: m.en.description, zh: m['zh-CN'].description },
-    }));
-
   const pressLinks = milestones.flatMap((m) =>
     (Array.isArray(m.links) ? m.links : []).map((lk) => ({
       label: { en: lk.en, zh: lk['zh-CN'] || lk.en },
@@ -1317,109 +1361,105 @@ export default async function buildLabHouseV7(opts = {}) {
       external: true,
     }))
   );
-  const startupMilestone = milestones.find((m) => m.id === 'startup');
-  const communityMilestones = milestones
-    .filter((m) => m.group === 'community')
-    .sort((a, b) => b.end - a.end || b.start - a.start)
-    .map((m) => ({
-      id: m.id,
-      period: { en: m.en.period, zh: m['zh-CN'].period },
-      title: { en: m.en.title, zh: m['zh-CN'].title },
-      detail: { en: m.en.description, zh: m['zh-CN'].description },
-    }));
 
-  const personalAlbum = {
+  const princetonMilestone = milestones.find((m) => m.id === 'princeton');
+  const rawPlacesList = Array.isArray(rawPlaces) ? rawPlaces : (rawPlaces?.cards || []);
+  const configuredNowId = (!Array.isArray(rawPlaces) && typeof rawPlaces?.now === 'string' && rawPlaces.now.trim())
+    ? rawPlaces.now.trim()
+    : 'pin-princeton';
+  const configuredNowObj = (!Array.isArray(rawPlaces) && rawPlaces?.now && typeof rawPlaces.now === 'object')
+    ? rawPlaces.now
+    : rawPlacesList.find((p) => p.id === configuredNowId);
+
+  const whereNowText = (configuredNowId === 'pin-princeton' && princetonMilestone)
+    ? {
+        en: `${princetonMilestone.en.title}\nVisiting Student Research Collaborator · ${princetonMilestone.en.period.replace(/[-–]/g, '\u2060–\u2060')}`,
+        zh: `${princetonMilestone['zh-CN'].title}\n访问学生研究合作者 · ${princetonMilestone['zh-CN'].period.replace(/[-–]/g, '\u2060–\u2060')}`,
+      }
+    : {
+        en: configuredNowObj?.badgeNow?.en || configuredNowObj?.place?.en || 'Princeton University',
+        zh: configuredNowObj?.badgeNow?.['zh-CN'] || configuredNowObj?.place?.['zh-CN'] || configuredNowObj?.place?.zh || '普林斯顿大学',
+      };
+
+  const stripLeadSentence = (txt, sepRe) => {
+    const idx = txt.search(sepRe);
+    return idx >= 0 ? txt.slice(idx + 1).trim() : txt.trim();
+  };
+  const researchSentenceEn = stripLeadSentence(uiEn.heroText, /\.\s+/);
+  const productSentenceEn = (uiEn.aboutMore.split(/\.\s+/)[0] || uiEn.aboutMore).replace(/\.?$/, '.');
+  const researchSentenceZh = stripLeadSentence(uiZh.heroText, /。/);
+  const productSentenceZh = `${(uiZh.aboutMore.split('。')[0] || uiZh.aboutMore).replace(/。?$/, '')}。`;
+
+  const badgeBackLinks = [
+    {
+      id: 'about',
+      label: { en: 'Full Experience', zh: '完整履历' },
+      url: '/about/',
+      urlZh: '/zh/about/',
+      external: false,
+    },
+    {
+      id: 'cv-en',
+      label: { en: 'CV (English)', zh: '英文简历' },
+      url: '/assets/resumes/Yuxin_Hou_Resume_EN.pdf',
+      external: true,
+    },
+    {
+      id: 'cv-zh',
+      label: { en: 'CV (Chinese)', zh: '中文简历' },
+      url: '/assets/resumes/Hou_Yuxin_Resume_CN.pdf',
+      external: true,
+    },
+    {
+      id: 'scholar',
+      label: { en: 'Google Scholar', zh: 'Google Scholar' },
+      url: 'https://scholar.google.com/citations?user=NX7qkNAAAAAJ',
+      external: true,
+    },
+    {
+      id: 'github',
+      label: { en: 'GitHub', zh: 'GitHub' },
+      url: site.github,
+      external: true,
+    },
+    {
+      id: 'email',
+      label: { en: site.email, zh: site.email },
+      url: `mailto:${site.email}`,
+      external: false,
+    },
+    {
+      id: 'chat',
+      label: { en: 'AI Companion', zh: 'AI 作品集助手' },
+      url: '/chat/',
+      urlZh: '/zh/chat/',
+      external: false,
+    },
+  ];
+
+  const personalBadge = {
     portrait: '/assets/portrait.jpg',
-    pages: [
-      {
-        id: 'album-p1-portrait',
-        heading: { en: 'Yuxin Hou · 侯煜欣', zh: '侯煜欣 · Yuxin Hou' },
-        sub: {
-          en: uiEn.role,
-          zh: uiZh.role,
-        },
-        portrait: '/assets/portrait.jpg',
-        portraitCaption: {
-          en: uiEn.identity,
-          zh: uiZh.identity,
-        },
-        entries: [],
-        links: [],
+    front: {
+      name: { en: 'Yuxin Hou', zh: '侯煜欣' },
+      altName: { en: '侯煜欣', zh: 'Yuxin Hou' },
+      role: {
+        en: 'PhD student in Sociology · Peking University',
+        zh: '北京大学 · 社会学博士生',
       },
-      {
-        id: 'album-p2-intro-cv',
-        heading: null,
-        paragraphs: {
-          en: [uiEn.heroText, uiEn.aboutMore],
-          zh: [uiZh.heroText, uiZh.aboutMore],
-        },
-        entries: [],
-        links: [
-          { label: { en: 'Curriculum Vitae (PDF)', zh: '英文简历（PDF）' }, url: '/assets/resumes/Yuxin_Hou_Resume_EN.pdf', external: true },
-          { label: { en: 'Résumé in Chinese (PDF)', zh: '中文简历（PDF）' }, url: '/assets/resumes/Hou_Yuxin_Resume_CN.pdf', external: true },
-          { label: { en: 'Full About Page', zh: '完整关于页' }, url: '/about/', urlZh: '/zh/about/', external: false },
-        ],
+      identity: {
+        en: uiEn.identity,
+        zh: uiZh.identity,
       },
-      {
-        id: 'album-p3-education',
-        heading: { en: 'Academic Training (2015–2028)', zh: '教育与访问经历（2015–2028）' },
-        entries: eduMilestones,
-        links: [],
+      now: whereNowText,
+    },
+    back: {
+      intro: {
+        en: `${researchSentenceEn} ${productSentenceEn}`,
+        zh: `${researchSentenceZh}${productSentenceZh}`,
       },
-      {
-        id: 'album-p4-work',
-        heading: { en: 'Product Building & AI Advisory', zh: '产品研发与行业 AI 咨询' },
-        entries: [
-          ...(startupMilestone ? [{
-            id: 'startup',
-            period: { en: startupMilestone.en.period, zh: startupMilestone['zh-CN'].period },
-            title: { en: startupMilestone.en.title, zh: startupMilestone['zh-CN'].title },
-            detail: {
-              en: startupMilestone.en.description,
-              zh: startupMilestone['zh-CN'].description,
-            },
-          }] : []),
-          {
-            id: 'consulting-summary',
-            period: { en: consultingSummary.en.period, zh: consultingSummary['zh-CN'].period },
-            title: {
-              en: `${consultingSummary.en.title} · ${consultingSummary.en.role}`,
-              zh: `${consultingSummary['zh-CN'].title} · ${consultingSummary['zh-CN'].role}`,
-            },
-            detail: { en: consultingSummary.en.description, zh: consultingSummary['zh-CN'].description },
-          },
-        ],
-        links: [],
-      },
-      {
-        id: 'album-p5-community',
-        heading: { en: 'Nonprofits & Fieldwork (2016–2024)', zh: '公益机构与乡村夏令营（2016–2024）' },
-        entries: communityMilestones,
-        links: [],
-      },
-      ...(pressLinks.length > 0 ? [{
-        id: 'album-p6-press',
-        heading: { en: 'Interviews & Public Talks', zh: '访谈与公开分享' },
-        entries: [],
-        links: pressLinks,
-      }] : []),
-      {
-        id: 'album-p7-contact',
-        heading: { en: 'Correspondence & Profiles', zh: '通信与学术主页' },
-        paragraphs: {
-          en: [],
-          zh: [],
-        },
-        entries: [],
-        links: [
-          { label: { en: `Email · ${site.email}`, zh: `邮件 · ${site.email}` }, url: `mailto:${site.email}`, external: false },
-          { label: { en: 'Google Scholar', zh: 'Google Scholar 学术主页' }, url: 'https://scholar.google.com/citations?user=NX7qkNAAAAAJ', external: true },
-          { label: { en: 'GitHub · houx15', zh: 'GitHub · houx15' }, url: site.github, external: true },
-          { label: { en: 'Podcast · Emergence FM (涌现FM)', zh: '播客 · 涌现FM（小宇宙）' }, url: 'https://www.xiaoyuzhoufm.com/podcast/69c0cc5b52e635e0091de4fe', external: true },
-          { label: { en: 'Conversation with AI Companion', zh: '与 AI 作品集助手对话' }, url: '/chat/', urlZh: '/zh/chat/', external: false },
-        ],
-      },
-    ],
+      links: badgeBackLinks,
+    },
+    directoryLinks: [...badgeBackLinks, ...pressLinks],
   };
 
   // -------------------------------------------------------------------------
@@ -1639,28 +1679,228 @@ export default async function buildLabHouseV7(opts = {}) {
   // CATEGORY 9: PLACES -> Milky Way Travel Globe (dynamically built from places.json + biography.js + sports.json!)
   // -------------------------------------------------------------------------
   const milestoneMap = new Map(milestones.map((m) => [m.id, m]));
-  const basePins = (Array.isArray(rawPlaces) ? rawPlaces : []).map((pl, idx) => {
+  const rawPlacesCards = Array.isArray(rawPlaces) ? rawPlaces : (rawPlaces?.cards || []);
+
+  const formatJourneyStops = (stops, lang) => {
+    if (!Array.isArray(stops) || stops.length <= 1) return '';
+    const pick = (b) => (lang === 'zh' ? (b?.['zh-CN'] || b?.zh || b?.en || '') : (b?.en || ''));
+    const hasCountry = stops.some((s) => s.country);
+    if (!hasCountry) {
+      return stops.map((s) => pick(s.name)).filter(Boolean).join(' — ');
+    }
+    const groups = [];
+    for (const st of stops) {
+      const cName = st.country ? pick(st.country) : '';
+      const sName = pick(st.name);
+      if (!sName) continue;
+      const last = groups[groups.length - 1];
+      if (cName && last && last.country === cName) {
+        last.items.push(sName);
+      } else {
+        groups.push({ country: cName, items: [sName] });
+      }
+    }
+    return groups
+      .map((g) => {
+        if (!g.country || (g.items.length === 1 && g.items[0] === g.country)) {
+          return g.items.join(' · ');
+        }
+        return lang === 'zh'
+          ? `${g.country}（${g.items.join(' · ')}）`
+          : `${g.country} (${g.items.join(' · ')})`;
+      })
+      .join(' — ');
+  };
+
+  const CHINA_ROLE_LABELS = {
+    home: { en: 'home', zh: '家乡' },
+    favourite: { en: 'favourite', zh: '最爱' },
+    'study-work': { en: 'study & work', zh: '求学与工作' },
+  };
+
+  const formatChinaProvinces = (provinces, lang) => {
+    if (!Array.isArray(provinces) || provinces.length === 0) return '';
+    return provinces
+      .map((pr) => {
+        const nm = lang === 'zh' ? (pr.name?.['zh-CN'] || pr.name?.zh || pr.name?.en) : pr.name?.en;
+        const roleObj = pr.role ? CHINA_ROLE_LABELS[pr.role] : null;
+        if (!roleObj) return nm;
+        return `${nm} ${roleObj[lang]}`;
+      })
+      .filter(Boolean)
+      .join(' · ');
+  };
+
+  const buildJourneyCountryRows = (rawStops) => {
+    const groups = [];
+    for (const st of rawStops) {
+      const cEn = st.country?.en || '';
+      const cZh = st.country?.['zh-CN'] || st.country?.zh || cEn;
+      const sEn = st.name?.en || st.id;
+      const sZh = st.name?.['zh-CN'] || st.name?.zh || sEn;
+      const last = groups[groups.length - 1];
+      if (cEn && last && last.country.en === cEn) {
+        last.stops.push({ en: sEn, zh: sZh });
+      } else {
+        groups.push({
+          country: { en: cEn, zh: cZh },
+          stops: [{ en: sEn, zh: sZh }],
+        });
+      }
+    }
+    return groups.map((g) => {
+      // Avoid repeating city-state names like "Singapore  Singapore"
+      if (g.stops.length === 1 && g.country.en && g.stops[0].en === g.country.en) {
+        return { country: g.country, stops: [] };
+      }
+      return g;
+    });
+  };
+
+  const formatMilestoneStationLine = (m, lang) => {
+    const item = lang === 'zh' ? m['zh-CN'] : m.en;
+    let title = String(item.title || '');
+    const desc = String(item.description || '');
+    const dotIdx = title.lastIndexOf(' · ');
+    if (dotIdx > 0) {
+      const tail = title.slice(dotIdx + 3).trim();
+      if (tail && desc.toLowerCase().includes(tail.toLowerCase())) {
+        title = title.slice(0, dotIdx).trim();
+      }
+    }
+    return lang === 'zh'
+      ? `${item.period} · ${title}：${desc}`
+      : `${item.period} · ${title}: ${desc}`;
+  };
+
+  const chinaWashProvinces = [];
+  const rawStudyPinDefs = [];
+
+  const basePins = rawPlacesCards.map((pl, idx) => {
+    const cardId = pl.id || `pin-place-${idx + 1}`;
     const mIds = Array.isArray(pl.milestoneIds) ? pl.milestoneIds : [];
     const linked = mIds.map((id) => milestoneMap.get(id)).filter(Boolean);
-    const noteEn = pl.note?.en
-      || linked.map((m) => `${m.en.title} (${m.en.period}): ${m.en.description}`).join(' ');
-    const noteZh = pl.note?.['zh-CN'] || pl.note?.zh
-      || linked.map((m) => `${m['zh-CN'].title}（${m['zh-CN'].period}）：${m['zh-CN'].description}`).join(' ');
+    const noteLinesEn = pl.note?.en
+      ? String(pl.note.en).split('\n').map((s) => s.trim()).filter(Boolean)
+      : linked.map((m) => formatMilestoneStationLine(m, 'en'));
+    const noteLinesZh = (pl.note?.['zh-CN'] || pl.note?.zh)
+      ? String(pl.note['zh-CN'] || pl.note.zh).split('\n').map((s) => s.trim()).filter(Boolean)
+      : linked.map((m) => formatMilestoneStationLine(m, 'zh'));
+    const noteEn = noteLinesEn.join('\n');
+    const noteZh = noteLinesZh.join('\n');
+
+    const stops = Array.isArray(pl.stops)
+      ? pl.stops.map((st) => {
+          if (st.pin) {
+            rawStudyPinDefs.push({
+              id: st.pin.id,
+              cardId,
+              kind: st.pin.kind || 'campus',
+              lat: st.lat,
+              lon: st.lon,
+            });
+          }
+          return {
+            id: st.id,
+            lat: st.lat,
+            lon: st.lon,
+            name: {
+              en: st.name?.en || st.id,
+              zh: st.name?.['zh-CN'] || st.name?.zh || st.name?.en || st.id,
+            },
+          };
+        })
+      : [];
+
+    const provinces = Array.isArray(pl.provinces) ? pl.provinces : [];
+    for (const pr of provinces) {
+      chinaWashProvinces.push({ id: pr.id, role: pr.role || null });
+      if (pr.pin) {
+        rawStudyPinDefs.push({
+          id: pr.pin.id,
+          cardId,
+          kind: pr.pin.kind || 'campus',
+          lat: pr.pin.lat,
+          lon: pr.pin.lon,
+        });
+      }
+    }
+
+    let frontLayout = null;
+    if (stops.length > 1) {
+      const hasCountry = pl.stops.some((s) => s.country);
+      frontLayout = hasCountry
+        ? { mode: 'countries', rows: buildJourneyCountryRows(pl.stops) }
+        : { mode: 'stops', items: stops.map((s) => s.name) };
+    } else if (provinces.length > 0) {
+      const featured = [];
+      const others = [];
+      for (const pr of provinces) {
+        const nm = {
+          en: pr.name?.en || pr.id,
+          zh: pr.name?.['zh-CN'] || pr.name?.zh || pr.name?.en || pr.id,
+        };
+        const roleObj = pr.role ? CHINA_ROLE_LABELS[pr.role] : null;
+        if (roleObj) {
+          featured.push({ name: nm, role: roleObj });
+        } else {
+          others.push(nm);
+        }
+      }
+      frontLayout = { mode: 'china', featured, others };
+    }
+
+    const showRouteDrawing = cardId === 'journey-britain' || cardId === 'journey-singapore-malaysia';
+
+    const frontPlacesEn = stops.length > 1
+      ? formatJourneyStops(pl.stops, 'en')
+      : provinces.length > 0
+        ? formatChinaProvinces(provinces, 'en')
+        : '';
+    const frontPlacesZh = stops.length > 1
+      ? formatJourneyStops(pl.stops, 'zh')
+      : provinces.length > 0
+        ? formatChinaProvinces(provinces, 'zh')
+        : '';
+
+    const hasBack = Boolean(noteEn || noteZh || pl.url);
+    const dirNoteEn = [frontPlacesEn, noteLinesEn.join(' ')].filter(Boolean).join(' — ');
+    const dirNoteZh = [frontPlacesZh, noteLinesZh.join(' ')].filter(Boolean).join(' — ');
+
     return {
-      id: pl.id || `pin-place-${idx + 1}`,
+      id: cardId,
+      aliases: Array.isArray(pl.aliases) ? pl.aliases : [],
       lat: typeof pl.lat === 'number' ? pl.lat : 35.0,
       lon: typeof pl.lon === 'number' ? pl.lon : 105.0,
+      zoom: typeof pl.zoom === 'number' ? pl.zoom : 1.0,
       region: pl.region || (pl.lon >= 73 && pl.lon <= 136 && pl.lat >= 18 && pl.lat <= 54 ? 'china' : 'global'),
       kind: pl.kind || 'campus',
       place: {
-        en: pl.place?.en || pl.id,
-        zh: pl.place?.['zh-CN'] || pl.place?.zh || pl.place?.en || pl.id,
+        en: pl.place?.en || cardId,
+        zh: pl.place?.['zh-CN'] || pl.place?.zh || pl.place?.en || cardId,
       },
       period: pl.period || '',
-      note: {
-        en: noteEn || pl.place?.en || '',
-        zh: noteZh || pl.place?.['zh-CN'] || pl.place?.en || '',
+      frontPlaces: {
+        en: frontPlacesEn,
+        zh: frontPlacesZh,
       },
+      ...(frontLayout ? { frontLayout } : {}),
+      ...(showRouteDrawing ? { showRouteDrawing: true } : {}),
+      hasBack,
+      note: {
+        en: noteEn || '',
+        zh: noteZh || '',
+      },
+      noteLines: {
+        en: noteLinesEn,
+        zh: noteLinesZh,
+      },
+      dirNote: {
+        en: dirNoteEn,
+        zh: dirNoteZh,
+      },
+      ...(stops.length > 0 ? { stops } : {}),
+      ...(provinces.length > 0 ? { provinceCount: provinces.length } : {}),
       url: pl.url || null,
     };
   });
@@ -1699,18 +1939,92 @@ export default async function buildLabHouseV7(opts = {}) {
     const firstWithUrl = grp.races.find((x) => x.url);
     return {
       id: grp.id,
+      aliases: [],
       lat: grp.lat,
       lon: grp.lon,
+      zoom: 1.45,
       region: grp.region,
       kind: 'mountain',
       place: grp.place,
       period,
+      frontPlaces: { en: '', zh: '' },
+      hasBack: true,
       note: { en: noteEn, zh: noteZh },
+      dirNote: { en: noteEn, zh: noteZh },
       url: firstWithUrl?.url || null,
     };
   });
 
-  const travelPins = [...basePins, ...sportPins];
+  const allCards = [...basePins, ...sportPins];
+  let resolvedNow = null;
+  for (const c of allCards) {
+    if (c.id === configuredNowId) {
+      resolvedNow = { id: configuredNowId, cardId: c.id, lat: c.lat, lon: c.lon };
+      break;
+    }
+    if (Array.isArray(c.aliases) && c.aliases.includes(configuredNowId)) {
+      const subPin = rawStudyPinDefs.find((sp) => sp.id === configuredNowId);
+      resolvedNow = {
+        id: configuredNowId,
+        cardId: c.id,
+        lat: subPin ? subPin.lat : c.lat,
+        lon: subPin ? subPin.lon : c.lon,
+      };
+      break;
+    }
+    if (Array.isArray(c.stops)) {
+      const st = c.stops.find((s) => s.id === configuredNowId);
+      if (st) {
+        resolvedNow = { id: configuredNowId, cardId: c.id, lat: st.lat, lon: st.lon };
+        break;
+      }
+    }
+  }
+  if (!resolvedNow) {
+    const rawOwnerProvCard = rawPlacesCards.find((pl) =>
+      Array.isArray(pl.provinces) && pl.provinces.some((pr) => pr.id === configuredNowId || pr.pin?.id === configuredNowId)
+    );
+    if (rawOwnerProvCard) {
+      const pr = rawOwnerProvCard.provinces.find((p) => p.id === configuredNowId || p.pin?.id === configuredNowId);
+      resolvedNow = {
+        id: configuredNowId,
+        cardId: rawOwnerProvCard.id,
+        lat: pr?.pin?.lat ?? rawOwnerProvCard.lat,
+        lon: pr?.pin?.lon ?? rawOwnerProvCard.lon,
+      };
+    }
+  }
+  if (!resolvedNow && !Array.isArray(rawPlaces) && rawPlaces?.now) {
+    throw new Error(`places.json: "now" field "${configuredNowId}" does not match any card, stop, province, or pin id.`);
+  }
+  if (!resolvedNow && allCards.length > 0) {
+    resolvedNow = { id: allCards[0].id, cardId: allCards[0].id, lat: allCards[0].lat, lon: allCards[0].lon };
+  }
+
+  // Also add any standalone campus/community cards (Other than the active "now" location) to globeStudyPins
+  for (const c of basePins) {
+    if ((c.kind === 'campus' || c.kind === 'community') && (!resolvedNow || c.id !== resolvedNow.cardId)) {
+      rawStudyPinDefs.push({
+        id: c.id,
+        cardId: c.id,
+        kind: c.kind,
+        lat: c.lat,
+        lon: c.lon,
+      });
+    }
+  }
+  const globeStudyPins = rawStudyPinDefs.filter(
+    (sp) => !resolvedNow || Math.hypot(sp.lat - resolvedNow.lat, sp.lon - resolvedNow.lon) > 0.05
+  );
+
+  const nowCard = resolvedNow ? allCards.find((c) => c.id === resolvedNow.cardId) : null;
+  const orderedCards = nowCard
+    ? [nowCard, ...allCards.filter((c) => c.id !== nowCard.id)]
+    : allCards;
+  const travelPins = orderedCards.map((c) => ({
+    ...c,
+    isNow: Boolean(resolvedNow && c.id === resolvedNow.cardId),
+  }));
 
   // -------------------------------------------------------------------------
   // ROOMS & STATIONS (3 Active Wings; AI Factory Doors Stay Closed as Scenery)
@@ -1722,10 +2036,10 @@ export default async function buildLabHouseV7(opts = {}) {
       id: 'study',
       name: { en: 'The Study', zh: '书房' },
       shortTab: { en: 'Study', zh: '书房' },
-      defaultMobileScrollFrac: 0.648,
+      defaultMobileScrollFrac: 0.684,
       subtitle: {
-        en: 'Reading notes on the shelf, research papers in the oak cabinet, Daily Nuts on the tea table, articles on the desk, and personal album on the window bench',
-        zh: '书架读书笔记、橡木柜学术论文、茶几每日坚果报纸、书桌文章稿叠与窗台个人册页',
+        en: 'Reading notes on the shelf, research papers in the oak cabinet, Daily Nuts on the tea table, articles and personal badge on the desk, and personal journal on the window bench',
+        zh: '书架读书笔记、橡木柜学术论文、茶几每日坚果报纸、书桌文章稿叠与个人工牌、窗边随笔本',
       },
       art: '/assets/lab/v7/art/study-v7.webp',
       grid: { col: 0, row: 0 },
@@ -1880,23 +2194,36 @@ export default async function buildLabHouseV7(opts = {}) {
       art: '/assets/lab/v7/art/station-articles-desk.webp',
       artSquare: '/assets/lab/v7/art/station-articles-desk-square.webp',
       artPortrait: '/assets/lab/v7/art/station-articles-desk-portrait.webp',
-      box: { x: 0.52, y: 0.46, w: 0.19, h: 0.33 },
-      plate: { x: 0.635, y: 0.628, angle: 6.0, material: 'brass', text: { en: 'Articles', zh: '文章' } },
+      box: { x: 0.535, y: 0.48, w: 0.100, h: 0.18 },
+      plate: { x: 0.600, y: 0.620, angle: 6.0, material: 'brass', text: { en: 'Articles', zh: '文章' } },
       shortTitle: { en: 'Articles', zh: '文章' },
       title: { en: 'Writing Desk · Articles & Essays', zh: '窗前书桌 · 文章与随笔稿叠' },
       returnLabel: { en: 'Back to Study', zh: '返回书房' },
     },
     {
-      id: 'study-album',
+      id: 'study-badge',
       category: 'about',
       room: 'study',
-      art: '/assets/lab/v7/art/station-album.webp',
-      artSquare: '/assets/lab/v7/art/station-album-square.webp',
-      artPortrait: '/assets/lab/v7/art/station-album-portrait.webp',
-      box: { x: 0.716, y: 0.632, w: 0.070, h: 0.074 },
-      plate: { x: 0.7615, y: 0.681, skewY: -0.32, scaleX: 0.84, compact: true, material: 'brass', text: { en: 'About Me', zh: '关于我' } },
+      art: '/assets/lab/v7/art/station-badge.webp',
+      artSquare: '/assets/lab/v7/art/station-badge-square.webp',
+      artPortrait: '/assets/lab/v7/art/station-badge-portrait.webp',
+      box: { x: 0.638, y: 0.578, w: 0.082, h: 0.105 },
+      plate: { x: 0.676, y: 0.646, angle: 6.0, compact: true, material: 'brass', text: { en: 'About Me', zh: '关于我' } },
       shortTitle: { en: 'About Me', zh: '关于我' },
-      title: { en: 'Personal Album · About Me', zh: '窗台个人册页 · 关于我' },
+      title: { en: 'Desk Badge · About Me', zh: '书桌工牌 · 关于我' },
+      returnLabel: { en: 'Back to Study', zh: '返回书房' },
+    },
+    {
+      id: 'study-journal',
+      category: 'personal-writing',
+      room: 'study',
+      art: '/assets/lab/v7/art/station-journal.webp',
+      artSquare: '/assets/lab/v7/art/station-journal-square.webp',
+      artPortrait: '/assets/lab/v7/art/station-journal-portrait.webp',
+      box: { x: 0.722, y: 0.620, w: 0.066, h: 0.072 },
+      plate: { x: 0.758, y: 0.712, angle: -3.5, compact: true, material: 'brass', text: { en: 'Personal writing', zh: '随笔' } },
+      shortTitle: { en: 'Personal writing', zh: '随笔' },
+      title: { en: 'Window-Bench Journal · Personal Writing', zh: '窗边随笔本 · 个人随笔' },
       returnLabel: { en: 'Back to Study', zh: '返回书房' },
     },
     {
@@ -1937,7 +2264,12 @@ export default async function buildLabHouseV7(opts = {}) {
       groups: articleGroups,
       items: articleItems,
     },
-    personalAlbum,
+    personalJournal: {
+      total: personalJournalItems.length,
+      groups: personalJournalGroups,
+      items: personalJournalItems,
+    },
+    personalBadge,
     publishedPapers,
     workingPapers,
     bookshelfBooks,
@@ -1948,6 +2280,9 @@ export default async function buildLabHouseV7(opts = {}) {
     },
     podcastDeck,
     races,
+    globeNow: resolvedNow,
+    chinaWashProvinces,
+    globeStudyPins,
     travelPins,
   };
 }
