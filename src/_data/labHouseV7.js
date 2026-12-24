@@ -1178,7 +1178,7 @@ export default async function buildLabHouseV7(opts = {}) {
   const rawSports = JSON.parse(sportsRaw);
   const rawPlaces = JSON.parse(placesRaw);
   const rawPapers = JSON.parse(papersRaw);
-  validateHouseData({ rawPapers, rawSports });
+  validateHouseData({ rawPapers, rawSports, rawPlaces });
   const rawPortfolio = JSON.parse(portfolioRaw);
   const site = JSON.parse(siteRaw);
   const uiEn = locales[0];
@@ -1635,28 +1635,150 @@ export default async function buildLabHouseV7(opts = {}) {
   // CATEGORY 9: PLACES -> Milky Way Travel Globe (dynamically built from places.json + biography.js + sports.json!)
   // -------------------------------------------------------------------------
   const milestoneMap = new Map(milestones.map((m) => [m.id, m]));
-  const basePins = (Array.isArray(rawPlaces) ? rawPlaces : []).map((pl, idx) => {
+  const rawPlacesCards = Array.isArray(rawPlaces) ? rawPlaces : (rawPlaces?.cards || []);
+
+  const formatJourneyStops = (stops, lang) => {
+    if (!Array.isArray(stops) || stops.length <= 1) return '';
+    const pick = (b) => (lang === 'zh' ? (b?.['zh-CN'] || b?.zh || b?.en || '') : (b?.en || ''));
+    const hasCountry = stops.some((s) => s.country);
+    if (!hasCountry) {
+      return stops.map((s) => pick(s.name)).filter(Boolean).join(' — ');
+    }
+    const groups = [];
+    for (const st of stops) {
+      const cName = st.country ? pick(st.country) : '';
+      const sName = pick(st.name);
+      if (!sName) continue;
+      const last = groups[groups.length - 1];
+      if (cName && last && last.country === cName) {
+        last.items.push(sName);
+      } else {
+        groups.push({ country: cName, items: [sName] });
+      }
+    }
+    return groups
+      .map((g) => {
+        if (!g.country || (g.items.length === 1 && g.items[0] === g.country)) {
+          return g.items.join(' · ');
+        }
+        return lang === 'zh'
+          ? `${g.country}（${g.items.join(' · ')}）`
+          : `${g.country} (${g.items.join(' · ')})`;
+      })
+      .join(' — ');
+  };
+
+  const CHINA_ROLE_LABELS = {
+    home: { en: 'home', zh: '家乡' },
+    favourite: { en: 'favourite', zh: '最爱' },
+    'study-work': { en: 'studied & worked', zh: '求学与曾工作' },
+  };
+
+  const formatChinaProvinces = (provinces, lang) => {
+    if (!Array.isArray(provinces) || provinces.length === 0) return '';
+    return provinces
+      .map((pr) => {
+        const nm = lang === 'zh' ? (pr.name?.['zh-CN'] || pr.name?.zh || pr.name?.en) : pr.name?.en;
+        const roleObj = pr.role ? CHINA_ROLE_LABELS[pr.role] : null;
+        if (!roleObj) return nm;
+        return lang === 'zh' ? `${nm}（${roleObj.zh}）` : `${nm} (${roleObj.en})`;
+      })
+      .filter(Boolean)
+      .join(' · ');
+  };
+
+  const chinaWashProvinces = [];
+  const rawStudyPinDefs = [];
+
+  const basePins = rawPlacesCards.map((pl, idx) => {
+    const cardId = pl.id || `pin-place-${idx + 1}`;
     const mIds = Array.isArray(pl.milestoneIds) ? pl.milestoneIds : [];
     const linked = mIds.map((id) => milestoneMap.get(id)).filter(Boolean);
     const noteEn = pl.note?.en
       || linked.map((m) => `${m.en.title} (${m.en.period}): ${m.en.description}`).join(' ');
     const noteZh = pl.note?.['zh-CN'] || pl.note?.zh
       || linked.map((m) => `${m['zh-CN'].title}（${m['zh-CN'].period}）：${m['zh-CN'].description}`).join(' ');
+
+    const stops = Array.isArray(pl.stops)
+      ? pl.stops.map((st) => {
+          if (st.pin) {
+            rawStudyPinDefs.push({
+              id: st.pin.id,
+              cardId,
+              kind: st.pin.kind || 'campus',
+              lat: st.lat,
+              lon: st.lon,
+            });
+          }
+          return {
+            id: st.id,
+            lat: st.lat,
+            lon: st.lon,
+            name: {
+              en: st.name?.en || st.id,
+              zh: st.name?.['zh-CN'] || st.name?.zh || st.name?.en || st.id,
+            },
+          };
+        })
+      : [];
+
+    const provinces = Array.isArray(pl.provinces) ? pl.provinces : [];
+    for (const pr of provinces) {
+      chinaWashProvinces.push({ id: pr.id, role: pr.role || null });
+      if (pr.pin) {
+        rawStudyPinDefs.push({
+          id: pr.pin.id,
+          cardId,
+          kind: pr.pin.kind || 'campus',
+          lat: pr.pin.lat,
+          lon: pr.pin.lon,
+        });
+      }
+    }
+
+    const frontPlacesEn = stops.length > 1
+      ? formatJourneyStops(pl.stops, 'en')
+      : provinces.length > 0
+        ? formatChinaProvinces(provinces, 'en')
+        : '';
+    const frontPlacesZh = stops.length > 1
+      ? formatJourneyStops(pl.stops, 'zh')
+      : provinces.length > 0
+        ? formatChinaProvinces(provinces, 'zh')
+        : '';
+
+    const hasBack = Boolean(noteEn || noteZh || pl.url);
+    const dirNoteEn = [frontPlacesEn, noteEn].filter(Boolean).join(' — ');
+    const dirNoteZh = [frontPlacesZh, noteZh].filter(Boolean).join(' — ');
+
     return {
-      id: pl.id || `pin-place-${idx + 1}`,
+      id: cardId,
+      aliases: Array.isArray(pl.aliases) ? pl.aliases : [],
       lat: typeof pl.lat === 'number' ? pl.lat : 35.0,
       lon: typeof pl.lon === 'number' ? pl.lon : 105.0,
+      zoom: typeof pl.zoom === 'number' ? pl.zoom : 1.0,
       region: pl.region || (pl.lon >= 73 && pl.lon <= 136 && pl.lat >= 18 && pl.lat <= 54 ? 'china' : 'global'),
       kind: pl.kind || 'campus',
       place: {
-        en: pl.place?.en || pl.id,
-        zh: pl.place?.['zh-CN'] || pl.place?.zh || pl.place?.en || pl.id,
+        en: pl.place?.en || cardId,
+        zh: pl.place?.['zh-CN'] || pl.place?.zh || pl.place?.en || cardId,
       },
       period: pl.period || '',
-      note: {
-        en: noteEn || pl.place?.en || '',
-        zh: noteZh || pl.place?.['zh-CN'] || pl.place?.en || '',
+      frontPlaces: {
+        en: frontPlacesEn,
+        zh: frontPlacesZh,
       },
+      hasBack,
+      note: {
+        en: noteEn || '',
+        zh: noteZh || '',
+      },
+      dirNote: {
+        en: dirNoteEn,
+        zh: dirNoteZh,
+      },
+      ...(stops.length > 0 ? { stops } : {}),
+      ...(provinces.length > 0 ? { provinceCount: provinces.length } : {}),
       url: pl.url || null,
     };
   });
@@ -1695,18 +1817,92 @@ export default async function buildLabHouseV7(opts = {}) {
     const firstWithUrl = grp.races.find((x) => x.url);
     return {
       id: grp.id,
+      aliases: [],
       lat: grp.lat,
       lon: grp.lon,
+      zoom: 1.45,
       region: grp.region,
       kind: 'mountain',
       place: grp.place,
       period,
+      frontPlaces: { en: '', zh: '' },
+      hasBack: true,
       note: { en: noteEn, zh: noteZh },
+      dirNote: { en: noteEn, zh: noteZh },
       url: firstWithUrl?.url || null,
     };
   });
 
-  const travelPins = [...basePins, ...sportPins];
+  const allCards = [...basePins, ...sportPins];
+  let resolvedNow = null;
+  for (const c of allCards) {
+    if (c.id === configuredNowId) {
+      resolvedNow = { id: configuredNowId, cardId: c.id, lat: c.lat, lon: c.lon };
+      break;
+    }
+    if (Array.isArray(c.aliases) && c.aliases.includes(configuredNowId)) {
+      const subPin = rawStudyPinDefs.find((sp) => sp.id === configuredNowId);
+      resolvedNow = {
+        id: configuredNowId,
+        cardId: c.id,
+        lat: subPin ? subPin.lat : c.lat,
+        lon: subPin ? subPin.lon : c.lon,
+      };
+      break;
+    }
+    if (Array.isArray(c.stops)) {
+      const st = c.stops.find((s) => s.id === configuredNowId);
+      if (st) {
+        resolvedNow = { id: configuredNowId, cardId: c.id, lat: st.lat, lon: st.lon };
+        break;
+      }
+    }
+  }
+  if (!resolvedNow) {
+    const rawOwnerProvCard = rawPlacesCards.find((pl) =>
+      Array.isArray(pl.provinces) && pl.provinces.some((pr) => pr.id === configuredNowId || pr.pin?.id === configuredNowId)
+    );
+    if (rawOwnerProvCard) {
+      const pr = rawOwnerProvCard.provinces.find((p) => p.id === configuredNowId || p.pin?.id === configuredNowId);
+      resolvedNow = {
+        id: configuredNowId,
+        cardId: rawOwnerProvCard.id,
+        lat: pr?.pin?.lat ?? rawOwnerProvCard.lat,
+        lon: pr?.pin?.lon ?? rawOwnerProvCard.lon,
+      };
+    }
+  }
+  if (!resolvedNow && !Array.isArray(rawPlaces) && rawPlaces?.now) {
+    throw new Error(`places.json: "now" field "${configuredNowId}" does not match any card, stop, province, or pin id.`);
+  }
+  if (!resolvedNow && allCards.length > 0) {
+    resolvedNow = { id: allCards[0].id, cardId: allCards[0].id, lat: allCards[0].lat, lon: allCards[0].lon };
+  }
+
+  // Also add any standalone campus/community cards (Other than the active "now" location) to globeStudyPins
+  for (const c of basePins) {
+    if ((c.kind === 'campus' || c.kind === 'community') && (!resolvedNow || c.id !== resolvedNow.cardId)) {
+      rawStudyPinDefs.push({
+        id: c.id,
+        cardId: c.id,
+        kind: c.kind,
+        lat: c.lat,
+        lon: c.lon,
+      });
+    }
+  }
+  const globeStudyPins = rawStudyPinDefs.filter(
+    (sp) => !resolvedNow || Math.hypot(sp.lat - resolvedNow.lat, sp.lon - resolvedNow.lon) > 0.05
+  );
+
+  const nowCard = resolvedNow ? allCards.find((c) => c.id === resolvedNow.cardId) : null;
+  const orderedCards = nowCard
+    ? [nowCard, ...allCards.filter((c) => c.id !== nowCard.id)]
+    : allCards;
+  const travelPins = orderedCards.map((c) => ({
+    ...c,
+    isNow: Boolean(resolvedNow && c.id === resolvedNow.cardId),
+  }));
 
   // -------------------------------------------------------------------------
   // ROOMS & STATIONS (3 Active Wings; AI Factory Doors Stay Closed as Scenery)
@@ -1944,6 +2140,9 @@ export default async function buildLabHouseV7(opts = {}) {
     },
     podcastDeck,
     races,
+    globeNow: resolvedNow,
+    chinaWashProvinces,
+    globeStudyPins,
     travelPins,
   };
 }

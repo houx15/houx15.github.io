@@ -2686,21 +2686,37 @@ html[data-v7-compact-text="1"] .house-skip,
     linear-gradient(168deg, #f8eed6 0%, #e7d2aa 100%);
 }
 
-.v7-postcard-flip-btn {
+.v7-postcard-flip-btn,
+.v7-postcard-static-head {
   position: relative;
   width: 100%;
-  min-width: 44px;
-  min-height: 44px;
+  box-sizing: border-box;
   border: none;
   background: transparent;
   padding: 2px 0;
   color: inherit;
   font: inherit;
   text-align: left;
-  cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
+}
+
+.v7-postcard-flip-btn {
+  min-width: 44px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.v7-postcard-places {
+  display: block;
+  margin: 0;
+  font: 450 clamp(13.8px, 0.96vw, 16.5px)/1.36 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  color: #352315;
+}
+
+.v7-place-chip {
+  white-space: nowrap;
 }
 
 .v7-luggage-grommet {
@@ -2793,7 +2809,7 @@ html[data-v7-compact-text="1"] .house-skip,
 .v7-postcard-body {
   display: block;
   margin: 0;
-  height: 112px;
+  height: 124px;
   overflow: hidden;
   font: italic 450 clamp(14px, 1.0vw, 17.5px)/1.40 var(--lab-font-serif, Georgia, "Songti SC", serif);
   color: #2d1e13;
@@ -2834,8 +2850,35 @@ html[data-v7-compact-text="1"] .house-skip,
     width: auto;
   }
 
+  .v7-postcard-places {
+    font-size: 13.6px;
+    line-height: 1.32;
+  }
+
   .v7-postcard-body {
     height: 92px;
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .v7-globe-hud {
+    right: 12px;
+    bottom: 8px;
+    width: min(464px, 55vw);
+  }
+
+  .v7-postcard-front {
+    padding: 7px 12px 4px 28px;
+    gap: 4px;
+  }
+
+  .v7-postcard-title {
+    font-size: 16.5px;
+  }
+
+  .v7-postcard-places {
+    font-size: 12.6px;
+    line-height: 1.26;
   }
 }
 

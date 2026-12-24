@@ -465,7 +465,7 @@ test(
           const folio = (document.querySelector('#v7-postcard-back-controls .v7-folio-num')?.textContent || '').trim();
           return { height: back.height, vh: window.innerHeight, p1, folio };
         });
-        assert.ok(pc.height <= 235, `C5: Beijing postcard back must stay compact on phone (got ${pc.height.toFixed(1)}px)`);
+        assert.ok(pc.height <= 245, `C5: China/Beijing postcard back must stay compact on phone (got ${pc.height.toFixed(1)}px)`);
         assert.match(pc.folio, /^1 \/ \d+$/, `C5: Beijing postcard must show page count (got "${pc.folio}")`);
         await page.click('#v7-postcard-page-next');
         const p2 = await page.$eval('#v7-postcard-body', (el) => el.textContent.trim());

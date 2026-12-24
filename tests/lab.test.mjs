@@ -139,7 +139,8 @@ test('launched category-ordered House homepage at / and /zh/ includes SEO, acces
   assert.equal(houseV7Data.workingPapers.length, papersJson.working.length);
   assert.equal(houseV7Data.races.length, sportsJson.length);
   assert.ok(houseV7Data.races.filter((r) => r.isTriathlon).length >= 1);
-  assert.ok(houseV7Data.travelPins.length >= placesJson.length);
+  const placesCardsCount = Array.isArray(placesJson) ? placesJson.length : placesJson.cards.length;
+  assert.ok(houseV7Data.travelPins.length >= placesCardsCount);
 
   // Forbid invented facts, internal authoring notes, and emoji codepoints in House UI code, styles, and room/station plates
   const emojiRe = /\p{Emoji_Presentation}|\uFE0F|[\u{1F1E6}-\u{1FAFF}]/u;
@@ -155,6 +156,7 @@ test('launched category-ordered House homepage at / and /zh/ includes SEO, acces
     path.join(siteDir, 'assets/lab/v7/house-v7.css'),
     path.join(siteDir, 'assets/lab/v7/house-v7.js'),
     path.join(siteDir, 'assets/lab/v7/sfx.js'),
+    path.join(siteDir, 'assets/lab/v7/china-provinces-geo.js'),
     path.join(siteDir, 'assets/lab/v7/globe-portal.js'),
     path.join(siteDir, 'assets/lab/v7/mountain-portal.js'),
     path.join(siteDir, 'assets/lab/v7/stations-study-workshop.js'),
@@ -174,6 +176,7 @@ test('launched category-ordered House homepage at / and /zh/ includes SEO, acces
     path.join(siteDir, 'assets/lab/v7/house-v7.css'),
     path.join(siteDir, 'assets/lab/v7/house-v7.js'),
     path.join(siteDir, 'assets/lab/v7/sfx.js'),
+    path.join(siteDir, 'assets/lab/v7/china-provinces-geo.js'),
     path.join(siteDir, 'assets/lab/v7/globe-portal.js'),
     path.join(siteDir, 'assets/lab/v7/mountain-portal.js'),
     path.join(siteDir, 'assets/lab/v7/stations-study-workshop.js'),

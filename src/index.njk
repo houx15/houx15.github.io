@@ -248,7 +248,8 @@ eleventyComputed:
     <h3 data-i18n-en="Places (Starlight Globe)" data-i18n-zh="足迹（星盘地球仪）">{{ '足迹（星盘地球仪）' if isZh else 'Places (Starlight Globe)' }}</h3>
     <ul class="v7-dir-places-list">
       {% for pin in labHouseV7.travelPins %}
-      <li>{% if pin.period %}<code>{{ pin.period }}</code> · {% endif %}{% if pin.url %}<a href="{{ pin.url }}"{% if pin.url.startsWith('http') %} target="_blank" rel="noopener"{% endif %} data-i18n-en="{{ pin.place.en }}" data-i18n-zh="{{ pin.place.zh }}">{{ pin.place.zh if isZh else pin.place.en }}</a>{% else %}<strong data-i18n-en="{{ pin.place.en }}" data-i18n-zh="{{ pin.place.zh }}">{{ pin.place.zh if isZh else pin.place.en }}</strong>{% endif %} — <span data-i18n-en="{{ pin.note.en }}" data-i18n-zh="{{ pin.note.zh }}">{{ pin.note.zh if isZh else pin.note.en }}</span></li>
+      {% set placeSummary = pin.dirNote if pin.dirNote else pin.note %}
+      <li>{% if pin.period %}<code>{{ pin.period }}</code> · {% endif %}{% if pin.url %}<a href="{{ pin.url }}"{% if pin.url.startsWith('http') %} target="_blank" rel="noopener"{% endif %} data-i18n-en="{{ pin.place.en }}" data-i18n-zh="{{ pin.place.zh }}">{{ pin.place.zh if isZh else pin.place.en }}</a>{% else %}<strong data-i18n-en="{{ pin.place.en }}" data-i18n-zh="{{ pin.place.zh }}">{{ pin.place.zh if isZh else pin.place.en }}</strong>{% endif %}{% if placeSummary.en or placeSummary.zh %} — <span data-i18n-en="{{ placeSummary.en }}" data-i18n-zh="{{ placeSummary.zh }}">{{ placeSummary.zh if isZh else placeSummary.en }}</span>{% endif %}</li>
       {% endfor %}
     </ul>
   </section>

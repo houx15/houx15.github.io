@@ -488,12 +488,14 @@ test(
     const siteDir = await ensureInPlaceSiteBuild();
     const houseData = JSON.parse(await fs.readFile(path.join(siteDir, 'lab/house-v7-data.json'), 'utf8'));
 
-    // Provenance check: Higgz Technology & UNICEF must not appear on the Beijing postcard
-    const beijingPin = houseData.travelPins.find((p) => p.id === 'pin-beijing');
-    assert.ok(beijingPin, 'pin-beijing must exist');
+    // Provenance check: Higgz Technology & UNICEF must not appear on the China/Beijing postcard
+    const beijingPin = houseData.travelPins.find((p) => p.id === 'place-china' || p.id === 'pin-beijing');
+    assert.ok(beijingPin, 'place-china must exist');
     for (const bad of ['Higgz', '悉之', 'UNICEF', '儿童基金会']) {
-      assert.ok(!beijingPin.note.en.includes(bad), `Beijing EN postcard must not claim unsourced "${bad}"`);
-      assert.ok(!beijingPin.note.zh.includes(bad), `Beijing ZH postcard must not claim unsourced "${bad}"`);
+      assert.ok(!beijingPin.note.en.includes(bad), `China/Beijing EN postcard must not claim unsourced "${bad}"`);
+      assert.ok(!beijingPin.note.zh.includes(bad), `China/Beijing ZH postcard must not claim unsourced "${bad}"`);
+      assert.ok(!(beijingPin.frontPlaces?.en || '').includes(bad), `China/Beijing EN front must not claim "${bad}"`);
+      assert.ok(!(beijingPin.frontPlaces?.zh || '').includes(bad), `China/Beijing ZH front must not claim "${bad}"`);
     }
     assert.ok(beijingPin.note.en.includes('Tsinghua University') && beijingPin.note.en.includes('Peking University'));
 
