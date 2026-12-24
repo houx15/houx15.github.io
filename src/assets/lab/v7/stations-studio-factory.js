@@ -360,6 +360,11 @@ function mountStudioPortfolio(mountEl, { station, data, getLang, sfx, signal, in
           isPhoneControls ? vw - 116 : vw - 144
         )
       );
+      const refApronW = 323; // 1600px * 0.202 reference desktop apron width
+      const easelScale = (layoutMode === 'desktop' && !shortLand)
+        ? Math.max(0.88, Math.min(2.6, apronMaxW / refApronW))
+        : 1;
+      plaqueEl.style.setProperty('--v7-easel-scale', easelScale.toFixed(4));
       plaqueEl.style.maxWidth = `${Math.max(148, apronMaxW)}px`;
       plaqueEl.style.minWidth = `${Math.max(124, Math.min(apronMaxW, Math.round(apronMaxW * 0.72)))}px`;
 

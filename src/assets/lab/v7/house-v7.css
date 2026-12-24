@@ -2663,10 +2663,39 @@ html[data-v7-compact-text="1"] .house-skip,
   grid-template-rows: minmax(0, 1fr);
 }
 
-.v7-portfolio-grid[data-tile-count="3"],
+.v7-portfolio-grid[data-tile-count="3"] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
+.v7-portfolio-grid[data-tile-count="3"] > * {
+  grid-column: span 2;
+}
+
+.v7-portfolio-grid[data-tile-count="3"] > :nth-child(3):last-child {
+  grid-column: 2 / span 2;
+}
+
 .v7-portfolio-grid[data-tile-count="4"] {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
+.v7-portfolio-grid[data-tile-count="5"] {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
+.v7-portfolio-grid[data-tile-count="5"] > * {
+  grid-column: span 2;
+}
+
+.v7-portfolio-grid[data-tile-count="5"] > :nth-child(4) {
+  grid-column: 2 / span 2;
+}
+
+.v7-portfolio-grid[data-tile-count="5"] > :nth-child(5) {
+  grid-column: 4 / span 2;
 }
 
 .v7-portfolio-series-card,
@@ -2837,6 +2866,11 @@ html[data-v7-compact-text="1"] .house-skip,
   grid-template-rows: repeat(2, minmax(0, 1fr));
 }
 
+.v7-portfolio-scene.is-portrait-art .v7-portfolio-grid[data-tile-count="3"] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
 .v7-portfolio-scene.is-portrait-art .v7-portfolio-heading {
   font-size: clamp(17.5px, 4.6vw, 21px);
 }
@@ -2899,13 +2933,17 @@ html[data-v7-compact-text="1"] .house-skip,
 
 /* Hand-Painted Rag-Paper Gallery Label Tacked Onto the Solid Wooden Easel Cross-Board */
 .v7-easel-plaque {
+  --v7-easel-scale: 1;
   position: absolute;
   left: 50%;
   top: 73%;
   transform: translateX(-50%);
   z-index: 14;
   width: max-content;
-  padding: 9px 26px 8px;
+  padding:
+    calc(9px * var(--v7-easel-scale, 1))
+    calc(25px * var(--v7-easel-scale, 1))
+    calc(8px * var(--v7-easel-scale, 1));
   box-sizing: border-box;
   background-color: transparent;
   background-repeat: no-repeat;
@@ -2920,7 +2958,7 @@ html[data-v7-compact-text="1"] .house-skip,
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: calc(2px * var(--v7-easel-scale, 1));
 }
 
 .v7-easel-head {
@@ -2928,24 +2966,24 @@ html[data-v7-compact-text="1"] .house-skip,
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: center;
-  gap: 3px 7px;
+  gap: calc(3px * var(--v7-easel-scale, 1)) calc(7px * var(--v7-easel-scale, 1));
 }
 
 .v7-easel-title {
   margin: 0;
-  font: 700 clamp(13.2px, 1.04vw, 18.5px)/1.22 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  font: 700 calc(15.6px * var(--v7-easel-scale, 1))/1.22 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
   color: #1f1209;
 }
 
 .v7-easel-year {
-  font: 500 clamp(11.6px, 0.86vw, 14.5px)/1.2 var(--lab-font-mono, ui-monospace, monospace);
+  font: 500 calc(13.2px * var(--v7-easel-scale, 1))/1.2 var(--lab-font-mono, ui-monospace, monospace);
   color: #5f4734;
 }
 
 .v7-easel-note {
   margin: 0;
   max-width: 38ch;
-  font: 400 clamp(11.8px, 0.88vw, 14.8px)/1.28 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  font: 400 calc(13.5px * var(--v7-easel-scale, 1))/1.28 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
   color: #3a2617;
 }
 
@@ -3913,6 +3951,11 @@ html[data-v7-compact-text="1"] .house-skip,
     grid-template-columns: repeat(3, minmax(0, 1fr));
     grid-template-rows: minmax(0, 1fr);
     gap: 6px 8px;
+  }
+
+  .v7-portfolio-grid[data-tile-count="3"] > *,
+  .v7-portfolio-grid[data-tile-count="3"] > :nth-child(3):last-child {
+    grid-column: auto;
   }
 
   .v7-portfolio-sheet {

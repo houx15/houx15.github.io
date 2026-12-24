@@ -15,6 +15,7 @@
     "test": "node --test tests/*.test.mjs",
     "verify": "bun run test && bun run build && bun run check",
     "content": "node scripts/content.mjs",
+    "pictures": "node scripts/pictures.mjs",
     "verify:live": "node scripts/verify-live.mjs",
     "skill:install": "node scripts/install-skill.mjs",
     "assistant": "node server/index.mjs",

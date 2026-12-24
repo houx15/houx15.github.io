@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { chromium } from 'playwright';
 import buildLabHouseV7 from '../src/_data/labHouseV7.js';
 import { validatePictureWorksData } from '../lib/validate-house-data.mjs';
+import { ensureBuiltSiteDir } from '../lib/picture-pipeline.mjs';
 
 const ROOT = path.resolve('.');
 
@@ -19,13 +20,7 @@ const TINY_WEBP = Buffer.from(
 let builtSitePromise = null;
 function ensureBuiltSite() {
   if (!builtSitePromise) {
-    builtSitePromise = (async () => {
-      execFileSync(process.execPath, [path.join(ROOT, 'node_modules/@11ty/eleventy/cmd.cjs')], {
-        cwd: ROOT,
-        stdio: 'pipe',
-      });
-      return path.join(ROOT, '_site');
-    })();
+    builtSitePromise = ensureBuiltSiteDir(ROOT);
   }
   return builtSitePromise;
 }
@@ -260,8 +255,8 @@ test('Populated Studio (3 works and 300 works): lazy image loading, uncropped ea
 
   const series300 = Array.from({ length: 8 }, (_, sIdx) => {
     const sid = `series-${sIdx + 1}`;
-    const count = sIdx === 0 ? 44 : (sIdx === 7 ? 3 : 36); // series-1 has 44, series-8 has 3, total = 44 + 6*36 + 3 = 263 -> pad series-1 to 81 for exact 300!
-    const exactCount = sIdx === 0 ? 81 : (sIdx === 7 ? 3 : 36);
+    // Exact 300 works total: 112 + 5*36 + 5 + 3 = 300 (series-7 has 5 works, series-8 has 3 works)
+    const exactCount = sIdx === 0 ? 112 : (sIdx === 6 ? 5 : (sIdx === 7 ? 3 : 36));
     const works = Array.from({ length: exactCount }, (__, wIdx) => {
       if (sIdx === 0 && wIdx < specialWorks.length) return specialWorks[wIdx];
       const id = `${sid}-w${wIdx + 1}`;
@@ -400,7 +395,8 @@ test('Populated Studio (3 works and 300 works): lazy image loading, uncropped ea
   assert.equal(await page.locator('#v7-easel-to-series').count(), 0, 'Easel must have no duplicate series link');
   assert.doesNotMatch(await page.locator('#v7-easel-plaque').textContent(), /1\s*\/\s*81/, 'Easel label must have no counter');
 
-  // Check uncropped aspect ratio + non-enlargement + tablet/sideways dominance + phone raised tray across viewports
+  // Check uncropped aspect ratio + non-enlargement + tablet/sideways dominance + phone raised tray + wide-screen label growth
+  const labelMeasuresByVp = new Map();
   for (const vp of [
     { width: 1440, height: 900 },
     { width: 390, height: 844 },
@@ -433,7 +429,9 @@ test('Populated Studio (3 works and 300 works): lazy image loading, uncropped ea
           ratio: img.width / img.height,
           matTop: mat.top,
           matBottom: mat.bottom,
+          plaqueW: plaque ? plaque.width : 0,
           plaqueBottom: plaque ? plaque.bottom : mat.bottom,
+          titleFontPx: parseFloat(getComputedStyle(document.querySelector('.v7-easel-title')).fontSize || '0'),
           plaqueBg: plaqueCs ? plaqueCs.backgroundImage : '',
           plaqueShadow: plaqueCs ? plaqueCs.boxShadow : 'none',
           isRaisedTray: Boolean(document.querySelector('.v7-easel-scene.is-raised-tray')),
@@ -470,8 +468,39 @@ test('Populated Studio (3 works and 300 works): lazy image loading, uncropped ea
       if ((vp.width === 844 && vp.height === 390 || vp.width === 1024 && vp.height === 768) && wid === 'w-landscape') {
         assert.ok(m.imgH >= vp.height * 0.56, `w-landscape at ${vp.width}x${vp.height} must be the largest object (height=${m.imgH}px vs vh=${vp.height})`);
       }
+      if (wid === 'w-landscape') {
+        labelMeasuresByVp.set(`${vp.width}x${vp.height}`, { plaqueW: m.plaqueW, titleFontPx: m.titleFontPx });
+      }
     }
   }
+
+  // On very wide windows (2560x1300), the easel label and its text grow proportionally with the easel
+  const lbl1440 = labelMeasuresByVp.get('1440x900');
+  const lbl2560 = labelMeasuresByVp.get('2560x1300');
+  assert.ok(lbl2560.plaqueW >= lbl1440.plaqueW * 1.45, `Easel label must grow with easel on 2560x1300 (${lbl2560.plaqueW}px vs ${lbl1440.plaqueW}px)`);
+  assert.ok(lbl2560.titleFontPx >= lbl1440.titleFontPx * 1.45, `Easel label text must grow with easel on 2560x1300 (${lbl2560.titleFontPx}px vs ${lbl1440.titleFontPx}px)`);
+
+  // Incomplete last rows (3 items and 5 items) stand centered in the middle of the sheet, not at the left
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`http://127.0.0.1:${port}/zh/#works/series-8`, { waitUntil: 'networkidle' });
+  await page.waitForSelector('[data-works-mode="series"] .v7-portfolio-grid[data-tile-count="3"]');
+  const center3 = await page.evaluate(() => {
+    const g = document.querySelector('.v7-portfolio-grid').getBoundingClientRect();
+    const t3 = document.querySelectorAll('.v7-portfolio-work-tile')[2].getBoundingClientRect();
+    return { diff: Math.abs((t3.left + t3.right) * 0.5 - (g.left + g.right) * 0.5) };
+  });
+  assert.ok(center3.diff <= 3, `3rd tile in 3-item grid must stand centered in the middle of the sheet (diff=${center3.diff}px)`);
+
+  await page.goto(`http://127.0.0.1:${port}/zh/#works/series-7`, { waitUntil: 'networkidle' });
+  await page.waitForSelector('[data-works-mode="series"] .v7-portfolio-grid[data-tile-count="5"]');
+  const center5 = await page.evaluate(() => {
+    const g = document.querySelector('.v7-portfolio-grid').getBoundingClientRect();
+    const tiles = document.querySelectorAll('.v7-portfolio-work-tile');
+    const t4 = tiles[3].getBoundingClientRect();
+    const t5 = tiles[4].getBoundingClientRect();
+    return { diff: Math.abs((t4.left + t5.right) * 0.5 - (g.left + g.right) * 0.5) };
+  });
+  assert.ok(center5.diff <= 3, `Last row of 5-item grid must stand centered in the middle of the sheet (diff=${center5.diff}px)`);
 
   // 5. Work without title, year, and text has NO label at all (#v7-easel-plaque absent)
   await page.setViewportSize({ width: 1440, height: 900 });
