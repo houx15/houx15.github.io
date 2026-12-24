@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs/promises';
@@ -24,6 +24,20 @@ function ensureBuiltSite() {
   }
   return builtSitePromise;
 }
+
+let sharedBrowserPromise = null;
+function ensureSharedBrowser() {
+  if (!sharedBrowserPromise) {
+    sharedBrowserPromise = chromium.launch({ headless: true });
+  }
+  return sharedBrowserPromise;
+}
+after(async () => {
+  if (sharedBrowserPromise) {
+    const b = await sharedBrowserPromise;
+    await b.close().catch(() => {});
+  }
+});
 
 test('validatePictureWorksData enforces public-repo privacy, rejects private paths/metadata/originals, and forbids enlarging sizes', () => {
   // Valid empty manifest
@@ -175,8 +189,7 @@ test('Empty state: default pictureWorks.json leaves Studio portfolio box quiet w
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   t.after(() => srv.close());
 
-  const browser = await chromium.launch({ headless: true });
-  t.after(() => browser.close());
+  const browser = await ensureSharedBrowser();
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -328,8 +341,7 @@ test('Populated Studio (3 works and 300 works): lazy image loading, uncropped ea
   t.after(() => srv.close());
   const port = srv.address().port;
 
-  const browser = await chromium.launch({ headless: true });
-  t.after(() => browser.close());
+  const browser = await ensureSharedBrowser();
 
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   t.after(() => ctx.close());

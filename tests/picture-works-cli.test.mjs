@@ -432,6 +432,7 @@ test('Cross-platform Stage 2 pipeline & Cloudflare Worker: EXIF+GPS+Orientation 
   await fs.writeFile(path.join(s2Dir, 'study-05.jpg'), injectExifIntoJpeg(await renderTestAsset(1000, 1400, 'image/jpeg', 'bands')));
   // 6) Small 500x360 WebP (must never enlarge)
   await fs.writeFile(path.join(s2Dir, '掌心海岸.webp'), await renderTestAsset(500, 360, 'image/webp', 'bands'));
+  await browser.close();
 
   await fs.writeFile(
     path.join(s1Dir, 'series.txt'),
@@ -484,7 +485,10 @@ test('Cross-platform Stage 2 pipeline & Cloudflare Worker: EXIF+GPS+Orientation 
 
   // Verify top pixel is red and bottom pixel is blue on the rotated WebP output
   const cypressWebpBytes = await fs.readFile(path.join(prev.publicDir, cypress.sizes[0].path));
-  const pxCheck = await page.evaluate(async (b64) => {
+  const checkBrowser = await chromium.launch({ headless: true });
+  const checkPage = await checkBrowser.newPage();
+  await checkPage.setContent('<!doctype html><canvas id="c"></canvas>');
+  const pxCheck = await checkPage.evaluate(async (b64) => {
     const img = new Image();
     img.src = `data:image/webp;base64,${b64}`;
     await new Promise((r, j) => { img.onload = r; img.onerror = j; });
@@ -497,9 +501,9 @@ test('Cross-platform Stage 2 pipeline & Cloudflare Worker: EXIF+GPS+Orientation 
     const bot = Array.from(g.getImageData(Math.floor(c.width / 2), c.height - 16, 1, 1).data);
     return { w: c.width, h: c.height, top, bot };
   }, cypressWebpBytes.toString('base64'));
+  await checkBrowser.close();
   assert.ok(pxCheck.top[0] > 170 && pxCheck.top[2] < 90, `Rotated top pixel must be red, got ${pxCheck.top}`);
   assert.ok(pxCheck.bot[2] > 150 && pxCheck.bot[0] < 90, `Rotated bottom pixel must be blue, got ${pxCheck.bot}`);
-  await browser.close();
 
   // Independent binary metadata inspection of EVERY generated public WebP file
   const pubFiles = (await fs.readdir(path.join(prev.publicDir, 'w'))).filter((f) => f.endsWith('.webp'));

@@ -106,10 +106,14 @@ test(
       { label: 'zh-390', urlPath: '/zh/', vp: { width: 390, height: 844 }, minPx: 12 },
     ];
 
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+    ctx.setDefaultTimeout(60000);
+    t.after(() => ctx.close());
+    const page = await ctx.newPage();
+
     for (const c of CASES) {
-      const ctx = await browser.newContext({ viewport: c.vp, deviceScaleFactor: 1 });
-      try {
-        const page = await ctx.newPage();
+      await page.setViewportSize(c.vp);
+      {
         await page.goto(`http://127.0.0.1:${port}${c.urlPath}`, { waitUntil: 'networkidle' });
         await page.waitForFunction(() => Boolean(window.__v7Debug));
         await page.evaluate(() => window.__v7Debug.openPortal('mountains'));
@@ -246,8 +250,6 @@ test(
           return row ? Boolean(row.querySelector('a')) : true;
         });
         assert.equal(dalianRowHasAnchor, false, `${c.label}: About #sports 2025-05 Dalian row must be plain text with no anchor`);
-      } finally {
-        await ctx.close();
       }
     }
   }
