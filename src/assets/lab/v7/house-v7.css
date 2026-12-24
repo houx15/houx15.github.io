@@ -1598,20 +1598,56 @@ html[data-v7-compact-text="1"] .house-skip,
   background-color: #5c3c21;
 }
 
+/* Proportional 16:9 zoom so the desk badge + clip + lanyard fills 1440x900 and 2560x1300 generously */
+.v7-badge-art-frame {
+  --v7-badge-h: max(calc(100vw * 9 / 16), calc(100dvh * 1.11));
+  --v7-badge-w: calc(var(--v7-badge-h) * 16 / 9);
+  width: var(--v7-badge-w);
+  height: var(--v7-badge-h);
+  left: 50%;
+  top: 51.6%;
+}
+
+@keyframes v7-badge-object-turn {
+  0% {
+    transform: translate(-50%, -50%) perspective(1400px) rotateY(22deg) scale(0.985);
+  }
+  100% {
+    transform: translate(-50%, -50%) perspective(1400px) rotateY(0deg) scale(1);
+  }
+}
+
+.v7-badge-art-frame.is-turning,
+.v7-badge-square-frame.is-turning,
+.v7-badge-portrait-frame.is-turning {
+  animation: v7-badge-object-turn 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.v7-badge-holder-hit {
+  position: absolute;
+  left: 33.5%;
+  top: 5.0%;
+  width: 33.0%;
+  height: 86.0%;
+  z-index: 5;
+  cursor: pointer;
+}
+
 .v7-badge-card-mount {
   position: absolute;
-  left: 39.1%;
-  top: 32.6%;
-  width: 21.6%;
-  height: 52.0%;
+  left: 38.6%;
+  top: 31.8%;
+  width: 22.6%;
+  height: 53.8%;
   z-index: 6;
-  padding: 6px 8px 4px;
+  padding: clamp(8px, 1.1dvh, 18px) clamp(10px, 0.9vw, 20px);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  color: #26170d;
+  color: #24150b;
   overflow: hidden;
+  cursor: pointer;
 }
 
 .v7-badge-front-body {
@@ -1621,81 +1657,80 @@ html[data-v7-compact-text="1"] .house-skip,
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: space-evenly;
+  justify-content: center;
   text-align: center;
-  gap: 6px;
-  cursor: pointer;
+  gap: clamp(6px, 1.15dvh, 14px);
 }
 
-.v7-badge-photo-frame {
-  padding: 5px;
-  background: #fdf8ec;
-  border: 1px solid rgba(82, 56, 34, 0.36);
-  box-shadow: 0 2px 6px rgba(34, 20, 9, 0.16);
+/* Warm museum-linen passe-partout filling ~58% of the painted cream card window while capping portrait.jpg <= 460px sharpness */
+.v7-badge-photo-frame.v7-badge-passepartout {
+  width: min(67%, 368px, 32.5dvh);
+  aspect-ratio: 1 / 1;
+  padding: clamp(7px, 4.6%, 16px);
+  box-sizing: border-box;
+  background: linear-gradient(155deg, #faf3e1 0%, #ede0c2 100%);
+  border: 1px solid rgba(92, 63, 38, 0.34);
+  box-shadow:
+    0 2px 7px rgba(34, 20, 9, 0.14),
+    inset 0 0 0 1px rgba(255, 251, 240, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
 }
 
-.v7-badge-photo-frame img {
+.v7-badge-photo-frame.v7-badge-passepartout img {
   display: block;
-  width: clamp(82px, min(8.4vw, 15.5dvh), 156px);
-  height: clamp(82px, min(8.4vw, 15.5dvh), 156px);
-  object-fit: cover;
-}
-
-.v7-badge-name-block {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
   width: 100%;
-  padding-bottom: 5px;
-  border-bottom: 1px solid rgba(86, 58, 36, 0.28);
+  height: 100%;
+  max-width: 336px;
+  max-height: 336px;
+  object-fit: cover;
+  border: 1px solid rgba(72, 48, 28, 0.24);
 }
 
 .v7-badge-name {
-  margin: 0;
-  font: 700 clamp(17.5px, 1.42vw, 29px)/1.20 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
-  color: #21130a;
+  margin: 3px 0 0;
+  font: 700 clamp(22px, 1.84vw, 40px)/1.16 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  color: #1e1108;
+  letter-spacing: -0.01em;
 }
 
 .v7-badge-alt-name {
   display: inline-block;
-  margin-left: 4px;
+  margin-left: 5px;
   font-weight: 500;
-  font-size: 0.84em;
-  color: #5a4230;
+  font-size: 0.78em;
+  color: #5b4331;
 }
 
 .v7-badge-role {
   margin: 0;
-  font: 600 clamp(14.2px, 1.05vw, 21.5px)/1.28 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
-  color: #3a2617;
+  font: 500 clamp(15.6px, 1.20vw, 25px)/1.30 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  color: #342113;
 }
 
-.v7-badge-now-box {
-  width: 100%;
-  padding: 5px 6px;
-  box-sizing: border-box;
-  border-top: 1px dashed rgba(86, 58, 36, 0.30);
-  border-bottom: 1px dashed rgba(86, 58, 36, 0.30);
-  background: rgba(244, 231, 203, 0.42);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-}
-
-.v7-badge-now-kicker {
-  font: 700 clamp(11.2px, 0.78vw, 15px)/1.1 var(--lab-font-mono, ui-monospace, monospace);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #7f2713;
+.v7-badge-quiet-rule {
+  display: block;
+  width: 36%;
+  height: 1px;
+  background: rgba(86, 58, 36, 0.26);
+  flex-shrink: 0;
 }
 
 .v7-badge-now-place {
-  font: 600 clamp(14.0px, 1.02vw, 20.5px)/1.28 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
-  color: #26170d;
-  white-space: pre-line;
+  margin: 0;
+  font: 400 clamp(14.6px, 1.08vw, 22.5px)/1.34 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  color: #29190e;
+}
+
+.v7-badge-now-inst {
+  font-weight: 600;
+  color: #201209;
+}
+
+.v7-badge-now-role {
+  color: #412b1b;
 }
 
 .v7-badge-back-body {
@@ -1704,33 +1739,35 @@ html[data-v7-compact-text="1"] .house-skip,
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 8px;
+  justify-content: center;
+  gap: clamp(8px, 1.4dvh, 18px);
 }
 
 .v7-badge-prose {
   margin: 0;
-  font: 400 clamp(14.2px, 1.06vw, 22px)/1.44 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
-  color: #2e1d12;
+  font: 400 clamp(15.5px, 1.22vw, 26.5px)/1.44 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  color: #26170d;
 }
 
 .v7-badge-links {
   list-style: none;
   margin: 0;
-  padding: 4px 0 0;
+  padding: clamp(6px, 1dvh, 12px) 0 0;
   border-top: 1px solid rgba(86, 58, 36, 0.24);
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.v7-badge-links.is-two-col {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 1px 6px;
+  grid-template-columns: minmax(0, 0.84fr) minmax(0, 1.16fr);
+  gap: 0 6px;
 }
 
 .v7-badge-link-item {
   min-width: 0;
   display: flex;
-}
-
-.v7-badge-link-item.is-full-row {
-  grid-column: 1 / -1;
 }
 
 .v7-badge-ink-link {
@@ -1739,18 +1776,27 @@ html[data-v7-compact-text="1"] .house-skip,
   min-height: 44px;
   min-width: 44px;
   max-width: 100%;
-  padding: 1px 3px;
+  padding: 1px 2px;
   box-sizing: border-box;
-  color: #154652;
-  font: italic 700 clamp(14.0px, 1.00vw, 19.5px)/1.20 var(--lab-font-serif, Georgia, "Songti SC", serif);
-  text-decoration: underline;
-  text-decoration-style: dotted;
-  text-underline-offset: 3px;
+  color: #26170d;
+  font: 400 clamp(14.8px, 1.12vw, 23px)/1.22 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
   overflow-wrap: anywhere;
 }
 
-.v7-badge-ink-link:hover {
+.v7-badge-ink-link:hover,
+.v7-badge-ink-link:focus-visible {
   color: #7b2613;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.v7-badge-flip-medallion {
+  position: absolute;
+  right: max(16px, calc(50vw - max(22.5vw, 315px)));
+  bottom: clamp(18px, 8dvh, 84px);
+  z-index: 20;
 }
 
 .v7-badge-foot {
@@ -1763,6 +1809,10 @@ html[data-v7-compact-text="1"] .house-skip,
   flex-shrink: 0;
   padding-top: 2px;
   border-top: 1px solid rgba(43, 29, 20, 0.22);
+}
+
+.v7-badge-foot[hidden] {
+  display: none !important;
 }
 
 .v7-badge-foot > :first-child {
@@ -1808,91 +1858,110 @@ html[data-v7-compact-text="1"] .house-skip,
 }
 
 /* Square / Half-Screen 3:4 Badge (station-badge-square.webp) */
+.v7-badge-scene.is-square-art .v7-badge-holder-hit {
+  left: 19.0%;
+  top: 4.0%;
+  width: 62.0%;
+  height: 85.0%;
+}
+
 .v7-badge-scene.is-square-art .v7-badge-card-mount {
-  left: 27.6%;
-  top: 34.8%;
-  width: 43.9%;
-  height: 47.2%;
-  padding: 8px 10px 4px;
+  left: 27.0%;
+  top: 34.0%;
+  width: 45.2%;
+  height: 48.6%;
+  padding: 10px 12px;
+}
+
+.v7-badge-scene.is-square-art .v7-badge-flip-medallion {
+  right: 16px;
+  bottom: 16px;
 }
 
 .v7-badge-scene.is-square-art .v7-badge-name {
-  font-size: clamp(19px, 2.2vw, 25px);
+  font-size: clamp(21px, 2.5vw, 28px);
 }
 
 .v7-badge-scene.is-square-art .v7-badge-role,
+.v7-badge-scene.is-square-art .v7-badge-now-place,
 .v7-badge-scene.is-square-art .v7-badge-prose {
-  font-size: clamp(14.2px, 1.58vw, 17.5px);
+  font-size: clamp(15px, 1.72vw, 19px);
 }
 
 .v7-badge-scene.is-square-art .v7-badge-ink-link {
-  font-size: clamp(14.2px, 1.52vw, 17px);
+  font-size: clamp(14.8px, 1.65vw, 18.5px);
 }
 
 /* Portrait Phone 9:16 Badge (station-badge-portrait.webp) */
+.v7-badge-scene.is-portrait-art .v7-badge-holder-hit {
+  left: 9.0%;
+  top: 4.0%;
+  width: 82.0%;
+  height: 84.5%;
+}
+
 .v7-badge-scene.is-portrait-art .v7-badge-card-mount {
-  left: 20.0%;
-  top: 33.4%;
-  width: 59.3%;
-  height: 48.0%;
-  padding: 4px 6px 3px;
+  left: 19.4%;
+  top: 33.2%;
+  width: 60.5%;
+  height: 48.4%;
+  padding: 8px 9px;
 }
 
-@media (max-height: 700px) {
-  .v7-badge-scene.is-portrait-art .v7-badge-photo-frame {
-    padding: 3px;
-  }
-
-  .v7-badge-scene.is-portrait-art .v7-badge-photo-frame img {
-    width: 48px;
-    height: 48px;
-  }
-
-  .v7-badge-scene.is-portrait-art .v7-badge-front-body {
-    gap: 2px;
-  }
-
-  .v7-badge-scene.is-portrait-art .v7-badge-name-block {
-    padding-bottom: 3px;
-    gap: 1px;
-  }
-
-  .v7-badge-scene.is-portrait-art .v7-badge-now-box {
-    padding: 3px 4px;
-    gap: 1px;
-  }
+.v7-badge-scene.is-portrait-art .v7-badge-flip-medallion {
+  right: 14px;
+  bottom: 12px;
 }
 
-.v7-badge-scene.is-portrait-art .v7-badge-photo-frame {
-  padding: 4px;
-}
-
-.v7-badge-scene.is-portrait-art .v7-badge-photo-frame img {
-  width: clamp(60px, 11dvh, 96px);
-  height: clamp(60px, 11dvh, 96px);
+.v7-badge-scene.is-portrait-art .v7-badge-photo-frame.v7-badge-passepartout {
+  width: min(65%, 24.5dvh);
+  padding: 6px;
 }
 
 .v7-badge-scene.is-portrait-art .v7-badge-name {
-  font-size: 17.2px;
+  font-size: clamp(20px, 5.4vw, 23.5px);
 }
 
 .v7-badge-scene.is-portrait-art .v7-badge-role {
-  font-size: 14.2px;
+  font-size: clamp(15px, 3.95vw, 16.5px);
 }
 
 .v7-badge-scene.is-portrait-art .v7-badge-now-place {
-  font-size: 14px;
-  line-height: 1.24;
+  font-size: clamp(14.6px, 3.8vw, 16px);
+  line-height: 1.28;
 }
 
 .v7-badge-scene.is-portrait-art .v7-badge-prose {
-  font-size: 14.2px;
-  line-height: 1.38;
+  font-size: clamp(15px, 3.95vw, 16.2px);
+  line-height: 1.40;
 }
 
 .v7-badge-scene.is-portrait-art .v7-badge-ink-link {
-  font-size: 14px;
+  font-size: clamp(14.1px, 3.65vw, 15.2px);
   line-height: 1.18;
+}
+
+@media (max-height: 700px) {
+  .v7-badge-scene.is-portrait-art .v7-badge-photo-frame.v7-badge-passepartout {
+    width: min(55%, 18.5dvh);
+    padding: 4px;
+  }
+
+  .v7-badge-scene.is-portrait-art .v7-badge-front-body {
+    gap: 4px;
+  }
+
+  .v7-badge-scene.is-portrait-art .v7-badge-name {
+    font-size: 18.5px;
+  }
+
+  .v7-badge-scene.is-portrait-art .v7-badge-role,
+  .v7-badge-scene.is-portrait-art .v7-badge-now-place,
+  .v7-badge-scene.is-portrait-art .v7-badge-prose,
+  .v7-badge-scene.is-portrait-art .v7-badge-ink-link {
+    font-size: 14.3px;
+    line-height: 1.24;
+  }
 }
 
 /* ==========================================================================
@@ -2933,50 +3002,51 @@ html[data-v7-compact-text="1"] .house-skip,
 
   /* 2. Desk Badge (16:9 proportional zoom anchored below 52px HUD buttons so badge card never touches HUD buttons!) */
   .v7-badge-art-frame {
-    width: max(100vw, calc((100dvh - 60px) / 0.54 * 16 / 9));
-    height: max(calc(100vw * 9 / 16), calc((100dvh - 60px) / 0.54));
+    width: max(100vw, calc((100dvh - 58px) / 0.56 * 16 / 9));
+    height: max(calc(100vw * 9 / 16), calc((100dvh - 58px) / 0.56));
     left: 50.0%;
     top: 54px;
     transform: translate(-50%, -31.8%);
   }
 
-  .v7-badge-photo-frame {
-    padding: 3px;
+  .v7-badge-flip-medallion {
+    right: 12px;
+    bottom: 12px;
   }
 
-  .v7-badge-photo-frame img {
-    width: 56px;
-    height: 56px;
+  .v7-badge-card-mount {
+    padding: 5px 8px;
+  }
+
+  .v7-badge-photo-frame.v7-badge-passepartout {
+    width: min(55%, 104px);
+    padding: 4px;
   }
 
   .v7-badge-front-body {
-    gap: 2px;
+    gap: 3px;
   }
 
   .v7-badge-name {
-    font-size: 16.2px;
+    font-size: 17px;
   }
 
   .v7-badge-role {
-    font-size: 14px;
-  }
-
-  .v7-badge-now-box {
-    padding: 3px 4px;
+    font-size: 14.2px;
   }
 
   .v7-badge-now-place {
     font-size: 14px;
-    line-height: 1.2;
+    line-height: 1.22;
   }
 
   .v7-badge-prose {
-    font-size: 14.2px;
+    font-size: 14.4px;
     line-height: 1.36;
   }
 
   .v7-badge-ink-link {
-    font-size: 14px;
+    font-size: 14.2px;
   }
 
   /* 3. Research Papers (16:9 proportional zoom fitting all 5 folders + full sheet + lower drawer card inside 720x450 & 844x390 below HUD buttons!) */

@@ -1467,10 +1467,11 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
 //    Back: concise verbatim introduction and profile/CV/about links, with live DOM pagination
 //    fallback on ultra-short viewports so zero lines or links ever overflow or collide.
 // ---------------------------------------------------------------------------
-function mountPersonalBadge(mountEl, { station, data, getLang, sfx, signal, onExit, initialRoute, onRouteChange }) {
+function mountPersonalBadge(mountEl, { station, data, getLang, sfx, signal, reducedMotion, onExit, initialRoute, onRouteChange }) {
   let flipped = Boolean(initialRoute?.flipped);
   let backPage = Math.max(0, (Number(initialRoute?.page) || 1) - 1);
   let backPagesCount = 1;
+  let animateTurnNext = false;
 
   function emitRoute(push = false) {
     onRouteChange?.({
@@ -1480,18 +1481,15 @@ function mountPersonalBadge(mountEl, { station, data, getLang, sfx, signal, onEx
     }, { push });
   }
 
-  function renderLinksListHtml(links, isZh, useCompact) {
+  function renderLinksListHtml(links, isZh, twoCol = false) {
     const langKey = isZh ? 'zh' : 'en';
     return `
-      <ul class="v7-badge-links">
+      <ul class="v7-badge-links${twoCol ? ' is-two-col' : ''}">
         ${links.map((lk) => {
           const href = (isZh && lk.urlZh) ? lk.urlZh : lk.url;
-          const isEmail = lk.id === 'email';
-          const text = (useCompact && lk.compactLabel)
-            ? lk.compactLabel[langKey]
-            : lk.label[langKey];
+          const text = lk.label[langKey];
           return `
-            <li class="v7-badge-link-item${isEmail ? ' is-full-row' : ''}">
+            <li class="v7-badge-link-item">
               <a class="v7-badge-ink-link" href="${escapeHtml(href)}"${lk.external ? ' target="_blank" rel="noopener"' : ''}>
                 ${escapeHtml(text)}
               </a>
@@ -1499,6 +1497,20 @@ function mountPersonalBadge(mountEl, { station, data, getLang, sfx, signal, onEx
           `;
         }).join('')}
       </ul>
+    `;
+  }
+
+  function renderBrassFlipButton(id, label) {
+    return `
+      <button type="button" class="v7-hud-medallion v7-badge-flip-medallion" id="${escapeHtml(id)}" aria-label="${escapeHtml(label)}">
+        <svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4.5 10.5c1.1-3.6 4.4-5.8 8.3-5.3 2.5.3 4.5 1.7 5.7 3.8"/>
+          <path d="M18.8 5.2v4.1h-4.1"/>
+          <path d="M17.5 11.5c-1.1 3.6-4.4 5.8-8.3 5.3-2.5-.3-4.5-1.7-5.7-3.8"/>
+          <path d="M3.2 16.8v-4.1h4.1"/>
+        </svg>
+        <span class="v7-sr-only">${escapeHtml(label)}</span>
+      </button>
     `;
   }
 
@@ -1525,123 +1537,138 @@ function mountPersonalBadge(mountEl, { station, data, getLang, sfx, signal, onEx
       : layoutMode === 'square'
         ? ' is-square-art'
         : '';
-
-    const useCompactLinks = layoutMode === 'portrait' || window.innerHeight <= 620 || window.innerWidth < 1180;
+    const turnAnimClass = (animateTurnNext && !reducedMotion) ? ' is-turning' : '';
+    animateTurnNext = false;
 
     if (!flipped) {
       const mainName = front.name?.[langKey] || (isZh ? '侯煜欣' : 'Yuxin Hou');
       const altName = front.altName?.[langKey] || (isZh ? 'Yuxin Hou' : '侯煜欣');
       const altLang = isZh ? 'en' : 'zh-CN';
       const roleStr = front.role?.[langKey] || '';
-      const nowLabel = front.nowLabel?.[langKey] || (isZh ? '当前所在' : 'Now');
-      const nowStr = front.now?.[langKey] || '';
+      const nowLines = String(front.now?.[langKey] || '').split('\n').map((s) => s.trim()).filter(Boolean);
       const portraitSrc = badge.portrait || '/assets/portrait.jpg';
 
       mountEl.innerHTML = `
         <div class="v7-object-scene v7-badge-scene${sceneModeClass}" data-station="badge" data-badge-face="front">
           ${renderPaperCornerBack(station.returnLabel[langKey])}
-          <div class="${frameClass}" style="background-image:url('${escapeHtml(artUrl)}')">
+          <div class="${frameClass}${turnAnimClass}" style="background-image:url('${escapeHtml(artUrl)}')">
+            <div class="v7-badge-holder-hit" id="v7-badge-holder-hit" aria-hidden="true"></div>
             <article class="v7-badge-card-mount is-front" id="v7-badge-card" aria-label="${escapeHtml(station.title[langKey])}">
               <div class="v7-badge-front-body" id="v7-badge-front-surface">
-                <div class="v7-badge-photo-frame">
+                <div class="v7-badge-photo-frame v7-badge-passepartout">
                   <img src="${escapeHtml(portraitSrc)}" alt="${escapeHtml(isZh ? '侯煜欣头像' : 'Portrait of Yuxin Hou')}" />
                 </div>
-                <div class="v7-badge-name-block">
-                  <h2 class="v7-badge-name">${escapeHtml(mainName)} <span class="v7-badge-alt-name" lang="${altLang}">${escapeHtml(altName)}</span></h2>
-                  <p class="v7-badge-role">${renderNoOrphanTitleHtml(roleStr, escapeHtml)}</p>
-                </div>
-                <div class="v7-badge-now-box">
-                  <span class="v7-badge-now-kicker">${escapeHtml(nowLabel)}</span>
-                  <span class="v7-badge-now-place">${renderNoOrphanTitleHtml(nowStr, escapeHtml)}</span>
-                </div>
+                <h2 class="v7-badge-name">${escapeHtml(mainName)} <span class="v7-badge-alt-name" lang="${altLang}">${escapeHtml(altName)}</span></h2>
+                <p class="v7-badge-role">${renderNoOrphanTitleHtml(roleStr, escapeHtml)}</p>
+                <span class="v7-badge-quiet-rule" aria-hidden="true"></span>
+                <p class="v7-badge-now-place">
+                  ${nowLines.map((ln, idx) => {
+                    if (idx === 0) return `<strong class="v7-badge-now-inst">${renderNoOrphanTitleHtml(ln, escapeHtml)}</strong>`;
+                    const sepIdx = ln.lastIndexOf(' · ');
+                    if (sepIdx > 0) {
+                      const partA = ln.slice(0, sepIdx).trim();
+                      const partB = ln.slice(sepIdx + 3).trim();
+                      return `<span class="v7-badge-now-role">${escapeHtml(partA)} <span class="v7-place-chip">· ${escapeHtml(partB)}</span></span>`;
+                    }
+                    return `<span class="v7-badge-now-role">${renderNoOrphanTitleHtml(ln, escapeHtml)}</span>`;
+                  }).join('<br/>')}
+                </p>
               </div>
-              <footer class="v7-badge-foot is-front-foot">
-                <span></span>
-                <span></span>
-                ${renderInkTurnArrow(1, 'v7-badge-to-back', isZh ? '翻到工牌背面' : 'Turn badge to back')}
-              </footer>
             </article>
           </div>
+          ${renderBrassFlipButton('v7-badge-to-back', isZh ? '翻到工牌背面' : 'Turn badge to back')}
         </div>
       `;
       backPagesCount = 1;
     } else {
       const introText = (back.intro?.[langKey] || '').trim();
       const links = Array.isArray(back.links) ? back.links : [];
-      const linksMarkup = renderLinksListHtml(links, isZh, useCompactLinks);
 
       mountEl.innerHTML = `
         <div class="v7-object-scene v7-badge-scene${sceneModeClass}" data-station="badge" data-badge-face="back">
           ${renderPaperCornerBack(station.returnLabel[langKey])}
-          <div class="${frameClass}" style="background-image:url('${escapeHtml(artUrl)}')">
+          <div class="${frameClass}${turnAnimClass} is-back-frame" style="background-image:url('${escapeHtml(artUrl)}')">
+            <div class="v7-badge-holder-hit" id="v7-badge-holder-hit" aria-hidden="true"></div>
             <article class="v7-badge-card-mount is-back" id="v7-badge-card" aria-label="${escapeHtml(station.title[langKey])}">
               <div class="v7-badge-back-body" id="v7-badge-back-body"></div>
-              <footer class="v7-badge-foot is-back-foot" id="v7-badge-back-foot">
-                ${renderInkTurnArrow(-1, 'v7-badge-probe-l', 'prev')}
-                <span class="v7-album-folio">1 / 2</span>
-                ${renderInkTurnArrow(1, 'v7-badge-probe-r', 'next')}
-              </footer>
+              <footer class="v7-badge-foot is-back-foot" id="v7-badge-back-foot" hidden></footer>
             </article>
           </div>
+          ${renderBrassFlipButton('v7-badge-to-front', isZh ? '翻回工牌正面' : 'Turn badge to front')}
         </div>
       `;
 
       const bodyEl = mountEl.querySelector('#v7-badge-back-body');
       const footEl = mountEl.querySelector('#v7-badge-back-foot');
 
+      // 1. Try single calm vertical column first
       bodyEl.innerHTML = `
         ${introText ? `<p class="v7-badge-prose">${escapeHtml(introText)}</p>` : ''}
-        ${linksMarkup}
+        ${renderLinksListHtml(links, isZh, false)}
       `;
 
       if (bodyEl.scrollHeight <= bodyEl.clientHeight + 1) {
         backPagesCount = 1;
         backPage = 0;
-        footEl.innerHTML = `
-          ${renderInkTurnArrow(-1, 'v7-badge-to-front', isZh ? '翻回工牌正面' : 'Turn badge to front')}
-          <span></span>
-          <span></span>
-        `;
+        footEl.hidden = true;
       } else {
-        const introLeaves = introText
-          ? paginateProseByDomMeasurement(introText, (sample) => {
-              bodyEl.innerHTML = `<p class="v7-badge-prose">${escapeHtml(sample)}</p>`;
-              return bodyEl.scrollHeight <= bodyEl.clientHeight + 1;
-            })
-          : [];
-        const linkPages = [];
-        let cursor = 0;
-        while (cursor < links.length) {
-          let end = cursor + 1;
-          while (end <= links.length) {
-            bodyEl.innerHTML = renderLinksListHtml(links.slice(cursor, end), isZh, useCompactLinks);
-            if (bodyEl.scrollHeight > bodyEl.clientHeight + 1) break;
-            end++;
-          }
-          const safeEnd = Math.max(cursor + 1, end - 1);
-          linkPages.push(links.slice(cursor, safeEnd));
-          cursor = safeEnd;
-        }
-        const pages = [
-          ...introLeaves.map((txt) => `<p class="v7-badge-prose">${escapeHtml(txt)}</p>`),
-          ...linkPages.map((slice) => renderLinksListHtml(slice, isZh, useCompactLinks)),
-        ];
-        backPagesCount = Math.max(1, pages.length);
-        if (backPage >= backPagesCount) backPage = backPagesCount - 1;
-        if (backPage < 0) backPage = 0;
-        bodyEl.innerHTML = pages[backPage] || '';
-
-        const leftBtn = backPage === 0
-          ? renderInkTurnArrow(-1, 'v7-badge-to-front', isZh ? '翻回工牌正面' : 'Turn badge to front')
-          : renderInkTurnArrow(-1, 'v7-badge-back-prev', isZh ? '上一页' : 'Previous page');
-        const rightBtn = backPage < backPagesCount - 1
-          ? renderInkTurnArrow(1, 'v7-badge-back-next', isZh ? '下一页' : 'Next page')
-          : '<span></span>';
-        footEl.innerHTML = `
-          ${leftBtn}
-          <span class="v7-album-folio">${backPage + 1} / ${backPagesCount}</span>
-          ${rightBtn}
+        // 2. Try calm 2-column list preserving 1..7 order on medium/phone cards
+        bodyEl.innerHTML = `
+          ${introText ? `<p class="v7-badge-prose">${escapeHtml(introText)}</p>` : ''}
+          ${renderLinksListHtml(links, isZh, true)}
         `;
+        if (bodyEl.scrollHeight <= bodyEl.clientHeight + 1) {
+          backPagesCount = 1;
+          backPage = 0;
+          footEl.hidden = true;
+        } else {
+          // 3. Ultra-short viewport fallback: live DOM-measured leaves
+          footEl.hidden = false;
+          footEl.innerHTML = `
+            ${renderInkTurnArrow(-1, 'v7-badge-probe-l', 'prev')}
+            <span class="v7-album-folio">1 / 2</span>
+            ${renderInkTurnArrow(1, 'v7-badge-probe-r', 'next')}
+          `;
+          const introLeaves = introText
+            ? paginateProseByDomMeasurement(introText, (sample) => {
+                bodyEl.innerHTML = `<p class="v7-badge-prose">${escapeHtml(sample)}</p>`;
+                return bodyEl.scrollHeight <= bodyEl.clientHeight + 1;
+              })
+            : [];
+          const linkPages = [];
+          let cursor = 0;
+          while (cursor < links.length) {
+            let end = cursor + 1;
+            while (end <= links.length) {
+              bodyEl.innerHTML = renderLinksListHtml(links.slice(cursor, end), isZh, true);
+              if (bodyEl.scrollHeight > bodyEl.clientHeight + 1) break;
+              end++;
+            }
+            const safeEnd = Math.max(cursor + 1, end - 1);
+            linkPages.push(links.slice(cursor, safeEnd));
+            cursor = safeEnd;
+          }
+          const pages = [
+            ...introLeaves.map((txt) => `<p class="v7-badge-prose">${escapeHtml(txt)}</p>`),
+            ...linkPages.map((slice) => renderLinksListHtml(slice, isZh, true)),
+          ];
+          backPagesCount = Math.max(1, pages.length);
+          if (backPage >= backPagesCount) backPage = backPagesCount - 1;
+          if (backPage < 0) backPage = 0;
+          bodyEl.innerHTML = pages[backPage] || '';
+
+          const leftBtn = backPage > 0
+            ? renderInkTurnArrow(-1, 'v7-badge-back-prev', isZh ? '上一页' : 'Previous page')
+            : '<span></span>';
+          const rightBtn = backPage < backPagesCount - 1
+            ? renderInkTurnArrow(1, 'v7-badge-back-next', isZh ? '下一页' : 'Next page')
+            : '<span></span>';
+          footEl.innerHTML = `
+            ${leftBtn}
+            <span class="v7-album-folio">${backPage + 1} / ${backPagesCount}</span>
+            ${rightBtn}
+          `;
+        }
       }
     }
 
@@ -1652,35 +1679,43 @@ function mountPersonalBadge(mountEl, { station, data, getLang, sfx, signal, onEx
     mountEl.querySelector('#v7-station-back').addEventListener('click', exitBadge, { signal });
     wireBackdropDismiss(mountEl, exitBadge, signal);
 
-    const flipToBack = () => {
+    const flipToBack = (focusAfter = false) => {
       flipped = true;
       backPage = 0;
+      animateTurnNext = true;
       sfx.playPageTurn(1.08);
-      render(['#v7-badge-to-front', '#v7-badge-back-next']);
+      render(focusAfter ? ['#v7-badge-to-front'] : null);
       emitRoute(false);
     };
 
-    const flipToFront = () => {
+    const flipToFront = (focusAfter = false) => {
       flipped = false;
       backPage = 0;
+      animateTurnNext = true;
       sfx.playPageTurn(0.96);
-      render(['#v7-badge-to-back']);
+      render(focusAfter ? ['#v7-badge-to-back'] : null);
       emitRoute(false);
     };
+
+    const toggleBadgeSurface = (e) => {
+      if (e.target.closest('a, button')) return;
+      if (window.getSelection?.()?.toString()) return;
+      e.stopPropagation();
+      if (flipped) flipToFront(false);
+      else flipToBack(false);
+    };
+
+    mountEl.querySelector('#v7-badge-holder-hit')?.addEventListener('click', toggleBadgeSurface, { signal });
+    mountEl.querySelector('#v7-badge-card')?.addEventListener('click', toggleBadgeSurface, { signal });
 
     mountEl.querySelector('#v7-badge-to-back')?.addEventListener('click', (e) => {
       e.stopPropagation();
-      flipToBack();
-    }, { signal });
-
-    mountEl.querySelector('#v7-badge-front-surface')?.addEventListener('click', () => {
-      if (window.getSelection?.()?.toString()) return;
-      flipToBack();
+      flipToBack(true);
     }, { signal });
 
     mountEl.querySelector('#v7-badge-to-front')?.addEventListener('click', (e) => {
       e.stopPropagation();
-      flipToFront();
+      flipToFront(true);
     }, { signal });
 
     mountEl.querySelector('#v7-badge-back-prev')?.addEventListener('click', (e) => {
@@ -1688,7 +1723,7 @@ function mountPersonalBadge(mountEl, { station, data, getLang, sfx, signal, onEx
       if (backPage > 0) {
         backPage--;
         sfx.playPageTurn();
-        render(['#v7-badge-back-prev', '#v7-badge-to-front', '#v7-badge-back-next']);
+        render(['#v7-badge-back-prev', '#v7-badge-back-next', '#v7-badge-to-front']);
         emitRoute(false);
       }
     }, { signal });

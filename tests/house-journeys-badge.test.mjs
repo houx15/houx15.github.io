@@ -194,3 +194,187 @@ test('changing "now" in one line in places.json moves the opening card, globeNow
   // Princeton becomes a regular study pin when no longer "now"
   assert.equal(house.globeStudyPins.some((p) => p.id === 'pin-princeton'), true);
 });
+
+test('PR #24 excerpt sentence splitter & limit handle unpaired brackets, half-open intervals, >300-char brackets, abbreviations, and numbered steps', () => {
+  const split = (s) => buildLabHouseV7.splitBlockTextIntoWholeSentences(s).map((u) => u.text);
+
+  // Later 3: abbreviations & bare numbered steps
+  assert.deepEqual(split('See Thm. 2 and App. B. Next.'), ['See Thm. 2 and App. B.', 'Next.']);
+  assert.deepEqual(split('Models, resp. tasks, differ. Next.'), ['Models, resp. tasks, differ.', 'Next.']);
+  assert.deepEqual(
+    split('See Alg. 1, Def. 3, Tab. 2, Ref. 4, Eqn. 5. Next.'),
+    ['See Alg. 1, Def. 3, Tab. 2, Ref. 4, Eqn. 5.', 'Next.']
+  );
+  assert.deepEqual(
+    split('Steps: 1. Collect data. 2. Train it. Done.'),
+    ['Steps: 1. Collect data.', '2. Train it.', 'Done.']
+  );
+
+  // Valid short nested / parenthetical periods still stay unbroken
+  assert.deepEqual(
+    split('We test this (e.g. BERT. And GPT.) well. Next one.'),
+    ['We test this (e.g. BERT. And GPT.) well.', 'Next one.']
+  );
+
+  // Later 1: half-open interval [0, 1) followed later by [1], unpaired :(, and Chinese unpaired （
+  assert.deepEqual(
+    split('The interval [0, 1) is open. It holds. See [1]. More text.'),
+    ['The interval [0, 1) is open.', 'It holds.', 'See [1].', 'More text.']
+  );
+  assert.deepEqual(
+    split('An unpaired ( here. Then more (2023) text. Third.'),
+    ['An unpaired ( here.', 'Then more (2023) text.', 'Third.']
+  );
+  assert.deepEqual(
+    split('笑脸:( 出现。第二句。第三句（见图）。'),
+    ['笑脸:( 出现。', '第二句。', '第三句（见图）。']
+  );
+
+  // Long (>13,000 char) opening paragraphs with unpaired or >300-char brackets must never bypass the 6-page / 4-sheet limit
+  const makeLong = (lead, unit, count) =>
+    lead + Array.from({ length: count }, (_, i) => unit.replace(/#/g, String(i + 1))).join(' ');
+  const EN = 'Case # compares the small and the large model on (Smith 2023) data and finds nothing new.';
+  const ZH = '第#例比较了大小两个模型（见Smith的数据），没有发现新的差别。';
+
+  const longCases = [
+    ['unpaired ( first', makeLong('A smiley :( opens it. ', EN, 150)],
+    ['half-open [0,1) first', makeLong('Take [0, 1) here. See [1]. ', `${EN} See [#].`, 150)],
+    ['long >300-char bracket', makeLong('Start ( ', EN.replace(/[()]/g, ''), 150) + ' ) end. Next.'],
+    ['zh unpaired （', makeLong('开头（没有配对。', ZH, 150).replace(/ /g, '')],
+  ];
+
+  for (const [label, text] of longCases) {
+    assert.ok(text.length > 5000, `${label} must be an over-limit paragraph`);
+    const noteSel = buildLabHouseV7.selectUnbrokenOpeningBlocks([{ kind: 'p', text }], { mode: 'note', title: 'T' });
+    const notePages = buildLabHouseV7.estimateBookPagesAt1440({ blocks: noteSel.blocks, title: 'T' });
+    assert.ok(notePages <= 6, `${label}: note excerpt exceeded 6 book pages (got ${notePages})`);
+
+    const artSel = buildLabHouseV7.selectUnbrokenOpeningBlocks([{ kind: 'p', text }], { mode: 'article', title: 'T' });
+    const artSheets = buildLabHouseV7.estimateArticleSheetsAt1440({ blocks: artSel.blocks, title: 'T' });
+    assert.ok(artSheets <= 4, `${label}: article excerpt exceeded 4 sheets (got ${artSheets})`);
+  }
+});
+
+test('Refined desk badge & phone globe reachability meet layout, typography, link-order, and brass flip button requirements', { timeout: 90000 }, async (t) => {
+  const http = await import('node:http');
+  const { chromium } = await import('playwright');
+
+  const siteDir = path.join(ROOT, '_site');
+  const MIME = {
+    '.html': 'text/html; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.js': 'application/javascript; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.webp': 'image/webp',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.svg': 'image/svg+xml',
+    '.woff2': 'font/woff2',
+  };
+  const srv = http.createServer(async (req, res) => {
+    try {
+      const u = new URL(req.url, 'http://127.0.0.1');
+      let rel = decodeURIComponent(u.pathname);
+      if (rel.endsWith('/')) rel += 'index.html';
+      const fp = path.resolve(siteDir, '.' + rel);
+      if (!fp.startsWith(siteDir)) { res.writeHead(403).end(); return; }
+      const buf = await fs.readFile(fp);
+      res.writeHead(200, { 'content-type': MIME[path.extname(fp).toLowerCase()] || 'application/octet-stream' });
+      res.end(buf);
+    } catch {
+      res.writeHead(404).end('Not found');
+    }
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const port = srv.address().port;
+  t.after(() => srv.close());
+
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+
+  for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 2560, height: 1300 }]) {
+    const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+    try {
+      const page = await ctx.newPage();
+
+      // 1. Check English badge front
+      await page.goto(`http://127.0.0.1:${port}/#badge`, { waitUntil: 'networkidle' });
+      await page.waitForSelector('.v7-badge-card-mount.is-front');
+      const frontEn = await page.evaluate(() => {
+        const card = document.querySelector('.v7-badge-card-mount').getBoundingClientRect();
+        const frame = document.querySelector('.v7-badge-passepartout').getBoundingClientRect();
+        const img = document.querySelector('.v7-badge-passepartout img').getBoundingClientRect();
+        const role = document.querySelector('.v7-badge-role')?.textContent?.trim() || '';
+        const visibleCardText = document.querySelector('.v7-badge-card-mount')?.innerText || '';
+        const flipBtn = document.getElementById('v7-badge-to-back');
+        const flipClone = flipBtn.cloneNode(true);
+        flipClone.querySelectorAll('.v7-sr-only').forEach((n) => n.remove());
+        return {
+          widthRatio: frame.width / card.width,
+          imgWidth: img.width,
+          role,
+          hasNowLabel: /\bNOW\b/.test(visibleCardText),
+          flipRect: flipBtn.getBoundingClientRect(),
+          flipVisibleWords: flipClone.textContent.trim(),
+        };
+      });
+      assert.ok(
+        frontEn.widthRatio >= 0.52 && frontEn.widthRatio <= 0.72,
+        `${vp.width}x${vp.height}: portrait passe-partout should be ~55–60% of painted card width, got ${(frontEn.widthRatio * 100).toFixed(1)}% of inner mount`
+      );
+      assert.ok(frontEn.imgWidth <= 460, `portrait.jpg must not be enlarged past 460px (got ${frontEn.imgWidth})`);
+      assert.equal(frontEn.role, 'PhD student in Sociology · Peking University');
+      assert.equal(frontEn.hasNowLabel, false, 'Badge front must not display a web-style "NOW" heading');
+      assert.equal(frontEn.flipVisibleWords, '', 'Brass flip button must have zero visible words');
+      assert.ok(frontEn.flipRect.width >= 44 && frontEn.flipRect.height >= 44);
+
+      // Clicking the badge card itself (outside links/buttons) turns it over to the back
+      await page.click('.v7-badge-name');
+      await page.waitForSelector('.v7-badge-card-mount.is-back');
+      const backEn = await page.evaluate(() => {
+        const links = [...document.querySelectorAll('.v7-badge-ink-link')];
+        return {
+          hrefs: links.map((a) => a.getAttribute('href')),
+          styles: links.map((a) => getComputedStyle(a).fontStyle),
+        };
+      });
+      assert.deepEqual(backEn.hrefs, [
+        '/about/',
+        '/assets/resumes/Yuxin_Hou_Resume_EN.pdf',
+        '/assets/resumes/Hou_Yuxin_Resume_CN.pdf',
+        'https://scholar.google.com/citations?user=NX7qkNAAAAAJ',
+        'https://github.com/houx15',
+        'mailto:houyx15@gmail.com',
+        '/chat/',
+      ]);
+      assert.ok(backEn.styles.every((st) => st === 'normal'), 'Badge back links must use calm upright roman face, not italic');
+
+      // 2. Check Chinese badge back ("完整履历" exact wording on desktop, phone, and wide screen!)
+      await page.goto(`http://127.0.0.1:${port}/zh/#badge?back=1`, { waitUntil: 'networkidle' });
+      await page.waitForSelector('.v7-badge-card-mount.is-back');
+      const firstLinkZh = await page.$eval('.v7-badge-ink-link', (a) => a.textContent.trim());
+      assert.equal(firstLinkZh, '完整履历', `${vp.width}x${vp.height}: First Chinese link must be "完整履历"`);
+
+      // 3. On 390x844 phone, verify every primary globe journey card is reachable
+      if (vp.width === 390 && vp.height === 844) {
+        await page.goto(`http://127.0.0.1:${port}/#places`, { waitUntil: 'networkidle' });
+        await page.waitForSelector('.v7-postcard-title');
+        const reached = [];
+        for (let step = 0; step < 6; step++) {
+          reached.push((await page.textContent('.v7-postcard-title')).trim());
+          await page.click('#v7-place-next');
+        }
+        assert.deepEqual(reached, [
+          'Princeton, New Jersey · USA',
+          'China',
+          'Doha — Urumqi',
+          'Singapore — Langkawi',
+          'United Kingdom',
+          'Jeju Island · South Korea',
+        ]);
+      }
+    } finally {
+      await ctx.close();
+    }
+  }
+});

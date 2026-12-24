@@ -12,16 +12,72 @@ import {
 } from '../assets/lab/v7/text-layout.js';
 
 const ABBREV_WORDS = new Set(
-  'e.g i.e al etc vs v cf viz approx ca fig figs eq eqs sec secs ch chs vol vols no nos p pp ed eds trans rev dept univ inc ltd co corp dr mr mrs ms prof sr jr st mt jan feb mar apr jun jul aug sep sept oct nov dec u.s u.k e.u u.n ph.d m.d b.a m.a b.s m.s a.m p.m'.split(' ')
+  'e.g i.e al etc vs v cf viz approx ca fig figs eq eqs eqn eqns sec secs ch chs vol vols no nos p pp ed eds trans rev dept univ inc ltd co corp dr mr mrs ms prof sr jr st mt jan feb mar apr jun jul aug sep sept oct nov dec u.s u.k e.u u.n ph.d m.d b.a m.a b.s m.s a.m p.m thm thms app apps alg algs def defs tab tabs ref refs lem lems prop props cor cors rem rems resp'.split(' ')
 );
-const BRACKET_PAIRS = { '(': ')', '[': ']', '{': '}', '（': '）', '【': '】', '《': '》', '〈': '〉', '「': '」', '『': '』' };
-const BRACKET_CLOSERS = new Set(Object.values(BRACKET_PAIRS));
+const BRACKET_FAMILIES = {
+  '(': 'rs', '[': 'rs',
+  '{': 'curly',
+  '（': 'fwRound',
+  '【': 'fwLenticular',
+  '《': 'fwDoubleAngle',
+  '〈': 'fwAngle',
+  '「': 'cjkCorner',
+  '『': 'cjkWhiteCorner',
+};
+const CLOSER_FAMILIES = {
+  ')': 'rs', ']': 'rs',
+  '}': 'curly',
+  '）': 'fwRound',
+  '】': 'fwLenticular',
+  '》': 'fwDoubleAngle',
+  '〉': 'fwAngle',
+  '」': 'cjkCorner',
+  '』': 'cjkWhiteCorner',
+};
+const MAX_BRACKET_SPAN = 300;
 
-function isAbbrevBeforeDot(line, dotIdx) {
-  const m = line.slice(0, dotIdx).match(/([A-Za-z]+(?:\.[A-Za-z]+)*)$/);
+function computeValidBracketPartners(line) {
+  const partners = new Int32Array(line.length).fill(-1);
+  const stack = [];
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    const openFam = BRACKET_FAMILIES[ch];
+    if (openFam) {
+      stack.push({ idx: i, fam: openFam });
+      continue;
+    }
+    const closeFam = CLOSER_FAMILIES[ch];
+    if (closeFam) {
+      for (let s = stack.length - 1; s >= 0; s--) {
+        if (stack[s].fam === closeFam) {
+          const openIdx = stack[s].idx;
+          stack.length = s;
+          if (i - openIdx <= MAX_BRACKET_SPAN) {
+            partners[openIdx] = i;
+            partners[i] = openIdx;
+          }
+          break;
+        }
+      }
+    }
+  }
+  return partners;
+}
+
+function isAbbrevBeforeDot(line, dotIdx, sentenceStart = 0) {
+  const segBefore = line.slice(sentenceStart, dotIdx);
+  // Bare numbered list marker (e.g. "1." or "Steps: 1.")
+  if (/^(?:.*[:;，；：—–-]\s*)?\d+$/.test(segBefore.trim())) return true;
+  const before = line.slice(0, dotIdx);
+  const m = before.match(/([A-Za-z]+(?:\.[A-Za-z]+)*)$/);
   if (!m) return false;
   const tok = m[1];
-  if (tok.length === 1 && /^[A-Z]$/.test(tok)) return true;
+  if (tok.length === 1 && /^[A-Z]$/.test(tok)) {
+    if (/\b(?:app|apps|sec|secs|fig|figs|tab|tabs|ch|chs|vol|vols|no|nos|thm|thms|alg|algs|def|defs|eq|eqs|eqn|eqns|lem|lems|prop|props|cor|cors|rem|rems)\.\s+[A-Z]$/i.test(before)) {
+      return false;
+    }
+    return true;
+  }
   if (ABBREV_WORDS.has(tok.toLowerCase())) return true;
   return tok.includes('.') && /^(?:[A-Za-z]\.)+[A-Za-z]$/.test(tok);
 }
@@ -30,7 +86,8 @@ function splitLineIntoSentences(rawLine) {
   const line = String(rawLine || '').trim();
   if (!line) return [];
   const out = [];
-  const brackets = [];
+  const partners = computeValidBracketPartners(line);
+  const activeClosers = [];
   let start = 0;
   let quoteMidSentence = false;
   let inCurlyDoubleQuote = false;
@@ -38,14 +95,15 @@ function splitLineIntoSentences(rawLine) {
 
   for (let i = 0; i < line.length; i++) {
     const ch = line[i];
-    if (BRACKET_PAIRS[ch]) {
-      const closer = BRACKET_PAIRS[ch];
-      if (line.indexOf(closer, i + 1) !== -1) brackets.push(closer);
+    if (BRACKET_FAMILIES[ch]) {
+      if (partners[i] > i) activeClosers.push(partners[i]);
       continue;
     }
-    if (BRACKET_CLOSERS.has(ch)) {
-      const pos = brackets.lastIndexOf(ch);
-      if (pos !== -1) brackets.length = pos;
+    if (CLOSER_FAMILIES[ch]) {
+      if (partners[i] >= 0) {
+        const pos = activeClosers.lastIndexOf(i);
+        if (pos !== -1) activeClosers.length = pos;
+      }
       continue;
     }
     if (ch === '“') {
@@ -73,11 +131,14 @@ function splitLineIntoSentences(rawLine) {
 
     const isCjkTerm = ch === '。' || ch === '！' || ch === '？';
     const isAsciiTerm = ch === '.' || ch === '!' || ch === '?';
-    if ((!isCjkTerm && !isAsciiTerm) || brackets.length > 0) continue;
+    if ((!isCjkTerm && !isAsciiTerm) || activeClosers.length > 0) continue;
 
     if (ch === '.') {
       if (line[i - 1] === '.' || line[i + 1] === '.') continue;
-      if (/[0-9A-Za-z]/.test(line[i + 1] || '') || isAbbrevBeforeDot(line, i)) continue;
+      if (/[0-9A-Za-z]/.test(line[i + 1] || '') || isAbbrevBeforeDot(line, i, start)) continue;
+      const afterDotChar = (line.slice(i + 1).match(/\S/) || [''])[0];
+      if (/^[a-z]$/.test(afterDotChar)) continue;
+      if (/^[0-9]$/.test(afterDotChar) && /\b[A-Z][A-Za-z]{1,6}$/.test(line.slice(0, i))) continue;
     }
 
     let end = i;
@@ -1321,8 +1382,8 @@ export default async function buildLabHouseV7(opts = {}) {
 
   const whereNowText = (configuredNowId === 'pin-princeton' && princetonMilestone)
     ? {
-        en: `${princetonMilestone.en.title}\nVisiting Student Research Collaborator (${princetonMilestone.en.period.replace(/[-–]/g, '\u2060–\u2060')})`,
-        zh: `${princetonMilestone['zh-CN'].title}\n访问学生研究合作者\u2060（${princetonMilestone['zh-CN'].period.replace(/[-–]/g, '\u2060–\u2060')}）`,
+        en: `${princetonMilestone.en.title}\nVisiting Student Research Collaborator · ${princetonMilestone.en.period.replace(/[-–]/g, '\u2060–\u2060')}`,
+        zh: `${princetonMilestone['zh-CN'].title}\n访问学生研究合作者 · ${princetonMilestone['zh-CN'].period.replace(/[-–]/g, '\u2060–\u2060')}`,
       }
     : {
         en: configuredNowObj?.badgeNow?.en || configuredNowObj?.place?.en || 'Princeton University',
@@ -1341,53 +1402,46 @@ export default async function buildLabHouseV7(opts = {}) {
   const badgeBackLinks = [
     {
       id: 'about',
-      label: { en: 'About & Experience', zh: '完整履历与关于' },
-      compactLabel: { en: 'About & CV', zh: '关于与履历' },
+      label: { en: 'Full Experience', zh: '完整履历' },
       url: '/about/',
       urlZh: '/zh/about/',
       external: false,
     },
     {
-      id: 'chat',
-      label: { en: 'AI Companion', zh: 'AI 作品集助手' },
-      compactLabel: { en: 'AI Chat', zh: 'AI 助手' },
-      url: '/chat/',
-      urlZh: '/zh/chat/',
-      external: false,
-    },
-    {
       id: 'cv-en',
-      label: { en: 'CV (EN PDF)', zh: '英文简历（PDF）' },
-      compactLabel: { en: 'CV (EN)', zh: '英文简历' },
+      label: { en: 'CV (English)', zh: '英文简历' },
       url: '/assets/resumes/Yuxin_Hou_Resume_EN.pdf',
       external: true,
     },
     {
       id: 'cv-zh',
-      label: { en: 'CV (中文 PDF)', zh: '中文简历（PDF）' },
-      compactLabel: { en: 'CV (中文)', zh: '中文简历' },
+      label: { en: 'CV (Chinese)', zh: '中文简历' },
       url: '/assets/resumes/Hou_Yuxin_Resume_CN.pdf',
       external: true,
     },
     {
       id: 'scholar',
       label: { en: 'Google Scholar', zh: 'Google Scholar' },
-      compactLabel: { en: 'Scholar', zh: 'Scholar' },
       url: 'https://scholar.google.com/citations?user=NX7qkNAAAAAJ',
       external: true,
     },
     {
       id: 'github',
-      label: { en: 'GitHub · houx15', zh: 'GitHub · houx15' },
-      compactLabel: { en: 'GitHub', zh: 'GitHub' },
+      label: { en: 'GitHub', zh: 'GitHub' },
       url: site.github,
       external: true,
     },
     {
       id: 'email',
       label: { en: site.email, zh: site.email },
-      compactLabel: { en: site.email, zh: site.email },
       url: `mailto:${site.email}`,
+      external: false,
+    },
+    {
+      id: 'chat',
+      label: { en: 'AI Companion', zh: 'AI 作品集助手' },
+      url: '/chat/',
+      urlZh: '/zh/chat/',
       external: false,
     },
   ];
@@ -1398,14 +1452,13 @@ export default async function buildLabHouseV7(opts = {}) {
       name: { en: 'Yuxin Hou', zh: '侯煜欣' },
       altName: { en: '侯煜欣', zh: 'Yuxin Hou' },
       role: {
-        en: 'Sociology PhD · Peking University',
+        en: 'PhD student in Sociology · Peking University',
         zh: '北京大学 · 社会学博士生',
       },
       identity: {
         en: uiEn.identity,
         zh: uiZh.identity,
       },
-      nowLabel: { en: 'Now', zh: '当前所在' },
       now: whereNowText,
     },
     back: {
