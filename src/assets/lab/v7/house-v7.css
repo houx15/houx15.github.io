@@ -904,156 +904,141 @@
 }
 
 /* ==========================================================================
-   2. PAPERS CABINET (R2-4: Moving Upper/Lower Oak Drawers + Tilted Offprint)
+   2. PAPERS CABINET (Pure Ink on Painted Brass Label Cards, Folder Tabs & Lectern Offprint)
    ========================================================================== */
+.v7-papers-scene {
+  background-color: #69492c;
+}
+
+.v7-papers-scene.is-portrait-art {
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
 /* Smooth dual-layer painted oak drawer cross-glide (station-papers-cabinet.webp <-> station-papers-lower.webp) */
 .v7-papers-lower-layer {
   position: absolute;
   inset: 0;
   z-index: 1;
-  background-size: cover;
-  background-position: inherit;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .v7-object-scene[data-drawer-open="working"] .v7-papers-lower-layer {
   opacity: 1;
 }
 
-@keyframes v7OffprintLiftSettle {
-  0% { transform: rotate(-1.6deg) translateY(7px) scale(0.985); opacity: 0.78; }
-  100% { transform: rotate(-1.6deg) translateY(0) scale(1); opacity: 1; }
-}
-
-.v7-stitched-offprint.is-lifting {
-  animation: v7OffprintLiftSettle 260ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.v7-drawer-brass-plate {
+/* Transparent hitbox centered directly over each painted antique-brass label-card frame (ZERO gold button box!) */
+.v7-drawer-frame-hit {
   position: absolute;
   z-index: 6;
-  min-width: 120px;
-  min-height: 48px;
-  border: 1.5px solid #3a2413;
-  border-radius: 4px;
-  background: linear-gradient(180deg, #ebd29d, #c59546);
-  color: var(--v7-ink);
-  font: 700 10.5px/1.2 var(--lab-font-mono, monospace);
-  padding: 5px 10px;
+  transform: translate(-50%, -50%);
+  min-width: 88px;
+  min-height: 44px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  padding: 0;
   cursor: pointer;
-  box-shadow: 0 3px 10px rgba(24, 14, 7, 0.34), inset 0 0 0 2px #faf0d7;
-  transition:
-    left 300ms cubic-bezier(0.22, 1, 0.36, 1),
-    top 300ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 200ms ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 180ms ease;
 }
 
-.v7-drawer-brass-plate:hover,
-.v7-drawer-brass-plate:focus-visible {
+.v7-drawer-frame-hit:hover,
+.v7-drawer-frame-hit:focus-visible {
   outline: none;
-  filter: brightness(1.08);
-  box-shadow: 0 4px 12px rgba(24, 14, 7, 0.42), inset 0 0 0 2px #fff9e6;
+  background: radial-gradient(ellipse at center, rgba(255, 240, 184, 0.34) 0%, rgba(255, 218, 128, 0) 70%);
 }
 
-.v7-drawer-brass-plate:active {
-  filter: brightness(0.95);
+.v7-drawer-card-ink {
+  display: inline-block;
+  color: #2c1c11;
+  font: 700 12px/1 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
-.v7-drawer-brass-plate.is-active {
-  box-shadow: 0 4px 12px rgba(24, 14, 7, 0.38), inset 0 0 0 2.5px #fff8e2;
+.v7-drawer-frame-hit.is-active .v7-drawer-card-ink {
+  color: #6f2210;
 }
 
-/* Stepped Manila File Tabs Sitting Strictly INSIDE Whichever Drawer Is Pulled Open! */
+/* Transparent layer holding the 5 hitboxes aligned onto the 5 painted raised manila folder tab ears */
 .v7-open-drawer-mouth {
   position: absolute;
-  left: 11%;
-  width: 34%;
+  inset: 0;
   z-index: 5;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  transition: top 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
 }
 
-.v7-open-drawer-mouth.is-top-open {
-  top: 29%;
-}
-
-.v7-open-drawer-mouth.is-bot-open {
-  top: 62%;
-}
-
-.v7-manila-ear {
-  min-height: 32px;
-  border: 1px solid #755836;
-  border-bottom: none;
-  border-radius: 7px 7px 0 0;
-  background: linear-gradient(180deg, #f5e5c0, #e3cba0);
-  color: var(--v7-ink);
-  font: 650 11px/1.2 var(--lab-font-serif, Georgia, serif);
-  padding: 5px 9px;
-  cursor: pointer;
-  text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  box-shadow: 0 -2px 4px rgba(28, 16, 8, 0.16);
-  transition: transform 140ms ease, background 140ms ease;
-}
-
-.v7-manila-ear:nth-child(2) { margin-left: 10px; }
-.v7-manila-ear:nth-child(3) { margin-left: 20px; }
-.v7-manila-ear:nth-child(4) { margin-left: 8px; }
-.v7-manila-ear:nth-child(5) { margin-left: 16px; }
-
-.v7-manila-ear:hover,
-.v7-manila-ear:focus-visible {
-  outline: none;
-  background: #fdf6e6;
-}
-
-.v7-manila-ear.is-pulled {
-  background: #fffaf0;
-  transform: translateY(-5px);
-  box-shadow: 0 -4px 10px rgba(28, 16, 8, 0.28);
-}
-
-/* Saddle-Stitched Academic Offprint Booklet Resting at an Angle on the Oak Reading Bench (Leaves Cabinet Visible!) */
-.v7-stitched-offprint {
+.v7-painted-folder-tab {
   position: absolute;
-  right: 4.5%;
-  top: 15%;
-  width: 41%;
-  max-height: 74%;
-  z-index: 7;
-  background:
-    linear-gradient(90deg, #dfcfb0 0 4px, #8b6f4e 4px 5px, #fbf4e3 5px 100%);
-  border: 1px solid #b59f7e;
-  padding: 18px 20px 14px 22px;
-  box-sizing: border-box;
-  transform: rotate(-1.6deg);
-  box-shadow:
-    3px 4px 0 #efe3c8,
-    6px 8px 0 #d9c8a6,
-    0 20px 36px rgba(28, 17, 9, 0.34);
+  pointer-events: auto;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  padding: 0 3px;
+  cursor: pointer;
   display: flex;
-  flex-direction: column;
-  gap: 7px;
-  overflow-y: auto;
+  align-items: center;
+  justify-content: center;
+  transition: background 180ms ease;
 }
 
-/* Two wire staple stitches along the booklet spine */
-.v7-stitched-offprint::before {
+.v7-painted-folder-tab::after {
   content: "";
   position: absolute;
-  left: 3px;
-  top: 26%;
-  width: 2px;
-  height: 48%;
-  background: linear-gradient(180deg, #6e675f 0 18%, transparent 18% 82%, #6e675f 82% 100%);
+  inset: 0 -3px;
+}
+
+.v7-painted-folder-tab:hover,
+.v7-painted-folder-tab:focus-visible {
+  outline: none;
+  background: radial-gradient(ellipse at center, rgba(255, 244, 198, 0.38) 0%, rgba(255, 224, 138, 0) 74%);
+}
+
+.v7-painted-folder-ink {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  color: #352315;
+  font: 650 11.2px/1.1 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  letter-spacing: -0.01em;
+  pointer-events: none;
+}
+
+.v7-painted-folder-tab.is-pulled .v7-painted-folder-ink {
+  color: #7b2613;
+  font-weight: 800;
+  text-decoration: underline;
+  text-decoration-color: rgba(123, 38, 19, 0.55);
+  text-underline-offset: 2px;
+}
+
+/* Pure Sepia Ink Typesetting Resting Directly on the Painted Cream Offprint Sheet (ZERO CSS card box!) */
+.v7-stitched-offprint {
+  position: absolute;
+  left: 58.6%;
+  top: 18.0%;
+  width: 28.4%;
+  height: 59.5%;
+  z-index: 7;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 4px 6px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+  color: #28190f;
 }
 
 .v7-offprint-masthead {
@@ -1062,31 +1047,40 @@
   justify-content: space-between;
   gap: 6px;
   padding-bottom: 6px;
-  border-bottom: 1.5px solid rgba(43, 29, 20, 0.45);
-  font: 700 10px/1.3 var(--lab-font-mono, monospace);
+  border-bottom: 1.5px solid rgba(43, 29, 20, 0.42);
+  font: 700 10.5px/1.3 var(--lab-font-mono, monospace);
   color: var(--v7-ink-soft);
 }
 
 .v7-offprint-title {
   margin: 2px 0;
-  font: 700 clamp(15.5px, 1.65vw, 19.5px)/1.28 var(--lab-font-serif, Georgia, serif);
+  font: 700 clamp(16px, 1.45vw, 19.5px)/1.28 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  color: #23140b;
+  line-break: strict;
+  word-break: normal;
+  overflow-wrap: break-word;
 }
 
 .v7-offprint-authors {
   margin: 0;
-  font: italic 12.5px/1.4 var(--lab-font-serif, Georgia, serif);
+  font: italic 12.6px/1.4 var(--lab-font-serif, Georgia, "Songti SC", serif);
   color: var(--v7-ink-soft);
+  line-break: strict;
 }
 
 .v7-offprint-prose {
-  font: 400 13px/1.62 var(--lab-font-serif, Georgia, serif);
-  margin: 3px 0;
+  font: 400 clamp(13px, 1.05vw, 14.2px)/1.62 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  margin: 2px 0;
+  color: #301f14;
+  line-break: strict;
+  word-break: normal;
+  overflow-wrap: break-word;
 }
 
 .v7-offprint-foot {
   margin-top: auto;
   padding-top: 8px;
-  border-top: 1px dashed #cbb899;
+  border-top: 1px dotted rgba(84, 58, 36, 0.38);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2459,13 +2453,13 @@
 
 .v7-podcast-card-ink {
   position: absolute;
-  left: 64.5%;
-  top: 62.6%;
-  width: 23.6%;
-  height: 21.4%;
+  left: 70.6%;
+  top: 54.4%;
+  width: 11.7%;
+  height: 22.4%;
   z-index: 6;
-  transform: rotate(-1.5deg);
-  padding: 6px 10px 6px 12px;
+  transform: rotate(4.2deg) skewX(-4.5deg);
+  padding: 6px 6px 6px 7px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -2478,14 +2472,18 @@
   margin: 0;
   padding-bottom: 5px;
   border-bottom: 1px solid rgba(84, 56, 34, 0.30);
-  font: 700 clamp(17.5px, 1.55vw, 21.5px)/1.25 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  font: 700 clamp(15px, 1.25vw, 18.5px)/1.25 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
   color: #23140b;
+  line-break: strict;
 }
 
 .v7-podcast-card-desc {
   margin: 4px 0;
-  font: 400 clamp(13.2px, 1.05vw, 14.8px)/1.52 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  font: 400 clamp(12.2px, 0.92vw, 13.6px)/1.48 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
   color: #362316;
+  line-break: strict;
+  word-break: normal;
+  overflow-wrap: break-word;
 }
 
 .v7-podcast-card-foot {
@@ -2497,7 +2495,7 @@
 
 .v7-podcast-card-link {
   color: #154652;
-  font: italic 700 clamp(13.4px, 1.05vw, 14.6px)/1.2 var(--lab-font-serif, Georgia, "Songti SC", serif);
+  font: italic 700 clamp(12.4px, 0.94vw, 13.8px)/1.2 var(--lab-font-serif, Georgia, "Songti SC", serif);
   text-decoration: none;
   border-bottom: 1px solid rgba(21, 70, 82, 0.58);
 }
@@ -3026,291 +3024,147 @@
 }
 
 /* ==========================================================================
-   11. SNOWY MOUNTAIN PORTAL (Pine Corkboard, Wooden Peg Tag, Chalk Slate!)
+   11. SNOWY MOUNTAIN PORTAL (Pure Ink Words on the Nine Painted Corkboard Paper Cards!)
    ========================================================================== */
 .v7-mountain-scene {
   background-color: #4a321d;
 }
 
-.v7-mountain-gear-bay {
-  position: absolute;
-  z-index: 4;
-  min-width: 44px;
-  min-height: 44px;
-  border: none;
-  border-radius: 14px;
-  background: transparent;
-  cursor: pointer;
-  outline: none;
-  transition: background 220ms ease;
-}
-
-.v7-mountain-gear-bay:hover,
-.v7-mountain-gear-bay:focus-visible,
-.v7-mountain-gear-bay.is-selected {
-  background: radial-gradient(ellipse at center, rgba(255, 242, 190, 0.30) 0%, rgba(255, 222, 134, 0.10) 48%, rgba(255, 222, 134, 0) 74%);
-}
-
-/* Worn timber-and-brass nameplate attached directly onto each painted object on the wooden railing */
-.v7-gear-label-chip {
-  position: absolute;
-  top: 2px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 3px 10px;
-  border-radius: 2px;
-  background:
-    radial-gradient(circle at 5px 50%, #312011 0 1.4px, transparent 1.7px),
-    radial-gradient(circle at calc(100% - 5px) 50%, #312011 0 1.4px, transparent 1.7px),
-    linear-gradient(176deg, #543822 0%, #3a2515 100%);
-  border: 1.2px solid #22140a;
-  color: #f4e6ca;
-  font: 700 11.2px/1.15 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
-  white-space: nowrap;
-  box-shadow:
-    0 2px 6px rgba(18, 10, 4, 0.42),
-    inset 0 1px 0 rgba(232, 196, 132, 0.28);
-  transition: filter 200ms ease, background 200ms ease, color 200ms ease;
-}
-
-.v7-mountain-gear-bay:hover .v7-gear-label-chip,
-.v7-mountain-gear-bay:focus-visible .v7-gear-label-chip {
-  filter: brightness(1.09);
-}
-
-.v7-mountain-gear-bay:active .v7-gear-label-chip {
-  filter: brightness(0.95);
-}
-
-.v7-mountain-gear-bay.is-selected .v7-gear-label-chip {
-  background:
-    radial-gradient(circle at 5px 50%, #3b2613 0 1.4px, transparent 1.7px),
-    radial-gradient(circle at calc(100% - 5px) 50%, #3b2613 0 1.4px, transparent 1.7px),
-    linear-gradient(172deg, #d7b670 0%, #b38b45 62%, #926d2f 100%);
-  color: #231409;
-  box-shadow:
-    0 3px 8px rgba(18, 10, 4, 0.45),
-    inset 0 1px 0 rgba(252, 238, 198, 0.48);
-}
-
-/* Hand-Painted Gouache Pine Corkboard Holding ALL 9 Thumbtacked Race Tags Within Reach! */
-.v7-corkboard-surface {
-  position: absolute;
-  left: 50%;
-  bottom: 10px;
-  transform: translateX(-50%);
-  width: min(880px, 80%);
-  z-index: 7;
-  background-color: #a87544;
+.v7-mountain-scene.is-portrait-art {
   background-size: 100% 100%;
   background-repeat: no-repeat;
-  border: none;
-  border-radius: 3px;
-  padding: 15px 17px 14px;
-  box-sizing: border-box;
-  box-shadow: 0 16px 32px rgba(16, 10, 5, 0.52);
 }
 
-.v7-bib-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px 9px;
-  overflow: visible;
-}
-
-.v7-bib-card {
-  min-width: 0;
-  min-height: 70px;
-  background: transparent;
-  border: none;
-  padding: 0;
-  perspective: 900px;
-  cursor: pointer;
-  transform: rotate(var(--bib-tilt, 0deg));
-}
-
-.v7-bib-inner {
-  position: relative;
-  display: block;
-  width: 100%;
-  height: 70px;
-  transform-style: preserve-3d;
-  transition: transform 340ms ease;
-}
-
-.v7-bib-card.is-flipped .v7-bib-inner {
-  transform: rotateY(180deg);
-}
-
-.v7-bib-face {
+.v7-painted-cork-layer {
   position: absolute;
   inset: 0;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-  border: 1px solid rgba(74, 54, 34, 0.72);
-  border-radius: 2px;
-  padding: 11px 7px 6px;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.v7-painted-bell-hit {
+  position: absolute;
+  left: 54.4%;
+  top: 60.2%;
+  width: 3.1%;
+  height: 6.5%;
+  min-width: 44px;
+  min-height: 44px;
+  z-index: 7;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  padding: 0;
+  transition: background 180ms ease;
+}
+
+.v7-painted-bell-hit.is-portrait-bell {
+  left: 61.4%;
+  top: 39.6%;
+  width: 5.8%;
+  height: 5.0%;
+}
+
+.v7-painted-bell-hit:hover,
+.v7-painted-bell-hit:focus-visible {
+  outline: none;
+  background: radial-gradient(circle, rgba(255, 240, 184, 0.36) 0%, rgba(255, 218, 128, 0) 70%);
+}
+
+/* Transparent container aligned strictly over each of the 9 painted cream paper cards (ZERO CSS card box!) */
+.v7-bib-card {
+  position: absolute;
+  z-index: 7;
+  pointer-events: auto;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+}
+
+.v7-painted-card-hit {
+  flex: 1;
+  width: 100%;
+  min-height: 44px;
+  background: transparent;
+  border: none;
+  border-radius: 2px;
+  padding: 8px 3.5px 2px;
+  box-sizing: border-box;
+  cursor: pointer;
   text-align: left;
-  box-shadow: 0 2px 5px rgba(24, 14, 6, 0.32);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: #26170d;
+  transition: background 180ms ease;
 }
 
-/* Aged brass thumbtack pinning each race tag to the painted corkboard */
-.v7-bib-face::before {
-  content: "";
-  position: absolute;
-  top: 2.5px;
-  left: calc(50% - 3.5px);
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #f5e2a8, #9c6e27);
-  border: 1px solid #2b1d14;
+.v7-painted-card-hit:hover,
+.v7-painted-card-hit:focus-visible {
+  outline: none;
+  background: radial-gradient(ellipse at center, rgba(255, 244, 198, 0.34) 0%, rgba(255, 224, 138, 0) 75%);
 }
 
-.v7-bib-front {
-  background: linear-gradient(175deg, #faf3e2 0%, #efe1c2 100%);
-  color: var(--v7-ink);
-}
-
-.v7-bib-back {
-  background: linear-gradient(175deg, #efe0c2 0%, #e0cca5 100%);
-  color: var(--v7-ink);
-  transform: rotateY(180deg);
-  font-size: 10.6px;
-}
-
-.v7-bib-top-row {
+.v7-painted-card-meta {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 4px;
+  gap: 2px;
+  width: 100%;
 }
 
-.v7-bib-date {
-  font: 700 9.6px/1 var(--lab-font-mono, monospace);
+.v7-painted-card-date {
+  font: 700 7.4px/1 var(--lab-font-mono, monospace);
+  letter-spacing: -0.02em;
   color: var(--v7-cinnabar);
   white-space: nowrap;
 }
 
-.v7-bib-name {
-  font: 700 10.8px/1.22 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
-  color: #24160c;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.v7-bib-dist {
-  font: 700 9.6px/1 var(--lab-font-mono, monospace);
+.v7-painted-card-dist {
+  font: 700 7.2px/1 var(--lab-font-mono, monospace);
+  letter-spacing: -0.03em;
   color: var(--v7-teal);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.v7-bib-back-note {
-  color: var(--v7-ink-soft);
-  font-size: 10px;
+.v7-painted-card-title {
+  font: 700 8.5px/1.14 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  color: #24160c;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-break: strict;
+  word-break: normal;
+  overflow-wrap: break-word;
 }
 
-/* Carved Cedar Trailhead Plank (Triathlon & Cycling) */
-.v7-cedar-trail-sign {
+.v7-painted-card-disc {
+  font: 700 9.4px/1.15 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  color: #6f2210;
+}
+
+.v7-painted-card-sub {
+  font: 600 8.2px/1.15 var(--lab-font-mono, monospace);
+  color: #4b3624;
+}
+
+.v7-painted-card-link {
   position: absolute;
-  left: 50%;
-  bottom: 14px;
-  transform: translateX(-50%);
-  width: min(520px, calc(100vw - 28px));
-  z-index: 7;
-  background: linear-gradient(180deg, #7c4f2b, #5e3a1e);
-  color: #fff6e4;
-  border: 2px solid #26160b;
-  border-radius: 6px;
-  padding: 12px 16px;
-  box-shadow: 0 14px 28px rgba(16, 10, 5, 0.5);
-  display: grid;
-  gap: 6px;
-}
-
-.v7-cedar-trail-sign h2 {
-  margin: 0;
-  font: 700 16px/1.25 var(--lab-font-serif, Georgia, serif);
-  color: #ffebc2;
-}
-
-.v7-cedar-trail-sign p {
-  margin: 0;
-  font-size: 12.8px;
-  line-height: 1.5;
-}
-
-.v7-cedar-trail-sign a {
-  color: #ffe19c;
-  font-weight: 700;
-}
-
-/* Dark Slate Chalkboard Mounted on Right Rail */
-.v7-chalkboard-slate {
-  position: absolute;
-  right: 5%;
-  bottom: 14px;
-  width: min(560px, calc(100vw - 28px));
-  z-index: 7;
-  background: #232c29;
-  color: #f3f7f2;
-  border: 7px solid #754b28;
-  outline: 1.5px solid #26160b;
-  border-radius: 5px;
-  padding: 10px 13px;
-  box-sizing: border-box;
-  box-shadow: 0 14px 28px rgba(12, 10, 8, 0.52);
-}
-
-.v7-chalk-head {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 8px;
-  font: 700 10.5px/1.3 var(--lab-font-mono, monospace);
-  color: #ebd39a;
-  margin-bottom: 6px;
-}
-
-.v7-chalk-head a { color: #9de8c2; }
-
-.v7-chalk-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.v7-chalk-item {
-  min-height: 44px;
-  border: 1px dashed rgba(255, 255, 255, 0.36);
-  background: rgba(255, 255, 255, 0.05);
-  color: #f7faf7;
-  padding: 6px 8px;
-  border-radius: 4px;
-  text-align: left;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 11.8px;
-}
-
-.v7-chalk-pill {
-  padding: 2px 6px;
-  border-radius: 3px;
-  font: 700 9.5px/1.2 var(--lab-font-mono, monospace);
-  background: #2b6e5c;
-  flex: none;
-}
-
-.v7-chalk-item.is-ai .v7-chalk-pill {
-  background: #8f592c;
+  right: 4px;
+  bottom: 2px;
+  color: #154652;
+  font: italic 700 8.8px/1.1 var(--lab-font-serif, Georgia, "Songti SC", serif);
+  text-decoration: underline;
+  text-underline-offset: 1.5px;
 }
 
 /* ==========================================================================
@@ -3708,12 +3562,18 @@
     border-bottom: 1px solid rgba(86, 58, 36, 0.30);
     font: 700 19.5px/1.3 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
     color: #23140b;
+    line-break: strict;
+    word-break: normal;
+    overflow-wrap: break-word;
   }
 
   .v7-note-single-prose {
     margin: 0;
     font: 400 14.5px/1.62 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
     color: #301f14;
+    line-break: strict;
+    word-break: normal;
+    overflow-wrap: break-word;
   }
 
   .v7-note-single-link-row {
@@ -3739,52 +3599,68 @@
     line-height: 1.46;
   }
 
-  /* Mobile Papers Cabinet: show moving painted drawers, BOTH brass drawer pulls, AND tilted stitched offprint! */
-  .v7-object-scene[data-station="papers"] {
-    background-position: 24% 38%;
+  /* Mobile Papers Cabinet: portrait gouache painting (station-papers-cabinet-portrait.webp) with
+     pure ink inside BOTH painted brass label frames, 5 painted folder tabs, and painted lower paper sheet! */
+  .v7-drawer-frame-hit {
+    min-width: 72px;
+    min-height: 44px;
   }
 
-  .v7-open-drawer-mouth {
-    left: 4%;
-    width: 78%;
+  .v7-drawer-card-ink {
+    font-size: 8.5px;
+    letter-spacing: 0;
   }
 
-  .v7-open-drawer-mouth.is-top-open { top: 9%; }
-  .v7-open-drawer-mouth.is-bot-open { top: 13%; }
-
-  .v7-manila-ear {
-    min-height: 27px;
-    padding: 4px 8px;
-    font-size: 10.5px;
+  .v7-painted-folder-tab {
+    padding: 0 2px;
   }
 
-  .v7-drawer-brass-plate {
-    top: 39.5% !important;
-    min-width: 0 !important;
-    min-height: 44px !important;
-    padding: 4px 6px !important;
-    font-size: 9.5px !important;
-    z-index: 9 !important;
-  }
-
-  .v7-drawer-brass-plate[data-drawer="published"] {
-    left: 4% !important;
-    width: 45% !important;
-  }
-
-  .v7-drawer-brass-plate[data-drawer="working"] {
-    left: 51% !important;
-    width: 45% !important;
+  .v7-painted-folder-ink {
+    font-size: 9.1px;
+    line-height: 1.05;
   }
 
   .v7-stitched-offprint {
-    left: 5%;
-    right: 5%;
-    width: 90%;
-    top: auto;
-    bottom: 2%;
-    max-height: 45%;
-    padding: 12px 14px 9px 17px;
+    left: 12.2%;
+    top: 57.2%;
+    width: 75.6%;
+    height: 32.5%;
+    padding: 2px 4px;
+    gap: 3px;
+  }
+
+  .v7-offprint-masthead {
+    padding-bottom: 3px;
+    font-size: 9.2px;
+  }
+
+  .v7-offprint-title {
+    font-size: 14.2px;
+    line-height: 1.22;
+    margin: 1px 0;
+  }
+
+  .v7-offprint-authors {
+    font-size: 11.2px;
+    line-height: 1.28;
+  }
+
+  .v7-offprint-prose {
+    font-size: 12.0px;
+    line-height: 1.46;
+    margin: 1px 0;
+  }
+
+  .v7-offprint-foot {
+    padding-top: 4px;
+    gap: 6px;
+  }
+
+  .v7-offprint-foot .v7-ink-link,
+  .v7-offprint-foot .v7-folio-turn-link {
+    font-size: 11.8px;
+    min-height: 26px;
+    padding: 2px 4px;
   }
 
   /* Mobile Daily Nuts Newspaper: crisp full-height painted broadsheet on oak tea table */
@@ -4123,28 +3999,35 @@
     bottom: 12px;
   }
 
-  /* Mobile Podcast: painted microphone + large open-reel recorder + studio paper label on reel box */
+  /* Mobile Podcast: painted microphone + open-reel recorder + blank cream label on upright reel box */
   .v7-podcast-card-ink {
-    left: 14.0%;
-    top: 58.6%;
-    width: 72.5%;
-    height: 26.2%;
-    transform: rotate(-1.1deg);
-    padding: 12px 14px 12px;
+    left: 34.2%;
+    top: 64.5%;
+    width: 36.0%;
+    height: 21.8%;
+    transform: none;
+    padding: 4px 5px 4px;
+    overflow: hidden;
   }
 
   .v7-podcast-card-title {
-    font-size: 21.5px;
-    padding-bottom: 7px;
+    font-size: 13.8px;
+    line-height: 1.20;
+    padding-bottom: 3px;
   }
 
   .v7-podcast-card-desc {
-    font-size: 15px;
-    line-height: 1.56;
+    font-size: 11.4px;
+    line-height: 1.36;
+    margin: 2px 0;
+  }
+
+  .v7-podcast-card-foot {
+    padding-top: 3px;
   }
 
   .v7-podcast-card-link {
-    font-size: 14.8px;
+    font-size: 11.8px;
   }
 
   /* Mobile AI Factory: pan painted 16:9 factory floor horizontally to frame the active machine! */
@@ -4163,107 +4046,46 @@
     pointer-events: none;
   }
 
-  /* Mobile Mountain Door: native sideways-scrollable painted balustrade with each tag ON its wooden object,
-     plus hand-painted gouache timber deck ledge below holding all 9 race tags in a 3x3 grid! */
-  .v7-mountain-scene.is-mobile-balustrade {
-    display: flex;
-    flex-direction: column;
-    background-image: url('/assets/lab/v7/art/deck-planks-gouache.webp');
-    background-size: cover;
-    background-position: center;
+  /* Mobile Mountain Door: unified vertical gouache painting (mountains-v7-portrait.webp) with pure ink on the 9 painted cards */
+  .v7-painted-card-hit {
+    padding: 9px 3px 2px;
   }
 
-  .v7-mountain-vista-scroll {
-    position: relative;
-    flex: 0 0 51dvh;
-    width: 100%;
-    height: 51dvh;
-    overflow-x: auto;
-    overflow-y: hidden;
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
-    border-bottom: 2.5px solid #241509;
-    box-shadow: 0 5px 14px rgba(14, 7, 2, 0.52);
-  }
-
-  .v7-mountain-vista-scroll::-webkit-scrollbar {
-    display: none;
-  }
-
-  /* Trim outer 2.6% watercolor paper margin of mountains-v7.webp so wooden deck planks meet the lower timber sill seamlessly! */
-  .v7-mountain-vista-track {
-    position: relative;
-    top: -2.6%;
-    width: calc(54dvh * 16 / 9);
-    height: 105.4%;
-    background-size: 100% 100%;
-    background-repeat: no-repeat;
-  }
-
-  .v7-gear-label-chip {
-    font-size: 10.6px;
-    padding: 3px 8px;
-  }
-
-  .v7-mountain-deck-ledge {
-    position: relative;
-    flex: 1 1 auto;
-    min-height: 0;
-    padding: 10px 10px 12px;
-    box-sizing: border-box;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .v7-mountain-deck-ledge .v7-corkboard-surface,
-  .v7-mountain-deck-ledge .v7-cedar-trail-sign,
-  .v7-mountain-deck-ledge .v7-chalkboard-slate {
-    position: relative;
-    left: auto;
-    right: auto;
-    bottom: auto;
-    transform: none;
-    width: 100%;
-    max-height: 100%;
-  }
-
-  .v7-mountain-deck-ledge .v7-corkboard-surface {
-    padding: 11px 11px 10px;
-  }
-
-  .v7-mountain-deck-ledge .v7-bib-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
-  }
-
-  .v7-mountain-deck-ledge .v7-bib-card,
-  .v7-mountain-deck-ledge .v7-bib-inner {
-    min-height: 94px;
-    height: 94px;
-  }
-
-  .v7-mountain-deck-ledge .v7-bib-face {
-    padding: 10px 6px 5px;
-  }
-
-  .v7-mountain-deck-ledge .v7-bib-top-row {
+  .v7-painted-card-meta {
     flex-direction: column;
     align-items: flex-start;
-    gap: 2px;
+    gap: 1px;
   }
 
-  .v7-mountain-deck-ledge .v7-bib-date,
-  .v7-mountain-deck-ledge .v7-bib-dist {
-    font-size: 9.1px;
-    white-space: nowrap;
+  .v7-painted-card-date {
+    font-size: 7.4px;
+    line-height: 1.05;
   }
 
-  .v7-mountain-deck-ledge .v7-bib-name {
-    font-size: 10.4px;
-    line-height: 1.20;
+  .v7-painted-card-dist {
+    font-size: 7.0px;
+    line-height: 1.05;
+    max-width: 100%;
+  }
+
+  .v7-painted-card-title {
+    font-size: 8.1px;
+    line-height: 1.13;
     -webkit-line-clamp: 3;
+  }
+
+  .v7-painted-card-disc {
+    font-size: 8.8px;
+  }
+
+  .v7-painted-card-sub {
+    font-size: 7.8px;
+  }
+
+  .v7-painted-card-link {
+    font-size: 8.2px;
+    right: 3px;
+    bottom: 2px;
   }
 
   /* Mobile Milky Way Globe */

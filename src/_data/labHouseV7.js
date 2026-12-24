@@ -391,10 +391,19 @@ export default async function buildLabHouseV7(opts = {}) {
     'dual-governance': { en: 'Discipline–Major Dual Governance', zh: '学科—专业二元治理体系改革' },
   };
 
+  const publishedEarLabels = {
+    'trust-imputation': { en: 'CFPS Trust', zh: '国际信任插补' },
+    'nlp-review': { en: 'NLP Review', zh: '社科NLP综述' },
+    'talent-policy': { en: 'Talent Policy', zh: '人才政策扩散' },
+    'education-policy': { en: 'Edu Strategy', zh: '教育政策扩散' },
+    'dual-governance': { en: 'Governance', zh: '学科二元治理' },
+  };
+
   const publishedPapers = rawPapers.published.map((p, idx) => ({
     id: p.id,
     tabCode: `${p.year}-${String(idx + 1).padStart(2, '0')}`,
     tabLabel: publishedTabLabels[p.id] || { en: p.title.en, zh: p.title['zh-CN'] },
+    earLabel: publishedEarLabels[p.id] || { en: p.title.en.slice(0, 12), zh: p.title['zh-CN'].slice(0, 6) },
     year: p.year,
     onlineYear: p.onlineYear || p.year,
     title: { en: p.title.en, zh: p.title['zh-CN'] },
@@ -465,6 +474,14 @@ export default async function buildLabHouseV7(opts = {}) {
     'ai-superpowers': { en: 'Race Between AI Superpowers', zh: '中美人工智能竞争力因素比较' },
   };
 
+  const workingEarLabels = {
+    'opinion-structures': { en: 'Opinions', zh: '意见结构比较' },
+    'friends-polarization': { en: 'Polarization', zh: '网络感知极化' },
+    'gender-norms': { en: 'Gender Norms', zh: '性别规范表征' },
+    'gender-participation': { en: 'Weibo Gender', zh: '微博性别参与' },
+    'ai-superpowers': { en: 'US–China AI', zh: '中美AI竞争力' },
+  };
+
   const workingPapers = rawPapers.working.map((p, idx) => {
     const extra = workingNotes[p.id] || { url: '/research/', repoUrl: null, note: { en: 'Working manuscript.', zh: '工作论文。' } };
     const num = String(idx + 1).padStart(2, '0');
@@ -473,6 +490,7 @@ export default async function buildLabHouseV7(opts = {}) {
       tabCode: `WP-${num}`,
       tabCodeZh: `待刊 ${num}`,
       tabLabel: workingTabLabels[p.id] || { en: p.title.en, zh: p.title['zh-CN'] },
+      earLabel: workingEarLabels[p.id] || { en: p.title.en.slice(0, 12), zh: p.title['zh-CN'].slice(0, 6) },
       title: { en: p.title.en, zh: p.title['zh-CN'] },
       authors: { en: p.authors.en.join(', '), zh: p.authors['zh-CN'].join('、') },
       url: extra.url,
@@ -920,6 +938,8 @@ export default async function buildLabHouseV7(opts = {}) {
       room: 'study',
       art: '/assets/lab/v7/art/station-papers-cabinet.webp',
       artAlt: '/assets/lab/v7/art/station-papers-lower.webp',
+      artPortrait: '/assets/lab/v7/art/station-papers-cabinet-portrait.webp',
+      artAltPortrait: '/assets/lab/v7/art/station-papers-lower-portrait.webp',
       box: { x: 0.415, y: 0.51, w: 0.082, h: 0.23 },
       plate: { x: 0.4680, y: 0.5856, angle: -3.5, material: 'paper-drawer-ink', text: { en: 'Papers', zh: '研究论文' } },
       shortTitle: { en: 'Papers', zh: '研究论文' },

@@ -5,6 +5,7 @@
 // - Classic small-scale book letterpress typography in warm iron-gall sepia ink with synchronized accessible <a> & dog-ear buttons
 
 import { escapeHtml } from '../lab-common.js';
+import { wrapTextLines } from './text-layout.js';
 
 function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
@@ -12,31 +13,6 @@ function clamp(v, lo, hi) {
 
 function lerp(a, b, t) {
   return a + (b - a) * t;
-}
-
-function wrapTextLines(ctx, text, maxWidth) {
-  if (!text) return [];
-  const paragraphs = String(text).split(/\n+/);
-  const lines = [];
-  for (const para of paragraphs) {
-    const tokens = para.match(/[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]|[^\s\u4e00-\u9fff]+|\s+/g) || [];
-    let cur = '';
-    for (const tok of tokens) {
-      if (/^\s+$/.test(tok)) {
-        if (cur && !cur.endsWith(' ')) cur += ' ';
-        continue;
-      }
-      const next = cur + tok;
-      if (cur && ctx.measureText(next).width > maxWidth) {
-        lines.push(cur.trimEnd());
-        cur = tok;
-      } else {
-        cur = next;
-      }
-    }
-    if (cur.trim()) lines.push(cur.trimEnd());
-  }
-  return lines;
 }
 
 function drawPaperTexture(g, w, h, side, { transparentBase = false, ruled = false } = {}) {

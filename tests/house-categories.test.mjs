@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { loadContent } from '../lib/content.mjs';
 import buildLabHouseV7 from '../src/_data/labHouseV7.js';
+import { wrapTextLines, paginateFullSentences } from '../src/assets/lab/v7/text-layout.js';
 
 const ROOT = path.resolve('.');
 
@@ -171,6 +172,59 @@ test('every article opening preserves author verse line breaks and never stops m
       assert.ok(Array.isArray(paras) && paras.length > 0, `${art.slug} (${lang}) must have non-empty opening`);
       for (const p of paras) {
         assert.equal(/[A-Za-z]\.\.\.$|[A-Za-z]…$/.test(p), false, `${art.slug} (${lang}) opening must never stop mid-word: ${p}`);
+      }
+    }
+  }
+});
+
+test('canvas reading-note text wrapper obeys Chinese kinsoku rules (no line starts with closing mark or ends with opening mark)', async () => {
+  const house = await buildLabHouseV7({ root: ROOT });
+  const mockCtx = {
+    measureText(str) {
+      let w = 0;
+      for (const ch of Array.from(str)) {
+        w += ch.charCodeAt(0) > 0x02ff ? 12 : 6.4;
+      }
+      return { width: w };
+    },
+  };
+
+  const forbiddenStartRe = /^[，。、；：！？）》」』】”’〉》〕〗〙〛—…·,.;:!?)\]}%‰℃°]/;
+  const forbiddenEndRe = /[（《「『【“‘〈《〔〖〘〚(\[{]$/;
+
+  const samples = [
+    '哪些工作可以并行，哪些必须等待前置结果。“生成性建模”（generative modeling），以及《涌现FM》：测试！',
+  ];
+  for (const book of house.bookshelfBooks) {
+    for (const pg of book.pages) {
+      if (pg.body?.zh) samples.push(pg.body.zh);
+      if (pg.heading?.zh) samples.push(pg.heading.zh);
+    }
+  }
+
+  for (const txt of samples) {
+    for (let maxW = 120; maxW <= 340; maxW += 7) {
+      const lines = wrapTextLines(mockCtx, txt, maxW);
+      for (const ln of lines) {
+        assert.equal(forbiddenStartRe.test(ln), false, `Line started with forbidden punctuation at width=${maxW}: "${ln}"`);
+        assert.equal(forbiddenEndRe.test(ln), false, `Line ended with opening punctuation at width=${maxW}: "${ln}"`);
+      }
+    }
+  }
+});
+
+test('every research paper abstract leaf ends strictly at a full sentence without mid-word truncation', async () => {
+  const house = await buildLabHouseV7({ root: ROOT });
+  for (const paper of [...house.publishedPapers, ...house.workingPapers]) {
+    for (const lang of ['en', 'zh']) {
+      const full = (paper.abstract || paper.note)[lang];
+      for (const budget of [200, 310, 390, 520]) {
+        const leaves = paginateFullSentences(full, budget);
+        assert.ok(leaves.length >= 1);
+        for (const leaf of leaves) {
+          assert.equal(/…$|\.\.\.$/.test(leaf), false, `${paper.id} (${lang}) leaf must not end with ellipsis truncation: "${leaf}"`);
+          assert.equal(/[。！？.!?]["'”’）)\]]?$/.test(leaf.trim()), true, `${paper.id} (${lang}) leaf must end at a full sentence: "${leaf}"`);
+        }
       }
     }
   }

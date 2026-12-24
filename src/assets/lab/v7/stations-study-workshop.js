@@ -9,6 +9,7 @@
 
 import { escapeHtml } from '../lab-common.js';
 import { mountCanvasBookSpread } from './book-curl-canvas.js';
+import { paginateFullSentences } from './text-layout.js';
 
 export function mountStudyOrWorkshopStation(mountEl, { station, data, getLang, sfx, signal, reducedMotion, onExit }) {
   if (station.id === 'study-bookshelf') {
@@ -249,86 +250,116 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
 
 // ---------------------------------------------------------------------------
 // 2. STUDY · OAK FILING CABINET -> RESEARCH PAPERS (Published / Working)
+//    - Drawer labels sit directly inside the painted brass card frames: 已发表 / 工作论文 (Published / Working)
+//    - Folder words sit directly on the 5 painted raised manila folder tabs inside the open drawer
+//    - Paper abstract paginates strictly on complete sentence boundaries onto the painted offprint sheet
 // ---------------------------------------------------------------------------
+const PAPERS_COORDS = {
+  desktop: {
+    published: {
+      pubFrame: 'left:25.0%;top:53.7%;',
+      workFrame: 'left:25.0%;top:77.6%;',
+      tabs: [
+        'left:8.2%;top:40.5%;width:11.2%;height:3.5%;',
+        'left:9.4%;top:36.9%;width:10.6%;height:3.2%;',
+        'left:19.8%;top:33.5%;width:10.4%;height:3.2%;',
+        'left:29.8%;top:31.2%;width:9.8%;height:3.0%;',
+        'left:29.5%;top:28.3%;width:9.0%;height:2.8%;',
+      ],
+    },
+    working: {
+      pubFrame: 'left:25.1%;top:34.4%;',
+      workFrame: 'left:25.0%;top:78.1%;',
+      tabs: [
+        'left:8.2%;top:64.9%;width:11.2%;height:3.5%;',
+        'left:9.4%;top:61.3%;width:10.6%;height:3.2%;',
+        'left:19.8%;top:57.9%;width:10.4%;height:3.2%;',
+        'left:29.8%;top:55.5%;width:9.8%;height:3.0%;',
+        'left:29.5%;top:52.6%;width:9.0%;height:2.8%;',
+      ],
+    },
+  },
+  portrait: {
+    published: {
+      pubFrame: 'left:49.9%;top:30.3%;',
+      workFrame: 'left:49.9%;top:44.1%;',
+      tabs: [
+        'left:16.2%;top:22.9%;width:22.6%;height:2.2%;',
+        'left:18.0%;top:21.0%;width:21.0%;height:1.9%;',
+        'left:19.6%;top:19.3%;width:19.8%;height:1.8%;',
+        'left:21.0%;top:17.7%;width:19.0%;height:1.7%;',
+        'left:22.6%;top:16.2%;width:18.0%;height:1.7%;',
+      ],
+    },
+    working: {
+      pubFrame: 'left:49.9%;top:19.4%;',
+      workFrame: 'left:49.9%;top:45.3%;',
+      tabs: [
+        'left:16.2%;top:38.0%;width:22.6%;height:2.2%;',
+        'left:18.2%;top:36.1%;width:20.8%;height:1.9%;',
+        'left:39.8%;top:34.2%;width:19.2%;height:1.9%;',
+        'left:58.6%;top:32.4%;width:19.0%;height:1.8%;',
+        'left:57.6%;top:30.8%;width:18.2%;height:1.7%;',
+      ],
+    },
+  },
+};
+
 function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onExit }) {
   let drawer = 'published';
   let folderIdx = 0;
   let leafIdx = 0;
-  const lowerArtUrl = station.artAlt || '/assets/lab/v7/art/station-papers-lower.webp';
-
-  mountEl.innerHTML = `
-    <div class="v7-object-scene" data-station="papers" data-drawer-open="published" style="background-image:url('${escapeHtml(station.art)}')">
-      <div class="v7-papers-lower-layer" style="background-image:url('${escapeHtml(lowerArtUrl)}')" aria-hidden="true"></div>
-      <div id="v7-papers-back-slot"></div>
-      <div class="v7-open-drawer-mouth is-top-open" id="v7-papers-mouth" role="group"></div>
-      <button type="button" class="v7-drawer-brass-plate is-active" id="v7-drawer-pub-btn" data-drawer="published" aria-pressed="true"></button>
-      <button type="button" class="v7-drawer-brass-plate" id="v7-drawer-work-btn" data-drawer="working" aria-pressed="false"></button>
-      <article class="v7-stitched-offprint" id="v7-papers-offprint"></article>
-    </div>
-  `;
-
-  const sceneEl = mountEl.querySelector('.v7-object-scene');
-  const backSlot = mountEl.querySelector('#v7-papers-back-slot');
-  const mouthEl = mountEl.querySelector('#v7-papers-mouth');
-  const pubBtn = mountEl.querySelector('#v7-drawer-pub-btn');
-  const workBtn = mountEl.querySelector('#v7-drawer-work-btn');
-  const offprintEl = mountEl.querySelector('#v7-papers-offprint');
 
   function render() {
     const isZh = getLang() === 'zh';
+    const isPortrait = window.innerWidth <= 820;
     const topOpen = drawer === 'published';
     const list = topOpen ? data.publishedPapers : data.workingPapers;
+    if (folderIdx >= list.length) folderIdx = 0;
     const item = list[folderIdx] || list[0];
     const fullText = topOpen ? item.abstract[isZh ? 'zh' : 'en'] : item.note[isZh ? 'zh' : 'en'];
-    const hasSecondLeaf = fullText.length > 350;
-    const displayProse = !hasSecondLeaf
-      ? fullText
-      : (leafIdx === 0 ? `${fullText.slice(0, 350)}…` : fullText.slice(310));
 
-    sceneEl.dataset.drawerOpen = drawer;
+    const titleStr = item.title[isZh ? 'zh' : 'en'] || '';
+    const authorsStr = item.authors[isZh ? 'zh' : 'en'] || '';
+    const mastStr = topOpen ? `${item.journal[isZh ? 'zh' : 'en']} · ${item.year} · ${item.volume}` : '';
+    const headerPenalty = isPortrait
+      ? Math.max(0, titleStr.length - (isZh ? 20 : 54)) * 2.1
+        + Math.max(0, authorsStr.length - 38) * 0.9
+        + Math.max(0, mastStr.length - 48) * 1.2
+      : 0;
+    const firstBudget = isPortrait
+      ? Math.max(isZh ? 95 : 145, Math.round((isZh ? 218 : 308) - headerPenalty))
+      : (isZh ? 390 : 620);
+    const nextBudget = isPortrait
+      ? (isZh ? 235 : 370)
+      : (isZh ? 460 : 640);
+    const leaves = paginateFullSentences(fullText, firstBudget, nextBudget);
+    if (leafIdx >= leaves.length) leafIdx = 0;
+    const displayProse = leaves[leafIdx] || leaves[0];
 
-    backSlot.innerHTML = renderPaperCornerBack(station, isZh);
-    backSlot.querySelector('#v7-station-back').addEventListener('click', () => {
-      sfx.playDrawerSlide(false);
-      onExit();
-    }, { signal });
+    const upperArtUrl = (isPortrait && station.artPortrait) ? station.artPortrait : station.art;
+    const lowerArtUrl = (isPortrait && station.artAltPortrait)
+      ? station.artAltPortrait
+      : (station.artAlt || '/assets/lab/v7/art/station-papers-lower.webp');
+    const coords = (isPortrait ? PAPERS_COORDS.portrait : PAPERS_COORDS.desktop)[drawer];
 
-    mouthEl.className = `v7-open-drawer-mouth ${topOpen ? 'is-top-open' : 'is-bot-open'}`;
-    mouthEl.setAttribute('aria-label', isZh ? '抽屉内牛皮纸抽印本文件夹' : 'Manila folders inside open oak drawer');
-    mouthEl.innerHTML = list.map((p, idx) => {
-      const label = (p.tabLabel || p.title)[isZh ? 'zh' : 'en'];
+    const tabsHtml = list.slice(0, 5).map((p, idx) => {
+      const fullLabel = (p.tabLabel || p.title)[isZh ? 'zh' : 'en'];
+      const earWord = (p.earLabel || p.tabLabel || p.title)[isZh ? 'zh' : 'en'];
       const code = (isZh && p.tabCodeZh) ? p.tabCodeZh : p.tabCode;
+      const tabStyle = coords.tabs[idx] || coords.tabs[0];
       return `
-        <button type="button" class="v7-manila-ear${idx === folderIdx ? ' is-pulled' : ''}"
+        <button type="button" class="v7-painted-folder-tab${idx === folderIdx ? ' is-pulled' : ''}"
+          style="${tabStyle}"
           data-folder="${idx}" aria-pressed="${idx === folderIdx ? 'true' : 'false'}"
-          aria-label="${escapeHtml(`${code} · ${label} — ${p.title[isZh ? 'zh' : 'en']}`)}">
-          ${escapeHtml(`${code} · ${label}`)}
+          aria-label="${escapeHtml(`${code} · ${fullLabel} — ${p.title[isZh ? 'zh' : 'en']}`)}">
+          <span class="v7-painted-folder-ink">${escapeHtml(earWord)}</span>
         </button>
       `;
     }).join('');
 
-    mouthEl.querySelectorAll('[data-folder]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        folderIdx = Number(btn.dataset.folder);
-        leafIdx = 0;
-        sfx.playPageTurn();
-        render();
-      }, { signal });
-    });
-
-    pubBtn.classList.toggle('is-active', topOpen);
-    pubBtn.setAttribute('aria-pressed', topOpen ? 'true' : 'false');
-    pubBtn.setAttribute('style', topOpen ? 'left:10.5%;top:53%;' : 'left:20.5%;top:41%;');
-    pubBtn.textContent = isZh ? `上层抽屉 · 已发表 (${data.publishedPapers.length})` : `UPPER DRAWER · PUBLISHED (${data.publishedPapers.length})`;
-
-    workBtn.classList.toggle('is-active', !topOpen);
-    workBtn.setAttribute('aria-pressed', !topOpen ? 'true' : 'false');
-    workBtn.setAttribute('style', topOpen ? 'left:20.5%;top:83%;' : 'left:10.5%;top:84%;');
-    workBtn.textContent = isZh ? `下层抽屉 · 工作论文 (${data.workingPapers.length})` : `LOWER DRAWER · WORKING (${data.workingPapers.length})`;
-
     const itemCode = (isZh && item.tabCodeZh) ? item.tabCodeZh : item.tabCode;
-    offprintEl.setAttribute('aria-label', item.title[isZh ? 'zh' : 'en']);
-    offprintEl.innerHTML = `
+    const offprintInnerHtml = `
       <header class="v7-offprint-masthead">
         <span>${topOpen
           ? escapeHtml(`${item.journal[isZh ? 'zh' : 'en']} · ${item.year} · ${item.volume}`)
@@ -336,8 +367,10 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
         <span>${escapeHtml(itemCode)}</span>
       </header>
 
-      <h2 class="v7-offprint-title">${escapeHtml(item.title[isZh ? 'zh' : 'en'])}</h2>
-      <p class="v7-offprint-authors">${escapeHtml(item.authors[isZh ? 'zh' : 'en'])}</p>
+      ${leafIdx === 0 ? `
+        <h2 class="v7-offprint-title">${escapeHtml(item.title[isZh ? 'zh' : 'en'])}</h2>
+        <p class="v7-offprint-authors">${escapeHtml(item.authors[isZh ? 'zh' : 'en'])}</p>
+      ` : ''}
       <p class="v7-offprint-prose">${escapeHtml(displayProse)}</p>
 
       <footer class="v7-offprint-foot">
@@ -348,37 +381,98 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
           ${item.externalUrl ? `<a class="v7-ink-link" href="${escapeHtml(item.externalUrl)}" target="_blank" rel="noopener">${isZh ? '期刊原文' : 'DOI / Journal'}</a>` : ''}
           ${item.repoUrl ? `<a class="v7-ink-link" href="${escapeHtml(item.repoUrl)}" target="_blank" rel="noopener">GitHub</a>` : ''}
         </div>
-        ${hasSecondLeaf ? `
-          <button type="button" class="v7-folio-turn-link" id="v7-offprint-flip">
-            ${leafIdx === 0 ? (isZh ? '翻页' : 'Turn leaf') : (isZh ? '首页' : 'First leaf')}
-          </button>
+        ${leaves.length > 1 ? `
+          <div class="v7-folio-turn-pair">
+            <span class="v7-folio-num">${leafIdx + 1} / ${leaves.length}</span>
+            <button type="button" class="v7-folio-turn-link" id="v7-offprint-flip">
+              ${leafIdx < leaves.length - 1 ? (isZh ? '翻页' : 'Turn leaf') : (isZh ? '首页' : 'First leaf')}
+            </button>
+          </div>
         ` : ''}
       </footer>
     `;
 
-    offprintEl.querySelector('#v7-offprint-flip')?.addEventListener('click', () => {
-      leafIdx = leafIdx === 0 ? 1 : 0;
+    const controlsAndOffprintHtml = `
+      <div class="v7-open-drawer-mouth" id="v7-papers-mouth" role="group"
+        aria-label="${isZh ? '抽屉内牛皮纸抽印本文件夹' : 'Manila folders inside open oak drawer'}">
+        ${tabsHtml}
+      </div>
+
+      <button type="button" class="v7-drawer-frame-hit${topOpen ? ' is-active' : ''}"
+        id="v7-drawer-pub-btn" data-drawer="published"
+        style="${coords.pubFrame}" aria-pressed="${topOpen ? 'true' : 'false'}">
+        <span class="v7-drawer-card-ink">${isZh ? '已发表' : 'Published'}</span>
+      </button>
+
+      <button type="button" class="v7-drawer-frame-hit${!topOpen ? ' is-active' : ''}"
+        id="v7-drawer-work-btn" data-drawer="working"
+        style="${coords.workFrame}" aria-pressed="${!topOpen ? 'true' : 'false'}">
+        <span class="v7-drawer-card-ink">${isZh ? '工作论文' : 'Working'}</span>
+      </button>
+
+      <article class="v7-stitched-offprint" id="v7-papers-offprint"
+        aria-label="${escapeHtml(item.title[isZh ? 'zh' : 'en'])}">
+        ${offprintInnerHtml}
+      </article>
+    `;
+
+    mountEl.innerHTML = isPortrait
+      ? `
+        <div class="v7-object-scene v7-papers-scene is-portrait-art" data-station="papers" data-drawer-open="${drawer}"
+          style="background-image:url('${escapeHtml(upperArtUrl)}')">
+          <div class="v7-papers-lower-layer" style="background-image:url('${escapeHtml(lowerArtUrl)}')" aria-hidden="true"></div>
+          ${renderPaperCornerBack(station, isZh)}
+          ${controlsAndOffprintHtml}
+        </div>
+      `
+      : `
+        <div class="v7-object-scene v7-papers-scene" data-station="papers" data-drawer-open="${drawer}">
+          ${renderPaperCornerBack(station, isZh)}
+          <div class="v7-art-lock-frame v7-papers-art-frame" style="background-image:url('${escapeHtml(upperArtUrl)}')">
+            <div class="v7-papers-lower-layer" style="background-image:url('${escapeHtml(lowerArtUrl)}')" aria-hidden="true"></div>
+            ${controlsAndOffprintHtml}
+          </div>
+        </div>
+      `;
+
+    mountEl.querySelector('#v7-station-back').addEventListener('click', () => {
+      sfx.playDrawerSlide(false);
+      onExit();
+    }, { signal });
+
+    wireBackdropDismiss(mountEl, () => {
+      sfx.playDrawerSlide(false);
+      onExit();
+    }, signal);
+
+    mountEl.querySelectorAll('[data-folder]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        folderIdx = Number(btn.dataset.folder);
+        leafIdx = 0;
+        sfx.playPageTurn();
+        render();
+      }, { signal });
+    });
+
+    mountEl.querySelectorAll('[data-drawer]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.drawer !== drawer) {
+          drawer = btn.dataset.drawer;
+          folderIdx = 0;
+          leafIdx = 0;
+          sfx.playDrawerSlide(true);
+          render();
+        }
+      }, { signal });
+    });
+
+    mountEl.querySelector('#v7-offprint-flip')?.addEventListener('click', () => {
+      leafIdx = (leafIdx + 1) % leaves.length;
       sfx.playPageTurn();
       render();
     }, { signal });
   }
 
-  [pubBtn, workBtn].forEach((btn) => {
-    btn.addEventListener('click', () => {
-      if (btn.dataset.drawer !== drawer) {
-        drawer = btn.dataset.drawer;
-        folderIdx = 0;
-        leafIdx = 0;
-        sfx.playDrawerSlide(true);
-        render();
-      }
-    }, { signal });
-  });
-
-  wireBackdropDismiss(mountEl, () => {
-    sfx.playDrawerSlide(false);
-    onExit();
-  }, signal);
   mountEl.addEventListener('v7:lang', render, { signal });
   sfx.playDrawerSlide(true);
   render();

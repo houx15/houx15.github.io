@@ -147,6 +147,7 @@ test('launched category-ordered House homepage at / and /zh/ includes SEO, acces
     path.join(siteDir, 'assets/lab/v7/mountain-portal.js'),
     path.join(siteDir, 'assets/lab/v7/stations-study-workshop.js'),
     path.join(siteDir, 'assets/lab/v7/stations-studio-factory.js'),
+    path.join(siteDir, 'assets/lab/v7/text-layout.js'),
   ];
   for (const vp of v7Files) {
     const txt = await fs.readFile(vp, 'utf8');
