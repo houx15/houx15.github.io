@@ -1,27 +1,28 @@
-# Picture Works Workflow
+# 图片作品上传与管理
 
-Picture works live in the Studio room of the homepage (`/#works` and `/zh/#works`): series in the wooden portfolio box, and the active work on the easel in its original proportions. Originals stay in a private Cloudflare R2 bucket, metadata-free public WebP sizes live in a public R2 bucket served by a read-only Cloudflare Worker (`workers/pictures/`), and `src/_data/pictureWorks.json` holds the public manifest.
+图片作品展示在主页画室（`/#works` 与 `/zh/#works`）：木质作品匣按系列收纳，画架按原作比例展示单幅作品。原图保存在 Cloudflare R2 私有存储桶，剥离全部元数据后的多尺寸 WebP 保存在公开存储桶，由只读 Worker（`workers/pictures/`）提供访问，站点只提交公开清单 `src/_data/pictureWorks.json`，不保存任何密钥、账号 ID 或本机路径。
 
-## 1. Local Folder Layout
+## 文件夹结构
 
-Prepare one folder on the Mac with one subfolder per series:
+在 Mac 上准备一个总文件夹，每个系列一个子文件夹：
 
 ```text
 MyPictures/
   水彩与速写/
-    series.txt          # optional
+    series.txt          # 可选，写顺序、年份、说明、英文名及必填的 alt
     石桥秋色.jpg
     林间小径.heic
     study-05.png
   旅途胶片/
+    series.txt
     海港暮色.tiff
 ```
 
-- Subfolder name = series name.
-- File name (without extension) = work title (`jpg`, `png`, `heic`, `webp`, `tiff`).
-- Nothing is invented: year and note appear only when supplied in the optional `series.txt` (or `series.json`) sidecar inside that series folder.
+- 子文件夹名即系列名；图片文件名（去掉后缀）即默认作品标题，支持 `jpg`、`png`、`heic`、`webp`、`tiff`。
+- 未提供的年份或说明绝不编造。正式上传前，每幅作品需在 `series.txt` 中提供 `alt` 无障碍画面描述。
+- 命令会在总文件夹内维护一个隐藏文件 `.pictures-memory.json`，记录每幅作品固定的 ID 与已上传的对象，请勿删除。
 
-Example optional `series.txt`:
+`series.txt` 示例：
 
 ```text
 en: Watercolors & Sketches
@@ -41,34 +42,35 @@ alt: 秋风中湖畔芦苇的竖幅淡彩速写。
 alt_en: Vertical ink wash of lakeside reeds in an autumn breeze.
 ```
 
-## 2. Local Preview (Nothing Leaves the Mac)
+## 一次性准备（两步）
 
-```bash
-bun run pictures preview /path/to/MyPictures
-```
+1. **开启 R2 并创建两个存储桶**：在 Cloudflare 账号中开启 R2 后，在 Mac 终端登录一次并创建私有原图桶与公开展示桶：
+   ```bash
+   wrangler login
+   wrangler r2 bucket create houx15-pictures-originals
+   wrangler r2 bucket create houx15-pictures-public
+   ```
+2. **部署只读访问 Worker**：进入 `workers/pictures` 部署一次，记下输出的 `https://...workers.dev` 地址：
+   ```bash
+   cd workers/pictures && wrangler deploy
+   ```
 
-- Applies EXIF orientation, color-manages wide-gamut (`Display P3`, `Adobe RGB`) images to `sRGB`, generates public WebP sizes up to `640`, `1600`, and `2560` on the long side without enlarging smaller works, and strips all EXIF, GPS/location, XMP, and ICC metadata.
-- Names public objects by content hash (`w/<sha256-24>-<size>.webp`) inside `.cache/picture-works/` (gitignored) and opens a local preview server at `http://127.0.0.1:8082/zh/#works`.
+## 日常三个命令
 
-## 3. One-Time Cloudflare R2 & Read-Only Worker Setup
+1. **本机预览（没有任何数据离开本机）**
+   ```bash
+   bun run pictures preview /path/to/MyPictures
+   ```
+   自动应用旋转方向、将广色域（如 Display P3）转为 sRGB、彻底清除定位（GPS）与相机元数据，生成长边不超过 `640`、`1600`、`2560` 的 WebP（小图不放大），重新构建当前页面并打开本机画室预览 `http://127.0.0.1:8082/zh/#works`。
 
-After turning on R2 in the Cloudflare account and signing in once on the Mac:
+2. **上传并更新站点清单（仅发送刚预览过的内容）**
+   ```bash
+   bun run pictures publish /path/to/MyPictures --public-url https://houx15-pictures.<subdomain>.workers.dev
+   ```
+   若文件夹与上次 `preview` 有任何差异，或有作品缺少 `alt`，命令会列出原因并停止。通过检查后，仅上传新增或修改的文件（每传完一个即时写入 `.pictures-memory.json`，中断后重跑可续传），并更新 `src/_data/pictureWorks.json`，随后按常规 PR 合并上线。将图片移出文件夹后默认保留在清单中并提示；确认撤下时需先移出文件、预览后显式指定 `--remove <系列ID/作品ID>`。
 
-```bash
-wrangler login
-wrangler r2 bucket create houx15-pictures-originals
-wrangler r2 bucket create houx15-pictures-public
-cd workers/pictures && wrangler deploy
-```
-
-No API keys, account IDs, or private paths are stored in the repository.
-
-## 4. Incremental Publish After Approval
-
-```bash
-bun run pictures publish /path/to/MyPictures --public-url https://houx15-pictures.<subdomain>.workers.dev
-```
-
-- Uploads originals (`originals/<sha256-32>.<ext>`) to `houx15-pictures-originals` and stripped public WebP sizes (`w/<sha256-24>-<size>.webp`) to `houx15-pictures-public` with `Cache-Control: public, max-age=31536000, immutable`.
-- Re-running uploads only new or changed files. Works removed from the local folder are reported and kept until explicitly removed by name (`--remove <series/work>`).
-- Updates `src/_data/pictureWorks.json` so the list enters the site through a normal pull request.
+3. **清理云端不再使用的旧文件（待新页面上线后执行）**
+   ```bash
+   bun run pictures clean /path/to/MyPictures
+   ```
+   待撤下或替换图片后的新页面合并上线后运行：列出已无人使用的旧原图与公开尺寸，输入 `yes` 确认后逐个从 R2 删除并更新记录。注意：此前已经浏览过旧图的浏览器，可能仍会在本地缓存中保留一段时间（最长一年）。

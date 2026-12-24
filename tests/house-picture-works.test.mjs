@@ -3,11 +3,10 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { chromium } from 'playwright';
 import buildLabHouseV7 from '../src/_data/labHouseV7.js';
 import { validatePictureWorksData } from '../lib/validate-house-data.mjs';
-import { ensureBuiltSiteDir } from '../lib/picture-pipeline.mjs';
+import { acquireSharedTestSite } from './helpers/site-build.mjs';
 
 const ROOT = path.resolve('.');
 
@@ -17,12 +16,12 @@ const TINY_WEBP = Buffer.from(
   'base64'
 );
 
-let builtSitePromise = null;
+let builtSiteLeasePromise = null;
 function ensureBuiltSite() {
-  if (!builtSitePromise) {
-    builtSitePromise = ensureBuiltSiteDir(ROOT);
+  if (!builtSiteLeasePromise) {
+    builtSiteLeasePromise = acquireSharedTestSite(ROOT);
   }
-  return builtSitePromise;
+  return builtSiteLeasePromise.then((l) => l.siteDir);
 }
 
 let sharedBrowserPromise = null;
@@ -36,6 +35,10 @@ after(async () => {
   if (sharedBrowserPromise) {
     const b = await sharedBrowserPromise;
     await b.close().catch(() => {});
+  }
+  if (builtSiteLeasePromise) {
+    const l = await builtSiteLeasePromise.catch(() => null);
+    await l?.release();
   }
 });
 

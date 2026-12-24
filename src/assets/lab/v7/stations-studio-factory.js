@@ -244,6 +244,7 @@ function mountStudioPortfolio(mountEl, { station, data, getLang, sfx, signal, in
   function stepBackOneLevel() {
     const per = getGridPerPage(getStudioLayoutMode());
     if (curSeriesId && curWorkId) {
+      const prevWorkId = curWorkId;
       const ser = seriesById.get(curSeriesId);
       if (ser) {
         const wIdx = ser.works.findIndex((w) => w.id === curWorkId);
@@ -252,7 +253,7 @@ function mountStudioPortfolio(mountEl, { station, data, getLang, sfx, signal, in
       curWorkId = null;
       sfx?.playPaperRustle?.();
       emitRoute(true);
-      render();
+      render({ focusSelector: `[data-work-id="${CSS.escape(prevWorkId)}"], #v7-station-back` });
       return true;
     }
     if (curSeriesId) {
@@ -772,7 +773,14 @@ function mountStudioPortfolio(mountEl, { station, data, getLang, sfx, signal, in
       const btn = mountEl.querySelector(`[data-series-id="${CSS.escape(focusSeriesId)}"]`);
       btn?.focus({ preventScroll: true });
     } else if (focusSelector) {
-      mountEl.querySelector(focusSelector)?.focus({ preventScroll: true });
+      for (const raw of String(focusSelector).split(',')) {
+        const sel = raw.trim();
+        const el = sel ? mountEl.querySelector(sel) : null;
+        if (el) {
+          el.focus({ preventScroll: true });
+          break;
+        }
+      }
     }
   }
 
@@ -787,13 +795,13 @@ function mountStudioPortfolio(mountEl, { station, data, getLang, sfx, signal, in
       curWorkId = ser.works[idx - 1].id;
       sfx?.playPaperRustle?.();
       emitRoute(true);
-      render();
+      render({ focusSelector: '#v7-easel-prev, #v7-easel-next, #v7-station-back' });
     } else if (e.key === 'ArrowRight' && idx >= 0 && idx < ser.works.length - 1) {
       e.preventDefault();
       curWorkId = ser.works[idx + 1].id;
       sfx?.playPaperRustle?.();
       emitRoute(true);
-      render();
+      render({ focusSelector: '#v7-easel-next, #v7-easel-prev, #v7-station-back' });
     }
   }, { signal });
 
