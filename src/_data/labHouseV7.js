@@ -46,14 +46,27 @@ function clipProseAtBoundary(text, budget) {
   return clean;
 }
 
-function extractParagraphsFromHtml(html, maxParas = 3, maxChars = 560) {
+function extractParagraphsFromHtml(html, maxParas = 3, maxChars = 560, fallbackSummary = '') {
   const $ = load(html || '');
+  const figureFallbacks = [];
+  $('figcaption').each((_, el) => {
+    const cap = $(el).text().replace(/\s+/g, ' ').trim();
+    if (cap) figureFallbacks.push(cap);
+  });
+  $('img[alt]').each((_, el) => {
+    const alt = ($(el).attr('alt') || '').replace(/\s+/g, ' ').trim();
+    if (alt) figureFallbacks.push(alt);
+  });
+
   $('figure, style, script, pre, table, .katex-display, [data-chart], sup.footnote-ref, section.footnotes').remove();
   $('br').replaceWith('\n');
 
   const paras = [];
   let total = 0;
-  for (const el of $('p').toArray()) {
+  const candidateNodes = $('p').toArray();
+  const blockNodes = candidateNodes.length > 0 ? candidateNodes : $('blockquote, li, h2, h3').toArray();
+
+  for (const el of blockNodes) {
     const raw = $(el).text();
     const lines = raw
       .split('\n')
@@ -73,7 +86,6 @@ function extractParagraphsFromHtml(html, maxParas = 3, maxChars = 560) {
     if (paras.length > 0 && remaining < 120) break;
 
     const clipped = clipProseAtBoundary(txt, Math.max(120, remaining));
-    // Only append if clipped fits cleanly or this is the very first block
     if (paras.length === 0 || total + clipped.length <= maxChars + 45) {
       paras.push(clipped);
       total += clipped.length;
@@ -82,7 +94,18 @@ function extractParagraphsFromHtml(html, maxParas = 3, maxChars = 560) {
   }
 
   if (paras.length === 0) {
-    const fallback = $.text().replace(/[ \t\r\u00a0]+/g, ' ').trim();
+    const extraBlocks = $('blockquote, li, h2, h3')
+      .toArray()
+      .map((el) => $(el).text().replace(/[ \t\r\u00a0]+/g, ' ').trim())
+      .filter(Boolean)
+      .join(' ');
+    const fallback = (
+      $.text().replace(/[ \t\r\u00a0]+/g, ' ').trim()
+      || extraBlocks
+      || String(fallbackSummary || '').trim()
+      || figureFallbacks[0]
+      || ''
+    );
     if (fallback) paras.push(clipProseAtBoundary(fallback, maxChars));
   }
   return paras;
@@ -144,13 +167,10 @@ function buildNoteBookData(entry) {
 
   if (spreadPages.length % 2 === 1) {
     spreadPages.push({
-      kicker: { en: 'COMPLETE NOTE', zh: '完整笔记原文' },
-      heading: { en: `${entry.readingTime} min read`, zh: `全文约 ${entry.readingTime} 分钟阅读` },
-      body: {
-        en: entry.summary || introText,
-        zh: entry.zh?.summary || entry.summary || introText,
-      },
-      url: entry.url,
+      kicker: null,
+      heading: null,
+      body: { en: '', zh: '' },
+      url: null,
     });
   }
 
@@ -177,32 +197,38 @@ function classifyProjectGroup(entry) {
 
 export default async function buildLabHouseV7(opts = {}) {
   const root = opts.root || process.cwd();
-  const [sportsRaw, placesRaw, papersRaw, siteRaw, publishedEntries] = await Promise.all([
+  const includeDrafts = opts.drafts ?? (process.env.SITE_DRAFTS === '1');
+  const [sportsRaw, placesRaw, papersRaw, portfolioRaw, siteRaw, publishedEntries] = await Promise.all([
     fs.readFile(path.join(root, 'src/_data/sports.json'), 'utf8'),
     fs.readFile(path.join(root, 'src/_data/places.json'), 'utf8').catch(() => '[]'),
     fs.readFile(path.join(root, 'src/_data/papers.json'), 'utf8'),
+    fs.readFile(path.join(root, 'src/_data/portfolio.json'), 'utf8'),
     fs.readFile(path.join(root, 'src/_data/site.json'), 'utf8'),
-    loadContent(root, { drafts: false }),
+    loadContent(root, { drafts: includeDrafts }),
   ]);
 
   const rawSports = JSON.parse(sportsRaw);
   const rawPlaces = JSON.parse(placesRaw);
   const rawPapers = JSON.parse(papersRaw);
+  const rawPortfolio = JSON.parse(portfolioRaw);
   const site = JSON.parse(siteRaw);
   const uiEn = locales[0];
   const uiZh = locales[1];
 
   // -------------------------------------------------------------------------
-  // CATEGORY 1: ARTICLES (all published entries in content/blog & content/reports)
+  // CATEGORY 1: ARTICLES (all published entries in content/blog & content/reports,
+  //             plus the Personal writing archive as the final line of the list)
   //             -> The Writing Desk: one neat stack of cotton paper
   // -------------------------------------------------------------------------
-  const articleItems = publishedEntries
+  const articleEntries = publishedEntries
     .filter((e) => e.type === 'blog' || e.type === 'reports')
     .sort((a, b) => b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug))
     .map((e) => {
       const enBudget = (e.lang && e.lang.startsWith('zh')) ? 450 : 545;
-      const openingEn = extractParagraphsFromHtml(e.html, 3, enBudget);
-      const openingZh = e.zh ? extractParagraphsFromHtml(e.zh.html, 3, 450) : openingEn;
+      const openingEn = extractParagraphsFromHtml(e.html, 3, enBudget, e.summary || e.title);
+      const openingZh = e.zh
+        ? extractParagraphsFromHtml(e.zh.html, 3, 450, e.zh.summary || e.summary || e.zh.title)
+        : openingEn;
       return {
         id: `${e.type}-${e.slug}`,
         slug: e.slug,
@@ -232,8 +258,30 @@ export default async function buildLabHouseV7(opts = {}) {
       };
     });
 
+  const personalWritingRow = {
+    id: 'archive-personal-writing',
+    slug: 'personal-writing',
+    type: 'collection',
+    date: '',
+    year: '',
+    monthDay: '',
+    lang: 'en',
+    category: 'personal',
+    title: {
+      en: 'Personal writing',
+      zh: '个人随笔',
+    },
+    summary: { en: '', zh: '' },
+    opening: { en: [], zh: [] },
+    url: { en: '/writing/personal/', zh: '/zh/writing/personal/' },
+    directUrl: { en: '/writing/personal/', zh: '/zh/writing/personal/' },
+    readingTime: 0,
+  };
+
+  const articleItems = [...articleEntries, personalWritingRow];
+
   const articleYearMap = new Map();
-  for (const art of articleItems) {
+  for (const art of articleEntries) {
     if (!articleYearMap.has(art.year)) articleYearMap.set(art.year, []);
     articleYearMap.get(art.year).push(art);
   }
@@ -242,9 +290,8 @@ export default async function buildLabHouseV7(opts = {}) {
     .map(([year, items]) => ({ year, items }));
 
   // -------------------------------------------------------------------------
-  // CATEGORY 2: NEWS -> The Newspaper on the Tea Table (Daily Nuts)
+  // CATEGORY 2: NEWS -> The Newspaper on the Tea Table (direct link to Daily Nuts /today)
   // -------------------------------------------------------------------------
-  // Loaded via build-time loadDailyNuts() with sanitized last-good snapshot fallback.
 
   // -------------------------------------------------------------------------
   // CATEGORY 3: ABOUT ME -> Personal Album on the Sunlit Oak Window Bench
@@ -260,6 +307,13 @@ export default async function buildLabHouseV7(opts = {}) {
       detail: { en: m.en.description, zh: m['zh-CN'].description },
     }));
 
+  const pressLinks = milestones.flatMap((m) =>
+    (Array.isArray(m.links) ? m.links : []).map((lk) => ({
+      label: { en: lk.en, zh: lk['zh-CN'] || lk.en },
+      url: lk.url,
+      external: true,
+    }))
+  );
   const startupMilestone = milestones.find((m) => m.id === 'startup');
   const communityMilestones = milestones
     .filter((m) => m.group === 'community')
@@ -318,8 +372,8 @@ export default async function buildLabHouseV7(opts = {}) {
             period: { en: startupMilestone.en.period, zh: startupMilestone['zh-CN'].period },
             title: { en: startupMilestone.en.title, zh: startupMilestone['zh-CN'].title },
             detail: {
-              en: 'Built AI education products for schools and providers, leading a 20+ person product, design, engineering, and testing team and establishing the education research team.',
-              zh: '面向学校与教育机构开发 AI 教育产品，带领 20 余人产研测团队负责多条产品线，并组建教育研究部门推动学习数据分析与产品实践结合。',
+              en: startupMilestone.en.description,
+              zh: startupMilestone['zh-CN'].description,
             },
           }] : []),
           {
@@ -340,12 +394,18 @@ export default async function buildLabHouseV7(opts = {}) {
         entries: communityMilestones,
         links: [],
       },
+      ...(pressLinks.length > 0 ? [{
+        id: 'album-p6-press',
+        heading: { en: 'Interviews & Public Talks', zh: '访谈与公开分享' },
+        entries: [],
+        links: pressLinks,
+      }] : []),
       {
-        id: 'album-p6-contact',
+        id: 'album-p7-contact',
         heading: { en: 'Correspondence & Profiles', zh: '通信与学术主页' },
         paragraphs: {
-          en: [`Email: ${site.email}`, 'Outside research and engineering: cycling, running, mountain trail running, and CrossFit.'],
-          zh: [`电子邮箱：${site.email}`, '学术与开发之外的日常爱好：公路与山野骑行、跑步、越野跑与 CrossFit。'],
+          en: [`Email: ${site.email}`],
+          zh: [`电子邮箱：${site.email}`],
         },
         entries: [],
         links: [
@@ -393,47 +453,13 @@ export default async function buildLabHouseV7(opts = {}) {
       ? (p.id === 'nlp-review' ? '/research/#nlp-review' : p.id === 'trust-imputation' ? '/research/#trust-imputation' : `https://doi.org/${p.doi}`)
       : `/research/#${p.id}`,
     externalUrl: p.abstractURL || (p.doi ? `https://doi.org/${p.doi}` : null),
+    readingListUrl: p.readingListUrl || null,
     abstract: p.abstract
       ? { en: p.abstract.en, zh: p.abstract['zh-CN'] }
       : { en: '', zh: '' },
   }));
 
-  const workingNotes = {
-    'opinion-structures': {
-      url: '/research/#opinion-structures',
-      repoUrl: 'https://github.com/houx15/opinion-structure-across-societies',
-      note: {
-        en: 'Compares associations among nine policy opinions in surveys and social media across the US, Europe, and China. Pairwise correlations, semantic similarity, and effective dimensionality.',
-        zh: '比较美国、欧洲与中国的调查及社交媒体数据中，九类政策意见之间的关联。方法包括两两相关、语义相似度与有效维度。',
-      },
-    },
-    'friends-polarization': {
-      url: '/research/#friends-polarization',
-      repoUrl: null,
-      note: { en: '', zh: '' },
-    },
-    'gender-norms': {
-      url: '/research/',
-      repoUrl: null,
-      note: {
-        en: 'Authors in alphabetical order.',
-        zh: '作者按字母顺序排列。',
-      },
-    },
-    'gender-participation': {
-      url: '/research/',
-      repoUrl: null,
-      note: {
-        en: 'In Chinese; English title translated for this website.',
-        zh: '',
-      },
-    },
-    'ai-superpowers': {
-      url: '/research/',
-      repoUrl: null,
-      note: { en: '', zh: '' },
-    },
-  };
+  const opinionPortfolioEntry = (rawPortfolio.research || []).find((r) => r.slug === 'opinion-correlation') || null;
 
   const workingTabLabels = {
     'opinion-structures': { en: 'Cross-Society Opinion Structures', zh: '跨社会民调与社媒意见结构比较' },
@@ -452,16 +478,35 @@ export default async function buildLabHouseV7(opts = {}) {
   };
 
   const workingPapers = rawPapers.working.map((p) => {
-    const extra = workingNotes[p.id] || { url: '/research/', repoUrl: null, note: { en: '', zh: '' } };
+    let url = '/research/';
+    let repoUrl = null;
+    let note = { en: '', zh: '' };
+    if (p.id === 'opinion-structures' && opinionPortfolioEntry) {
+      url = '/research/#opinion-structures';
+      repoUrl = opinionPortfolioEntry.url || null;
+      const enParts = [opinionPortfolioEntry.summary, opinionPortfolioEntry.note].filter(Boolean);
+      const zhParts = [opinionPortfolioEntry.zh?.summary, opinionPortfolioEntry.zh?.note].filter(Boolean);
+      note = {
+        en: enParts.join(' '),
+        zh: zhParts.join(''),
+      };
+    } else if (p.id === 'friends-polarization') {
+      url = '/research/#friends-polarization';
+    }
+    if (!note.en && p.alphabetical) {
+      note = { en: 'Authors in alphabetical order.', zh: '作者按字母顺序排列。' };
+    } else if (!note.en && p.translated) {
+      note = { en: 'In Chinese; English title translated for this website.', zh: '' };
+    }
     return {
       id: p.id,
       tabLabel: workingTabLabels[p.id] || { en: p.title.en, zh: p.title['zh-CN'] },
       earLabel: workingEarLabels[p.id] || { en: p.title.en.slice(0, 12), zh: p.title['zh-CN'].slice(0, 6) },
       title: { en: p.title.en, zh: p.title['zh-CN'] },
       authors: { en: p.authors.en.join(', '), zh: p.authors['zh-CN'].join('、') },
-      url: extra.url,
-      repoUrl: extra.repoUrl,
-      note: extra.note,
+      url,
+      repoUrl,
+      note,
     };
   });
 
@@ -512,10 +557,10 @@ export default async function buildLabHouseV7(opts = {}) {
   //             -> The Computer in the Workshop (one calm ordered list, nowhere else)
   // -------------------------------------------------------------------------
   const projectGroupMeta = [
-    { id: 'learning-apps', label: { en: 'Learning & Reading', zh: '学习与阅读应用' }, shortLabel: { en: 'Learning', zh: '学习与阅读' } },
-    { id: 'agent-systems', label: { en: 'Agent & Dev Systems', zh: 'Agent 与开发工具' }, shortLabel: { en: 'Agents', zh: '开发工具' } },
-    { id: 'research-writing', label: { en: 'Research & Writing', zh: '学术与写作工作流' }, shortLabel: { en: 'Research', zh: '学术与写作' } },
-    { id: 'voice-hardware', label: { en: 'Voice, Media & Hardware', zh: '语音、播客与硬件' }, shortLabel: { en: 'Voice & HW', zh: '语音与硬件' } },
+    { id: 'learning-apps', label: { en: 'Learning & Reading', zh: '学习与阅读应用' }, shortLabel: { en: 'Learning', zh: '学习与阅读' }, compactLabel: { en: 'Learn', zh: '学习' } },
+    { id: 'agent-systems', label: { en: 'Agent & Dev Systems', zh: 'Agent 与开发工具' }, shortLabel: { en: 'Agents', zh: '开发工具' }, compactLabel: { en: 'Agents', zh: '工具' } },
+    { id: 'research-writing', label: { en: 'Research & Writing', zh: '学术与写作工作流' }, shortLabel: { en: 'Research', zh: '学术与写作' }, compactLabel: { en: 'Research', zh: '学术' } },
+    { id: 'voice-hardware', label: { en: 'Voice, Media & Hardware', zh: '语音、播客与硬件' }, shortLabel: { en: 'Voice & HW', zh: '语音与硬件' }, compactLabel: { en: 'Hardware', zh: '硬件' } },
   ];
 
   const projectItems = publishedEntries
@@ -558,10 +603,7 @@ export default async function buildLabHouseV7(opts = {}) {
   const podcastDeck = {
     podcastUrl: 'https://www.xiaoyuzhoufm.com/podcast/69c0cc5b52e635e0091de4fe',
     title: { en: '《涌现FM》 · Emergence FM', zh: '《涌现FM》' },
-    sentence: {
-      en: 'Conversations on AI research, technology practice, and society.',
-      zh: '围绕人工智能研究、技术实践与社会议题展开对话的播客节目。',
-    },
+    sentence: null,
     listenLabel: {
       en: 'Listen on Xiaoyuzhou',
       zh: '在小宇宙收听',
@@ -806,6 +848,8 @@ export default async function buildLabHouseV7(opts = {}) {
       room: 'study',
       art: '/assets/lab/v7/art/station-papers-cabinet.webp',
       artAlt: '/assets/lab/v7/art/station-papers-lower.webp',
+      artSquare: '/assets/lab/v7/art/station-papers-cabinet-square.webp',
+      artAltSquare: '/assets/lab/v7/art/station-papers-lower-square.webp',
       artPortrait: '/assets/lab/v7/art/station-papers-cabinet-portrait.webp',
       artAltPortrait: '/assets/lab/v7/art/station-papers-lower-portrait.webp',
       box: { x: 0.415, y: 0.51, w: 0.082, h: 0.23 },
@@ -830,6 +874,7 @@ export default async function buildLabHouseV7(opts = {}) {
       category: 'articles',
       room: 'study',
       art: '/assets/lab/v7/art/station-articles-desk.webp',
+      artSquare: '/assets/lab/v7/art/station-articles-desk-square.webp',
       artPortrait: '/assets/lab/v7/art/station-articles-desk-portrait.webp',
       box: { x: 0.52, y: 0.46, w: 0.19, h: 0.33 },
       plate: { x: 0.635, y: 0.628, angle: 6.0, material: 'brass', text: { en: 'Articles', zh: '文章' } },
@@ -842,6 +887,7 @@ export default async function buildLabHouseV7(opts = {}) {
       category: 'about',
       room: 'study',
       art: '/assets/lab/v7/art/station-album.webp',
+      artSquare: '/assets/lab/v7/art/station-album-square.webp',
       artPortrait: '/assets/lab/v7/art/station-album-portrait.webp',
       box: { x: 0.712, y: 0.618, w: 0.082, h: 0.105 },
       plate: { x: 0.7594, y: 0.6584, angle: -9.8, material: 'bookmark-ink', text: { en: 'About Me', zh: '关于我' } },

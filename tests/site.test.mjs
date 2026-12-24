@@ -310,7 +310,8 @@ test('papers are localized, abstracts collapsed, and private working abstracts s
  build(dir);
  const en=load(await fs.readFile(path.join(dir,'_site/research/index.html'),'utf8'));
  const zh=load(await fs.readFile(path.join(dir,'_site/zh/research/index.html'),'utf8'));
- assert.equal(en('.publication-list>li').length,10);
+ const papersData=JSON.parse(await fs.readFile(path.join(dir,'src/_data/papers.json'),'utf8'));
+ assert.equal(en('.publication-list>li').length,papersData.published.length+papersData.working.length);
  assert.match(en('#talent-policy .paper-title').text(),/Policy Diffusion/);
  assert.match(zh('#talent-policy .paper-title').text(),/人才强国/);
  assert.match(en('#talent-policy').text(),/in Chinese/);

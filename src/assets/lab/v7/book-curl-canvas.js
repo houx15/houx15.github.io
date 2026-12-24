@@ -85,12 +85,11 @@ function renderBookPageOffscreen(pageSpec, {
   const padBot = Math.round(ph * (perspectiveTaper ? 0.125 : 0.095));
   const textW = Math.max(80, pw - padLeft - padRight);
 
-  const compact = pw < 210;
-  const kickerSize = 12.0;
-  const titleSize = compact ? 15.0 : 16.5;
-  const subSize = 13.0;
-  const bodySize = 14.0;
-  const folioSize = 12.0;
+  const kickerSize = clamp(Math.round(pw * 0.036 * 2) / 2, 12.0, 14.0);
+  const titleSize = clamp(Math.round(pw * 0.056 * 2) / 2, 15.5, 21.0);
+  const subSize = clamp(Math.round(pw * 0.040 * 2) / 2, 13.0, 15.5);
+  const bodySize = clamp(Math.round(pw * 0.044 * 2) / 2, 14.0, 17.5);
+  const folioSize = clamp(Math.round(pw * 0.036 * 2) / 2, 12.0, 14.0);
 
   let curY = padTop;
 
@@ -156,13 +155,14 @@ function renderBookPageOffscreen(pageSpec, {
     }
   }
 
-  // 5. Subtle printed colophon reference (backed by accessible DOM <a> when resting)
+  // 5. Subtle printed colophon reference (backed by accessible DOM <a> >= 44x44px when resting)
   let linkRect = null;
   if (pageSpec?.url) {
     const lbl = linkLabel || (isZh ? '查阅全文' : 'Read full note');
-    g.font = `italic 600 14px "Newsreader", Georgia, "Songti SC", serif`;
+    const linkFontSz = clamp(Math.round(pw * 0.044 * 2) / 2, 14.0, 16.5);
+    g.font = `italic 600 ${linkFontSz}px "Newsreader", Georgia, "Songti SC", serif`;
     g.fillStyle = '#1b4a56';
-    const ly = Math.min(ph - padBot - 16, curY + 20);
+    const ly = Math.min(ph - padBot - 16, curY + 22);
     const lw = Math.min(textW, g.measureText(lbl).width);
     g.fillText(lbl, padLeft, ly);
     g.strokeStyle = 'rgba(27, 74, 86, 0.45)';
@@ -174,10 +174,10 @@ function renderBookPageOffscreen(pageSpec, {
     linkRect = {
       url: pageSpec.url,
       label: lbl.replace(/\s*→$/, ''),
-      x: padLeft - 4,
-      y: ly - 16,
-      w: lw + 12,
-      h: 26,
+      x: padLeft - 6,
+      y: Math.max(0, ly - 28),
+      w: Math.max(44, lw + 16),
+      h: 44,
     };
   }
 
@@ -322,9 +322,10 @@ export function mountCanvasBookSpread(bookRoot, {
       // Reflow raw spread pages by measuring actual wrapped lines at 14px so ZERO lines ever get cut off!
       const mCanvas = document.createElement('canvas');
       const mg = mCanvas.getContext('2d');
-      const compact = pw < 210;
-      const titleSize = compact ? 15.0 : 16.5;
-      const bodySize = 14.0;
+      const kickerSize = clamp(Math.round(pw * 0.036 * 2) / 2, 12.0, 14.0);
+      const titleSize = clamp(Math.round(pw * 0.056 * 2) / 2, 15.5, 21.0);
+      const subSize = clamp(Math.round(pw * 0.040 * 2) / 2, 13.0, 15.5);
+      const bodySize = clamp(Math.round(pw * 0.044 * 2) / 2, 14.0, 17.5);
       const bodyLh = bodySize * 1.54;
       const taperPad = perspectiveTaper ? pw * 0.085 : 0;
       const padOuter = Math.round(pw * 0.115 + taperPad);
@@ -349,9 +350,9 @@ export function mountCanvasBookSpread(bookRoot, {
 
         let headerH = padTop;
         if (kicker) {
-          mg.font = '700 12px ui-monospace, "SFMono-Regular", Menlo, monospace';
+          mg.font = `700 ${kickerSize}px ui-monospace, "SFMono-Regular", Menlo, monospace`;
           const kl = wrapTextLines(mg, kicker.toUpperCase(), textW).slice(0, 2);
-          headerH += kl.length * (12 * 1.15) + 6;
+          headerH += kl.length * (kickerSize * 1.15) + 6;
         }
         if (heading) {
           mg.font = `700 ${titleSize}px "Newsreader", Georgia, "Songti SC", serif`;
@@ -359,9 +360,9 @@ export function mountCanvasBookSpread(bookRoot, {
           headerH += hl.length * (titleSize * 1.26) + 12;
         }
         if (sub) {
-          mg.font = 'italic 500 13px "Newsreader", Georgia, serif';
+          mg.font = `italic 500 ${subSize}px "Newsreader", Georgia, serif`;
           const sl = wrapTextLines(mg, sub, textW).slice(0, 2);
-          headerH += sl.length * (13 * 1.34) + 4;
+          headerH += sl.length * (subSize * 1.34) + 4;
         }
 
         mg.font = `400 ${bodySize}px "Newsreader", Georgia, "Songti SC", serif`;

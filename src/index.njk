@@ -19,6 +19,10 @@ eleventyComputed:
     .v7-accessible-directory {
       position: static !important;
       width: auto !important;
+      max-width: 920px !important;
+      margin: 0 auto !important;
+      padding: 24px 20px 56px !important;
+      box-sizing: border-box !important;
       height: auto !important;
       overflow: visible !important;
       clip: auto !important;
@@ -60,9 +64,9 @@ eleventyComputed:
       <a class="v7-hud-medallion v7-lang-medallion" id="language-switch"
         href="{{ '/' if isZh else '/zh/' }}"
         hreflang="{{ 'en' if isZh else 'zh-CN' }}"
-        aria-label="{{ 'Switch language to English' if isZh else '切换语言为中文' }}"
-        data-aria-en="切换语言为中文"
-        data-aria-zh="Switch language to English">
+        aria-label="{{ 'EN · Switch language to English' if isZh else '中 · 切换语言为中文' }}"
+        data-aria-en="中 · 切换语言为中文"
+        data-aria-zh="EN · Switch language to English">
         <span data-i18n-en="中" data-i18n-zh="EN">{{ 'EN' if isZh else '中' }}</span>
       </a>
 
@@ -121,8 +125,20 @@ eleventyComputed:
 
   <section class="home-research v7-dir-section" aria-labelledby="recent-research">
     <h2 id="recent-research" data-i18n-en="Selected Publications" data-i18n-zh="近期发表论文">{{ '近期发表论文' if isZh else 'Selected Publications' }}</h2>
-    {{ paperList(papers.published.slice(0, 3), ui, false, {}, false, true) }}
-    <p><a href="{{ ui.prefix }}/research/" data-href-en="/research/" data-href-zh="/zh/research/">{{ '全部研究与工作论文' if isZh else 'All research & working papers' }}</a></p>
+    <ol class="publication-list publication-list--compact">
+      {% for paper in labHouseV7.publishedPapers.slice(0, 3) %}
+      <li>
+        <span data-i18n-en="{{ paper.authors.en }}." data-i18n-zh="{{ paper.authors.zh }}。">{{ (paper.authors.zh + '。') if isZh else (paper.authors.en + '.') }}</span>
+        <span>{{ paper.year }}.</span>
+        <a href="{{ paper.externalUrl or paper.url }}" data-i18n-en="{{ paper.title.en }}" data-i18n-zh="{{ paper.title.zh }}">{{ paper.title.zh if isZh else paper.title.en }}</a>.
+        <em data-i18n-en="{{ paper.journal.en }}" data-i18n-zh="{{ paper.journal.zh }}">{{ paper.journal.zh if isZh else paper.journal.en }}</em>, {{ paper.volume }}.
+        {% if paper.readingListUrl %}
+        <a href="{{ paper.readingListUrl }}" target="_blank" rel="noopener" data-i18n-en="Reading list" data-i18n-zh="文献清单">{{ '文献清单' if isZh else 'Reading list' }}</a>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+    <p><a href="{{ ui.prefix }}/research/" data-href-en="/research/" data-href-zh="/zh/research/" data-i18n-en="All research &amp; working papers" data-i18n-zh="全部研究与工作论文">{{ '全部研究与工作论文' if isZh else 'All research & working papers' }}</a></p>
   </section>
 
   <section class="home-updates v7-dir-section" aria-labelledby="recent-updates">
@@ -132,57 +148,83 @@ eleventyComputed:
         {% set item = entries | projectBySlug(slug) %}
         {% if item %}
         <li>
-          <a class="home-update-link" href="{{ item.url }}">
-            <h3>{{ item.title }}</h3>
+          <a class="home-update-link" href="{{ item.zh.url if (isZh and item.zh) else item.url }}" data-href-en="{{ item.url }}" data-href-zh="{{ item.zh.url if item.zh else item.url }}">
+            <h3 data-i18n-en="{{ item.title }}" data-i18n-zh="{{ item.zh.title if item.zh else item.title }}">{{ item.zh.title if (isZh and item.zh) else item.title }}</h3>
           </a>
         </li>
         {% endif %}
       {% endfor %}
       {% for item in homeUpdates %}
         <li>
-          <a class="home-update-link home-update-writing" href="{{ item.url }}">
+          <a class="home-update-link home-update-writing" href="{{ item.zh.url if (isZh and item.zh) else item.url }}" data-href-en="{{ item.url }}" data-href-zh="{{ item.zh.url if item.zh else item.url }}">
             <time datetime="{{ item.date }}">{{ item.date }}</time>
-            <h3>{{ item.title }}</h3>
+            <h3 data-i18n-en="{{ item.title }}" data-i18n-zh="{{ item.zh.title if item.zh else item.title }}">{{ item.zh.title if (isZh and item.zh) else item.title }}</h3>
           </a>
         </li>
-      {% endfor %}
+        {% endfor %}
     </ul>
   </section>
 
   <section class="v7-dir-section" aria-labelledby="v7-categories-heading">
     <h2 id="v7-categories-heading" data-i18n-en="House Categories" data-i18n-zh="小屋分类目录">{{ '小屋分类目录' if isZh else 'House Categories' }}</h2>
 
-    <h3>{{ '文章稿叠（书房书桌）' if isZh else 'Articles (Study Writing Desk)' }}</h3>
+    <h3 data-i18n-en="Articles (Study Writing Desk)" data-i18n-zh="文章稿叠（书房书桌）">{{ '文章稿叠（书房书桌）' if isZh else 'Articles (Study Writing Desk)' }}</h3>
     <ul>
       {% for art in labHouseV7.articlesStack.items %}
-      <li><time datetime="{{ art.date }}">{{ art.date }}</time> · <a href="{{ art.url.zh if isZh else art.url.en }}">{{ art.title.zh if isZh else art.title.en }}</a></li>
+      <li>{% if art.date %}<time datetime="{{ art.date }}">{{ art.date }}</time> · {% endif %}<a href="{{ art.url.zh if isZh else art.url.en }}" data-href-en="{{ art.url.en }}" data-href-zh="{{ art.url.zh }}" data-i18n-en="{{ art.title.en }}" data-i18n-zh="{{ art.title.zh }}">{{ art.title.zh if isZh else art.title.en }}</a></li>
       {% endfor %}
     </ul>
 
-    <h3>{{ '新闻日报（书房茶几）' if isZh else 'News (Tea-Table Newspaper)' }}</h3>
+    <h3 data-i18n-en="News (Tea-Table Newspaper)" data-i18n-zh="新闻日报（书房茶几）">{{ '新闻日报（书房茶几）' if isZh else 'News (Tea-Table Newspaper)' }}</h3>
     <p><a href="{{ labHouseV7.dailyNutsUrl }}" target="_blank" rel="noopener noreferrer">DAILY NUTS · 每日坚果</a></p>
 
-    <h3>{{ '读书笔记（书房书架）' if isZh else 'Reading Notes (Study Bookshelf)' }}</h3>
+    <h3 data-i18n-en="About Me (Window-Bench Album)" data-i18n-zh="关于我（窗台个人册页）">{{ '关于我（窗台个人册页）' if isZh else 'About Me (Window-Bench Album)' }}</h3>
+    <ul>
+      {% for pg in labHouseV7.personalAlbum.pages %}
+        {% for lk in pg.links %}
+        <li><a href="{{ lk.urlZh if (isZh and lk.urlZh) else lk.url }}"{% if lk.urlZh %} data-href-en="{{ lk.url }}" data-href-zh="{{ lk.urlZh }}"{% endif %}{% if lk.external %} target="_blank" rel="noopener"{% endif %} data-i18n-en="{{ lk.label.en }}" data-i18n-zh="{{ lk.label.zh }}">{{ lk.label.zh if isZh else lk.label.en }}</a></li>
+        {% endfor %}
+      {% endfor %}
+    </ul>
+
+    <h3 data-i18n-en="Research Papers (Oak Filing Cabinet)" data-i18n-zh="学术论文（书房橡木柜）">{{ '学术论文（书房橡木柜）' if isZh else 'Research Papers (Oak Filing Cabinet)' }}</h3>
+    <ul>
+      {% for p in labHouseV7.publishedPapers %}
+      <li><a href="{{ ('/zh' + p.url) if (isZh and p.url.startsWith('/')) else p.url }}"{% if p.url.startsWith('/') %} data-href-en="{{ p.url }}" data-href-zh="/zh{{ p.url }}"{% else %} target="_blank" rel="noopener"{% endif %} data-i18n-en="{{ p.title.en }}" data-i18n-zh="{{ p.title.zh }}">{{ p.title.zh if isZh else p.title.en }}</a>{% if p.readingListUrl %} · <a href="{{ p.readingListUrl }}" target="_blank" rel="noopener" data-i18n-en="Reading list" data-i18n-zh="文献清单">{{ '文献清单' if isZh else 'Reading list' }}</a>{% endif %}</li>
+      {% endfor %}
+      {% for wp in labHouseV7.workingPapers %}
+      <li><a href="{{ ('/zh' + wp.url) if (isZh and wp.url.startsWith('/')) else wp.url }}"{% if wp.url.startsWith('/') %} data-href-en="{{ wp.url }}" data-href-zh="/zh{{ wp.url }}"{% endif %} data-i18n-en="{{ wp.title.en }}" data-i18n-zh="{{ wp.title.zh }}">{{ wp.title.zh if isZh else wp.title.en }}</a>{% if wp.repoUrl %} · <a href="{{ wp.repoUrl }}" target="_blank" rel="noopener">GitHub</a>{% endif %}</li>
+      {% endfor %}
+    </ul>
+
+    <h3 data-i18n-en="Reading Notes (Study Bookshelf)" data-i18n-zh="读书笔记（书房书架）">{{ '读书笔记（书房书架）' if isZh else 'Reading Notes (Study Bookshelf)' }}</h3>
     <ul>
       {% for bk in labHouseV7.bookshelfBooks %}
-      <li><time datetime="{{ bk.date }}">{{ bk.date }}</time> · <a href="{{ bk.url }}">{{ bk.title.zh if isZh else bk.title.en }}</a></li>
+      <li><time datetime="{{ bk.date }}">{{ bk.date }}</time> · <a href="{{ bk.url }}" data-i18n-en="{{ bk.title.en }}" data-i18n-zh="{{ bk.title.zh }}">{{ bk.title.zh if isZh else bk.title.en }}</a></li>
       {% endfor %}
     </ul>
 
-    <h3>{{ '全部项目（工坊电脑）' if isZh else 'Projects (Workshop Computer)' }}</h3>
+    <h3 data-i18n-en="Projects (Workshop Computer)" data-i18n-zh="全部项目（工坊电脑）">{{ '全部项目（工坊电脑）' if isZh else 'Projects (Workshop Computer)' }}</h3>
     <ul>
       {% for proj in labHouseV7.projectsDirectory.items %}
-      <li><time datetime="{{ proj.date }}">{{ proj.date }}</time> · <a href="{{ proj.urlZh if isZh else proj.url }}">{{ proj.name.zh if isZh else proj.name.en }}</a></li>
+      <li><time datetime="{{ proj.date }}">{{ proj.date }}</time> · <a href="{{ proj.urlZh if isZh else proj.url }}" data-href-en="{{ proj.url }}" data-href-zh="{{ proj.urlZh }}" data-i18n-en="{{ proj.name.en }}" data-i18n-zh="{{ proj.name.zh }}">{{ proj.name.zh if isZh else proj.name.en }}</a></li>
       {% endfor %}
     </ul>
 
-    <h3>{{ '播客（画室开盘机）' if isZh else 'Podcast (Studio Tape Deck)' }}</h3>
-    <p><a href="{{ labHouseV7.podcastDeck.podcastUrl }}" target="_blank" rel="noopener">{{ labHouseV7.podcastDeck.title.zh if isZh else labHouseV7.podcastDeck.title.en }}</a></p>
+    <h3 data-i18n-en="Podcast (Studio Tape Deck)" data-i18n-zh="播客（画室开盘机）">{{ '播客（画室开盘机）' if isZh else 'Podcast (Studio Tape Deck)' }}</h3>
+    <p><a href="{{ labHouseV7.podcastDeck.podcastUrl }}" target="_blank" rel="noopener" data-i18n-en="{{ labHouseV7.podcastDeck.title.en }}" data-i18n-zh="{{ labHouseV7.podcastDeck.title.zh }}">{{ labHouseV7.podcastDeck.title.zh if isZh else labHouseV7.podcastDeck.title.en }}</a></p>
 
-    <h3>{{ '运动（工坊雪山木门）' if isZh else 'Sport (Workshop Mountain Door)' }}</h3>
+    <h3 data-i18n-en="Sport (Workshop Mountain Door)" data-i18n-zh="运动（工坊雪山木门）">{{ '运动（工坊雪山木门）' if isZh else 'Sport (Workshop Mountain Door)' }}</h3>
     <ul>
       {% for race in labHouseV7.races %}
-      <li><code>{{ race.date }}</code> · {% if race.url %}<a href="{{ race.url }}" target="_blank" rel="noopener">{{ race.name.zh if isZh else race.name.en }}</a>{% else %}{{ race.name.zh if isZh else race.name.en }}{% endif %} ({{ race.distance.zh if isZh else race.distance.en }})</li>
+      <li><code>{{ race.date }}</code> · {% if race.url %}<a href="{{ race.url }}" target="_blank" rel="noopener" data-i18n-en="{{ race.name.en }}" data-i18n-zh="{{ race.name.zh }}">{{ race.name.zh if isZh else race.name.en }}</a>{% else %}<span data-i18n-en="{{ race.name.en }}" data-i18n-zh="{{ race.name.zh }}">{{ race.name.zh if isZh else race.name.en }}</span>{% endif %} (<span data-i18n-en="{{ race.distance.en }}" data-i18n-zh="{{ race.distance.zh }}">{{ race.distance.zh if isZh else race.distance.en }}</span>)</li>
+      {% endfor %}
+    </ul>
+
+    <h3 data-i18n-en="Places (Starlight Globe)" data-i18n-zh="足迹（星盘地球仪）">{{ '足迹（星盘地球仪）' if isZh else 'Places (Starlight Globe)' }}</h3>
+    <ul class="v7-dir-places-list">
+      {% for pin in labHouseV7.travelPins %}
+      <li>{% if pin.period %}<code>{{ pin.period }}</code> · {% endif %}{% if pin.url %}<a href="{{ pin.url }}"{% if pin.url.startsWith('http') %} target="_blank" rel="noopener"{% endif %} data-i18n-en="{{ pin.place.en }}" data-i18n-zh="{{ pin.place.zh }}">{{ pin.place.zh if isZh else pin.place.en }}</a>{% else %}<strong data-i18n-en="{{ pin.place.en }}" data-i18n-zh="{{ pin.place.zh }}">{{ pin.place.zh if isZh else pin.place.en }}</strong>{% endif %} — <span data-i18n-en="{{ pin.note.en }}" data-i18n-zh="{{ pin.note.zh }}">{{ pin.note.zh if isZh else pin.note.en }}</span></li>
       {% endfor %}
     </ul>
   </section>
@@ -191,7 +233,7 @@ eleventyComputed:
     <span>© {{ year }} <span data-i18n-en="Yuxin Hou" data-i18n-zh="侯煜欣">{{ pageName }}</span></span>
     <div>
       <a class="privacy-link" href="{{ ui.prefix }}/privacy/" data-href-en="/privacy/" data-href-zh="/zh/privacy/" data-privacy-open data-i18n-en="Privacy policy" data-i18n-zh="隐私条款">{{ '隐私条款' if isZh else 'Privacy policy' }}</a>
-      <a href="mailto:{{ site.email }}">{{ ui.email }}</a>
+      <a href="mailto:{{ site.email }}" data-i18n-en="Email" data-i18n-zh="邮件">{{ ui.email }}</a>
       <a href="{{ site.github }}" target="_blank" rel="noopener">GitHub</a>
     </div>
   </footer>

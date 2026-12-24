@@ -5,20 +5,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { createRequire } from 'node:module';
-
-// Resolve Playwright from project node_modules or local npx cache
-let chromium = null;
-try {
-  ({ chromium } = await import('playwright'));
-} catch {
-  try {
-    const req = createRequire('/Users/monkey/.npm/_npx/e41f203b7505f1fb/node_modules/playwright/package.json');
-    ({ chromium } = req('playwright'));
-  } catch {
-    chromium = null;
-  }
-}
+import { chromium } from 'playwright';
 
 const ROOT = path.resolve('.');
 const MIME = {
@@ -58,7 +45,7 @@ function serveDir(rootDir) {
 
 test(
   'every room and open object stands pixel-by-pixel still across 3 far pointer corners and 10s without input',
-  { timeout: 120000, skip: !chromium ? 'Playwright Chromium not installed in this environment' : false },
+  { timeout: 120000 },
   async (t) => {
     // Build a clean isolated _site if needed
     const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'house-stillness-'));

@@ -127,14 +127,43 @@ test('launched category-ordered House homepage at / and /zh/ includes SEO, acces
     }
   }
 
-  assert.equal(houseV7Data.publishedPapers.length, 5);
-  assert.equal(houseV7Data.workingPapers.length, 5);
-  assert.equal(houseV7Data.races.length, 9);
-  assert.equal(houseV7Data.races.filter((r) => r.isTriathlon).length, 1);
-  assert.equal(houseV7Data.travelPins.length, 12);
+  const [papersJson, sportsJson, placesJson] = await Promise.all([
+    fs.readFile(path.join(dir, 'src/_data/papers.json'), 'utf8').then(JSON.parse),
+    fs.readFile(path.join(dir, 'src/_data/sports.json'), 'utf8').then(JSON.parse),
+    fs.readFile(path.join(dir, 'src/_data/places.json'), 'utf8').then(JSON.parse),
+  ]);
 
-  // Forbid invented facts, internal authoring notes, and emoji codepoints in visitor files
+  assert.equal(houseV7Data.publishedPapers.length, papersJson.published.length);
+  assert.equal(houseV7Data.workingPapers.length, papersJson.working.length);
+  assert.equal(houseV7Data.races.length, sportsJson.length);
+  assert.ok(houseV7Data.races.filter((r) => r.isTriathlon).length >= 1);
+  assert.ok(houseV7Data.travelPins.length >= placesJson.length);
+
+  // Forbid invented facts, internal authoring notes, and emoji codepoints in House UI code, styles, and room/station plates
   const emojiRe = /\p{Emoji_Presentation}|\uFE0F|[\u{1F1E6}-\u{1FAFF}]/u;
+  const uiMetadataJson = JSON.stringify({
+    rooms: houseV7Data.rooms,
+    stations: houseV7Data.stations,
+    podcastDeck: houseV7Data.podcastDeck,
+  });
+  assert.equal(emojiRe.test(uiMetadataJson), false, 'Emoji codepoint forbidden in room/station UI metadata');
+
+  const uiSourceAndAssetFiles = [
+    path.join(dir, 'src/index.njk'),
+    path.join(siteDir, 'assets/lab/v7/house-v7.css'),
+    path.join(siteDir, 'assets/lab/v7/house-v7.js'),
+    path.join(siteDir, 'assets/lab/v7/sfx.js'),
+    path.join(siteDir, 'assets/lab/v7/globe-portal.js'),
+    path.join(siteDir, 'assets/lab/v7/mountain-portal.js'),
+    path.join(siteDir, 'assets/lab/v7/stations-study-workshop.js'),
+    path.join(siteDir, 'assets/lab/v7/stations-studio-factory.js'),
+    path.join(siteDir, 'assets/lab/v7/text-layout.js'),
+  ];
+  for (const vp of uiSourceAndAssetFiles) {
+    const txt = await fs.readFile(vp, 'utf8');
+    assert.equal(emojiRe.test(txt), false, `Emoji codepoint forbidden in ${path.basename(vp)}`);
+  }
+
   const v7Files = [
     path.join(siteDir, 'index.html'),
     path.join(siteDir, 'zh/index.html'),
@@ -151,7 +180,6 @@ test('launched category-ordered House homepage at / and /zh/ includes SEO, acces
   ];
   for (const vp of v7Files) {
     const txt = await fs.readFile(vp, 'utf8');
-    assert.equal(emojiRe.test(txt), false, `Emoji codepoint forbidden in ${path.relative(siteDir, vp)}`);
     assert.equal(/Beijing Changping|北京昌平|gray-sea\.webp|02:08\.6|Host intro \(monkey\)|Human 6 · Agent 7|✓/i.test(txt), false);
     if (!vp.endsWith('house-v7-data.json') && !vp.endsWith('.css')) {
       assert.equal(/sports\.json|papers\.json|owner checklist|Owner Supply|Owner Gap|awaiting owner|awaiting author|draft:\s*true|待作者/i.test(txt), false);

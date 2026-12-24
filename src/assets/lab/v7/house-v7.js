@@ -521,9 +521,9 @@ async function initHouseV7() {
     if (pushHistory) {
       recordHistoryRoute({ kind: 'room', room: roomId }, { push: true });
     }
-    if (focusFirst && state.lastInputWasKeyboard) {
+    if (focusFirst) {
       requestAnimationFrame(() => {
-        hotspotLayer.querySelector('.v7-hotspot')?.focus({ preventScroll: false });
+        hotspotLayer.querySelector('.v7-hotspot')?.focus({ preventScroll: true });
       });
     }
   }
@@ -1083,11 +1083,18 @@ async function initHouseV7() {
       recordHistoryRoute(routePayload, { push: true });
     }
 
-    const isPortrait = (window.innerWidth <= 820 && window.innerHeight >= 521)
-      || (window.innerWidth <= 1000 && window.innerHeight > window.innerWidth);
-    const primaryArt = (isPortrait && station.artPortrait) ? station.artPortrait : station.art;
+    const ratio = window.innerWidth / Math.max(1, window.innerHeight);
+    const isPhonePort = window.innerHeight >= 521 && ratio <= 0.72;
+    const isSquareWin = window.innerHeight >= 521 && ratio > 0.72 && ratio <= 1.15;
+    const primaryArt = (isPhonePort && station.artPortrait)
+      ? station.artPortrait
+      : (isSquareWin && station.artSquare)
+        ? station.artSquare
+        : station.art;
     const preloads = [preloadImageAsset(primaryArt)];
-    if (station.artAlt) preloads.push(preloadImageAsset(station.artAlt));
+    if (isPhonePort && station.artAltPortrait) preloads.push(preloadImageAsset(station.artAltPortrait));
+    else if (isSquareWin && station.artAltSquare) preloads.push(preloadImageAsset(station.artAltSquare));
+    else if (station.artAlt) preloads.push(preloadImageAsset(station.artAlt));
     const modPromise = (station.room === 'study' || station.room === 'workshop')
       ? import('./stations-study-workshop.js')
       : import('./stations-studio-factory.js');
@@ -1157,10 +1164,9 @@ async function initHouseV7() {
     }
 
     if (portalId === 'mountains') {
-      const isPortrait = (window.innerWidth <= 820 && window.innerHeight >= 521)
-      || (window.innerWidth <= 1000 && window.innerHeight > window.innerWidth);
+      const isPhonePort = window.innerHeight >= 521 && (window.innerWidth / Math.max(1, window.innerHeight)) <= 0.72;
       const [, mod] = await Promise.all([
-        preloadImageAsset(isPortrait ? '/assets/lab/v7/art/mountains-v7-portrait.webp' : '/assets/lab/v7/art/mountains-v7.webp'),
+        preloadImageAsset(isPhonePort ? '/assets/lab/v7/art/mountains-v7-portrait.webp' : '/assets/lab/v7/art/mountains-v7.webp'),
         import('./mountain-portal.js'),
       ]);
       if (abortCtrl.signal.aborted || state.openSeq !== seq) return;
@@ -1367,7 +1373,6 @@ async function initHouseV7() {
           btn.addEventListener('click', () => enterRoom(wid, { pushHistory: true, focusFirst: true }));
           btn.addEventListener('mouseenter', () => {
             state.hoveredId = wid;
-            sfx.playHoverBrush();
             requestRender();
           });
           btn.addEventListener('mouseleave', () => {
@@ -1435,7 +1440,6 @@ async function initHouseV7() {
           }
           state.hoveredId = id;
           if (found?.item.art) preloadImageAsset(found.item.art);
-          sfx.playHoverBrush();
           requestRender();
         });
         el.addEventListener('mouseleave', () => {
@@ -1445,8 +1449,10 @@ async function initHouseV7() {
           }
         });
         el.addEventListener('focus', () => {
-          state.focusedId = id;
-          el.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
+          if (state.lastInputWasKeyboard || el.matches(':focus-visible')) {
+            state.focusedId = id;
+            el.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
+          }
           if (found?.item.art) preloadImageAsset(found.item.art);
           requestRender();
         });
@@ -1638,20 +1644,24 @@ async function initHouseV7() {
       const fpRec = ensureFloorplanArt();
       if (fpRec?.ready) {
         ctx.drawImage(fpRec.img, dr.dx, dr.dy, dr.dw, dr.dh);
+      }
+      if (fpRec?.ready || fpRec?.failed) {
         drawPhysicalRoomPlates(dr, true);
         drawInPlaceActiveLight(dr, true);
-      } else if (!fpRec?.failed) {
+      } else {
         animActive = true;
       }
     } else {
       const rec = ensureRoomArt(state.room);
       if (rec?.ready) {
         ctx.drawImage(rec.img, dr.dx, dr.dy, dr.dw, dr.dh);
+      }
+      if (rec?.ready || rec?.failed) {
         drawPhysicalRoomPlates(dr, false);
         if (!state.doorSwing) {
           drawInPlaceActiveLight(dr, false);
         }
-      } else if (!rec?.failed) {
+      } else {
         animActive = true;
       }
 

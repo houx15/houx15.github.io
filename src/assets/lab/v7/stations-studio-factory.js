@@ -1,7 +1,7 @@
 // In-World Direct-Object Close-Up Station for Room 3 (Studio & Podcast Corner)
 // - Painted Open-Reel Studio Tape Recorder on the walnut desk in one unified picture with the microphone
 // - Content sits directly on the painted cream paper label of the 7-inch tape-reel sleeve:
-//   《涌现FM》, one sentence, and the link to listen on Xiaoyuzhou (zero code panel, zero VU/STANDBY/STOP).
+//   《涌现FM》 and the link to listen on Xiaoyuzhou (strictly sourced from repository files, zero code panel).
 
 import { escapeHtml } from '../lab-common.js';
 
@@ -30,7 +30,7 @@ function renderPaperCornerBack(label) {
 }
 
 function wireBackdropDismiss(mountEl, onExit, signal) {
-  mountEl.querySelectorAll('.v7-object-scene, .v7-art-lock-frame').forEach((bgEl) => {
+  mountEl.querySelectorAll('.v7-object-scene, .v7-art-lock-frame, .v7-portrait-lock-frame').forEach((bgEl) => {
     bgEl.addEventListener('click', (e) => {
       if (e.target === bgEl) {
         onExit();
@@ -40,21 +40,23 @@ function wireBackdropDismiss(mountEl, onExit, signal) {
 }
 
 function mountPodcastBooth(mountEl, { station, data, getLang, sfx, signal, onExit }) {
-  function isPortraitViewport() {
-    return (window.innerWidth <= 820 && window.innerHeight >= 521)
-      || (window.innerWidth <= 1000 && window.innerHeight > window.innerWidth);
+  function isPhonePortrait() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    return h >= 521 && (w / Math.max(1, h)) <= 0.72;
   }
 
   function render() {
     const isZh = getLang() === 'zh';
     const deck = data.podcastDeck;
-    const isPortrait = isPortraitViewport();
+    const isPortrait = isPhonePortrait();
     const artUrl = (isPortrait && station.artPortrait) ? station.artPortrait : station.art;
+    const descText = deck.sentence ? (deck.sentence[isZh ? 'zh' : 'en'] || '').trim() : '';
 
     const cardHtml = `
-      <article class="v7-podcast-card-ink" aria-label="${escapeHtml(deck.title[isZh ? 'zh' : 'en'])}">
+      <article class="v7-podcast-card-ink${descText ? '' : ' is-compact-card'}" aria-label="${escapeHtml(deck.title[isZh ? 'zh' : 'en'])}">
         <h2 class="v7-podcast-card-title">${escapeHtml(deck.title[isZh ? 'zh' : 'en'])}</h2>
-        <p class="v7-podcast-card-desc">${escapeHtml(deck.sentence[isZh ? 'zh' : 'en'])}</p>
+        ${descText ? `<p class="v7-podcast-card-desc">${escapeHtml(descText)}</p>` : ''}
         <div class="v7-podcast-card-foot">
           <a class="v7-podcast-card-link" href="${escapeHtml(deck.podcastUrl)}" target="_blank" rel="noopener">
             ${escapeHtml(deck.listenLabel[isZh ? 'zh' : 'en'])}
@@ -65,9 +67,11 @@ function mountPodcastBooth(mountEl, { station, data, getLang, sfx, signal, onExi
 
     mountEl.innerHTML = isPortrait
       ? `
-        <div class="v7-object-scene v7-podcast-scene is-portrait-art" data-station="podcast" style="background-image:url('${escapeHtml(artUrl)}')">
+        <div class="v7-object-scene v7-podcast-scene is-portrait-art" data-station="podcast">
           ${renderPaperCornerBack(station.returnLabel[isZh ? 'zh' : 'en'])}
-          ${cardHtml}
+          <div class="v7-portrait-lock-frame v7-podcast-portrait-frame" style="background-image:url('${escapeHtml(artUrl)}')">
+            ${cardHtml}
+          </div>
         </div>
       `
       : `
@@ -83,9 +87,9 @@ function mountPodcastBooth(mountEl, { station, data, getLang, sfx, signal, onExi
     wireBackdropDismiss(mountEl, onExit, signal);
   }
 
-  let lastPortrait = isPortraitViewport();
+  let lastPortrait = isPhonePortrait();
   window.addEventListener('resize', () => {
-    const nowP = isPortraitViewport();
+    const nowP = isPhonePortrait();
     if (nowP !== lastPortrait) {
       lastPortrait = nowP;
       render();

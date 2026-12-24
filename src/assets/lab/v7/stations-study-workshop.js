@@ -7,11 +7,27 @@
 
 import { escapeHtml } from '../lab-common.js';
 import { mountCanvasBookSpread } from './book-curl-canvas.js';
-import { paginateProseByDomMeasurement } from './text-layout.js';
+import { paginateProseByDomMeasurement, renderNoOrphanTitleHtml } from './text-layout.js';
 
-function isPortraitViewport() {
-  return (window.innerWidth <= 820 && window.innerHeight >= 521)
-    || (window.innerWidth <= 1000 && window.innerHeight > window.innerWidth);
+function getStationLayoutMode(portraitMaxRatio = 0.72) {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const ratio = w / Math.max(1, h);
+  if (h >= 521 && ratio <= portraitMaxRatio) return 'portrait';
+  if (h >= 521 && ratio <= 1.15) return 'square';
+  return 'desktop';
+}
+
+function focusFirstMatch(rootEl, selectors) {
+  const list = Array.isArray(selectors) ? selectors : [selectors];
+  for (const sel of list) {
+    if (!sel) continue;
+    const found = rootEl.querySelector(sel);
+    if (found) {
+      found.focus({ preventScroll: true });
+      return;
+    }
+  }
 }
 
 export function mountStudyOrWorkshopStation(mountEl, opts) {
@@ -69,7 +85,7 @@ function renderInkTurnArrow(dir, id, srLabel) {
 }
 
 function wireBackdropDismiss(mountEl, onDismiss, signal) {
-  mountEl.querySelectorAll('.v7-object-scene, .v7-art-lock-frame').forEach((bgEl) => {
+  mountEl.querySelectorAll('.v7-object-scene, .v7-art-lock-frame, .v7-square-lock-frame, .v7-portrait-lock-frame').forEach((bgEl) => {
     bgEl.addEventListener('click', (e) => {
       if (e.target === bgEl) {
         onDismiss();
@@ -85,8 +101,8 @@ function installViewportReflow(signal, onReflow) {
   window.addEventListener('resize', () => {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    // Ignore sub-3px jitter; reflow cleanly when viewport dimensions actually change
-    if (Math.abs(w - lastW) < 3 && Math.abs(h - lastH) < 3) return;
+    // Ignore sub-3px jitter and small mobile browser address-bar height shifts (< 92px with unchanged width)
+    if (Math.abs(w - lastW) < 3 && Math.abs(h - lastH) < 92) return;
     lastW = w;
     lastH = h;
     if (raf) cancelAnimationFrame(raf);
@@ -132,9 +148,10 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
       const fullBody = pg.body?.[langKey] || '';
 
       const setDom = (textSample, isFirstChunk) => {
+        const headHtml = langKey === 'zh' ? renderNoOrphanTitleHtml(headStr, escapeHtml) : escapeHtml(headStr);
         bodyEl.innerHTML = `
           ${isFirstChunk && kickerStr ? `<span class="v7-note-single-kicker">${escapeHtml(kickerStr)}</span>` : ''}
-          ${isFirstChunk && headStr ? `<h2 class="v7-note-single-heading">${escapeHtml(headStr)}</h2>` : ''}
+          ${isFirstChunk && headStr ? `<h2 class="v7-note-single-heading">${headHtml}</h2>` : ''}
           ${textSample ? `<p class="v7-note-single-prose">${escapeHtml(textSample)}</p>` : ''}
         `;
       };
@@ -155,12 +172,12 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
     return out.length > 0 ? out : [{ kicker: null, heading: book.title, prose: '' }];
   }
 
-  function render(focusSelector = null) {
+  function render(focusSelectors = null) {
     const isZh = getLang() === 'zh';
     const langKey = isZh ? 'zh' : 'en';
     if (pulledBookIdx >= books.length) pulledBookIdx = 0;
     const book = books[pulledBookIdx] || null;
-    const isPortrait = isPortraitViewport();
+    const isPortrait = getStationLayoutMode(0.78) === 'portrait';
 
     const totalPaintedSpines = Math.max(6, books.length);
     const shelfSlotsHtml = Array.from({ length: totalPaintedSpines }, (_, idx) => {
@@ -168,13 +185,15 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
       if (!b) {
         return `<span class="v7-scenery-spine" aria-hidden="true"></span>`;
       }
+      const spShort = b.spineTitle[langKey];
+      const spFull = b.title[langKey];
       return `
         <button type="button"
           class="v7-painted-spine${idx === pulledBookIdx ? ' is-pulled' : ''}"
           data-pull-book="${idx}"
-          aria-pressed="${idx === pulledBookIdx ? 'true' : 'false'}"
-          aria-label="${escapeHtml(`${b.spineTitle[langKey]} — ${b.title[langKey]}`)}">
-          <span class="v7-painted-spine-slip">${escapeHtml(b.spineTitle[langKey])}</span>
+          aria-pressed="${idx === pulledBookIdx ? 'true' : 'false'}">
+          <span class="v7-painted-spine-slip">${escapeHtml(spShort)}</span>
+          ${spFull !== spShort ? `<span class="v7-sr-only"> — ${escapeHtml(spFull)}</span>` : ''}
         </button>
       `;
     }).join('');
@@ -183,35 +202,36 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
       bookController = null;
       const mobileArtUrl = station.artPortrait || station.art;
       mountEl.innerHTML = `
-        <div class="v7-object-scene v7-bookshelf-scene is-mobile-single-note is-portrait-art" data-station="bookshelf"
-          style="background-image:url('${escapeHtml(mobileArtUrl)}')">
+        <div class="v7-object-scene v7-bookshelf-scene is-mobile-single-note is-portrait-art" data-station="bookshelf">
           ${renderPaperCornerBack(station.returnLabel[langKey])}
 
-          <div class="v7-painted-shelf-hotspots is-portrait-shelf" style="grid-template-columns:repeat(${totalPaintedSpines}, 1fr)" role="group"
-            aria-label="${isZh ? '书架读书笔记' : 'Reading notes on the bookshelf'}">
-            ${shelfSlotsHtml}
-          </div>
+          <div class="v7-portrait-lock-frame v7-bookshelf-portrait-frame" style="background-image:url('${escapeHtml(mobileArtUrl)}')">
+            <div class="v7-painted-shelf-hotspots is-portrait-shelf" style="grid-template-columns:repeat(${totalPaintedSpines}, 1fr)" role="group"
+              aria-label="${isZh ? '书架读书笔记' : 'Reading notes on the bookshelf'}">
+              ${shelfSlotsHtml}
+            </div>
 
-          ${book ? `
-            <article class="v7-note-single-mount" id="v7-active-book"
-              aria-label="${escapeHtml(book.title[langKey])}">
-              <div class="v7-note-single-leaf">
-                <div class="v7-note-single-body" id="v7-note-measure-body"></div>
-                <div class="v7-note-single-foot-stack">
-                  <div class="v7-note-single-link-row">
-                    <a class="v7-excerpt-full-link" href="${escapeHtml(book.url)}">
-                      ${isZh ? '阅读完整笔记' : 'Read full note'}
-                    </a>
+            ${book ? `
+              <article class="v7-note-single-mount" id="v7-active-book"
+                aria-label="${escapeHtml(book.title[langKey])}">
+                <div class="v7-note-single-leaf">
+                  <div class="v7-note-single-body" id="v7-note-measure-body"></div>
+                  <div class="v7-note-single-foot-stack">
+                    <div class="v7-note-single-link-row">
+                      <a class="v7-excerpt-full-link" href="${escapeHtml(book.url)}">
+                        ${isZh ? '阅读完整笔记' : 'Read full note'}
+                      </a>
+                    </div>
+                    <footer class="v7-album-turn-bar" id="v7-note-turn-bar">
+                      ${renderInkTurnArrow(-1, 'v7-note-prev-probe', 'prev')}
+                      <span class="v7-album-folio">1 / 2</span>
+                      ${renderInkTurnArrow(1, 'v7-note-next-probe', 'next')}
+                    </footer>
                   </div>
-                  <footer class="v7-album-turn-bar" id="v7-note-turn-bar">
-                    ${renderInkTurnArrow(-1, 'v7-note-prev-probe', 'prev')}
-                    <span class="v7-album-folio">1 / 2</span>
-                    ${renderInkTurnArrow(1, 'v7-note-next-probe', 'next')}
-                  </footer>
                 </div>
-              </div>
-            </article>
-          ` : ''}
+              </article>
+            ` : ''}
+          </div>
         </div>
       `;
 
@@ -223,10 +243,12 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
         if (pageCursor >= measured.length) pageCursor = Math.max(0, measured.length - 1);
         if (pageCursor < 0) pageCursor = 0;
         const cur = measured[pageCursor];
+        const curHead = cur.heading ? cur.heading[langKey] : '';
+        const curHeadHtml = isZh ? renderNoOrphanTitleHtml(curHead, escapeHtml) : escapeHtml(curHead);
 
         bodyEl.innerHTML = `
           ${cur.kicker ? `<span class="v7-note-single-kicker">${escapeHtml(cur.kicker[langKey])}</span>` : ''}
-          ${cur.heading ? `<h2 class="v7-note-single-heading">${escapeHtml(cur.heading[langKey])}</h2>` : ''}
+          ${curHead ? `<h2 class="v7-note-single-heading">${curHeadHtml}</h2>` : ''}
           ${cur.prose ? `<p class="v7-note-single-prose">${escapeHtml(cur.prose)}</p>` : ''}
         `;
 
@@ -283,7 +305,7 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
         pulledBookIdx = idx;
         pageCursor = 0;
         sfx.playBookCover(true);
-        render(`[data-pull-book="${idx}"]`);
+        render([`[data-pull-book="${idx}"]`]);
         emitRoute(true);
       }, { signal });
     });
@@ -292,7 +314,7 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
       if (pageCursor > 0) {
         pageCursor--;
         sfx.playPageTurn();
-        render('#v7-note-prev, #v7-note-next');
+        render(['#v7-note-prev', '#v7-note-next']);
         emitRoute(true);
       }
     }, { signal });
@@ -301,7 +323,7 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
       if (pageCursor < measuredSinglePagesCount - 1) {
         pageCursor++;
         sfx.playPageTurn();
-        render('#v7-note-next, #v7-note-prev');
+        render(['#v7-note-next', '#v7-note-prev']);
         emitRoute(true);
       }
     }, { signal });
@@ -322,8 +344,8 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
         })
       : null;
 
-    if (focusSelector) {
-      mountEl.querySelector(focusSelector)?.focus({ preventScroll: true });
+    if (focusSelectors) {
+      focusFirstMatch(mountEl, focusSelectors);
     }
   }
 
@@ -342,13 +364,13 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
       e.preventDefault();
       pageCursor++;
       sfx.playPageTurn();
-      render('#v7-note-next, #v7-note-prev');
+      render(['#v7-note-next', '#v7-note-prev']);
       emitRoute(true);
     } else if (e.key === 'ArrowLeft' && pageCursor > 0) {
       e.preventDefault();
       pageCursor--;
       sfx.playPageTurn();
-      render('#v7-note-prev, #v7-note-next');
+      render(['#v7-note-prev', '#v7-note-next']);
       emitRoute(true);
     }
   }, { signal });
@@ -384,11 +406,11 @@ const PAPERS_COORDS = {
       workFrame: 'left:25.0%;top:77.6%;',
       folderPager: 'left:40.2%;top:39.8%;',
       tabs: [
-        'left:8.2%;top:40.5%;width:11.2%;height:3.5%;',
-        'left:9.4%;top:36.9%;width:10.6%;height:3.2%;',
-        'left:19.8%;top:33.5%;width:10.4%;height:3.2%;',
-        'left:29.8%;top:31.2%;width:9.8%;height:3.0%;',
-        'left:29.5%;top:28.3%;width:9.0%;height:2.8%;',
+        'left:8.4%;top:40.8%;width:10.8%;min-height:44px;align-items:flex-start;padding-top:3px;',
+        'left:9.6%;bottom:59.4%;width:9.8%;min-height:44px;align-items:flex-end;padding-bottom:3px;',
+        'left:20.0%;top:34.9%;transform:translateY(-50%);width:9.1%;min-height:44px;align-items:center;',
+        'left:30.2%;top:31.8%;width:9.2%;min-height:44px;align-items:flex-start;padding-top:1px;',
+        'left:29.9%;bottom:68.7%;width:8.5%;min-height:44px;align-items:flex-end;padding-bottom:1px;',
       ],
     },
     working: {
@@ -396,11 +418,37 @@ const PAPERS_COORDS = {
       workFrame: 'left:25.0%;top:78.1%;',
       folderPager: 'left:40.2%;top:64.2%;',
       tabs: [
-        'left:8.2%;top:64.9%;width:11.2%;height:3.5%;',
-        'left:9.4%;top:61.3%;width:10.6%;height:3.2%;',
-        'left:19.8%;top:57.9%;width:10.4%;height:3.2%;',
-        'left:29.8%;top:55.5%;width:9.8%;height:3.0%;',
-        'left:29.5%;top:52.6%;width:9.0%;height:2.8%;',
+        'left:8.4%;top:65.2%;width:10.8%;min-height:44px;align-items:flex-start;padding-top:3px;',
+        'left:9.6%;bottom:35.0%;width:9.8%;min-height:44px;align-items:flex-end;padding-bottom:3px;',
+        'left:20.0%;top:59.3%;transform:translateY(-50%);width:9.1%;min-height:44px;align-items:center;',
+        'left:30.2%;top:56.2%;width:9.2%;min-height:44px;align-items:flex-start;padding-top:1px;',
+        'left:29.9%;bottom:44.3%;width:8.5%;min-height:44px;align-items:flex-end;padding-bottom:1px;',
+      ],
+    },
+  },
+  square: {
+    published: {
+      pubFrame: 'left:49.9%;top:36.2%;',
+      workFrame: 'left:49.9%;top:49.0%;',
+      folderPager: 'right:max(14%,calc((100% - 100vw)*0.5 + 10px));top:33.6%;',
+      tabs: [
+        'left:26.6%;top:29.8%;width:15.2%;min-height:44px;align-items:flex-start;padding-top:3px;',
+        'left:27.8%;bottom:70.4%;width:14.0%;min-height:44px;align-items:flex-end;padding-bottom:3px;',
+        'left:43.2%;top:27.6%;transform:translateY(-50%);width:13.3%;min-height:44px;align-items:center;',
+        'left:57.8%;top:25.1%;width:12.8%;min-height:44px;align-items:flex-start;padding-top:3px;',
+        'left:57.4%;bottom:75.1%;width:12.2%;min-height:44px;align-items:flex-end;padding-bottom:2px;',
+      ],
+    },
+    working: {
+      pubFrame: 'left:49.9%;top:26.2%;',
+      workFrame: 'left:49.9%;top:49.8%;',
+      folderPager: 'right:max(14%,calc((100% - 100vw)*0.5 + 10px));top:47.0%;',
+      tabs: [
+        'left:26.6%;top:43.6%;width:15.2%;min-height:44px;align-items:flex-start;padding-top:3px;',
+        'left:27.8%;bottom:56.6%;width:14.0%;min-height:44px;align-items:flex-end;padding-bottom:3px;',
+        'left:43.2%;top:40.9%;transform:translateY(-50%);width:13.3%;min-height:44px;align-items:center;',
+        'left:57.8%;top:38.5%;width:12.8%;min-height:44px;align-items:flex-start;padding-top:3px;',
+        'left:57.4%;bottom:61.7%;width:12.2%;min-height:44px;align-items:flex-end;padding-bottom:2px;',
       ],
     },
   },
@@ -408,25 +456,25 @@ const PAPERS_COORDS = {
     published: {
       pubFrame: 'left:49.9%;top:30.3%;',
       workFrame: 'left:49.9%;top:44.1%;',
-      folderPager: 'left:66.5%;top:21.5%;',
+      folderPager: 'right:max(8.5%,calc((100% - 100vw)*0.5 + 6px));top:27.2%;',
       tabs: [
-        'left:16.2%;top:22.9%;width:22.6%;height:2.2%;',
-        'left:18.0%;top:21.0%;width:21.0%;height:1.9%;',
-        'left:19.6%;top:19.3%;width:19.8%;height:1.8%;',
-        'left:21.0%;top:17.7%;width:19.0%;height:1.7%;',
-        'left:22.6%;top:16.2%;width:18.0%;height:1.7%;',
+        'left:17.2%;top:23.0%;width:20.6%;min-height:44px;align-items:flex-start;padding-top:2px;',
+        'left:18.6%;bottom:77.2%;width:19.4%;min-height:44px;align-items:flex-end;padding-bottom:2px;',
+        'left:39.8%;top:20.1%;transform:translateY(-50%);width:18.2%;min-height:44px;align-items:center;',
+        'left:59.2%;top:17.8%;width:18.6%;min-height:44px;align-items:flex-start;padding-top:2px;',
+        'left:58.4%;bottom:82.4%;width:18.2%;min-height:44px;align-items:flex-end;padding-bottom:2px;',
       ],
     },
     working: {
       pubFrame: 'left:49.9%;top:19.4%;',
       workFrame: 'left:49.9%;top:45.3%;',
-      folderPager: 'left:66.5%;top:37.2%;',
+      folderPager: 'right:max(8.5%,calc((100% - 100vw)*0.5 + 6px));top:41.8%;',
       tabs: [
-        'left:16.2%;top:38.0%;width:22.6%;height:2.2%;',
-        'left:18.2%;top:36.1%;width:20.8%;height:1.9%;',
-        'left:39.8%;top:34.2%;width:19.2%;height:1.9%;',
-        'left:58.6%;top:32.4%;width:19.0%;height:1.8%;',
-        'left:57.6%;top:30.8%;width:18.2%;height:1.7%;',
+        'left:17.0%;top:38.0%;width:20.6%;min-height:44px;align-items:flex-start;padding-top:2px;',
+        'left:18.6%;bottom:62.2%;width:19.4%;min-height:44px;align-items:flex-end;padding-bottom:2px;',
+        'left:39.8%;top:34.9%;transform:translateY(-50%);width:19.0%;min-height:44px;align-items:center;',
+        'left:60.0%;top:32.5%;width:18.6%;min-height:44px;align-items:flex-start;padding-top:2px;',
+        'left:59.8%;bottom:67.7%;width:17.8%;min-height:44px;align-items:flex-end;padding-bottom:2px;',
       ],
     },
   },
@@ -455,10 +503,10 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
     }, { push });
   }
 
-  function render(focusSelector = null) {
+  function render(focusSelectors = null) {
     const isZh = getLang() === 'zh';
     const langKey = isZh ? 'zh' : 'en';
-    const isPortrait = isPortraitViewport();
+    const layoutMode = getStationLayoutMode();
     const topOpen = drawer === 'published';
     const list = topOpen ? data.publishedPapers : data.workingPapers;
     if (folderIdx >= list.length) folderIdx = 0;
@@ -470,11 +518,17 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
     const folderPage = Math.floor(folderIdx / FOLDERS_PER_DRAWER);
     const visibleFolders = list.slice(folderPage * FOLDERS_PER_DRAWER, (folderPage + 1) * FOLDERS_PER_DRAWER);
 
-    const upperArtUrl = (isPortrait && station.artPortrait) ? station.artPortrait : station.art;
-    const lowerArtUrl = (isPortrait && station.artAltPortrait)
+    const upperArtUrl = (layoutMode === 'portrait' && station.artPortrait)
+      ? station.artPortrait
+      : (layoutMode === 'square' && station.artSquare)
+        ? station.artSquare
+        : station.art;
+    const lowerArtUrl = (layoutMode === 'portrait' && station.artAltPortrait)
       ? station.artAltPortrait
-      : (station.artAlt || '/assets/lab/v7/art/station-papers-lower.webp');
-    const coords = (isPortrait ? PAPERS_COORDS.portrait : PAPERS_COORDS.desktop)[drawer];
+      : (layoutMode === 'square' && station.artAltSquare)
+        ? station.artAltSquare
+        : (station.artAlt || '/assets/lab/v7/art/station-papers-lower.webp');
+    const coords = PAPERS_COORDS[layoutMode][drawer];
 
     const tabsHtml = visibleFolders.map((p, localIdx) => {
       const globalIdx = folderPage * FOLDERS_PER_DRAWER + localIdx;
@@ -484,9 +538,9 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
       return `
         <button type="button" class="v7-painted-folder-tab${globalIdx === folderIdx ? ' is-pulled' : ''}"
           style="${tabStyle}"
-          data-folder="${globalIdx}" aria-pressed="${globalIdx === folderIdx ? 'true' : 'false'}"
-          aria-label="${escapeHtml(`${earWord} — ${fullLabel}`)}">
+          data-folder="${globalIdx}" aria-pressed="${globalIdx === folderIdx ? 'true' : 'false'}">
           <span class="v7-painted-folder-ink">${escapeHtml(earWord)}</span>
+          ${fullLabel !== earWord ? `<span class="v7-sr-only"> — ${escapeHtml(fullLabel)}</span>` : ''}
         </button>
       `;
     }).join('');
@@ -499,14 +553,15 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
       </div>
     ` : '';
 
+    const isCompactLinks = layoutMode === 'portrait';
     const linksHtml = `
       <div class="v7-offprint-links">
         <a class="v7-ink-link" href="${escapeHtml(item.url.startsWith('/') && isZh ? `/zh${item.url}` : item.url)}"${item.url.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}>
-          ${isZh ? '研究页详情' : 'Research entry'}
+          ${isZh ? (isCompactLinks ? '详情' : '研究页详情') : (isCompactLinks ? 'Entry' : 'Research entry')}
         </a>
-        ${item.externalUrl ? `<a class="v7-ink-link" href="${escapeHtml(item.externalUrl)}" target="_blank" rel="noopener">${isZh ? '期刊原文' : 'DOI / Journal'}</a>` : ''}
+        ${item.externalUrl ? `<a class="v7-ink-link" href="${escapeHtml(item.externalUrl)}" target="_blank" rel="noopener">${isZh ? (isCompactLinks ? '期刊' : '期刊原文') : (isCompactLinks ? 'DOI' : 'DOI / Journal')}</a>` : ''}
         ${item.repoUrl ? `<a class="v7-ink-link" href="${escapeHtml(item.repoUrl)}" target="_blank" rel="noopener">GitHub</a>` : ''}
-        ${item.readingListUrl ? `<a class="v7-ink-link" href="${escapeHtml(item.readingListUrl)}" target="_blank" rel="noopener">${isZh ? '文献清单' : 'Reading list'}</a>` : ''}
+        ${item.readingListUrl ? `<a class="v7-ink-link" href="${escapeHtml(item.readingListUrl)}" target="_blank" rel="noopener">${isZh ? (isCompactLinks ? '文献' : '文献清单') : (isCompactLinks ? 'Readings' : 'Reading list')}</a>` : ''}
       </div>
     `;
 
@@ -544,56 +599,71 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
       </article>
     `;
 
-    mountEl.innerHTML = isPortrait
-      ? `
-        <div class="v7-object-scene v7-papers-scene is-portrait-art" data-station="papers" data-drawer-open="${drawer}"
-          style="background-image:url('${escapeHtml(upperArtUrl)}')">
+    const frameClass = layoutMode === 'portrait'
+      ? 'v7-portrait-lock-frame v7-papers-portrait-frame'
+      : layoutMode === 'square'
+        ? 'v7-square-lock-frame v7-papers-square-frame'
+        : 'v7-art-lock-frame v7-papers-art-frame';
+    const sceneModeClass = layoutMode === 'portrait'
+      ? ' is-portrait-art'
+      : layoutMode === 'square'
+        ? ' is-square-art'
+        : '';
+
+    mountEl.innerHTML = `
+      <div class="v7-object-scene v7-papers-scene${sceneModeClass}" data-station="papers" data-drawer-open="${drawer}">
+        ${renderPaperCornerBack(station.returnLabel[langKey])}
+        <div class="${frameClass}" style="background-image:url('${escapeHtml(upperArtUrl)}')">
           <div class="v7-papers-lower-layer" style="background-image:url('${escapeHtml(lowerArtUrl)}')" aria-hidden="true"></div>
-          ${renderPaperCornerBack(station.returnLabel[langKey])}
           ${controlsAndSkeletonHtml}
         </div>
-      `
-      : `
-        <div class="v7-object-scene v7-papers-scene" data-station="papers" data-drawer-open="${drawer}">
-          ${renderPaperCornerBack(station.returnLabel[langKey])}
-          <div class="v7-art-lock-frame v7-papers-art-frame" style="background-image:url('${escapeHtml(upperArtUrl)}')">
-            <div class="v7-papers-lower-layer" style="background-image:url('${escapeHtml(lowerArtUrl)}')" aria-hidden="true"></div>
-            ${controlsAndSkeletonHtml}
-          </div>
-        </div>
-      `;
+      </div>
+    `;
 
     const flowEl = mountEl.querySelector('#v7-offprint-flow');
     const turnSlotEl = mountEl.querySelector('#v7-offprint-turn-slot');
     const mastheadHtml = topOpen
       ? `<header class="v7-offprint-masthead"><span>${escapeHtml(`${item.journal[langKey]} · ${item.year} · ${item.volume}`)}</span></header>`
       : '';
+    const titleRaw = item.title[langKey];
+    const titleHtml = isZh ? renderNoOrphanTitleHtml(titleRaw, escapeHtml) : escapeHtml(titleRaw);
     const titleAuthorsHtml = `
-      <h2 class="v7-offprint-title">${escapeHtml(item.title[langKey])}</h2>
+      <h2 class="v7-offprint-title">${titleHtml}</h2>
       <p class="v7-offprint-authors">${escapeHtml(item.authors[langKey])}</p>
     `;
 
-    const writeFlowCandidate = (proseSample, candidateLeafIdx) => {
+    const writeFlowCandidate = (proseSample, candidateLeafIdx, omitAuthorsOnZero = false, includeAuthorsOnOne = false) => {
       flowEl.innerHTML = `
         <span class="v7-offprint-taper-l" aria-hidden="true"></span>
         <span class="v7-offprint-taper-r" aria-hidden="true"></span>
-        ${mastheadHtml}
-        ${candidateLeafIdx === 0 ? titleAuthorsHtml : ''}
+        ${candidateLeafIdx === 0 ? mastheadHtml : ''}
+        ${candidateLeafIdx === 0 ? `<h2 class="v7-offprint-title">${titleHtml}</h2>` : ''}
+        ${(candidateLeafIdx === 0 && !omitAuthorsOnZero) || (candidateLeafIdx === 1 && includeAuthorsOnOne)
+          ? `<p class="v7-offprint-authors">${escapeHtml(item.authors[langKey])}</p>`
+          : ''}
         ${proseSample ? `<p class="v7-offprint-prose">${escapeHtml(proseSample)}</p>` : ''}
       `;
     };
 
+    let splitAuthorsToLeaf1 = false;
+    writeFlowCandidate('', 0, false, false);
+    const headerAloneOverflows = flowEl.scrollHeight > flowEl.clientHeight + 1;
+    if (headerAloneOverflows) {
+      writeFlowCandidate('', 0, true, false);
+      if (flowEl.scrollHeight <= flowEl.clientHeight + 1) {
+        splitAuthorsToLeaf1 = true;
+      }
+    }
+
     let leaves;
     if (!fullText.trim()) {
-      leaves = [''];
+      leaves = splitAuthorsToLeaf1 ? ['', ''] : [''];
     } else {
-      // Check if title + authors even leaves room for prose on leaf 0; on ultra-short viewports
-      // where title + authors fills leaf 0 by itself, prose begins cleanly on leaf 1!
-      writeFlowCandidate('', 0);
-      const headerAloneOverflows = flowEl.scrollHeight > flowEl.clientHeight + 1;
       leaves = paginateProseByDomMeasurement(fullText, (sample, pIdx) => {
-        if (pIdx === 0 && headerAloneOverflows) return false;
-        writeFlowCandidate(sample, pIdx);
+        if (pIdx === 0 && (headerAloneOverflows || splitAuthorsToLeaf1)) {
+          return sample === '';
+        }
+        writeFlowCandidate(sample, pIdx, splitAuthorsToLeaf1, splitAuthorsToLeaf1);
         return flowEl.scrollHeight <= flowEl.clientHeight + 1;
       });
     }
@@ -602,7 +672,7 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
     if (leafIdx >= leaves.length) leafIdx = Math.max(0, leaves.length - 1);
     if (leafIdx < 0) leafIdx = 0;
 
-    writeFlowCandidate(leaves[leafIdx] || '', leafIdx);
+    writeFlowCandidate(leaves[leafIdx] || '', leafIdx, splitAuthorsToLeaf1, splitAuthorsToLeaf1);
 
     if (leaves.length <= 1) {
       turnSlotEl.remove();
@@ -627,7 +697,7 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
         folderIdx = idx;
         leafIdx = 0;
         sfx.playPageTurn();
-        render(`[data-folder="${idx}"]`);
+        render([`[data-folder="${idx}"]`]);
         emitRoute(true);
       }, { signal });
     });
@@ -637,7 +707,7 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
         folderIdx = (folderPage - 1) * FOLDERS_PER_DRAWER;
         leafIdx = 0;
         sfx.playPageTurn();
-        render('#v7-folders-prev, #v7-folders-next');
+        render(['#v7-folders-prev', '#v7-folders-next']);
         emitRoute(true);
       }
     }, { signal });
@@ -647,7 +717,7 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
         folderIdx = (folderPage + 1) * FOLDERS_PER_DRAWER;
         leafIdx = 0;
         sfx.playPageTurn();
-        render('#v7-folders-next, #v7-folders-prev');
+        render(['#v7-folders-next', '#v7-folders-prev']);
         emitRoute(true);
       }
     }, { signal });
@@ -660,7 +730,7 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
           folderIdx = 0;
           leafIdx = 0;
           sfx.playDrawerSlide(true);
-          render(`[data-drawer="${nextD}"]`);
+          render([`[data-drawer="${nextD}"]`]);
           emitRoute(true);
         }
       }, { signal });
@@ -670,7 +740,7 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
       if (leafIdx > 0) {
         leafIdx--;
         sfx.playPageTurn();
-        render('#v7-offprint-prev, #v7-offprint-next');
+        render(['#v7-offprint-prev', '#v7-offprint-next']);
         emitRoute(true);
       }
     }, { signal });
@@ -679,13 +749,13 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
       if (leafIdx < currentLeavesCount - 1) {
         leafIdx++;
         sfx.playPageTurn();
-        render('#v7-offprint-next, #v7-offprint-prev');
+        render(['#v7-offprint-next', '#v7-offprint-prev']);
         emitRoute(true);
       }
     }, { signal });
 
-    if (focusSelector) {
-      mountEl.querySelector(focusSelector)?.focus({ preventScroll: true });
+    if (focusSelectors) {
+      focusFirstMatch(mountEl, focusSelectors);
     }
   }
 
@@ -694,13 +764,13 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
       e.preventDefault();
       leafIdx++;
       sfx.playPageTurn();
-      render('#v7-offprint-next, #v7-offprint-prev');
+      render(['#v7-offprint-next', '#v7-offprint-prev']);
       emitRoute(true);
     } else if (e.key === 'ArrowLeft' && leafIdx > 0) {
       e.preventDefault();
       leafIdx--;
       sfx.playPageTurn();
-      render('#v7-offprint-prev, #v7-offprint-next');
+      render(['#v7-offprint-prev', '#v7-offprint-next']);
       emitRoute(true);
     }
   }, { signal });
@@ -804,14 +874,14 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
         <ol class="v7-toc-lines">
           ${grp.rows.map(({ it, globalIdx }) => {
             const titleText = it.title[isZh ? 'zh' : 'en'];
+            const titleHtml = isZh ? renderNoOrphanTitleHtml(titleText, escapeHtml) : escapeHtml(titleText);
             if (it.directUrl) {
               const href = it.directUrl[isZh ? 'zh' : 'en'];
               return `
                 <li class="v7-toc-row">
                   <a class="v7-toc-line-btn is-direct-toc-link" href="${escapeHtml(href)}" data-article-slug="${escapeHtml(it.slug)}">
-                    <span class="v7-toc-title">${escapeHtml(titleText)}</span>
-                    <span class="v7-toc-leaders" aria-hidden="true"></span>
-                    <span class="v7-toc-date">${escapeHtml(it.monthDay || '')}</span>
+                    <span class="v7-toc-title">${titleHtml}</span>
+                    ${it.monthDay ? `<span class="v7-toc-leaders" aria-hidden="true"></span><span class="v7-toc-date">${escapeHtml(it.monthDay)}</span>` : ''}
                   </a>
                 </li>
               `;
@@ -819,7 +889,7 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
             return `
               <li class="v7-toc-row">
                 <button type="button" class="v7-toc-line-btn" data-open-article="${globalIdx}" data-article-slug="${escapeHtml(it.slug)}">
-                  <span class="v7-toc-title">${escapeHtml(titleText)}</span>
+                  <span class="v7-toc-title">${titleHtml}</span>
                   <span class="v7-toc-leaders" aria-hidden="true"></span>
                   <time class="v7-toc-date" datetime="${escapeHtml(it.date)}">${escapeHtml(it.monthDay)}</time>
                 </button>
@@ -831,31 +901,39 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
     `).join('');
   }
 
-  function render(focusSelector = null) {
+  function render(focusSelectors = null) {
     const isZh = getLang() === 'zh';
     const langKey = isZh ? 'zh' : 'en';
-    const isPortrait = isPortraitViewport();
-    const artUrl = (isPortrait && station.artPortrait) ? station.artPortrait : station.art;
+    const layoutMode = getStationLayoutMode();
+    const artUrl = (layoutMode === 'portrait' && station.artPortrait)
+      ? station.artPortrait
+      : (layoutMode === 'square' && station.artSquare)
+        ? station.artSquare
+        : station.art;
     const inExcerpt = activeArticleIdx >= 0 && activeArticleIdx < items.length;
     const backBtnLabel = inExcerpt
       ? (isZh ? '返回文章目录' : 'Back to Table of Contents')
       : station.returnLabel[langKey];
 
-    const wrapScene = (innerSheetHtml) => (isPortrait
-      ? `
-        <div class="v7-object-scene v7-articles-desk-scene is-portrait-art" data-station="desk" style="background-image:url('${escapeHtml(artUrl)}')">
-          ${renderPaperCornerBack(backBtnLabel)}
+    const frameClass = layoutMode === 'portrait'
+      ? 'v7-portrait-lock-frame v7-articles-portrait-frame'
+      : layoutMode === 'square'
+        ? 'v7-square-lock-frame v7-articles-square-frame'
+        : 'v7-art-lock-frame v7-articles-art-frame';
+    const sceneModeClass = layoutMode === 'portrait'
+      ? ' is-portrait-art'
+      : layoutMode === 'square'
+        ? ' is-square-art'
+        : '';
+
+    const wrapScene = (innerSheetHtml) => `
+      <div class="v7-object-scene v7-articles-desk-scene${sceneModeClass}" data-station="desk">
+        ${renderPaperCornerBack(backBtnLabel)}
+        <div class="${frameClass}" style="background-image:url('${escapeHtml(artUrl)}')">
           ${innerSheetHtml}
         </div>
-      `
-      : `
-        <div class="v7-object-scene v7-articles-desk-scene" data-station="desk">
-          ${renderPaperCornerBack(backBtnLabel)}
-          <div class="v7-art-lock-frame v7-articles-art-frame" style="background-image:url('${escapeHtml(artUrl)}')">
-            ${innerSheetHtml}
-          </div>
-        </div>
-      `);
+      </div>
+    `;
 
     if (!inExcerpt) {
       const pieceCount = items.filter((x) => !x.directUrl).length;
@@ -941,7 +1019,7 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
             <time class="v7-stack-folio-count" datetime="${escapeHtml(art.date)}">${escapeHtml(art.date)}</time>
           </header>
 
-          <h2 class="v7-excerpt-title" id="v7-excerpt-title">${escapeHtml(art.title[langKey])}</h2>
+          <h2 class="v7-excerpt-title" id="v7-excerpt-title">${isZh ? renderNoOrphanTitleHtml(art.title[langKey], escapeHtml) : escapeHtml(art.title[langKey])}</h2>
           <div class="v7-excerpt-prose" id="v7-excerpt-prose"></div>
 
           <footer class="v7-stack-folio-foot">
@@ -983,30 +1061,21 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
 
       setExcerptDom(leaves[excerptLeafIdx] || '', excerptLeafIdx);
 
-      const actionableItems = items.filter((x) => !x.directUrl);
-      const artPos = actionableItems.findIndex((x) => x.slug === art.slug);
-      const totalArts = actionableItems.length;
-
+      // Counter strictly counts the pages of THIS article's opening (never switching meaning to article count!)
       if (leaves.length > 1) {
+        turnPairEl.hidden = false;
         turnPairEl.innerHTML = `
           ${excerptLeafIdx > 0
             ? renderInkTurnArrow(-1, 'v7-art-leaf-prev', isZh ? '上一页' : 'Previous page')
-            : (activeArticleIdx > 0 ? renderInkTurnArrow(-1, 'v7-art-prev', isZh ? '上一篇' : 'Previous article') : '')}
+            : ''}
           <span class="v7-folio-num">${excerptLeafIdx + 1} / ${leaves.length}</span>
           ${excerptLeafIdx < leaves.length - 1
             ? renderInkTurnArrow(1, 'v7-art-leaf-next', isZh ? '下一页' : 'Next page')
-            : (artPos >= 0 && artPos < totalArts - 1 ? renderInkTurnArrow(1, 'v7-art-next', isZh ? '下一篇' : 'Next article') : '')}
+            : ''}
         `;
       } else {
-        turnPairEl.innerHTML = `
-          ${artPos > 0
-            ? renderInkTurnArrow(-1, 'v7-art-prev', isZh ? '上一篇' : 'Previous article')
-            : ''}
-          <span class="v7-folio-num">${artPos + 1} / ${totalArts}</span>
-          ${artPos >= 0 && artPos < totalArts - 1
-            ? renderInkTurnArrow(1, 'v7-art-next', isZh ? '下一篇' : 'Next article')
-            : ''}
-        `;
+        turnPairEl.innerHTML = '';
+        turnPairEl.hidden = true;
       }
     }
 
@@ -1024,7 +1093,7 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
         lastOpenedSlug = items[activeArticleIdx]?.slug || null;
         excerptLeafIdx = 0;
         sfx.playPageTurn();
-        render('#v7-back-to-toc');
+        render(['#v7-back-to-toc', '#v7-read-full-article']);
         emitRoute(true);
       }, { signal });
     });
@@ -1064,7 +1133,7 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
       if (excerptLeafIdx > 0) {
         excerptLeafIdx--;
         sfx.playPageTurn();
-        render('#v7-art-leaf-prev, #v7-art-leaf-next');
+        render(['#v7-art-leaf-prev', '#v7-art-leaf-next', '#v7-read-full-article']);
         emitRoute(true);
       }
     }, { signal });
@@ -1073,31 +1142,7 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
       if (excerptLeafIdx < excerptLeavesCount - 1) {
         excerptLeafIdx++;
         sfx.playPageTurn();
-        render('#v7-art-leaf-next, #v7-art-leaf-prev');
-        emitRoute(true);
-      }
-    }, { signal });
-
-    mountEl.querySelector('#v7-art-prev')?.addEventListener('click', () => {
-      let prev = activeArticleIdx - 1;
-      while (prev >= 0 && items[prev]?.directUrl) prev--;
-      if (prev >= 0) {
-        activeArticleIdx = prev;
-        excerptLeafIdx = 0;
-        sfx.playPageTurn();
-        render('#v7-art-prev, #v7-art-next');
-        emitRoute(true);
-      }
-    }, { signal });
-
-    mountEl.querySelector('#v7-art-next')?.addEventListener('click', () => {
-      let nxt = activeArticleIdx + 1;
-      while (nxt < items.length && items[nxt]?.directUrl) nxt++;
-      if (nxt < items.length) {
-        activeArticleIdx = nxt;
-        excerptLeafIdx = 0;
-        sfx.playPageTurn();
-        render('#v7-art-next, #v7-art-prev');
+        render(['#v7-art-leaf-next', '#v7-art-leaf-prev', '#v7-read-full-article']);
         emitRoute(true);
       }
     }, { signal });
@@ -1106,7 +1151,7 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
       if (tocPage > 0) {
         tocPage--;
         sfx.playPageTurn();
-        render('#v7-toc-prev, #v7-toc-next');
+        render(['#v7-toc-prev', '#v7-toc-next']);
         emitRoute(true);
       }
     }, { signal });
@@ -1115,7 +1160,7 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
       if (tocPage < tocPagesCache.length - 1) {
         tocPage++;
         sfx.playPageTurn();
-        render('#v7-toc-next, #v7-toc-prev');
+        render(['#v7-toc-next', '#v7-toc-prev']);
         emitRoute(true);
       }
     }, { signal });
@@ -1128,44 +1173,25 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
       };
       focusLine();
       requestAnimationFrame(focusLine);
-    } else if (focusSelector) {
-      mountEl.querySelector(focusSelector)?.focus({ preventScroll: true });
+    } else if (focusSelectors) {
+      focusFirstMatch(mountEl, focusSelectors);
     }
   }
 
   window.addEventListener('keydown', (e) => {
     if (activeArticleIdx >= 0) {
-      if (e.key === 'ArrowRight') {
-        if (excerptLeafIdx < excerptLeavesCount - 1) {
-          e.preventDefault();
-          excerptLeafIdx++;
-          sfx.playPageTurn();
-          render('#v7-art-leaf-next, #v7-art-leaf-prev');
-          emitRoute(true);
-        } else {
-          let nxt = activeArticleIdx + 1;
-          while (nxt < items.length && items[nxt]?.directUrl) nxt++;
-          if (nxt < items.length) {
-            e.preventDefault();
-            activeArticleIdx = nxt;
-            excerptLeafIdx = 0;
-            sfx.playPageTurn();
-            render('#v7-art-next, #v7-art-prev');
-            emitRoute(true);
-          }
-        }
+      if (e.key === 'ArrowRight' && excerptLeafIdx < excerptLeavesCount - 1) {
+        e.preventDefault();
+        excerptLeafIdx++;
+        sfx.playPageTurn();
+        render(['#v7-art-leaf-next', '#v7-art-leaf-prev']);
+        emitRoute(true);
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         if (excerptLeafIdx > 0) {
           excerptLeafIdx--;
           sfx.playPageTurn();
-          render('#v7-art-leaf-prev, #v7-art-leaf-next');
-          emitRoute(true);
-        } else if (activeArticleIdx > 0) {
-          activeArticleIdx--;
-          excerptLeafIdx = 0;
-          sfx.playPageTurn();
-          render('#v7-art-prev, #v7-art-next');
+          render(['#v7-art-leaf-prev', '#v7-art-leaf-next']);
           emitRoute(true);
         } else {
           returnFromExcerptToList();
@@ -1176,13 +1202,13 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
         e.preventDefault();
         tocPage++;
         sfx.playPageTurn();
-        render('#v7-toc-next, #v7-toc-prev');
+        render(['#v7-toc-next', '#v7-toc-prev']);
         emitRoute(true);
       } else if (e.key === 'ArrowLeft' && tocPage > 0) {
         e.preventDefault();
         tocPage--;
         sfx.playPageTurn();
-        render('#v7-toc-prev, #v7-toc-next');
+        render(['#v7-toc-prev', '#v7-toc-next']);
         emitRoute(true);
       }
     }
@@ -1256,6 +1282,8 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
     const langKey = isZh ? 'zh' : 'en';
     const blocks = [];
     if (sec.portrait) {
+      const capRaw = sec.portraitCaption ? sec.portraitCaption[langKey] : '';
+      const capHtml = capRaw ? (isZh ? renderNoOrphanTitleHtml(capRaw, escapeHtml) : escapeHtml(capRaw)) : '';
       blocks.push({
         kind: 'portrait',
         html: `
@@ -1263,7 +1291,7 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
             <div class="v7-photo-corners-frame">
               <img src="${escapeHtml(sec.portrait)}" alt="${escapeHtml(isZh ? '侯煜欣头像' : 'Portrait of Yuxin Hou')}" />
             </div>
-            ${sec.portraitCaption ? `<figcaption>${escapeHtml(sec.portraitCaption[langKey])}</figcaption>` : ''}
+            ${capHtml ? `<figcaption>${capHtml}</figcaption>` : ''}
           </figure>
         `,
       });
@@ -1274,6 +1302,9 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
     for (const en of (sec.entries || [])) {
       blocks.push({
         kind: 'entry',
+        periodStr: en.period[langKey],
+        titleStr: en.title[langKey],
+        detailText: en.detail[langKey],
         html: `
           <div class="v7-album-record-item">
             <dt>
@@ -1305,10 +1336,12 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
     const langKey = isZh ? 'zh' : 'en';
     const parts = [];
     if (isFirstOfSection && sec.heading) {
-      parts.push(`<h2 class="v7-album-heading">${escapeHtml(sec.heading[langKey])}</h2>`);
+      const hRaw = sec.heading[langKey];
+      parts.push(`<h2 class="v7-album-heading">${isZh ? renderNoOrphanTitleHtml(hRaw, escapeHtml) : escapeHtml(hRaw)}</h2>`);
     }
     if (isFirstOfSection && sec.sub) {
-      parts.push(`<p class="v7-album-sub">${escapeHtml(sec.sub[langKey])}</p>`);
+      const sRaw = sec.sub[langKey];
+      parts.push(`<p class="v7-album-sub">${isZh ? renderNoOrphanTitleHtml(sRaw, escapeHtml) : escapeHtml(sRaw)}</p>`);
     }
 
     let i = 0;
@@ -1379,6 +1412,32 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
           if (subChunks.length > 1) continue;
         }
 
+        if (end === idx + 1 && blocks[idx].kind === 'entry' && !blocks[idx].alreadySplit && blocks[idx].detailText) {
+          // Single CV/work entry exceeds available leaf height (e.g. 844x390 sideways phone): split detail prose cleanly!
+          const entryBlk = blocks[idx];
+          const isFirst = firstChunk;
+          const makeEntryBlock = (sampleText, includeDt) => ({
+            kind: 'entry',
+            alreadySplit: true,
+            html: `
+              <div class="v7-album-record-item">
+                ${includeDt ? `<dt><span class="v7-album-period">${escapeHtml(entryBlk.periodStr)}</span><strong>${escapeHtml(entryBlk.titleStr)}</strong></dt>` : ''}
+                ${sampleText ? `<dd>${escapeHtml(sampleText)}</dd>` : ''}
+              </div>
+            `,
+          });
+          const subChunks = paginateProseByDomMeasurement(entryBlk.detailText, (sample, pIdx) => {
+            const h = renderLeafBlocksHtml(sec, [makeEntryBlock(sample, pIdx === 0)], isFirst && pIdx === 0, isZh);
+            measureBodyEl.className = `v7-album-leaf-body${sec.compactPortrait && isFirst && pIdx === 0 ? ' is-merged-intro' : ''}`;
+            measureBodyEl.innerHTML = h;
+            return measureBodyEl.scrollHeight <= measureBodyEl.clientHeight + 1;
+          });
+          if (subChunks.length > 1) {
+            blocks.splice(idx, 1, ...subChunks.map((t, cIdx) => makeEntryBlock(t, cIdx === 0)));
+            continue;
+          }
+        }
+
         const safeEnd = Math.max(idx + 1, end - 1);
         leaves.push({
           compactPortrait: Boolean(sec.compactPortrait && firstChunk),
@@ -1391,29 +1450,35 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
     return leaves;
   }
 
-  function render(focusSelector = null) {
+  function render(focusSelectors = null) {
     const isZh = getLang() === 'zh';
     const langKey = isZh ? 'zh' : 'en';
     const rawPages = data.personalAlbum?.pages || [];
-    const isPortrait = isPortraitViewport();
-    const artUrl = (isPortrait && station.artPortrait) ? station.artPortrait : station.art;
-    const sections = expandLogicalSections(rawPages, isPortrait);
+    const layoutMode = getStationLayoutMode();
+    const isSinglePage = layoutMode === 'portrait';
+    const artUrl = (layoutMode === 'portrait' && station.artPortrait)
+      ? station.artPortrait
+      : (layoutMode === 'square' && station.artSquare)
+        ? station.artSquare
+        : station.art;
+    const sections = expandLogicalSections(rawPages, isSinglePage);
 
-    if (isPortrait) {
+    if (isSinglePage) {
       mountEl.innerHTML = `
-        <div class="v7-object-scene v7-album-scene is-portrait-art" data-station="album" style="background-image:url('${escapeHtml(artUrl)}')">
+        <div class="v7-object-scene v7-album-scene is-portrait-art" data-station="album">
           ${renderPaperCornerBack(station.returnLabel[langKey])}
-
-          <article class="v7-album-single-mount" aria-label="${escapeHtml(station.title[langKey])}">
-            <div class="v7-album-leaf">
-              <div class="v7-album-leaf-body" id="v7-alb-measure-body"></div>
-              <footer class="v7-album-turn-bar" id="v7-alb-foot">
-                ${renderInkTurnArrow(-1, 'v7-alb-probe-l', 'prev')}
-                <span class="v7-album-folio">1 / 6</span>
-                ${renderInkTurnArrow(1, 'v7-alb-probe-r', 'next')}
-              </footer>
-            </div>
-          </article>
+          <div class="v7-portrait-lock-frame v7-album-portrait-frame" style="background-image:url('${escapeHtml(artUrl)}')">
+            <article class="v7-album-single-mount" aria-label="${escapeHtml(station.title[langKey])}">
+              <div class="v7-album-leaf">
+                <div class="v7-album-leaf-body" id="v7-alb-measure-body"></div>
+                <footer class="v7-album-turn-bar" id="v7-alb-foot">
+                  ${renderInkTurnArrow(-1, 'v7-alb-probe-l', 'prev')}
+                  <span class="v7-album-folio">1 / 6</span>
+                  ${renderInkTurnArrow(1, 'v7-alb-probe-r', 'next')}
+                </footer>
+              </div>
+            </article>
+          </div>
         </div>
       `;
 
@@ -1437,11 +1502,15 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
           : '<span></span>'}
       `;
     } else {
+      const frameClass = layoutMode === 'square'
+        ? 'v7-square-lock-frame v7-album-square-frame'
+        : 'v7-art-lock-frame v7-album-art-frame';
+      const sceneClass = layoutMode === 'square' ? ' is-square-art' : '';
       mountEl.innerHTML = `
-        <div class="v7-object-scene v7-album-scene" data-station="album">
+        <div class="v7-object-scene v7-album-scene${sceneClass}" data-station="album">
           ${renderPaperCornerBack(station.returnLabel[langKey])}
 
-          <div class="v7-art-lock-frame v7-album-art-frame" style="background-image:url('${escapeHtml(artUrl)}')">
+          <div class="${frameClass}" style="background-image:url('${escapeHtml(artUrl)}')">
             <article class="v7-album-spread-mount" aria-label="${escapeHtml(station.title[langKey])}">
               <div class="v7-album-page-col is-left">
                 <div class="v7-album-leaf">
@@ -1514,7 +1583,7 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
       if (cursor > 0) {
         cursor--;
         sfx.playPageTurn();
-        render('#v7-alb-prev, #v7-alb-next');
+        render(['#v7-alb-prev', '#v7-alb-next']);
         emitRoute(true);
       }
     }, { signal });
@@ -1523,13 +1592,13 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
       if (cursor < maxCursorCache) {
         cursor++;
         sfx.playPageTurn();
-        render('#v7-alb-next, #v7-alb-prev');
+        render(['#v7-alb-next', '#v7-alb-prev']);
         emitRoute(true);
       }
     }, { signal });
 
-    if (focusSelector) {
-      mountEl.querySelector(focusSelector)?.focus({ preventScroll: true });
+    if (focusSelectors) {
+      focusFirstMatch(mountEl, focusSelectors);
     }
   }
 
@@ -1538,13 +1607,13 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
       e.preventDefault();
       cursor++;
       sfx.playPageTurn();
-      render('#v7-alb-next, #v7-alb-prev');
+      render(['#v7-alb-next', '#v7-alb-prev']);
       emitRoute(true);
     } else if (e.key === 'ArrowLeft' && cursor > 0) {
       e.preventDefault();
       cursor--;
       sfx.playPageTurn();
-      render('#v7-alb-prev, #v7-alb-next');
+      render(['#v7-alb-prev', '#v7-alb-next']);
       emitRoute(true);
     }
   }, { signal });
@@ -1567,21 +1636,29 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
 //    Live DOM-measured sidebar pagination so zero nested scrollbars and zero cut-off text
 //    occur at any window size (360x640, 390x664, 844x390, 1366x650, 1440x900, 1920x1080).
 // ---------------------------------------------------------------------------
-function localizeProjectLinkLabel(rawLabel, isZh) {
+function localizeProjectLinkLabel(rawLabel, isZh, compact = false) {
   const clean = String(rawLabel || '').trim();
   if (isZh) {
     const key = clean.toLowerCase();
-    if (key === 'source code' || key === 'code' || key === 'repository') return '源代码';
-    if (key === 'live demo' || key === 'demo' || key === 'try online') return '在线体验';
-    if (key === 'website' || key === 'official site' || key === 'homepage') return '项目主页';
+    if (key === 'source code' || key === 'code' || key === 'repository') return compact ? '源码' : '源代码';
+    if (key === 'live demo' || key === 'demo' || key === 'try online') return compact ? '体验' : '在线体验';
+    if (key === 'website' || key === 'official site' || key === 'homepage') return compact ? '主页' : '项目主页';
     if (key === 'download' || key === 'release' || key === 'releases') return '下载';
     if (key === 'paper' || key === 'preprint') return '论文';
+    if (compact && clean === '产品官网') return '官网';
+    if (compact && clean === '打开应用') return '应用';
     return clean;
   }
   // Translate Chinese link labels in English locale (S3-3)
-  if (clean === '产品官网' || clean === '官网') return 'Website';
-  if (clean === '打开应用') return 'Open app';
-  if (clean.startsWith('打开 ')) return `Open ${clean.slice(3).trim()}`;
+  if (clean === '产品官网' || clean === '官网') return compact ? 'Site' : 'Website';
+  if (clean === '打开应用') return compact ? 'App' : 'Open app';
+  if (clean.startsWith('打开 ')) return compact ? clean.slice(3).trim() : `Open ${clean.slice(3).trim()}`;
+  if (compact) {
+    const key = clean.toLowerCase();
+    if (key === 'source code' || key === 'repository') return 'Code';
+    if (key === 'live demo' || key === 'try online') return 'Demo';
+    if (key === 'website' || key === 'official site') return 'Site';
+  }
   return clean;
 }
 
@@ -1631,27 +1708,31 @@ function mountProjectsComputer(mountEl, { station, data, getLang, sfx, signal, o
     }).join('');
   }
 
-  function render(focusSelector = null, autoPageToSelected = false) {
+  function render(focusSelectors = null, autoPageToSelected = false) {
     const isZh = getLang() === 'zh';
     const langKey = isZh ? 'zh' : 'en';
-    const isPortrait = isPortraitViewport();
+    const isPortrait = getStationLayoutMode() === 'portrait';
     const artUrl = (isPortrait && station.artPortrait) ? station.artPortrait : station.art;
     const grp = groups[activeGroupIdx] || groups[0];
     const items = grp?.items || [];
     const selected = items.find((p) => p.slug === selectedSlug) || items[0];
     if (selected && selected.slug !== selectedSlug) selectedSlug = selected.slug;
 
+    const projTitleRaw = selected ? selected.name[langKey] : '';
+    const projTitleHtml = isZh ? renderNoOrphanTitleHtml(projTitleRaw, escapeHtml) : escapeHtml(projTitleRaw);
+
+    const isCompactCrt = isPortrait || window.innerHeight <= 520 || window.innerWidth < 520;
     const detailHtml = selected ? `
       <div class="v7-os-detail" id="v7-os-detail">
         <div class="v7-os-record-head">
-          <strong class="v7-os-proj-title">${escapeHtml(selected.name[langKey])}</strong>
+          <strong class="v7-os-proj-title">${projTitleHtml}</strong>
           <span class="v7-os-badge">${escapeHtml(selected.date)}</span>
         </div>
         <p class="v7-os-proj-summary" id="v7-os-proj-summary">${escapeHtml(selected.summary[langKey])}</p>
         <div class="v7-os-links">
-          <a href="${escapeHtml(isZh ? selected.urlZh : selected.url)}">${isZh ? '项目详述' : 'Project Page'}</a>
+          <a href="${escapeHtml(isZh ? selected.urlZh : selected.url)}">${isZh ? (isCompactCrt ? '详情' : '项目详述') : (isCompactCrt ? 'Page' : 'Project Page')}</a>
           ${(selected.externalLinks || []).map((lk) => `
-            <a href="${escapeHtml(lk.url)}" target="_blank" rel="noopener">${escapeHtml(localizeProjectLinkLabel(lk.label, isZh))}</a>
+            <a href="${escapeHtml(lk.url)}" target="_blank" rel="noopener">${escapeHtml(localizeProjectLinkLabel(lk.label, isZh, isCompactCrt))}</a>
           `).join('')}
         </div>
       </div>
@@ -1663,12 +1744,18 @@ function mountProjectsComputer(mountEl, { station, data, getLang, sfx, signal, o
           <header class="v7-os-menubar">
             <div class="v7-os-menu-left" role="tablist" aria-label="${isZh ? '项目分类' : 'Project categories'}">
               ${groups.map((g, idx) => {
-                const useShort = isPortrait || window.innerWidth < 1100;
-                const tabName = (useShort && g.shortLabel) ? g.shortLabel[langKey] : g.label[langKey];
+                const useCompact = isCompactCrt;
+                const useShort = !useCompact && window.innerWidth < 1100;
+                const tabName = (useCompact && g.compactLabel)
+                  ? g.compactLabel[langKey]
+                  : (useShort && g.shortLabel)
+                    ? g.shortLabel[langKey]
+                    : g.label[langKey];
+                const labelOut = useCompact ? tabName : `${tabName} (${g.items.length})`;
                 return `
                   <button type="button" role="tab" class="${idx === activeGroupIdx ? 'is-active' : ''}"
                     data-proj-grp="${idx}" aria-selected="${idx === activeGroupIdx ? 'true' : 'false'}">
-                    ${escapeHtml(tabName)} (${g.items.length})
+                    ${escapeHtml(labelOut)}
                   </button>
                 `;
               }).join('')}
@@ -1680,9 +1767,9 @@ function mountProjectsComputer(mountEl, { station, data, getLang, sfx, signal, o
               <div class="v7-os-sidebar" id="v7-os-sidebar" role="group" aria-label="${escapeHtml(grp?.label[langKey] || (isZh ? '项目列表' : 'Projects'))}">
                 <div class="v7-os-file-list" id="v7-os-file-list"></div>
                 <div class="v7-os-list-pager" id="v7-os-list-pager">
-                  <button type="button" class="v7-os-pager-btn" id="v7-os-prev-probe">&lt;-</button>
+                  <button type="button" class="v7-os-pager-btn" id="v7-os-prev-probe"><span aria-hidden="true">&lt;-</span><span class="v7-sr-only">prev</span></button>
                   <span class="v7-os-pager-num">1/2</span>
-                  <button type="button" class="v7-os-pager-btn" id="v7-os-next-probe">-&gt;</button>
+                  <button type="button" class="v7-os-pager-btn" id="v7-os-next-probe"><span aria-hidden="true">-&gt;</span><span class="v7-sr-only">next</span></button>
                 </div>
               </div>
               ${detailHtml}
@@ -1696,10 +1783,11 @@ function mountProjectsComputer(mountEl, { station, data, getLang, sfx, signal, o
 
     mountEl.innerHTML = isPortrait
       ? `
-        <div class="v7-object-scene v7-computer-scene is-portrait-art" data-station="computer"
-          style="background-image:url('${escapeHtml(artUrl)}')">
+        <div class="v7-object-scene v7-computer-scene is-portrait-art" data-station="computer">
           ${renderPaperCornerBack(station.returnLabel[langKey])}
-          ${bezelHtml}
+          <div class="v7-portrait-lock-frame v7-computer-portrait-frame" style="background-image:url('${escapeHtml(artUrl)}')">
+            ${bezelHtml}
+          </div>
         </div>
       `
       : `
@@ -1754,17 +1842,17 @@ function mountProjectsComputer(mountEl, { station, data, getLang, sfx, signal, o
       pagerEl.hidden = false;
       pagerEl.innerHTML = `
         ${listPage > 0
-          ? `<button type="button" class="v7-os-pager-btn" id="v7-os-list-prev" aria-label="${isZh ? '上一页项目' : 'Previous projects'}">&lt;-</button>`
+          ? `<button type="button" class="v7-os-pager-btn" id="v7-os-list-prev"><span aria-hidden="true">&lt;-</span><span class="v7-sr-only">${isZh ? '上一页项目' : 'Previous projects'}</span></button>`
           : '<span></span>'}
         <span class="v7-os-pager-num">${listPage + 1} / ${sidebarPagesCache.length}</span>
         ${listPage < sidebarPagesCache.length - 1
-          ? `<button type="button" class="v7-os-pager-btn" id="v7-os-list-next" aria-label="${isZh ? '下一页项目' : 'Next projects'}">-&gt;</button>`
+          ? `<button type="button" class="v7-os-pager-btn" id="v7-os-list-next"><span aria-hidden="true">-&gt;</span><span class="v7-sr-only">${isZh ? '下一页项目' : 'Next projects'}</span></button>`
           : '<span></span>'}
       `;
     }
 
-    // If on a very short phone window (e.g. 360x640) even 1 list row + long summary exceeds winBodyEl,
-    // trim summary cleanly at a full sentence boundary so links ALWAYS stay visible on screen!
+    // If on a short phone window (e.g. 360x640 / 390x664) the summary exceeds winBodyEl,
+    // trim summary cleanly on sentence/word boundaries so links ALWAYS stay visible on screen!
     const summaryEl = mountEl.querySelector('#v7-os-proj-summary');
     if (summaryEl && winBodyEl.scrollHeight > winBodyEl.clientHeight + 1) {
       const fullSum = selected?.summary?.[langKey] || '';
@@ -1772,7 +1860,7 @@ function mountProjectsComputer(mountEl, { station, data, getLang, sfx, signal, o
         summaryEl.textContent = sample;
         return winBodyEl.scrollHeight <= winBodyEl.clientHeight + 1;
       });
-      summaryEl.textContent = sumPages[0] || fullSum;
+      summaryEl.textContent = sumPages[0] ?? '';
     }
 
     mountEl.querySelector('#v7-station-back').addEventListener('click', () => onExit(), { signal });
@@ -1785,7 +1873,7 @@ function mountProjectsComputer(mountEl, { station, data, getLang, sfx, signal, o
         selectedSlug = groups[activeGroupIdx]?.items?.[0]?.slug || '';
         listPage = 0;
         sfx.playKeyClack();
-        render(`[data-proj-grp="${gIdx}"]`, true);
+        render([`[data-proj-grp="${gIdx}"]`], true);
         emitRoute(true);
       }, { signal });
     });
@@ -1795,7 +1883,7 @@ function mountProjectsComputer(mountEl, { station, data, getLang, sfx, signal, o
         const slug = btn.dataset.projSlug;
         selectedSlug = slug;
         sfx.playKeyClack();
-        render(`[data-proj-slug="${CSS.escape(slug)}"]`, false);
+        render([`[data-proj-slug="${CSS.escape(slug)}"]`], false);
         emitRoute(true);
       }, { signal });
     });
@@ -1804,7 +1892,7 @@ function mountProjectsComputer(mountEl, { station, data, getLang, sfx, signal, o
       if (listPage > 0) {
         listPage--;
         sfx.playKeyClack();
-        render('#v7-os-list-prev, #v7-os-list-next', false);
+        render(['#v7-os-list-prev', '#v7-os-list-next'], false);
       }
     }, { signal });
 
@@ -1812,16 +1900,16 @@ function mountProjectsComputer(mountEl, { station, data, getLang, sfx, signal, o
       if (listPage < sidebarPagesCache.length - 1) {
         listPage++;
         sfx.playKeyClack();
-        render('#v7-os-list-next, #v7-os-list-prev', false);
+        render(['#v7-os-list-next', '#v7-os-list-prev'], false);
       }
     }, { signal });
 
-    if (focusSelector) {
-      mountEl.querySelector(focusSelector)?.focus({ preventScroll: true });
+    if (focusSelectors) {
+      focusFirstMatch(mountEl, focusSelectors);
     }
   }
 
-  installViewportReflow(signal, () => render(null, true));
+  installViewportReflow(signal, () => render(null, false));
   mountEl.addEventListener('v7:lang', () => render(null, true), { signal });
   sfx.playCrtPower(true);
   render(null, true);

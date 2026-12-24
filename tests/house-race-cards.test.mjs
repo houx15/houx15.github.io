@@ -5,19 +5,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { createRequire } from 'node:module';
-
-let chromium = null;
-try {
-  ({ chromium } = await import('playwright'));
-} catch {
-  try {
-    const req = createRequire('/Users/monkey/.npm/_npx/e41f203b7505f1fb/node_modules/playwright/package.json');
-    ({ chromium } = req('playwright'));
-  } catch {
-    chromium = null;
-  }
-}
+import { chromium } from 'playwright';
 
 const ROOT = path.resolve('.');
 const MIME = {
@@ -70,7 +58,7 @@ async function walkTextFiles(dir, out = []) {
 
 test(
   'built site has zero 待刊 / WP-0 hits and Sport race cards meet >=14px (1440) / >=12px (390) with zero cut-off text in both languages and sizes',
-  { timeout: 90000, skip: !chromium ? 'Playwright Chromium not installed in this environment' : false },
+  { timeout: 90000 },
   async (t) => {
     const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'house-races-'));
     t.after(() => fs.rm(tmpDir, { recursive: true, force: true }));

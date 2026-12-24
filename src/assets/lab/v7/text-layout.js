@@ -79,7 +79,31 @@ export function wrapTextLines(ctx, text, maxWidth) {
       lines[i] = tailMatch[0] + lines[i];
     }
   }
+
+  // Prevent a single CJK character (+ optional closing punctuation) from standing alone on the last line
+  if (lines.length >= 2) {
+    const lastIdx = lines.length - 1;
+    const prevChars = Array.from(lines[lastIdx - 1]);
+    if (
+      /^[\u4e00-\u9fff][，。、；：！？）》」』】”’.,;:!?)\]}]*$/.test(lines[lastIdx].trim())
+      && prevChars.length >= 3
+      && /[\u4e00-\u9fff]$/.test(prevChars[prevChars.length - 1])
+    ) {
+      const moved = prevChars.pop();
+      lines[lastIdx - 1] = prevChars.join('').trimEnd();
+      lines[lastIdx] = moved + lines[lastIdx];
+    }
+  }
   return lines;
+}
+
+// Wraps the final two CJK characters (+ trailing punctuation) in a nowrap span so no title
+// ever leaves a single Chinese character alone on its last line (e.g. 插/补) at any window width.
+export function renderNoOrphanTitleHtml(rawText, escapeFn) {
+  const str = String(rawText || '').trim();
+  const m = str.match(/^(.*[\u4e00-\u9fffA-Za-z0-9]\s*)([\u4e00-\u9fff]{2}[，。、；：！？）》」』】”’.,;:!?)\]}]*)$/u);
+  if (!m) return escapeFn(str);
+  return `${escapeFn(m[1])}<span class="v7-no-orphan">${escapeFn(m[2])}</span>`;
 }
 
 export function splitIntoAtomicSentences(text) {

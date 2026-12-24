@@ -39,21 +39,27 @@ test('every published article, note, paper, and project belongs to exactly one c
   const expectedNotes = entries.filter((e) => e.type === 'notes');
   const expectedProjects = entries.filter((e) => e.type === 'projects');
 
-  // 1. Articles -> Writing Desk stack
-  assert.equal(house.articlesStack.items.length, expectedArticles.length);
-  const articleUrls = house.articlesStack.items.map((a) => a.url.en);
+  // 1. Articles -> Writing Desk stack (all published blog + reports newest first, followed by Personal writing archive as final row)
+  const articleRows = house.articlesStack.items.filter((a) => !a.directUrl);
+  const lastTocRow = house.articlesStack.items.at(-1);
+  assert.equal(lastTocRow?.slug, 'personal-writing', 'Personal writing must be the last line of the contents list');
+  assert.equal(lastTocRow?.directUrl?.en, '/writing/personal/');
+  assert.equal(lastTocRow?.directUrl?.zh, '/zh/writing/personal/');
+
+  assert.equal(articleRows.length, expectedArticles.length);
+  const articleUrls = articleRows.map((a) => a.url.en);
   assert.equal(new Set(articleUrls).size, expectedArticles.length, 'No duplicate articles in stack');
   for (const e of expectedArticles) {
     assert.ok(articleUrls.includes(e.url), `Missing article ${e.url} in writing desk stack`);
   }
   // Verify descending date order on TOC
-  for (let i = 1; i < house.articlesStack.items.length; i++) {
+  for (let i = 1; i < articleRows.length; i++) {
     assert.ok(
-      house.articlesStack.items[i - 1].date >= house.articlesStack.items[i].date,
+      articleRows[i - 1].date >= articleRows[i].date,
       'Articles TOC must be sorted newest first'
     );
   }
-  // Draft folders must never appear
+  // Draft folders must never appear in production mode
   for (const draftSlug of ['ai-software-entry-level-evidence-revision', 'ai-software-work-evidence-draft']) {
     assert.equal(house.articlesStack.items.some((a) => a.slug === draftSlug), false, `Draft ${draftSlug} must not appear`);
   }
@@ -120,6 +126,13 @@ test('adding a made-up article to content/blog adds one TOC line and zero scene 
   }
 
   const before = await buildLabHouseV7({ root: tmpDir });
+  const maxExistingYear = Math.max(
+    2026,
+    ...before.articlesStack.items
+      .map((it) => Number(String(it.date || '').slice(0, 4)))
+      .filter((yr) => Number.isFinite(yr) && yr > 0)
+  );
+  const syntheticDate = `${maxExistingYear + 1}-12-01`;
 
   const syntheticDir = path.join(tmpDir, 'content/blog/synthetic-quiet-order-check');
   await fs.mkdir(syntheticDir, { recursive: true });
@@ -129,7 +142,7 @@ test('adding a made-up article to content/blog adds one TOC line and zero scene 
       '---',
       'title: "Synthetic Category Order Verification Essay"',
       'summary: "A synthetic published article verifying dynamic table-of-contents insertion."',
-      'date: "2026-12-01"',
+      `date: "${syntheticDate}"`,
       'draft: false',
       'tags:',
       '  - Verification',
@@ -167,6 +180,7 @@ test('every article opening preserves author verse line breaks and never stops m
   );
 
   for (const art of house.articlesStack.items) {
+    if (art.directUrl) continue;
     for (const lang of ['en', 'zh']) {
       const paras = art.opening[lang];
       assert.ok(Array.isArray(paras) && paras.length > 0, `${art.slug} (${lang}) must have non-empty opening`);

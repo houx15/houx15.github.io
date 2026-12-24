@@ -1,20 +1,33 @@
 // Portal A: Alpine Snowy Mountain Door -> Mt. Siguniang (Yaomei Peak) Vista & Trailhead Balustrade
-// - Whole scene painted as one unified gouache illustration (mountains-v7.webp on desktop/landscape,
-//   mountains-v7-portrait.webp on portrait mobile) with the pine corkboard and nine cream paper cards
-//   painted directly into the wooden balustrade alongside the unobstructed bicycle and trail gear.
+// - Whole scene painted as one unified full-bleed gouache illustration (mountains-v7.webp in 16:9,
+//   mountains-v7-portrait.webp in 9:16), always locked to its exact native aspect ratio (zero stretching, zero white borders).
 // - Supports unlimited races (9 per corkboard page, paged with the house's sepia ink arrow) and full URL state.
 
 import { escapeHtml } from '../lab-common.js';
+import { renderNoOrphanTitleHtml } from './text-layout.js';
 
 const DESKTOP_CARD_COLS = [21.55, 32.48, 43.40];
-const DESKTOP_CARD_ROWS = [61.60, 70.20, 78.80];
+const DESKTOP_CARD_ROWS = [61.75, 70.35, 78.95];
 const PORTRAIT_CARD_COLS = [11.60, 38.15, 64.65];
-const PORTRAIT_CARD_ROWS = [45.65, 61.65, 77.65];
+const PORTRAIT_CARD_ROWS = [45.60, 61.60, 77.60];
 const CARDS_PER_BOARD = 9;
 
-function isPortraitViewport() {
-  return (window.innerWidth <= 820 && window.innerHeight >= 521)
-    || (window.innerWidth <= 1000 && window.innerHeight > window.innerWidth);
+function isPhonePortrait() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  return h >= 521 && (w / Math.max(1, h)) <= 0.72;
+}
+
+function focusFirstMatch(rootEl, selectors) {
+  const list = Array.isArray(selectors) ? selectors : [selectors];
+  for (const sel of list) {
+    if (!sel) continue;
+    const found = rootEl.querySelector(sel);
+    if (found) {
+      found.focus({ preventScroll: true });
+      return;
+    }
+  }
 }
 
 function renderInkTurnArrow(dir, id, srLabel) {
@@ -55,7 +68,7 @@ export function mountMountainPortal(mountEl, { data, getLang, sfx, signal, onExi
     const cols = isPortrait ? PORTRAIT_CARD_COLS : DESKTOP_CARD_COLS;
     const rows = isPortrait ? PORTRAIT_CARD_ROWS : DESKTOP_CARD_ROWS;
     const cardW = isPortrait ? 23.55 : 9.75;
-    const cardH = isPortrait ? 13.65 : 7.25;
+    const cardH = isPortrait ? 13.70 : 6.75;
     const slice = races.slice(boardPage * CARDS_PER_BOARD, (boardPage + 1) * CARDS_PER_BOARD);
 
     const cardsMarkup = slice.map((r, idx) => {
@@ -66,19 +79,19 @@ export function mountMountainPortal(mountEl, { data, getLang, sfx, signal, onExi
       const distText = r.distance[isZh ? 'zh' : 'en'];
       const nameText = r.name[isZh ? 'zh' : 'en'];
       const discText = r.discipline[isZh ? 'zh' : 'en'];
+      const nameHtml = isZh ? renderNoOrphanTitleHtml(nameText, escapeHtml) : escapeHtml(nameText);
 
       return `
         <div class="v7-bib-card${isFlipped ? ' is-flipped' : ''}" style="${boxStyle}">
           <button type="button" class="v7-painted-card-hit"
             data-bib-id="${escapeHtml(r.id)}"
-            aria-pressed="${isFlipped ? 'true' : 'false'}"
-            aria-label="${escapeHtml(`${nameText} · ${r.date} · ${distText}`)}">
+            aria-pressed="${isFlipped ? 'true' : 'false'}">
             ${!isFlipped ? `
               <span class="v7-painted-card-meta">
                 <span class="v7-painted-card-date">${escapeHtml(r.date)}</span>
                 <span class="v7-painted-card-dist">${escapeHtml(distText)}</span>
               </span>
-              <span class="v7-painted-card-title">${escapeHtml(nameText)}</span>
+              <span class="v7-painted-card-title">${nameHtml}</span>
             ` : `
               <span class="v7-painted-card-disc">${escapeHtml(discText)}</span>
               <span class="v7-painted-card-sub">${escapeHtml(`${r.date} · ${distText}`)}</span>
@@ -104,9 +117,9 @@ export function mountMountainPortal(mountEl, { data, getLang, sfx, signal, onExi
     return { cardsMarkup, pagerMarkup, totalPages };
   }
 
-  function render(focusSelector = null) {
+  function render(focusSelectors = null) {
     const isZh = getLang() === 'zh';
-    const isPortrait = isPortraitViewport();
+    const isPortrait = isPhonePortrait();
     const { cardsMarkup, pagerMarkup, totalPages } = renderCardsHtml(isZh, isPortrait);
     const backLabel = isZh ? '拉上木门返回工坊' : 'Close timber door';
     const bellLabel = isZh ? '黄铜车铃' : 'Brass bicycle bell';
@@ -114,19 +127,21 @@ export function mountMountainPortal(mountEl, { data, getLang, sfx, signal, onExi
 
     mountEl.innerHTML = isPortrait
       ? `
-        <div class="v7-object-scene v7-mountain-scene is-portrait-art" data-portal="mountains"
-          style="background-image:url('/assets/lab/v7/art/mountains-v7-portrait.webp')">
+        <div class="v7-object-scene v7-mountain-scene is-portrait-art" data-portal="mountains">
           <button type="button" class="v7-paper-corner-back" id="v7-mountain-back" aria-keyshortcuts="Escape">
             <svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6L7 11l6 5"/><path d="M8 11h8"/></svg>
             <span class="v7-sr-only">${escapeHtml(backLabel)}</span>
           </button>
 
-          <button type="button" class="v7-painted-bell-hit is-portrait-bell" id="v7-ring-bell-btn"
-            aria-label="${escapeHtml(bellLabel)}"></button>
+          <div class="v7-portrait-lock-frame v7-mountain-portrait-frame"
+            style="background-image:url('/assets/lab/v7/art/mountains-v7-portrait.webp')">
+            <button type="button" class="v7-painted-bell-hit is-portrait-bell" id="v7-ring-bell-btn"
+              aria-label="${escapeHtml(bellLabel)}"></button>
 
-          <div class="v7-painted-cork-layer" role="group" aria-label="${escapeHtml(groupLabel)}">
-            ${cardsMarkup}
-            ${pagerMarkup}
+            <div class="v7-painted-cork-layer" role="group" aria-label="${escapeHtml(groupLabel)}">
+              ${cardsMarkup}
+              ${pagerMarkup}
+            </div>
           </div>
         </div>
       `
@@ -151,7 +166,7 @@ export function mountMountainPortal(mountEl, { data, getLang, sfx, signal, onExi
       `;
 
     mountEl.querySelector('#v7-mountain-back').addEventListener('click', () => onExit(), { signal });
-    mountEl.querySelectorAll('.v7-object-scene, .v7-art-lock-frame, .v7-painted-cork-layer').forEach((bg) => {
+    mountEl.querySelectorAll('.v7-object-scene, .v7-art-lock-frame, .v7-portrait-lock-frame, .v7-painted-cork-layer').forEach((bg) => {
       bg.addEventListener('click', (e) => {
         if (e.target === bg) onExit();
       }, { signal });
@@ -162,7 +177,7 @@ export function mountMountainPortal(mountEl, { data, getLang, sfx, signal, onExi
         const id = btn.dataset.bibId;
         flippedBibId = flippedBibId === id ? null : id;
         sfx.playPageTurn();
-        render(`[data-bib-id="${CSS.escape(id)}"]`);
+        render([`[data-bib-id="${CSS.escape(id)}"]`]);
         emitRoute(true);
       }, { signal });
     });
@@ -172,7 +187,7 @@ export function mountMountainPortal(mountEl, { data, getLang, sfx, signal, onExi
         boardPage--;
         flippedBibId = null;
         sfx.playPageTurn();
-        render('#v7-sport-prev, #v7-sport-next');
+        render(['#v7-sport-prev', '#v7-sport-next']);
         emitRoute(true);
       }
     }, { signal });
@@ -182,7 +197,7 @@ export function mountMountainPortal(mountEl, { data, getLang, sfx, signal, onExi
         boardPage++;
         flippedBibId = null;
         sfx.playPageTurn();
-        render('#v7-sport-next, #v7-sport-prev');
+        render(['#v7-sport-next', '#v7-sport-prev']);
         emitRoute(true);
       }
     }, { signal });
@@ -191,14 +206,14 @@ export function mountMountainPortal(mountEl, { data, getLang, sfx, signal, onExi
       sfx.playBikeBell();
     }, { signal });
 
-    if (focusSelector) {
-      mountEl.querySelector(focusSelector)?.focus({ preventScroll: true });
+    if (focusSelectors) {
+      focusFirstMatch(mountEl, focusSelectors);
     }
   }
 
-  let lastIsPortrait = isPortraitViewport();
+  let lastIsPortrait = isPhonePortrait();
   window.addEventListener('resize', () => {
-    const nowP = isPortraitViewport();
+    const nowP = isPhonePortrait();
     if (nowP !== lastIsPortrait) {
       lastIsPortrait = nowP;
       render();

@@ -5,21 +5,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { createRequire } from 'node:module';
-
-let chromium = null;
-let webkit = null;
-try {
-  ({ chromium, webkit } = await import('playwright'));
-} catch {
-  try {
-    const req = createRequire('/Users/monkey/.npm/_npx/e41f203b7505f1fb/node_modules/playwright/package.json');
-    ({ chromium, webkit } = req('playwright'));
-  } catch {
-    chromium = null;
-    webkit = null;
-  }
-}
+import { chromium, webkit } from 'playwright';
 
 const ROOT = path.resolve('.');
 const MIME = {
@@ -76,23 +62,19 @@ async function buildIsolatedSite(t, mutateFn = null) {
 
 test(
   'S1-1, S1-2, S1-3 repeated step-by-step in Chromium and WebKit: Back/Forward/Reload/article-return, 12 real window sizes without cutoff, and reachable doors',
-  { timeout: 180000, skip: !chromium ? 'Playwright not installed' : false },
+  { timeout: 180000 },
   async (t) => {
     const siteDir = await buildIsolatedSite(t);
     const { server, port } = await serveDir(siteDir);
     t.after(() => server.close());
 
-    const engines = [{ name: 'chromium', launcher: chromium }];
-    if (webkit) engines.push({ name: 'webkit', launcher: webkit });
+    const engines = [
+      { name: 'chromium', launcher: chromium },
+      { name: 'webkit', launcher: webkit },
+    ];
 
     for (const eng of engines) {
-      let browser;
-      try {
-        browser = await eng.launcher.launch({ headless: true });
-      } catch (err) {
-        if (eng.name === 'webkit') continue;
-        throw err;
-      }
+      const browser = await eng.launcher.launch({ headless: true });
       t.after(() => browser?.close());
 
       // -----------------------------------------------------------------------
@@ -409,8 +391,8 @@ test(
 );
 
 test(
-  'S2-2 room for more: 6 published papers, 6 working papers, 20 races, and 40 articles all render and paginate cleanly without dropping any item',
-  { timeout: 90000, skip: !chromium ? 'Playwright not installed' : false },
+  'S2-2 room for more: 6+ published papers, 6+ working papers, 20 races, and 40+ articles all render and paginate cleanly without dropping any item',
+  { timeout: 90000 },
   async (t) => {
     const siteDir = await buildIsolatedSite(t, async (tmpDir) => {
       // 1. Add 6th published paper & 6th working paper
@@ -470,6 +452,10 @@ test(
       }
     });
 
+    const builtHouseData = JSON.parse(await fs.readFile(path.join(siteDir, 'lab/house-v7-data.json'), 'utf8'));
+    const expectedArticlesTotal = builtHouseData.articlesStack.items.length;
+    const expectedRacesTotal = builtHouseData.races.length;
+
     const { server, port } = await serveDir(siteDir);
     t.after(() => server.close());
     const browser = await chromium.launch({ headless: true });
@@ -481,11 +467,11 @@ test(
       await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
       await page.waitForFunction(() => Boolean(window.__v7Debug));
 
-      // 1. Verify all 40 articles are reachable across TOC pages
+      // 1. Verify all articles + Personal writing row are reachable across TOC pages
       await page.goto(`http://127.0.0.1:${port}/#desk`, { waitUntil: 'networkidle' });
       await page.waitForSelector('.v7-articles-sheet.is-toc');
       const seenArticles = new Set();
-      for (let guard = 0; guard < 12; guard++) {
+      for (let guard = 0; guard < 16; guard++) {
         const slugs = await page.$$eval('[data-article-slug]', (els) => els.map((e) => e.getAttribute('data-article-slug')));
         slugs.forEach((s) => seenArticles.add(s));
         const nextBtn = await page.$('#v7-toc-next');
@@ -493,28 +479,34 @@ test(
         await nextBtn.click();
         await page.waitForTimeout(40);
       }
-      assert.equal(seenArticles.size, 40, `Expected all 40 articles across TOC pages, found ${seenArticles.size}`);
+      assert.equal(seenArticles.size, expectedArticlesTotal, `Expected all ${expectedArticlesTotal} TOC items across pages, found ${seenArticles.size}`);
 
-      // 2. Verify 6th published paper & 6th working paper are reachable via folder pager arrow
+      // 2. Verify last added published paper & working paper are reachable via folder pager arrow
       await page.goto(`http://127.0.0.1:${port}/#papers`, { waitUntil: 'networkidle' });
       await page.waitForSelector('#v7-folders-next');
       await page.click('#v7-folders-next');
       await page.waitForTimeout(60);
+      const lastPubIdx = builtHouseData.publishedPapers.findIndex((p) => p.id === 'sixth-published-paper');
+      await page.click(`[data-folder="${lastPubIdx}"]`);
+      await page.waitForTimeout(40);
       const sixthPubTitle = await page.textContent('.v7-offprint-title');
-      assert.ok(sixthPubTitle.includes('Sixth Archival Published Study'), `6th published paper must open: got "${sixthPubTitle}"`);
+      assert.ok(sixthPubTitle.includes('Sixth Archival Published Study'), `Added published paper must open: got "${sixthPubTitle}"`);
 
       await page.click('#v7-drawer-work-btn');
       await page.waitForSelector('#v7-folders-next');
       await page.click('#v7-folders-next');
       await page.waitForTimeout(60);
+      const lastWorkIdx = builtHouseData.workingPapers.findIndex((p) => p.id === 'sixth-working-paper');
+      await page.click(`[data-folder="${lastWorkIdx}"]`);
+      await page.waitForTimeout(40);
       const sixthWorkTitle = await page.textContent('.v7-offprint-title');
-      assert.ok(sixthWorkTitle.includes('Sixth Working Manuscript Study'), `6th working paper must open: got "${sixthWorkTitle}"`);
+      assert.ok(sixthWorkTitle.includes('Sixth Working Manuscript Study'), `Added working paper must open: got "${sixthWorkTitle}"`);
 
-      // 3. Verify all 20 races are reachable across 3 corkboard pages (9 + 9 + 2)
+      // 3. Verify all races are reachable across corkboard pages
       await page.goto(`http://127.0.0.1:${port}/#sport`, { waitUntil: 'networkidle' });
       await page.waitForSelector('#v7-sport-next');
       const seenRaces = new Set();
-      for (let guard = 0; guard < 6; guard++) {
+      for (let guard = 0; guard < 8; guard++) {
         const ids = await page.$$eval('[data-bib-id]', (els) => els.map((e) => e.getAttribute('data-bib-id')));
         ids.forEach((id) => seenRaces.add(id));
         const nextBtn = await page.$('#v7-sport-next');
@@ -522,7 +514,7 @@ test(
         await nextBtn.click();
         await page.waitForTimeout(50);
       }
-      assert.equal(seenRaces.size, 20, `Expected all 20 races across corkboard pages, found ${seenRaces.size}`);
+      assert.equal(seenRaces.size, expectedRacesTotal, `Expected all ${expectedRacesTotal} races across corkboard pages, found ${seenRaces.size}`);
     } finally {
       await ctx.close();
     }

@@ -3,6 +3,7 @@
 // - East Asia 2.1x optical cluster zoom + riveted midnight-and-brass astronomical horizon cartouche (zero white web card, zero authoring notes)
 
 import { escapeHtml } from '../lab-common.js';
+import { renderNoOrphanTitleHtml } from './text-layout.js';
 
 const AXLE_TILT = (25.2 * Math.PI) / 180;
 const VIEW_PITCH = (26 * Math.PI) / 180;
@@ -146,7 +147,7 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
     }
   }
 
-  function selectPinByIndex(idx, spinTo = true, pushRoute = true) {
+  function selectPinByIndex(idx, spinTo = true, pushRoute = true, focusId = null) {
     const count = data.travelPins.length;
     activeIdx = ((idx % count) + count) % count;
     const pin = data.travelPins[activeIdx];
@@ -160,7 +161,7 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
       }
       sfx.playPageTurn();
     }
-    renderDomCopy();
+    renderDomCopy(focusId);
     requestGlobeFrame();
     if (pushRoute && pin) {
       onRouteChange?.({ view: 'places', pinId: pin.id }, { push: true });
@@ -181,7 +182,7 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
     requestGlobeFrame();
   }
 
-  function renderDomCopy() {
+  function renderDomCopy(focusId = null) {
     const isZh = getLang() === 'zh';
     const pin = data.travelPins[activeIdx] || data.travelPins[0];
     if (backLabelEl) backLabelEl.textContent = isZh ? '返回画室' : 'Return through Starlight Door';
@@ -194,8 +195,8 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
     kbdTarget.setAttribute(
       'aria-label',
       isZh
-        ? '使用左右方向键旋转旅行地球仪'
-        : 'Spin travel globe around its brass axle with Left and Right arrow keys'
+        ? '使用方向键切换与旋转旅行地球仪上的足迹地点'
+        : 'Use Left, Right, Up, and Down arrow keys to choose places and spin the travel globe'
     );
 
     const kindLabel = pin.kind === 'campus'
@@ -205,38 +206,62 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
         : (isZh ? '山野赛道' : 'TRAIL / RACE');
     const coords = `${Math.abs(pin.lat).toFixed(1)}°${pin.lat >= 0 ? 'N' : 'S'} ${Math.abs(pin.lon).toFixed(1)}°${pin.lon >= 0 ? 'E' : 'W'}`;
     const stampNo = `${String(activeIdx + 1).padStart(2, '0')}/${data.travelPins.length}`;
+    const placeName = pin.place[isZh ? 'zh' : 'en'];
+    const placeTitleHtml = isZh ? renderNoOrphanTitleHtml(placeName, escapeHtml) : escapeHtml(placeName);
+
+    const renderPinArrow = (dir, id, label) => {
+      const d = dir < 0
+        ? 'M16.5 7H3.5M8 2.6L3.3 7 8 11.4'
+        : 'M3.5 7h13M12 2.6L16.7 7 12 11.4';
+      return `
+        <button type="button" class="v7-folio-turn-link v7-ink-arrow-btn v7-place-step-btn" id="${escapeHtml(id)}" aria-label="${escapeHtml(label)}">
+          <svg class="v7-ink-turn-svg" viewBox="0 0 20 14" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>
+          <span class="v7-sr-only">${escapeHtml(label)}</span>
+        </button>
+      `;
+    };
 
     postcardEl.innerHTML = `
       <div class="v7-vintage-postcard${cardFlipped ? ' is-flipped' : ''}" id="v7-postcard-flipper">
         <div class="v7-postcard-inner">
           <!-- Front: Brass-grommeted linen luggage postcard with circular cancellation postmark -->
-          <button type="button" class="v7-postcard-face v7-postcard-front" data-flip-postcard
-            aria-label="${escapeHtml(`${pin.place[isZh ? 'zh' : 'en']} — ${isZh ? '点击翻转明信片背面' : 'Flip travel postcard'}`)}">
-            <span class="v7-luggage-grommet" aria-hidden="true"></span>
-            <div class="v7-postmark-row">
-              <span class="v7-tag-kicker">${escapeHtml(kindLabel)} · ${escapeHtml(pin.period)}</span>
-              <span class="v7-postmark-seal">${escapeHtml(stampNo)}</span>
-            </div>
-            <strong class="v7-postcard-title">${escapeHtml(pin.place[isZh ? 'zh' : 'en'])}</strong>
+          <div class="v7-postcard-face v7-postcard-front">
+            <button type="button" class="v7-postcard-flip-btn" id="v7-postcard-flip-front" data-flip-postcard>
+              <span class="v7-luggage-grommet" aria-hidden="true"></span>
+              <span class="v7-postmark-row">
+                <span class="v7-tag-kicker">${escapeHtml(kindLabel)} · ${escapeHtml(pin.period)}</span>
+                <span class="v7-postmark-seal">${escapeHtml(stampNo)}</span>
+              </span>
+              <strong class="v7-postcard-title">${placeTitleHtml}</strong>
+              <span class="v7-sr-only"> (${isZh ? '翻转查看详情' : 'Flip postcard'})</span>
+            </button>
             <div class="v7-postcard-coords-line">
               <span>${escapeHtml(coords)}</span>
-              <span class="v7-postcard-corner-curl" aria-hidden="true"></span>
+              <div class="v7-postcard-step-pair">
+                ${renderPinArrow(-1, 'v7-place-prev', isZh ? '上一处足迹' : 'Previous place')}
+                ${renderPinArrow(1, 'v7-place-next', isZh ? '下一处足迹' : 'Next place')}
+              </div>
             </div>
-          </button>
+          </div>
 
-          <!-- Reverse: Divided vintage postcard back with postage stamp box & sepia handwriting (click card to flip) -->
-          <div class="v7-postcard-face v7-postcard-back" data-flip-postcard role="button" tabindex="0"
-            aria-label="${isZh ? '点击翻转回明信片正面' : 'Click postcard to flip to front'}">
-            <div class="v7-postcard-back-top">
-              <span class="v7-tag-kicker">${escapeHtml(coords)}</span>
-              <span class="v7-postcard-stamp-box" aria-hidden="true">
-                <span>${escapeHtml(pin.period.slice(0, 4))}</span>
+          <!-- Reverse: Divided vintage postcard back with postage stamp box & sepia handwriting -->
+          <div class="v7-postcard-face v7-postcard-back">
+            <button type="button" class="v7-postcard-flip-btn is-back-flip" id="v7-postcard-flip-back" data-flip-postcard>
+              <span class="v7-postcard-back-top">
+                <span class="v7-tag-kicker">${escapeHtml(coords)}</span>
+                <span class="v7-postcard-stamp-box" aria-hidden="true">
+                  <span>${escapeHtml(pin.period.slice(0, 4))}</span>
+                </span>
               </span>
-            </div>
-            <p class="v7-postcard-body">${escapeHtml(pin.note[isZh ? 'zh' : 'en'])}</p>
+              <span class="v7-postcard-body">${escapeHtml(pin.note[isZh ? 'zh' : 'en'])}</span>
+              <span class="v7-sr-only"> (${isZh ? '翻回明信片正面' : 'Flip postcard to front'})</span>
+            </button>
             <div class="v7-postcard-back-foot">
               ${pin.url ? `<a class="v7-postcard-ink-link" href="${escapeHtml(pin.url)}"${pin.url.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}>${isZh ? '查阅原始记录' : 'Archive record'}</a>` : '<span></span>'}
-              <span class="v7-postcard-corner-curl" aria-hidden="true"></span>
+              <div class="v7-postcard-step-pair">
+                ${renderPinArrow(-1, 'v7-place-back-prev', isZh ? '上一处足迹' : 'Previous place')}
+                ${renderPinArrow(1, 'v7-place-back-next', isZh ? '下一处足迹' : 'Next place')}
+              </div>
             </div>
           </div>
         </div>
@@ -245,21 +270,33 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
 
     postcardEl.querySelectorAll('[data-flip-postcard]').forEach((el) => {
       el.addEventListener('click', (e) => {
-        if (e.target.closest('a')) return;
         e.stopPropagation();
         cardFlipped = !cardFlipped;
+        const nextFocusId = cardFlipped ? 'v7-postcard-flip-back' : 'v7-postcard-flip-front';
         sfx.playPageTurn(1.12);
-        renderDomCopy();
-      }, { signal });
-      el.addEventListener('keydown', (e) => {
-        if ((e.key === 'Enter' || e.key === ' ') && !e.target.closest('a')) {
-          e.preventDefault();
-          cardFlipped = !cardFlipped;
-          sfx.playPageTurn(1.12);
-          renderDomCopy();
-        }
+        renderDomCopy(nextFocusId);
       }, { signal });
     });
+
+    postcardEl.querySelectorAll('#v7-place-prev, #v7-place-back-prev').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        cardFlipped = false;
+        selectPinByIndex(activeIdx - 1, true, true, 'v7-place-prev');
+      }, { signal });
+    });
+
+    postcardEl.querySelectorAll('#v7-place-next, #v7-place-back-next').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        cardFlipped = false;
+        selectPinByIndex(activeIdx + 1, true, true, 'v7-place-next');
+      }, { signal });
+    });
+
+    if (focusId) {
+      mountEl.querySelector(`#${CSS.escape(focusId)}`)?.focus({ preventScroll: true });
+    }
   }
 
   backBtn.addEventListener('click', () => onExit(), { signal });
@@ -354,17 +391,27 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
     }
   }, { passive: false, signal });
 
-  kbdTarget.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowLeft') {
+  function handlePlaceKeyStep(e, keepTargetId = null) {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
       e.preventDefault();
-      targetLon = null;
-      velLon = -1.65;
-      requestGlobeFrame();
-    } else if (e.key === 'ArrowRight') {
+      cardFlipped = false;
+      selectPinByIndex(activeIdx + 1, true, true, keepTargetId);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
       e.preventDefault();
-      targetLon = null;
-      velLon = 1.65;
-      requestGlobeFrame();
+      cardFlipped = false;
+      selectPinByIndex(activeIdx - 1, true, true, keepTargetId);
+    }
+  }
+
+  kbdTarget.addEventListener('keydown', (e) => handlePlaceKeyStep(e, 'v7-globe-kbd-target'), { signal });
+  window.addEventListener('keydown', (e) => {
+    if (e.target === kbdTarget || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '')) return;
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === '[' || e.key === ']') {
+      e.preventDefault();
+      const dir = (e.key === 'ArrowDown' || e.key === ']') ? 1 : -1;
+      cardFlipped = false;
+      const activeId = document.activeElement?.id || null;
+      selectPinByIndex(activeIdx + dir, true, true, activeId);
     }
   }, { signal });
 
@@ -613,12 +660,12 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
     }
   });
 
-  mountEl.addEventListener('v7:lang', renderDomCopy, { signal });
+  mountEl.addEventListener('v7:lang', () => renderDomCopy(), { signal });
   renderDomCopy();
   requestGlobeFrame();
 
   return {
-    refreshLang: renderDomCopy,
+    refreshLang: () => renderDomCopy(),
     applyRoute(rt) {
       if (rt?.pinId) {
         const idx = (data.travelPins || []).findIndex((p) => p.id === rt.pinId);

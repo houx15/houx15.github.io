@@ -31,7 +31,8 @@
       },
       "language": "zh-CN",
       "translated": true,
-      "onlineYear": 2026
+      "onlineYear": 2026,
+      "readingListUrl": "https://github.com/houx15/data-imputation-reading-list"
     },
     {
       "id": "nlp-review",
