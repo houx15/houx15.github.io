@@ -28,7 +28,7 @@ export default async function buildLabCatalog() {
   ]);
 
   const mindImprintRoute = localOrLive('projects', 'mind-imprint', 'https://mind.uni-robot.cn/');
-  const knoweiaRoute = localOrLive('projects', 'knoweia', 'https://knoweia.com/');
+  const knoweiaRoute = localOrLive('projects', 'knoweia', 'https://github.com/houx15/llm-course-desktop');
   const epubRoute = localOrLive('projects', 'epub-reader-tauri', 'https://github.com/houx15/epub-reader-tauri');
   const litflowRoute = localOrLive('projects', 'lit-flow', 'https://litflow-frontend.pages.dev/');
   const edaRoute = localOrLive('projects', 'edadreams', 'https://github.com/houx15/EdaDreams');
@@ -218,12 +218,11 @@ export default async function buildLabCatalog() {
         zh: '学习伙伴、路线管理与备忘录智能体如何分工，才能启发思考而非直接给答案？',
       },
       primaryLink: {
-        label: { en: 'Visit website', zh: '产品官网' },
-        url: 'https://knoweia.com/',
+        label: { en: 'View repository', zh: '查看仓库' },
+        url: 'https://github.com/houx15/llm-course-desktop',
         external: true,
       },
       links: [
-        { label: { en: 'Website', zh: '官网' }, url: 'https://knoweia.com/', external: true },
         { label: { en: 'GitHub', zh: 'GitHub' }, url: 'https://github.com/houx15/llm-course-desktop', external: true },
         { label: { en: 'Write-up (ZH)', zh: '项目详述' }, url: knoweiaRoute.url, external: knoweiaRoute.external, targetLang: 'zh-CN' },
       ],
