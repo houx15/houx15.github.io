@@ -3,7 +3,7 @@
 // - East Asia 2.1x optical cluster zoom + riveted midnight-and-brass astronomical horizon cartouche (zero white web card, zero authoring notes)
 
 import { escapeHtml } from '../lab-common.js';
-import { renderNoOrphanTitleHtml } from './text-layout.js';
+import { paginateProseByDomMeasurement, renderNoOrphanTitleHtml } from './text-layout.js';
 
 const AXLE_TILT = (25.2 * Math.PI) / 180;
 const VIEW_PITCH = (26 * Math.PI) / 180;
@@ -48,6 +48,8 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
     if (foundIdx >= 0) activeIdx = foundIdx;
   }
   let cardFlipped = Boolean(initialRoute?.flipped);
+  let notePage = Math.max(0, (Number(initialRoute?.page) || 1) - 1);
+  let notePagesCount = 1;
   const initPin = data.travelPins[activeIdx] || data.travelPins[0];
   let rotLon = ((initPin ? initPin.lon : 114) * Math.PI) / 180;
   let velLon = 0;
@@ -147,9 +149,21 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
     }
   }
 
+  function emitPostcardRoute(push = false) {
+    const pin = data.travelPins[activeIdx] || data.travelPins[0];
+    if (!pin) return;
+    onRouteChange?.({
+      view: 'places',
+      pinId: pin.id,
+      flipped: cardFlipped,
+      page: cardFlipped && notePage > 0 ? notePage + 1 : 1,
+    }, { push });
+  }
+
   function selectPinByIndex(idx, spinTo = true, pushRoute = true, focusId = null) {
     const count = data.travelPins.length;
     activeIdx = ((idx % count) + count) % count;
+    notePage = 0;
     const pin = data.travelPins[activeIdx];
     if (spinTo) {
       targetLon = (pin.lon * Math.PI) / 180;
@@ -164,7 +178,7 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
     renderDomCopy(focusId);
     requestGlobeFrame();
     if (pushRoute && pin) {
-      onRouteChange?.({ view: 'places', pinId: pin.id }, { push: true });
+      onRouteChange?.({ view: 'places', pinId: pin.id, flipped: false, page: 1 }, { push: true });
     }
   }
 
@@ -244,7 +258,7 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
             </div>
           </div>
 
-          <!-- Reverse: Divided vintage postcard back with postage stamp box & sepia handwriting -->
+          <!-- Reverse: Divided vintage postcard back with postage stamp box & paged sepia handwriting -->
           <div class="v7-postcard-face v7-postcard-back">
             <button type="button" class="v7-postcard-flip-btn is-back-flip" id="v7-postcard-flip-back" data-flip-postcard>
               <span class="v7-postcard-back-top">
@@ -253,12 +267,12 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
                   <span>${escapeHtml(pin.period.slice(0, 4))}</span>
                 </span>
               </span>
-              <span class="v7-postcard-body">${escapeHtml(pin.note[isZh ? 'zh' : 'en'])}</span>
+              <span class="v7-postcard-body" id="v7-postcard-body"></span>
               <span class="v7-sr-only"> (${isZh ? '翻回明信片正面' : 'Flip postcard to front'})</span>
             </button>
-            <div class="v7-postcard-back-foot">
+            <div class="v7-postcard-back-foot" id="v7-postcard-back-foot">
               ${pin.url ? `<a class="v7-postcard-ink-link" href="${escapeHtml(pin.url)}"${pin.url.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}>${isZh ? '查阅原始记录' : 'Archive record'}</a>` : '<span></span>'}
-              <div class="v7-postcard-step-pair">
+              <div class="v7-postcard-step-pair" id="v7-postcard-back-controls">
                 ${renderPinArrow(-1, 'v7-place-back-prev', isZh ? '上一处足迹' : 'Previous place')}
                 ${renderPinArrow(1, 'v7-place-back-next', isZh ? '下一处足迹' : 'Next place')}
               </div>
@@ -268,13 +282,63 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
       </div>
     `;
 
+    const fullNote = (pin.note[isZh ? 'zh' : 'en'] || '').trim();
+    const bodyEl = postcardEl.querySelector('#v7-postcard-body');
+    const backControlsEl = postcardEl.querySelector('#v7-postcard-back-controls');
+    if (bodyEl) {
+      if (!cardFlipped) {
+        bodyEl.textContent = fullNote;
+        notePagesCount = 1;
+      } else {
+        const measuredPages = fullNote
+          ? paginateProseByDomMeasurement(fullNote, (sample) => {
+              bodyEl.textContent = sample;
+              return bodyEl.scrollHeight <= bodyEl.clientHeight + 1;
+            })
+          : [''];
+        notePagesCount = Math.max(1, measuredPages.length);
+        if (notePage >= notePagesCount) notePage = notePagesCount - 1;
+        if (notePage < 0) notePage = 0;
+        bodyEl.textContent = measuredPages[notePage] || '';
+        if (notePagesCount > 1 && backControlsEl) {
+          backControlsEl.innerHTML = `
+            ${notePage > 0 ? renderPinArrow(-1, 'v7-postcard-page-prev', isZh ? '上一页' : 'Previous page') : ''}
+            <span class="v7-folio-num">${notePage + 1} / ${notePagesCount}</span>
+            ${notePage < notePagesCount - 1 ? renderPinArrow(1, 'v7-postcard-page-next', isZh ? '下一页' : 'Next page') : ''}
+          `;
+        }
+      }
+    }
+
+    postcardEl.querySelector('#v7-postcard-page-prev')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (notePage > 0) {
+        notePage--;
+        sfx.playPageTurn();
+        renderDomCopy(notePage > 0 ? 'v7-postcard-page-prev' : 'v7-postcard-page-next');
+        emitPostcardRoute(false);
+      }
+    }, { signal });
+
+    postcardEl.querySelector('#v7-postcard-page-next')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (notePage < notePagesCount - 1) {
+        notePage++;
+        sfx.playPageTurn();
+        renderDomCopy(notePage < notePagesCount - 1 ? 'v7-postcard-page-next' : 'v7-postcard-page-prev');
+        emitPostcardRoute(false);
+      }
+    }, { signal });
+
     postcardEl.querySelectorAll('[data-flip-postcard]').forEach((el) => {
       el.addEventListener('click', (e) => {
         e.stopPropagation();
         cardFlipped = !cardFlipped;
+        if (!cardFlipped) notePage = 0;
         const nextFocusId = cardFlipped ? 'v7-postcard-flip-back' : 'v7-postcard-flip-front';
         sfx.playPageTurn(1.12);
         renderDomCopy(nextFocusId);
+        emitPostcardRoute(false);
       }, { signal });
     });
 
@@ -415,7 +479,10 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
     }
   }, { signal });
 
-  window.addEventListener('resize', requestGlobeFrame, { signal });
+  window.addEventListener('resize', () => {
+    renderDomCopy();
+    requestGlobeFrame();
+  }, { signal });
 
   function clamp(v, lo, hi) {
     return Math.max(lo, Math.min(hi, v));
@@ -670,10 +737,15 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
       if (rt?.pinId) {
         const idx = (data.travelPins || []).findIndex((p) => p.id === rt.pinId);
         if (idx >= 0 && idx !== activeIdx) {
-          cardFlipped = false;
+          cardFlipped = Boolean(rt?.flipped);
+          notePage = Math.max(0, (Number(rt?.page) || 1) - 1);
           selectPinByIndex(idx, true, false);
+          return;
         }
       }
+      cardFlipped = Boolean(rt?.flipped);
+      notePage = Math.max(0, (Number(rt?.page) || 1) - 1);
+      renderDomCopy();
     },
     destroy() {
       if (rafId) {

@@ -187,7 +187,11 @@ function parseRouteHash(rawHash) {
     return { kind: 'portal', view: 'sport', portalId: 'mountains', raceId: segs[1] || null, page: 1 };
   }
   if (head === 'places' || head === 'galaxy') {
-    return { kind: 'portal', view: 'places', portalId: 'galaxy', pinId: segs[1] || null };
+    const pinId = (segs[1] && segs[1] !== 'p') ? segs[1] : null;
+    const pPos = segs.indexOf('p');
+    const page = (pPos >= 1 && segs[pPos + 1]) ? (Number(segs[pPos + 1]) || 1) : 1;
+    const flipped = pPos >= 1 || params.get('back') === '1';
+    return { kind: 'portal', view: 'places', portalId: 'galaxy', pinId, page, flipped };
   }
   return { kind: 'room', room: 'study' };
 }
@@ -232,7 +236,10 @@ function formatRouteHash(rt) {
     return (rt.page && rt.page > 1) ? `#sport/p/${rt.page}` : '#sport';
   }
   if (view === 'places') {
-    return rt.pinId ? `#places/${enc(rt.pinId)}` : '#places';
+    const base = rt.pinId ? `#places/${enc(rt.pinId)}` : '#places';
+    if (rt.page && rt.page > 1) return `${base}/p/${rt.page}`;
+    if (rt.flipped) return `${base}?back=1`;
+    return base;
   }
   return '#study';
 }
@@ -267,7 +274,36 @@ async function initHouseV7() {
   const langSwitchEl = document.getElementById('language-switch');
   const soundBtn = document.getElementById('v7-sound-btn');
   const soundLabel = document.getElementById('v7-sound-label');
+  const enterHouseBtn = document.getElementById('v7-enter-house-btn');
   if (!stageEl || !canvas || !hotspotLayer || !closeupStage || !closeupMount) return;
+
+  let compactTextOverride = false;
+  function getCanonicalLocalePath() {
+    if (document.documentElement.dataset.houseRoot === '1') {
+      return getLabLang() === 'zh' ? '/zh/' : '/';
+    }
+    return window.location.pathname;
+  }
+
+  function syncCompactTextMode() {
+    const vpW = window.innerWidth || 1440;
+    const vpH = window.innerHeight || 900;
+    const tooSmall = vpW < 360 || vpH < 360;
+    if (!tooSmall) {
+      compactTextOverride = false;
+    }
+    const h = (window.location.hash || '').replace(/^#/, '').trim();
+    const explicitDir = h === 'classic-view' || h === 'house-text-fallback';
+    const showText = explicitDir || (tooSmall && !compactTextOverride);
+    const wasCompact = document.body.classList.contains('is-compact-text-mode');
+    document.body.classList.toggle('is-compact-text-mode', showText);
+    if (!showText) {
+      delete document.documentElement.dataset.v7CompactText;
+    }
+    return { showText, exitedCompact: wasCompact && !showText };
+  }
+
+  syncCompactTextMode();
 
   let data = null;
   try {
@@ -470,7 +506,7 @@ async function initHouseV7() {
     const nextHash = formatRouteHash(rt);
     const curNorm = normalizeHashEquiv(window.location.hash);
     const nextNorm = normalizeHashEquiv(nextHash);
-    const urlBase = window.location.pathname + window.location.search;
+    const urlBase = getCanonicalLocalePath() + window.location.search;
     const defaultNorm = isPhoneDefaultToPlan() ? '#plan' : '#study';
 
     if (!push || curNorm === nextNorm) {
@@ -537,9 +573,12 @@ async function initHouseV7() {
     const visFrac = vpW / trackW;
 
     // Wide or tablet-landscape windows (visFrac >= 0.70, e.g. 1440x900, 1180x820, 1024x768):
-    // centering shows BOTH left and right doors / plaques at the screen edges simultaneously!
+    // align so BOTH left and right doors and their entire plaques are visible simultaneously!
     if (visFrac >= 0.70) {
-      scrollViewport.scrollLeft = Math.round(maxScroll * 0.5);
+      const frac = state.mode === 'room' && state.room === 'study'
+        ? 0.562
+        : (state.mode === 'room' && state.room === 'studio' ? 0.48 : 0.50);
+      scrollViewport.scrollLeft = Math.round(maxScroll * frac);
       return;
     }
 
@@ -901,65 +940,63 @@ async function initHouseV7() {
       ctx.rotate(angleRad);
     }
 
-    if (mat === 'paper-drawer-ink') {
-      const cardInnerW = ((plate.cardWidthPct || 0.0258) * dr.dw) / Math.max(0.85, Math.cos(angleRad));
-      const maxTextW = Math.max(8, cardInnerW * 0.82);
-      let fPx = clamp((isZh ? 8.6 : 9.2) * dr.scale, 6.6, 11.2);
-      ctx.font = `700 ${fPx.toFixed(2)}px ${fontFamily}`;
-      let measuredW = ctx.measureText(label).width;
-      if (measuredW > maxTextW && measuredW > 0) {
-        fPx = fPx * (maxTextW / measuredW);
-        ctx.font = `700 ${fPx.toFixed(2)}px ${fontFamily}`;
-        measuredW = ctx.measureText(label).width;
-      }
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = 'rgba(255, 248, 232, 0.36)';
-      ctx.fillText(label, 0.4, 0.7);
-      ctx.fillStyle = '#2d1c10';
-      ctx.fillText(label, 0, 0.2);
-      if (Array.isArray(window.__v7PlateMetrics)) {
-        window.__v7PlateMetrics.push({ label, mat, textW: measuredW, plateInnerW: cardInnerW, cx: px, cy: py });
-      }
-      ctx.restore();
-      return;
-    }
+    if (mat === 'paper-drawer-ink' || mat === 'bookmark-ink') {
+      const fPx = clamp(11.4 * dr.scale, 11.2, 18.5);
+      ctx.font = `${!isZh && mat === 'bookmark-ink' ? 'italic ' : ''}700 ${fPx.toFixed(2)}px ${fontFamily}`;
+      const measuredW = ctx.measureText(label).width;
+      const w = Math.max(46, Math.ceil(measuredW / 0.80));
+      const h = Math.round(fPx + 6.5);
+      const x0 = -w * 0.5;
+      const y0 = -h * 0.5;
 
-    if (mat === 'bookmark-ink') {
-      const cardInnerW = ((plate.cardWidthPct || 0.0192) * dr.dw) / Math.max(0.85, Math.cos(angleRad));
-      const maxTextW = Math.max(8, cardInnerW * 0.82);
-      let fPx = clamp((isZh ? 5.8 : 6.2) * dr.scale, 3.6, 7.2);
-      ctx.font = `${isZh ? '' : 'italic '}700 ${fPx.toFixed(2)}px ${fontFamily}`;
-      let measuredW = ctx.measureText(label).width;
-      if (measuredW > maxTextW && measuredW > 0) {
-        fPx = fPx * (maxTextW / measuredW);
-        ctx.font = `${isZh ? '' : 'italic '}700 ${fPx.toFixed(2)}px ${fontFamily}`;
-        measuredW = ctx.measureText(label).width;
-      }
+      ctx.save();
+      ctx.fillStyle = 'rgba(28, 16, 6, 0.24)';
+      traceOrganicPlatePath(ctx, x0 + 0.9, y0 + 1.5, w, h, 2.0, seed);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.save();
+      traceOrganicPlatePath(ctx, x0, y0, w, h, 1.8, seed);
+      ctx.clip();
+      const pg = ctx.createLinearGradient(x0, y0, x0 + w * 0.7, y0 + h);
+      pg.addColorStop(0, '#f7ecd4');
+      pg.addColorStop(0.6, '#ead7b2');
+      pg.addColorStop(1, '#dac194');
+      ctx.fillStyle = pg;
+      ctx.fillRect(x0 - 2, y0 - 2, w + 4, h + 4);
+      ctx.restore();
+
+      ctx.lineWidth = mat === 'paper-drawer-ink' ? 1.25 : 1.05;
+      ctx.strokeStyle = mat === 'paper-drawer-ink' ? '#5b3c1b' : '#4a3019';
+      traceOrganicPlatePath(ctx, x0, y0, w, h, 1.8, seed);
+      ctx.stroke();
+
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = 'rgba(255, 248, 232, 0.38)';
-      ctx.fillText(label, 0.4, 0.7);
-      ctx.fillStyle = '#2b1a0e';
-      ctx.fillText(label, 0, 0.2);
+      ctx.fillStyle = 'rgba(255, 250, 238, 0.45)';
+      ctx.fillText(label, 0.4, 0.8);
+      ctx.fillStyle = '#28180c';
+      ctx.fillText(label, 0, 0.3);
       if (Array.isArray(window.__v7PlateMetrics)) {
-        window.__v7PlateMetrics.push({ label, mat, textW: measuredW, plateInnerW: cardInnerW, cx: px, cy: py });
+        window.__v7PlateMetrics.push({ label, mat, fontPx: fPx, textW: measuredW, plateInnerW: w - 4, cx: px, cy: py });
       }
       ctx.restore();
       return;
     }
 
     const baseFontPx = mat === 'wall-plaque'
-      ? clamp(12.2 * dr.scale, 11.8, 14.2)
-      : clamp(11.8 * dr.scale, 11.4, 13.6);
+      ? clamp(12.2 * dr.scale, 11.8, 22.0)
+      : clamp(11.8 * dr.scale, 11.4, 20.5);
 
     ctx.font = `700 ${baseFontPx.toFixed(1)}px ${fontFamily}`;
     const textW = ctx.measureText(label).width;
-    const w = mat === 'wall-plaque' ? Math.max(58, textW + 27) : Math.max(54, textW + 26);
+    const screwOff = mat === 'wall-plaque' ? 5.8 : 5.2;
+    const screwReserve = (screwOff + 1.8) * 2;
+    const minOuterW = mat === 'wall-plaque' ? 58 : 54;
+    const w = Math.max(minOuterW, textW + (mat === 'wall-plaque' ? 27 : 26), Math.ceil(textW / 0.84 + screwReserve));
     if (Array.isArray(window.__v7PlateMetrics)) {
-      const screwOff = mat === 'wall-plaque' ? 5.8 : 5.2;
-      const innerClearW = w - (screwOff + 1.8) * 2;
-      window.__v7PlateMetrics.push({ label, mat, textW, plateInnerW: innerClearW, cx: px, cy: py });
+      const innerClearW = w - screwReserve;
+      window.__v7PlateMetrics.push({ label, mat, fontPx: baseFontPx, textW, plateInnerW: innerClearW, cx: px, cy: py });
     }
     const h = Math.round(baseFontPx + (mat === 'wall-plaque' ? 9 : 8.5));
     const x0 = -w * 0.5;
@@ -1058,7 +1095,6 @@ async function initHouseV7() {
     ctx.stroke();
     ctx.restore();
 
-    const screwOff = mat === 'wall-plaque' ? 5.8 : 5.2;
     [-w * 0.5 + screwOff, w * 0.5 - screwOff].forEach((rx, idx) => {
       ctx.beginPath();
       ctx.arc(rx, 0, 1.45, 0, Math.PI * 2);
@@ -1377,6 +1413,15 @@ async function initHouseV7() {
   let lastAppliedHash = null;
   function applyLocationRoute({ isInitial = false, force = false } = {}) {
     syncLanguageSwitchHash();
+    const { showText } = syncCompactTextMode();
+    if (showText) {
+      if (isInitial) {
+        navIdx = 0;
+        navStack.length = 0;
+        navStack[0] = normalizeHashEquiv(window.location.hash);
+      }
+      return;
+    }
     const curHash = window.location.hash || '';
     if (!isInitial && !force && curHash === lastAppliedHash && !pendingSubViewBackTarget) {
       return;
@@ -1421,11 +1466,27 @@ async function initHouseV7() {
       navIdx = 0;
       navStack.length = 0;
       navStack[0] = normalizeHashEquiv(window.location.hash);
-      window.history.replaceState({ v7Idx: 0 }, '', window.location.pathname + window.location.search + window.location.hash);
+      window.history.replaceState({ v7Idx: 0 }, '', getCanonicalLocalePath() + window.location.search + window.location.hash);
     }
   }
 
+  enterHouseBtn?.addEventListener('click', (e) => {
+    e.preventDefault();
+    compactTextOverride = true;
+    if (window.location.hash === '#classic-view' || window.location.hash === '#house-text-fallback') {
+      window.history.replaceState(window.history.state, '', getCanonicalLocalePath() + window.location.search);
+    }
+    syncCompactTextMode();
+    applyLocationRoute({ isInitial: false, force: true });
+    syncTrackAndHotspots(true, true);
+    requestRender();
+  });
+
   window.addEventListener('popstate', (e) => {
+    const wantPath = getCanonicalLocalePath();
+    if (window.location.pathname !== wantPath) {
+      window.history.replaceState(e.state, '', wantPath + window.location.search + window.location.hash);
+    }
     if (typeof e.state?.v7Idx === 'number') {
       navIdx = e.state.v7Idx;
     }
@@ -1727,6 +1788,9 @@ async function initHouseV7() {
   function renderFrame(now) {
     rafId = 0;
 
+    if (document.body.classList.contains('is-compact-text-mode')) {
+      return;
+    }
     if ((state.mode === 'station' || state.mode === 'portal') && state.stationFullyOpaque) {
       return;
     }
@@ -1802,20 +1866,27 @@ async function initHouseV7() {
 
   let prevScrollable = null;
   window.addEventListener('resize', () => {
+    const { showText, exitedCompact } = syncCompactTextMode();
+    if (showText) return;
+    if (exitedCompact) {
+      applyLocationRoute({ isInitial: false, force: true });
+    }
     const { vpW, vpH } = getViewportSize();
     const { scrollable } = computeTrackLayout(vpW, vpH);
-    const modeChanged = prevScrollable !== null && prevScrollable !== scrollable;
+    const modeChanged = exitedCompact || (prevScrollable !== null && prevScrollable !== scrollable);
     prevScrollable = scrollable;
     state.hotspotsDirty = true;
-    syncTrackAndHotspots(false, modeChanged);
+    syncTrackAndHotspots(exitedCompact, modeChanged);
     requestRender();
   });
 
   syncSoundButton();
   applyLocationRoute({ isInitial: true });
   updateRoomTabsUI();
-  syncTrackAndHotspots(true, true);
-  requestRender();
+  if (!document.body.classList.contains('is-compact-text-mode')) {
+    syncTrackAndHotspots(true, true);
+    requestRender();
+  }
 }
 
 initHouseV7().catch((err) => {

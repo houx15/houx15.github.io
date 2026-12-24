@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { load } from 'cheerio';
 import { loadContent } from '../../lib/content.mjs';
+import { resolvePaperEarLabel, validateHouseData } from '../../lib/validate-house-data.mjs';
 import { milestones, consultingSummary } from '../assets/biography.js';
 import { locales } from '../assets/ui.js';
 
@@ -206,6 +207,7 @@ export default async function buildLabHouseV7(opts = {}) {
   const rawSports = JSON.parse(sportsRaw);
   const rawPlaces = JSON.parse(placesRaw);
   const rawPapers = JSON.parse(papersRaw);
+  validateHouseData({ rawPapers, rawSports });
   const rawPortfolio = JSON.parse(portfolioRaw);
   const site = JSON.parse(siteRaw);
   const uiEn = locales[0];
@@ -437,7 +439,7 @@ export default async function buildLabHouseV7(opts = {}) {
   const publishedPapers = rawPapers.published.map((p) => ({
     id: p.id,
     tabLabel: publishedTabLabels[p.id] || { en: p.title.en, zh: p.title['zh-CN'] },
-    earLabel: publishedEarLabels[p.id] || { en: p.title.en.slice(0, 12), zh: p.title['zh-CN'].slice(0, 6) },
+    earLabel: resolvePaperEarLabel(p, publishedEarLabels),
     year: p.year,
     onlineYear: p.onlineYear || p.year,
     title: { en: p.title.en, zh: p.title['zh-CN'] },
@@ -468,8 +470,8 @@ export default async function buildLabHouseV7(opts = {}) {
   const workingEarLabels = {
     'opinion-structures': { en: 'Opinions', zh: '意见结构比较' },
     'friends-polarization': { en: 'Polarization', zh: '网络感知极化' },
-    'gender-norms': { en: 'Gender Norms', zh: '性别规范表征' },
-    'gender-participation': { en: 'Weibo Gender', zh: '微博性别参与' },
+    'gender-norms': { en: 'Gender', zh: '性别规范表征' },
+    'gender-participation': { en: 'Weibo', zh: '微博性别参与' },
     'ai-superpowers': { en: 'AI Race', zh: '中美AI竞争力' },
   };
 
@@ -497,7 +499,7 @@ export default async function buildLabHouseV7(opts = {}) {
     return {
       id: p.id,
       tabLabel: workingTabLabels[p.id] || { en: p.title.en, zh: p.title['zh-CN'] },
-      earLabel: workingEarLabels[p.id] || { en: p.title.en.slice(0, 12), zh: p.title['zh-CN'].slice(0, 6) },
+      earLabel: resolvePaperEarLabel(p, workingEarLabels),
       title: { en: p.title.en, zh: p.title['zh-CN'] },
       authors: { en: p.authors.en.join(', '), zh: p.authors['zh-CN'].join('、') },
       url,
@@ -732,7 +734,7 @@ export default async function buildLabHouseV7(opts = {}) {
           shortTitle: { en: 'Studio', zh: '画室' },
           label: { en: 'Glass-Paned Door to Studio & Podcast', zh: '通往画室与播客角的玻璃木门' },
           box: { x: 0.055, y: 0.23, w: 0.14, h: 0.49 },
-          plate: { x: 0.128, y: 0.586, angle: 1.5, material: 'brass', text: { en: 'Studio', zh: '画室' } },
+          plate: { x: 0.168, y: 0.586, angle: 1.5, material: 'brass', text: { en: 'Studio', zh: '画室' } },
           leaf: { x0: 0.072, yTop0: 0.262, yBot0: 0.720, x1: 0.188, yTop1: 0.274, yBot1: 0.715, wall: 'left', hinge: 'left', maxAngle: 0.78 },
         },
         {
@@ -742,7 +744,7 @@ export default async function buildLabHouseV7(opts = {}) {
           shortTitle: { en: 'Workshop', zh: '工坊' },
           label: { en: 'Oak Door to Workshop', zh: '通往工坊的橡木门' },
           box: { x: 0.822, y: 0.21, w: 0.14, h: 0.64 },
-          plate: { x: 0.904, y: 0.553, angle: -1.6, material: 'brass', text: { en: 'Workshop', zh: '工坊' } },
+          plate: { x: 0.851, y: 0.605, angle: -1.6, material: 'brass', text: { en: 'Workshop', zh: '工坊' } },
           leaf: { x0: 0.838, yTop0: 0.264, yBot0: 0.808, x1: 0.946, yTop1: 0.252, yBot1: 0.840, wall: 'right', hinge: 'right' },
         },
       ],
@@ -769,7 +771,7 @@ export default async function buildLabHouseV7(opts = {}) {
           shortTitle: { en: 'Study', zh: '书房' },
           label: { en: 'Oak Door to The Study', zh: '返回书房的橡木门' },
           box: { x: 0.055, y: 0.21, w: 0.14, h: 0.66 },
-          plate: { x: 0.128, y: 0.548, angle: 2.0, material: 'brass', text: { en: 'Study', zh: '书房' } },
+          plate: { x: 0.152, y: 0.595, angle: 2.0, material: 'brass', text: { en: 'Study', zh: '书房' } },
           leaf: { x0: 0.073, yTop0: 0.250, yBot0: 0.862, x1: 0.178, yTop1: 0.266, yBot1: 0.818, wall: 'left', hinge: 'left' },
         },
         {
@@ -780,7 +782,7 @@ export default async function buildLabHouseV7(opts = {}) {
           shortTitle: { en: 'Sport', zh: '运动' },
           label: { en: 'Mountain Door · Sport & Trail Log', zh: '雪山木门 · 越野跑与铁三运动记录' },
           box: { x: 0.81, y: 0.20, w: 0.145, h: 0.66 },
-          plate: { x: 0.884, y: 0.538, angle: -2.0, material: 'enamel', text: { en: 'Sport', zh: '运动' } },
+          plate: { x: 0.848, y: 0.615, angle: -2.0, material: 'enamel', text: { en: 'Sport', zh: '运动' } },
           leaf: { x0: 0.8315, yTop0: 0.258, yBot0: 0.811, x1: 0.9435, yTop1: 0.245, yBot1: 0.852, wall: 'right', hinge: 'right' },
         },
       ],
@@ -807,7 +809,7 @@ export default async function buildLabHouseV7(opts = {}) {
           shortTitle: { en: 'Study', zh: '书房' },
           label: { en: 'Glass-Paned Door to The Study', zh: '返回书房的玻璃木门' },
           box: { x: 0.025, y: 0.24, w: 0.135, h: 0.61 },
-          plate: { x: 0.100, y: 0.562, angle: 1.8, material: 'brass', text: { en: 'Study', zh: '书房' } },
+          plate: { x: 0.148, y: 0.625, angle: 1.8, material: 'brass', text: { en: 'Study', zh: '书房' } },
           leaf: { x0: 0.042, yTop0: 0.282, yBot0: 0.836, x1: 0.147, yTop1: 0.295, yBot1: 0.796, wall: 'left', hinge: 'left' },
         },
         {
@@ -818,7 +820,7 @@ export default async function buildLabHouseV7(opts = {}) {
           shortTitle: { en: 'Places', zh: '足迹' },
           label: { en: 'Starlight Door · Travel Globe & Places', zh: '星盘木门 · 旅行与求学足迹地球仪' },
           box: { x: 0.812, y: 0.22, w: 0.145, h: 0.65 },
-          plate: { x: 0.888, y: 0.635, angle: -2.0, material: 'brass', text: { en: 'Places', zh: '足迹' } },
+          plate: { x: 0.841, y: 0.655, angle: -2.0, material: 'brass', text: { en: 'Places', zh: '足迹' } },
           leaf: { x0: 0.832, yTop0: 0.325, yBot0: 0.822, x1: 0.942, yTop1: 0.320, yBot1: 0.865, wall: 'right', hinge: 'right', arched: true },
         },
       ],

@@ -98,7 +98,7 @@ eleventyComputed:
   <header class="site-header v7-dir-site-header">
     <div class="v7-dir-brand">
       <a class="site-name" href="{{ ui.prefix }}/" data-href-en="/" data-href-zh="/zh/" data-i18n-en="Yuxin Hou" data-i18n-zh="侯煜欣">{{ pageName }}</a>
-      <a class="v7-ink-link" href="#v7-stage" data-i18n-en="Back inside the House" data-i18n-zh="返回手绘小屋">{{ '返回手绘小屋' if isZh else 'Back inside the House' }}</a>
+      <a class="v7-ink-link v7-enter-house-btn" id="v7-enter-house-btn" href="#v7-stage" data-i18n-en="Back inside the House" data-i18n-zh="返回手绘小屋">{{ '返回手绘小屋' if isZh else 'Back inside the House' }}</a>
     </div>
     <nav aria-label="{{ '主导航' if isZh else 'Main navigation' }}" data-aria-en="Main navigation" data-aria-zh="主导航">
       <a href="{{ ui.prefix }}/research/" data-href-en="/research/" data-href-zh="/zh/research/" data-i18n-en="Research" data-i18n-zh="研究">{{ ui.research }}</a>

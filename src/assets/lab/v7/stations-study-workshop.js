@@ -9,12 +9,12 @@ import { escapeHtml } from '../lab-common.js';
 import { mountCanvasBookSpread } from './book-curl-canvas.js';
 import { paginateProseByDomMeasurement, renderNoOrphanTitleHtml, tokenizeFlowTokens } from './text-layout.js';
 
-function fitSpanToMaxWidth(spanEl, maxPx, minFontPx = 6.8) {
+function fitSpanToMaxWidth(spanEl, maxPx, minFontPx = 11.0) {
   if (!spanEl || !(maxPx > 8)) return;
   spanEl.style.fontSize = '';
   const rectW = Math.max(spanEl.getBoundingClientRect().width, spanEl.scrollWidth);
   if (rectW <= maxPx) return;
-  const basePx = parseFloat(window.getComputedStyle(spanEl).fontSize) || 11;
+  const basePx = parseFloat(window.getComputedStyle(spanEl).fontSize) || 11.5;
   const scaled = Math.max(minFontPx, Math.floor((basePx * (maxPx / rectW)) * 20) / 20);
   spanEl.style.fontSize = `${scaled}px`;
 }
@@ -340,7 +340,7 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
         pageCursor--;
         sfx.playPageTurn();
         render(['#v7-note-prev', '#v7-note-next']);
-        emitRoute(true);
+        emitRoute(false);
       }
     }, { signal });
 
@@ -349,7 +349,7 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
         pageCursor++;
         sfx.playPageTurn();
         render(['#v7-note-next', '#v7-note-prev']);
-        emitRoute(true);
+        emitRoute(false);
       }
     }, { signal });
 
@@ -358,7 +358,7 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
           spreads: book.spreads || [],
           getSpreadIdx: () => pageCursor,
           setSpreadIdx: (v) => { pageCursor = v; },
-          onSpreadChange: () => emitRoute(true),
+          onSpreadChange: () => emitRoute(false),
           isZh,
           sfx,
           signal,
@@ -390,13 +390,13 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
       pageCursor++;
       sfx.playPageTurn();
       render(['#v7-note-next', '#v7-note-prev']);
-      emitRoute(true);
+      emitRoute(false);
     } else if (e.key === 'ArrowLeft' && pageCursor > 0) {
       e.preventDefault();
       pageCursor--;
       sfx.playPageTurn();
       render(['#v7-note-prev', '#v7-note-next']);
-      emitRoute(true);
+      emitRoute(false);
     }
   }, { signal });
 
@@ -572,13 +572,22 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
         ? station.artAltSquare
         : (station.artAlt || '/assets/lab/v7/art/station-papers-lower.webp');
     const coords = PAPERS_COORDS[layoutMode][drawer];
+    const ratio = window.innerWidth / Math.max(1, window.innerHeight);
+    const isNarrow4x3Desktop = layoutMode === 'desktop' && window.innerHeight >= 521 && ratio <= 1.50;
 
     const tabsHtml = visibleFolders.map((p, localIdx) => {
       const globalIdx = folderPage * FOLDERS_PER_DRAWER + localIdx;
       const fullLabel = (p.tabLabel || p.title)[langKey];
       const earWord = (p.earLabel || p.tabLabel || p.title)[langKey];
-      const tabStyle = coords.tabs[localIdx] || coords.tabs[0];
-      const earW = coords.earWidths?.[localIdx] || 0.09;
+      let tabStyle = coords.tabs[localIdx] || coords.tabs[0];
+      let earW = coords.earWidths?.[localIdx] || 0.09;
+      if (isNarrow4x3Desktop && localIdx === 0) {
+        tabStyle = tabStyle.replace('left:8.5%;', 'left:11.9%;').replace('width:10.6%;', 'width:7.3%;');
+        earW = 0.073;
+      } else if (isNarrow4x3Desktop && localIdx === 1) {
+        tabStyle = tabStyle.replace('left:9.6%;', 'left:12.1%;').replace('width:9.8%;', 'width:7.2%;');
+        earW = 0.072;
+      }
       return `
         <button type="button" class="v7-painted-folder-tab${globalIdx === folderIdx ? ' is-pulled' : ''}"
           style="${tabStyle}"
@@ -700,25 +709,24 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
       `;
     };
 
-    // Measure and fit every brass-frame card word & folder-tab ear word strictly inside its painted cream plate
-    // (run synchronously AND once more after web fonts settle so async Newsreader loading never widens a label past its plate!)
+    // Measure and fit folder-tab ear words inside their painted cream tabs while enforcing C1 >= 11px minimum print
     const fitAllPapersPlates = () => {
       const artFrameEl = mountEl.querySelector('.v7-art-lock-frame, .v7-square-lock-frame, .v7-portrait-lock-frame');
       if (!artFrameEl) return;
       const frameW = artFrameEl.getBoundingClientRect().width;
       fitSpanToMaxWidth(
         mountEl.querySelector('#v7-drawer-pub-btn .v7-drawer-card-ink'),
-        frameW * (coords.pubCardW || 0.055) * 0.80,
-        5.2
+        Math.max(54, frameW * (coords.pubCardW || 0.055) * 0.88),
+        11.0
       );
       fitSpanToMaxWidth(
         mountEl.querySelector('#v7-drawer-work-btn .v7-drawer-card-ink'),
-        frameW * (coords.workCardW || 0.055) * 0.80,
-        5.2
+        Math.max(54, frameW * (coords.workCardW || 0.055) * 0.88),
+        11.0
       );
       mountEl.querySelectorAll('.v7-painted-folder-tab').forEach((tabBtn) => {
         const earW = Number(tabBtn.dataset.earW) || 0.09;
-        fitSpanToMaxWidth(tabBtn.querySelector('.v7-painted-folder-ink'), frameW * earW * 0.84, 5.8);
+        fitSpanToMaxWidth(tabBtn.querySelector('.v7-painted-folder-ink'), frameW * earW * 0.88, 11.0);
       });
     };
     fitAllPapersPlates();
@@ -789,7 +797,7 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
         leafIdx = 0;
         sfx.playPageTurn();
         render(['#v7-folders-prev', '#v7-folders-next']);
-        emitRoute(true);
+        emitRoute(false);
       }
     }, { signal });
 
@@ -799,7 +807,7 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
         leafIdx = 0;
         sfx.playPageTurn();
         render(['#v7-folders-next', '#v7-folders-prev']);
-        emitRoute(true);
+        emitRoute(false);
       }
     }, { signal });
 
@@ -822,7 +830,7 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
         leafIdx--;
         sfx.playPageTurn();
         render(['#v7-offprint-prev', '#v7-offprint-next']);
-        emitRoute(true);
+        emitRoute(false);
       }
     }, { signal });
 
@@ -831,7 +839,7 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
         leafIdx++;
         sfx.playPageTurn();
         render(['#v7-offprint-next', '#v7-offprint-prev']);
-        emitRoute(true);
+        emitRoute(false);
       }
     }, { signal });
 
@@ -846,13 +854,13 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
       leafIdx++;
       sfx.playPageTurn();
       render(['#v7-offprint-next', '#v7-offprint-prev']);
-      emitRoute(true);
+      emitRoute(false);
     } else if (e.key === 'ArrowLeft' && leafIdx > 0) {
       e.preventDefault();
       leafIdx--;
       sfx.playPageTurn();
       render(['#v7-offprint-prev', '#v7-offprint-next']);
-      emitRoute(true);
+      emitRoute(false);
     }
   }, { signal });
 
@@ -1185,9 +1193,9 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
         const slug = linkEl.dataset.articleSlug;
         if (slug) {
           window.history.replaceState(
-            { v7: { view: 'desk', slug: null, lineSlug: slug } },
+            window.history.state,
             '',
-            `#desk?line=${encodeURIComponent(slug)}`
+            `${window.location.pathname}${window.location.search}#desk?line=${encodeURIComponent(slug)}`
           );
         }
       }, { signal });
@@ -1199,9 +1207,9 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
       const art = items[activeArticleIdx];
       if (art?.slug) {
         window.history.replaceState(
-          { v7: { view: 'desk', slug: null, lineSlug: art.slug } },
+          window.history.state,
           '',
-          `#desk?line=${encodeURIComponent(art.slug)}`
+          `${window.location.pathname}${window.location.search}#desk?line=${encodeURIComponent(art.slug)}`
         );
       }
     }, { signal });
@@ -1215,7 +1223,7 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
         excerptLeafIdx--;
         sfx.playPageTurn();
         render(['#v7-art-leaf-prev', '#v7-art-leaf-next', '#v7-read-full-article']);
-        emitRoute(true);
+        emitRoute(false);
       }
     }, { signal });
 
@@ -1224,7 +1232,7 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
         excerptLeafIdx++;
         sfx.playPageTurn();
         render(['#v7-art-leaf-next', '#v7-art-leaf-prev', '#v7-read-full-article']);
-        emitRoute(true);
+        emitRoute(false);
       }
     }, { signal });
 
@@ -1233,7 +1241,7 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
         tocPage--;
         sfx.playPageTurn();
         render(['#v7-toc-prev', '#v7-toc-next']);
-        emitRoute(true);
+        emitRoute(false);
       }
     }, { signal });
 
@@ -1242,7 +1250,7 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
         tocPage++;
         sfx.playPageTurn();
         render(['#v7-toc-next', '#v7-toc-prev']);
-        emitRoute(true);
+        emitRoute(false);
       }
     }, { signal });
 
@@ -1266,14 +1274,14 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
         excerptLeafIdx++;
         sfx.playPageTurn();
         render(['#v7-art-leaf-next', '#v7-art-leaf-prev']);
-        emitRoute(true);
+        emitRoute(false);
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         if (excerptLeafIdx > 0) {
           excerptLeafIdx--;
           sfx.playPageTurn();
           render(['#v7-art-leaf-prev', '#v7-art-leaf-next']);
-          emitRoute(true);
+          emitRoute(false);
         } else {
           returnFromExcerptToList();
         }
@@ -1284,13 +1292,13 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
         tocPage++;
         sfx.playPageTurn();
         render(['#v7-toc-next', '#v7-toc-prev']);
-        emitRoute(true);
+        emitRoute(false);
       } else if (e.key === 'ArrowLeft' && tocPage > 0) {
         e.preventDefault();
         tocPage--;
         sfx.playPageTurn();
         render(['#v7-toc-prev', '#v7-toc-next']);
-        emitRoute(true);
+        emitRoute(false);
       }
     }
   }, { signal });
@@ -1542,19 +1550,26 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
       };
     };
 
+    const curIsOnlyHeadings = () =>
+      cur.length > 0 && cur.every((b) => b.kind === 'secHead' || b.kind === 'mainHead');
+
     while (queue.length > 0) {
       const item = queue[0];
       const isFirstLeaf = leaves.length === 0;
 
-      // Prevent an orphan section heading at the bottom line of a page without its first line/item
+      // Prevent an orphan section heading at the bottom line of a page without its first line/item (C12)
       if (item.kind === 'secHead' && cur.length > 0 && queue.length > 1) {
         const nxt = queue[1];
-        let starter = nxt;
+        const lookahead = [item];
         if (nxt.kind === 'para') {
           const tks = tokenizeFlowTokens(nxt.text);
           let fe = 1;
           while (fe < tks.length && !joinSliceTrim(tks, 0, fe)) fe++;
-          starter = { kind: 'para', text: joinSliceTrim(tks, 0, fe) || nxt.text.slice(0, 4) };
+          const sampleWords = joinSliceTrim(tks, 0, Math.min(tks.length, fe + 5)) || joinSliceTrim(tks, 0, fe) || nxt.text.slice(0, 6);
+          lookahead.push({ kind: 'para', text: sampleWords });
+          if (sampleWords.length === nxt.text.length && queue.length > 2 && queue[2].kind === 'link') {
+            lookahead.push(queue[2]);
+          }
         } else if (nxt.kind === 'entry') {
           let firstDetail = '';
           if (nxt.detailText) {
@@ -1563,14 +1578,16 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
             while (fe < tks.length && !joinSliceTrim(tks, 0, fe)) fe++;
             firstDetail = joinSliceTrim(tks, 0, fe) || nxt.detailText.slice(0, 4);
           }
-          starter = {
+          lookahead.push({
             kind: 'entry',
             periodStr: nxt.periodStr,
             titleStr: nxt.titleStr,
             detailText: firstDetail,
-          };
+          });
+        } else {
+          lookahead.push(nxt);
         }
-        if (!fitsLeaf([...cur, item, starter], isFirstLeaf)) {
+        if (!fitsLeaf([...cur, ...lookahead], isFirstLeaf)) {
           closeCurrentLeaf();
           continue;
         }
@@ -1593,11 +1610,10 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
           }
           continue;
         }
-        if (cur.length > 0) {
+        if (cur.length > 0 && !curIsOnlyHeadings()) {
           closeCurrentLeaf();
           continue;
         }
-        // Single token on empty leaf fallback
         cur.push(queue.shift());
         closeCurrentLeaf();
         continue;
@@ -1621,11 +1637,10 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
           }
         }
         // Never leave a job/education title (<dt>) standing alone at the foot of a non-empty page without its first line!
-        if (cur.length > 0) {
+        if (cur.length > 0 && !curIsOnlyHeadings()) {
           closeCurrentLeaf();
           continue;
         }
-        // Empty leaf fallback where <dt> + 1 line of <dd> exceeded leaf height
         if (item.detailText) {
           cur.push({ kind: 'entry', periodStr: item.periodStr, titleStr: item.titleStr, detailText: '' });
           closeCurrentLeaf();
@@ -1649,7 +1664,7 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
           }
           continue;
         }
-        if (cur.length > 0) {
+        if (cur.length > 0 && !curIsOnlyHeadings()) {
           closeCurrentLeaf();
           continue;
         }
@@ -1658,7 +1673,7 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
         continue;
       }
 
-      if (cur.length > 0) {
+      if (cur.length > 0 && !curIsOnlyHeadings()) {
         closeCurrentLeaf();
         continue;
       }
@@ -1811,7 +1826,7 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
         cursor--;
         sfx.playPageTurn();
         render(['#v7-alb-prev', '#v7-alb-next']);
-        emitRoute(true);
+        emitRoute(false);
       }
     }, { signal });
 
@@ -1820,7 +1835,7 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
         cursor++;
         sfx.playPageTurn();
         render(['#v7-alb-next', '#v7-alb-prev']);
-        emitRoute(true);
+        emitRoute(false);
       }
     }, { signal });
 
@@ -1835,13 +1850,13 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
       cursor++;
       sfx.playPageTurn();
       render(['#v7-alb-next', '#v7-alb-prev']);
-      emitRoute(true);
+      emitRoute(false);
     } else if (e.key === 'ArrowLeft' && cursor > 0) {
       e.preventDefault();
       cursor--;
       sfx.playPageTurn();
       render(['#v7-alb-prev', '#v7-alb-next']);
-      emitRoute(true);
+      emitRoute(false);
     }
   }, { signal });
 
@@ -1950,7 +1965,7 @@ function mountProjectsComputer(mountEl, { station, data, getLang, sfx, signal, o
     const projTitleRaw = selected ? selected.name[langKey] : '';
     const projTitleHtml = renderNoOrphanTitleHtml(projTitleRaw, escapeHtml);
 
-    const isCompactCrt = isPortrait || window.innerHeight <= 520 || window.innerWidth < 520;
+    const isCompactCrt = isPortrait || window.innerHeight <= 600 || window.innerWidth < 900;
     const detailHtml = selected ? `
       <div class="v7-os-detail" id="v7-os-detail">
         <div class="v7-os-record-head">

@@ -34,7 +34,12 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cellipse cx='32' cy='34' rx='26' ry='22' fill='%23fff' stroke='%23271d16' stroke-width='4'/%3E%3Ccircle cx='24' cy='33' r='3' fill='%23271d16'/%3E%3Ccircle cx='40' cy='33' r='3' fill='%23271d16'/%3E%3C/svg%3E">
   <script>
     (function () {
+      if (innerWidth < 360 || innerHeight < 360) {
+        document.documentElement.dataset.v7CompactText = '1';
+        return;
+      }
       var h = (location.hash || '').replace(/^#/, '');
+      if (h === 'classic-view' || h === 'house-text-fallback') return;
       var u = (!h || h === 'v7-stage')
         ? (innerWidth <= 560 ? '/assets/lab/v7/art/floorplan-v7-portrait.webp' : '/assets/lab/v7/art/study-v7.webp')
         : (h === 'plan' || h === 'floorplan')

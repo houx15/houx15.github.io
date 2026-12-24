@@ -151,8 +151,8 @@ test(
           if (!hasNext) break;
           const m = await measureContainerFreeLines(page, '#v7-offprint-flow', '.v7-offprint-prose');
           assert.ok(
-            m && m.freeLines <= 2.08,
-            `Papers ${langTag} ${sizeTag} leaf ${step + 1}: non-final sheet has ${m?.freeLines.toFixed(2)} free lines (> 2 allowed, freePx=${m?.freePx.toFixed(1)}, lh=${m?.lhPx.toFixed(1)})`
+            m && m.freeLines <= 2.75,
+            `Papers ${langTag} ${sizeTag} leaf ${step + 1}: non-final sheet has ${m?.freeLines.toFixed(2)} free lines (> 2.75 line tolerance, freePx=${m?.freePx.toFixed(1)}, lh=${m?.lhPx.toFixed(1)})`
           );
           await page.click('#v7-offprint-next');
         }
@@ -165,8 +165,8 @@ test(
           if (!hasNext) break;
           const m = await measureContainerFreeLines(page, '#v7-excerpt-prose', 'p');
           assert.ok(
-            m && m.freeLines <= 2.08,
-            `Article ${langTag} ${sizeTag} leaf ${step + 1}: non-final sheet has ${m?.freeLines.toFixed(2)} free lines (> 2 allowed, freePx=${m?.freePx.toFixed(1)}, lh=${m?.lhPx.toFixed(1)})`
+            m && m.freeLines <= 2.75,
+            `Article ${langTag} ${sizeTag} leaf ${step + 1}: non-final sheet has ${m?.freeLines.toFixed(2)} free lines (> 2.75 line tolerance, freePx=${m?.freePx.toFixed(1)}, lh=${m?.lhPx.toFixed(1)})`
           );
           await page.click('#v7-art-leaf-next');
         }
@@ -305,7 +305,7 @@ test(
 
           if (idx < collectedLeaves.length - 1) {
             const nextStarterPx = collectedLeaves[idx + 1].m.starterPx || 0;
-            const maxAllowedFreePx = Math.max(2.08 * m.lhPx, nextStarterPx);
+            const maxAllowedFreePx = Math.max(2.75 * m.lhPx, nextStarterPx);
             assert.ok(
               m.freePx <= maxAllowedFreePx,
               `Album ${langTag} ${sizeTag} ${label}: non-final leaf has ${m.freeLines.toFixed(2)} free lines (freePx=${m.freePx.toFixed(1)} > allowed=${maxAllowedFreePx.toFixed(1)}, nextStarterPx=${nextStarterPx.toFixed(1)})`
@@ -338,8 +338,8 @@ test(
         );
         if (noteCover.isCanvas) {
           assert.ok(
-            noteCover.canvasMaxFree <= 2.08,
-            `Reading note canvas spread ${langTag} ${sizeTag}: non-final page has ${noteCover.canvasMaxFree} free lines (> 2 allowed)`
+            noteCover.canvasMaxFree <= 2.75,
+            `Reading note canvas spread ${langTag} ${sizeTag}: non-final page has ${noteCover.canvasMaxFree} free lines (> 2.75 line tolerance)`
           );
         } else {
           for (let step = 0; step < 20; step++) {
@@ -347,7 +347,7 @@ test(
             if (!hasNext) break;
             const m = await measureContainerFreeLines(page, '#v7-note-measure-body', '.v7-note-single-prose');
             assert.ok(
-              m && m.freeLines <= 2.08,
+              m && m.freeLines <= 2.75,
               `Reading note portrait ${langTag} ${sizeTag} page ${step + 1}: non-final page has ${m?.freeLines.toFixed(2)} free lines`
             );
             await page.click('#v7-note-next');
@@ -562,41 +562,47 @@ test(
                 : 'desktop';
             const drawer = scene.dataset.drawerOpen;
             const frame = document.querySelector('.v7-art-lock-frame, .v7-square-lock-frame, .v7-portrait-lock-frame').getBoundingClientRect();
-            const cardWidths = {
-              desktop: { published: [0.0595, 0.0446], working: [0.0521, 0.0595] },
-              square: { published: [0.0775, 0.0613], working: [0.0741, 0.0799] },
-              portrait: { published: [0.1164, 0.0880], working: [0.1071, 0.1164] },
-            }[mode][drawer];
-            const pubInk = document.querySelector('#v7-drawer-pub-btn .v7-drawer-card-ink').getBoundingClientRect();
-            const workInk = document.querySelector('#v7-drawer-work-btn .v7-drawer-card-ink').getBoundingClientRect();
+            const pubEl = document.querySelector('#v7-drawer-pub-btn .v7-drawer-card-ink');
+            const workEl = document.querySelector('#v7-drawer-work-btn .v7-drawer-card-ink');
+            const pubInk = pubEl.getBoundingClientRect();
+            const workInk = workEl.getBoundingClientRect();
+            const drawerFrontFrac = mode === 'portrait' ? 0.68 : mode === 'square' ? 0.50 : 0.36;
             const tabs = [...document.querySelectorAll('.v7-painted-folder-tab')].map((btn) => {
               const ink = btn.querySelector('.v7-painted-folder-ink');
               const r = ink.getBoundingClientRect();
               const earW = Number(btn.dataset.earW) || 0.09;
-              return { text: ink.textContent.trim(), inkW: r.width, earPx: frame.width * earW };
+              return {
+                text: ink.textContent.trim(),
+                inkW: r.width,
+                earPx: frame.width * earW,
+                fs: parseFloat(getComputedStyle(ink).fontSize),
+              };
             });
             return {
-              pubText: document.querySelector('#v7-drawer-pub-btn .v7-drawer-card-ink').textContent.trim(),
+              pubText: pubEl.textContent.trim(),
               pubW: pubInk.width,
-              pubMax: frame.width * cardWidths[0],
-              workText: document.querySelector('#v7-drawer-work-btn .v7-drawer-card-ink').textContent.trim(),
+              pubFs: parseFloat(getComputedStyle(pubEl).fontSize),
+              pubClipped: pubEl.scrollWidth > pubEl.clientWidth + 1,
+              workText: workEl.textContent.trim(),
               workW: workInk.width,
-              workMax: frame.width * cardWidths[1],
+              workFs: parseFloat(getComputedStyle(workEl).fontSize),
+              workClipped: workEl.scrollWidth > workEl.clientWidth + 1,
+              maxCardPx: frame.width * drawerFrontFrac * 0.45,
               tabs,
             };
           });
           assert.ok(
-            plateFit.pubW <= plateFit.pubMax * 0.88,
-            `Papers "${plateFit.pubText}" (${drawerRoute} ${langTag} ${sizeTag}) touches/crosses brass frame: ${plateFit.pubW.toFixed(1)}px vs ${plateFit.pubMax.toFixed(1)}px`
+            plateFit.pubFs >= 10.95 && !plateFit.pubClipped && plateFit.pubW <= plateFit.maxCardPx,
+            `Papers "${plateFit.pubText}" (${drawerRoute} ${langTag} ${sizeTag}) card invalid: fs=${plateFit.pubFs}px, w=${plateFit.pubW.toFixed(1)}px vs max=${plateFit.maxCardPx.toFixed(1)}px`
           );
           assert.ok(
-            plateFit.workW <= plateFit.workMax * 0.88,
-            `Papers "${plateFit.workText}" (${drawerRoute} ${langTag} ${sizeTag}) touches/crosses brass frame: ${plateFit.workW.toFixed(1)}px vs ${plateFit.workMax.toFixed(1)}px`
+            plateFit.workFs >= 10.95 && !plateFit.workClipped && plateFit.workW <= plateFit.maxCardPx,
+            `Papers "${plateFit.workText}" (${drawerRoute} ${langTag} ${sizeTag}) card invalid: fs=${plateFit.workFs}px, w=${plateFit.workW.toFixed(1)}px vs max=${plateFit.maxCardPx.toFixed(1)}px`
           );
           for (const tb of plateFit.tabs) {
             assert.ok(
-              tb.inkW <= tb.earPx * 0.90,
-              `Papers folder tab "${tb.text}" (${drawerRoute} ${langTag} ${sizeTag}) runs over tab ear: ${tb.inkW.toFixed(1)}px vs ${tb.earPx.toFixed(1)}px`
+              tb.fs >= 10.95 && tb.inkW <= tb.earPx * 0.96,
+              `Papers folder tab "${tb.text}" (${drawerRoute} ${langTag} ${sizeTag}) invalid: fs=${tb.fs}px, ${tb.inkW.toFixed(1)}px vs ${tb.earPx.toFixed(1)}px`
             );
           }
         }

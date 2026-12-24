@@ -85,11 +85,11 @@ function renderBookPageOffscreen(pageSpec, {
   const padBot = Math.round(ph * (perspectiveTaper ? 0.125 : 0.095));
   const textW = Math.max(80, pw - padLeft - padRight);
 
-  const kickerSize = clamp(Math.round(pw * 0.036 * 2) / 2, 12.0, 14.0);
-  const titleSize = clamp(Math.round(pw * 0.056 * 2) / 2, 15.5, 21.0);
-  const subSize = clamp(Math.round(pw * 0.040 * 2) / 2, 13.0, 15.5);
-  const bodySize = clamp(Math.round(pw * 0.044 * 2) / 2, 14.0, 17.5);
-  const folioSize = clamp(Math.round(pw * 0.036 * 2) / 2, 12.0, 14.0);
+  const kickerSize = clamp(Math.round(pw * 0.036 * 2) / 2, 12.0, 18.0);
+  const titleSize = clamp(Math.round(pw * 0.056 * 2) / 2, 15.5, 28.0);
+  const subSize = clamp(Math.round(pw * 0.040 * 2) / 2, 13.0, 19.5);
+  const bodySize = clamp(Math.round(pw * 0.044 * 2) / 2, 14.0, 24.0);
+  const folioSize = clamp(Math.round(pw * 0.036 * 2) / 2, 12.0, 18.0);
 
   let curY = padTop;
 
@@ -160,7 +160,7 @@ function renderBookPageOffscreen(pageSpec, {
   let linkRect = null;
   if (pageSpec?.url) {
     const lbl = linkLabel || (isZh ? '查阅全文' : 'Read full note');
-    const linkFontSz = clamp(Math.round(pw * 0.044 * 2) / 2, 14.0, 16.5);
+    const linkFontSz = clamp(Math.round(pw * 0.044 * 2) / 2, 14.0, 22.0);
     g.font = `italic 600 ${linkFontSz}px "Newsreader", Georgia, "Songti SC", serif`;
     g.fillStyle = '#1b4a56';
     const ly = Math.min(ph - padBot - 16, curY + 22);
@@ -507,8 +507,18 @@ export function mountCanvasBookSpread(bookRoot, {
 
     folioLeftEl.textContent = isZh ? `第 ${k * 2 + 1} 页` : `p. ${k * 2 + 1}`;
     folioRightEl.textContent = isZh ? `第 ${k * 2 + 2} 页` : `p. ${k * 2 + 2}`;
-    btnPrev.disabled = k <= 0;
-    btnNext.disabled = k >= eff.length - 1;
+    const prevDisabled = k <= 0;
+    const nextDisabled = k >= eff.length - 1;
+    const activeEl = document.activeElement;
+    if (nextDisabled && activeEl === btnNext && !prevDisabled) {
+      btnPrev.disabled = false;
+      btnPrev.focus({ preventScroll: true });
+    } else if (prevDisabled && activeEl === btnPrev && !nextDisabled) {
+      btnNext.disabled = false;
+      btnNext.focus({ preventScroll: true });
+    }
+    btnPrev.disabled = prevDisabled;
+    btnNext.disabled = nextDisabled;
 
     // Expose accessible sr-only headings/text + clickable positioned links
     const lHead = ((sp.left?.heading || sp.left?.title)?.[isZh ? 'zh' : 'en'] || '').trim();

@@ -496,6 +496,10 @@ test(
           name: { en: `Extra Mountain Trail ${n}`, 'zh-CN': `新增山野越野赛 ${n}` },
           distance: { en: '30 km', 'zh-CN': '30 km' },
           url: null,
+          placeId: `pin-extra-ridge-${n}`,
+          place: { en: `Ridge ${n} · Sichuan`, 'zh-CN': `四川 · 山脊 ${n}` },
+          lat: Number((30.2 + (n % 8) * 0.4).toFixed(2)),
+          lon: Number((103.1 + (n % 9) * 0.5).toFixed(2)),
         });
       }
       await fs.writeFile(sportsPath, JSON.stringify(sports, null, 2), 'utf8');

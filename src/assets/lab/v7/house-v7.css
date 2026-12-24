@@ -65,19 +65,53 @@
 }
 
 .v7-accessible-directory:target,
-.v7-accessible-directory:focus-within {
+.v7-accessible-directory:focus-within,
+html[data-v7-compact-text="1"] .v7-accessible-directory,
+.house-v7-body.is-compact-text-mode .v7-accessible-directory {
   position: relative;
   width: auto;
   height: auto;
   margin: 0 auto;
   max-width: 920px;
-  padding: 32px 24px 56px;
+  padding: 24px 18px 56px;
+  box-sizing: border-box;
   overflow: visible;
   clip: auto;
   clip-path: none;
   white-space: normal;
   background: var(--v7-parchment);
   color: var(--v7-ink);
+}
+
+html[data-v7-compact-text="1"] .v7-stage,
+.house-v7-body.is-compact-text-mode .v7-stage,
+html[data-v7-compact-text="1"] .house-skip,
+.house-v7-body.is-compact-text-mode .house-skip {
+  display: none !important;
+}
+
+.v7-dir-brand {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.v7-ink-link.v7-enter-house-btn {
+  min-height: 44px;
+  padding: 6px 14px;
+  border: 1.5px solid #3c2614;
+  border-radius: 6px;
+  background: #faf1dc;
+  color: #24150c;
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: 0 1px 3px rgba(28, 16, 6, 0.16);
+}
+
+.v7-ink-link.v7-enter-house-btn:hover {
+  background: #f2e1bc;
+  color: #7b2613;
 }
 
 .v7-dir-site-header,
@@ -464,8 +498,8 @@
 }
 
 .v7-folio-num {
-  font: 600 12.5px/1 var(--lab-font-mono, ui-monospace, monospace);
-  color: #6b5340;
+  font: 600 clamp(12.2px, 0.9vw, 16px)/1 var(--lab-font-mono, ui-monospace, monospace);
+  color: #543e2d;
   white-space: nowrap;
 }
 
@@ -477,7 +511,6 @@
 .v7-album-ink-link:focus-visible,
 .v7-drawer-frame-hit:focus-visible,
 .v7-painted-folder-tab:focus-visible,
-.v7-painted-spine:focus-visible,
 .v7-painted-ribbon-hit:focus-visible,
 .v7-canvas-book-link:focus-visible,
 .v7-dogear-hit:focus-visible,
@@ -491,6 +524,14 @@
   outline-offset: 1px;
   border-radius: 4px;
   background-color: rgba(255, 236, 174, 0.42);
+}
+
+.v7-painted-spine:focus-visible {
+  outline: 2.5px solid #ffe8a3;
+  outline-offset: -2px;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 2px rgba(28, 16, 8, 0.88);
+  background-color: rgba(255, 236, 174, 0.28);
 }
 
 /* ==========================================================================
@@ -754,9 +795,17 @@
 
 @media (max-aspect-ratio: 15/10) and (min-aspect-ratio: 116/100) and (min-height: 521px) {
   .v7-papers-art-frame {
-    width: 118vw;
-    height: calc(118vw * 9 / 16);
-    transform: translate(-48.2%, -50%);
+    width: max(100vw, calc(100dvh * 16 / 9));
+    height: max(100dvh, calc(100vw * 9 / 16));
+    transform: translate(-49.2%, -50%);
+  }
+
+  .v7-papers-scene .v7-stitched-offprint {
+    padding-right: 22px;
+  }
+
+  .v7-papers-scene .v7-offprint-taper-r {
+    width: 9.8%;
   }
 }
 
@@ -798,10 +847,15 @@
 .v7-drawer-card-ink {
   display: inline-block;
   color: #2c1c11;
-  font: 700 12.5px/1 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
-  letter-spacing: 0.02em;
+  font: 700 clamp(11px, 0.92vw, 16px)/1.08 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  letter-spacing: 0.01em;
   white-space: nowrap;
   pointer-events: none;
+  padding: 2px 6px;
+  border-radius: 2px;
+  background: linear-gradient(168deg, #faf0d8 0%, #ead5ae 100%);
+  border: 1px solid rgba(74, 48, 22, 0.62);
+  box-shadow: 0 1px 2px rgba(26, 15, 6, 0.24);
 }
 
 .v7-drawer-frame-hit.is-active .v7-drawer-card-ink {
@@ -841,7 +895,7 @@
   overflow: hidden;
   white-space: nowrap;
   color: #352315;
-  font: 650 12px/1.1 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  font: 650 clamp(11px, 0.88vw, 15.5px)/1.1 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
   letter-spacing: -0.01em;
   pointer-events: none;
 }
@@ -861,11 +915,13 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 0;
-  background: transparent;
-  border: none;
+  padding: 0 6px;
+  background: linear-gradient(168deg, #fbf2dc 0%, #ebd7b1 100%);
+  border: 1.25px solid #3c2514;
+  border-radius: 3px;
+  box-shadow: 0 2px 6px rgba(22, 12, 5, 0.32);
   color: #24150c;
-  text-shadow: 0 1px 0 rgba(255, 238, 204, 0.36);
+  transform: translateX(-65%);
 }
 
 /* Desktop 16:9 trapezoid sheet: top [58.1%..87.0%] widening to bottom [55.1%..89.9%] */
@@ -918,13 +974,13 @@
   padding-bottom: 5px;
   margin-bottom: 6px;
   border-bottom: 1.5px solid rgba(43, 29, 20, 0.42);
-  font: 700 12.2px/1.3 var(--lab-font-mono, monospace);
+  font: 700 clamp(12.2px, 0.88vw, 17px)/1.3 var(--lab-font-mono, monospace);
   color: var(--v7-ink-soft);
 }
 
 .v7-offprint-title {
   margin: 4px 0 6px;
-  font: 700 clamp(16.5px, 1.45vw, 20px)/1.26 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  font: 700 clamp(16.5px, 1.4vw, 26px)/1.26 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
   color: #23140b;
   line-break: strict;
   overflow-wrap: break-word;
@@ -932,13 +988,13 @@
 
 .v7-offprint-authors {
   margin: 0 0 8px;
-  font: italic 14.2px/1.36 var(--lab-font-serif, Georgia, "Songti SC", serif);
+  font: italic clamp(14.2px, 1.04vw, 19.5px)/1.36 var(--lab-font-serif, Georgia, "Songti SC", serif);
   color: var(--v7-ink-soft);
   line-break: strict;
 }
 
 .v7-offprint-prose {
-  font: 400 clamp(14.2px, 1.12vw, 15.6px)/1.58 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  font: 400 clamp(14.2px, 1.08vw, 20.5px)/1.58 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
   margin: 4px 0;
   color: #301f14;
   line-break: strict;
@@ -1021,13 +1077,23 @@
 
 /* Portrait Phone 9:16 Papers Painting (station-papers-cabinet-portrait.webp):
    sheet trapezoid spans top y=58% [13.0%..86.9%] widening to bottom y=89% [5.7%..94.1%] */
+.v7-papers-portrait-frame {
+  --v7-pport-w: max(100vw, calc(100dvh * 9 / 16), 430px);
+  --v7-pport-h: calc(var(--v7-pport-w) * 16 / 9);
+  width: var(--v7-pport-w);
+  height: var(--v7-pport-h);
+  top: clamp(calc(100dvh - var(--v7-pport-h)), calc(100dvh - 0.902 * var(--v7-pport-h)), 0px);
+  transform: translate(-50%, 0);
+}
+
 .v7-papers-scene.is-portrait-art .v7-drawer-frame-hit {
   min-width: 68px;
 }
 
 .v7-papers-scene.is-portrait-art .v7-drawer-card-ink {
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0;
+  padding: 1.5px 5px;
 }
 
 .v7-papers-scene.is-portrait-art .v7-painted-folder-tab {
@@ -1035,8 +1101,9 @@
 }
 
 .v7-papers-scene.is-portrait-art .v7-painted-folder-ink {
-  font-size: 9.5px;
-  line-height: 1.05;
+  font-size: 11px;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
 }
 
 .v7-papers-scene.is-portrait-art .v7-stitched-offprint {
@@ -1131,13 +1198,13 @@
 }
 
 .v7-stack-running-title {
-  font: 700 12.5px/1.2 var(--lab-font-mono, ui-monospace, monospace);
+  font: 700 clamp(12.5px, 0.92vw, 17px)/1.2 var(--lab-font-mono, ui-monospace, monospace);
   letter-spacing: 0.08em;
   color: #7b2613;
 }
 
 .v7-stack-folio-count {
-  font: italic 600 13.5px/1.2 var(--lab-font-serif, Georgia, "Songti SC", serif);
+  font: italic 600 clamp(13.5px, 1.0vw, 18px)/1.2 var(--lab-font-serif, Georgia, "Songti SC", serif);
   color: #5c4636;
   white-space: nowrap;
 }
@@ -1160,7 +1227,7 @@
 
 .v7-toc-year {
   margin: 2px 0;
-  font: 700 12.5px/1.15 var(--lab-font-mono, ui-monospace, monospace);
+  font: 700 clamp(12.5px, 0.92vw, 17px)/1.15 var(--lab-font-mono, ui-monospace, monospace);
   letter-spacing: 0.08em;
   color: #7b2613;
 }
@@ -1190,7 +1257,7 @@
   background: transparent;
   color: #27180e;
   text-decoration: none;
-  font: 550 clamp(14.5px, 1.18vw, 15.8px)/1.36 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  font: 550 clamp(14.5px, 1.12vw, 21.5px)/1.36 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
   text-align: left;
   cursor: pointer;
   display: flex;
@@ -1218,7 +1285,7 @@
 
 .v7-toc-date {
   flex: 0 0 auto;
-  font: 600 12.5px/1 var(--lab-font-mono, ui-monospace, monospace);
+  font: 600 clamp(12.5px, 0.92vw, 17px)/1 var(--lab-font-mono, ui-monospace, monospace);
   color: #5c4636;
   font-variant-numeric: tabular-nums;
 }
@@ -1227,7 +1294,7 @@
   margin: 6px 0 10px;
   padding-bottom: 8px;
   border-bottom: 1px solid rgba(84, 58, 36, 0.30);
-  font: 700 clamp(18.5px, 1.85vw, 22.5px)/1.28 var(--lab-font-serif, Georgia, "Songti SC", serif);
+  font: 700 clamp(18.5px, 1.75vw, 29px)/1.28 var(--lab-font-serif, Georgia, "Songti SC", serif);
   color: #23150c;
   flex-shrink: 0;
 }
@@ -1243,7 +1310,7 @@
 
 .v7-excerpt-prose p {
   margin: 0;
-  font: 400 clamp(14.5px, 1.18vw, 16px)/1.62 var(--lab-font-serif, Georgia, "Songti SC", serif);
+  font: 400 clamp(14.5px, 1.12vw, 21.5px)/1.62 var(--lab-font-serif, Georgia, "Songti SC", serif);
   color: #301f14;
   white-space: pre-line;
 }
@@ -1265,7 +1332,7 @@
   min-height: 44px;
   min-width: 44px;
   color: #154652;
-  font: italic 700 14.8px/1.2 var(--lab-font-serif, Georgia, "Songti SC", serif);
+  font: italic 700 clamp(14.8px, 1.12vw, 21px)/1.2 var(--lab-font-serif, Georgia, "Songti SC", serif);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -1435,7 +1502,7 @@
   margin: 0;
   padding-bottom: 5px;
   border-bottom: 1px solid rgba(86, 58, 36, 0.30);
-  font: 700 clamp(17px, 1.55vw, 21px)/1.24 var(--lab-font-serif, Georgia, "Songti SC", serif);
+  font: 700 clamp(17px, 1.5vw, 27px)/1.24 var(--lab-font-serif, Georgia, "Songti SC", serif);
   color: #22140b;
   flex-shrink: 0;
 }
@@ -1443,12 +1510,12 @@
 .v7-album-heading.is-sec-head {
   margin-top: 0;
   padding-bottom: 2px;
-  font-size: clamp(14.6px, 1.3vw, 18px);
+  font-size: clamp(14.6px, 1.25vw, 22.5px);
 }
 
 .v7-album-sub {
   margin: 0;
-  font: italic 500 14.2px/1.36 var(--lab-font-serif, Georgia, "Songti SC", serif);
+  font: italic 500 clamp(14.2px, 1.06vw, 20px)/1.36 var(--lab-font-serif, Georgia, "Songti SC", serif);
   color: #553f2e;
 }
 
@@ -1477,14 +1544,14 @@
 }
 
 .v7-album-photo-mount figcaption {
-  font: italic 500 14px/1.34 var(--lab-font-serif, Georgia, "Songti SC", serif);
+  font: italic 500 clamp(14px, 1.04vw, 19.5px)/1.34 var(--lab-font-serif, Georgia, "Songti SC", serif);
   color: #56402f;
   text-align: center;
 }
 
 .v7-album-prose {
   margin: 0;
-  font: 400 clamp(14.2px, 1.15vw, 15.4px)/1.54 var(--lab-font-serif, Georgia, "Songti SC", serif);
+  font: 400 clamp(14.2px, 1.08vw, 20.5px)/1.54 var(--lab-font-serif, Georgia, "Songti SC", serif);
   color: #312015;
 }
 
@@ -1497,19 +1564,19 @@
 
 .v7-album-record-item dt {
   display: block;
-  font: 700 14.5px/1.30 var(--lab-font-serif, Georgia, "Songti SC", serif);
+  font: 700 clamp(14.5px, 1.08vw, 20.5px)/1.30 var(--lab-font-serif, Georgia, "Songti SC", serif);
   color: #23150c;
 }
 
 .v7-album-period {
   margin-right: 6px;
-  font: 700 12.2px/1 var(--lab-font-mono, ui-monospace, monospace);
+  font: 700 clamp(12.2px, 0.9vw, 16.5px)/1 var(--lab-font-mono, ui-monospace, monospace);
   color: #7b2613;
 }
 
 .v7-album-record-item dd {
   margin: 2px 0 0;
-  font: 400 14.2px/1.44 var(--lab-font-serif, Georgia, "Songti SC", serif);
+  font: 400 clamp(14.2px, 1.06vw, 20px)/1.44 var(--lab-font-serif, Georgia, "Songti SC", serif);
   color: #463222;
 }
 
@@ -1530,7 +1597,7 @@
   padding: 2px 4px;
   box-sizing: border-box;
   color: #154652;
-  font: italic 700 14.5px/1.26 var(--lab-font-serif, Georgia, "Songti SC", serif);
+  font: italic 700 clamp(14.5px, 1.08vw, 20.5px)/1.26 var(--lab-font-serif, Georgia, "Songti SC", serif);
   text-decoration: underline;
   text-decoration-style: dotted;
   text-underline-offset: 3px;
@@ -1585,7 +1652,7 @@
 }
 
 .v7-album-folio {
-  font: italic 500 12.2px/1 var(--lab-font-serif, Georgia, serif);
+  font: italic 500 clamp(12.2px, 0.9vw, 16.5px)/1 var(--lab-font-serif, Georgia, serif);
   color: #6b5340;
   white-space: nowrap;
 }
@@ -1866,7 +1933,7 @@
   background: transparent;
   color: #68ef9f;
   text-shadow: inherit;
-  font: 600 14px/1.28 var(--lab-font-mono, ui-monospace, "PingFang SC", monospace);
+  font: 600 clamp(14px, 1.0vw, 19px)/1.28 var(--lab-font-mono, ui-monospace, "PingFang SC", monospace);
   padding: 4px 6px;
   cursor: pointer;
 }
@@ -1917,20 +1984,20 @@
 }
 
 .v7-os-proj-title {
-  font: 700 17.5px/1.28 var(--lab-font-mono, ui-monospace, "PingFang SC", monospace);
+  font: 700 clamp(17.5px, 1.28vw, 24px)/1.28 var(--lab-font-mono, ui-monospace, "PingFang SC", monospace);
   color: #9effc4;
 }
 
 .v7-os-proj-summary {
   margin: 0;
   color: #78ffb0;
-  font-size: 14.2px;
+  font-size: clamp(14.2px, 1.02vw, 19px);
   line-height: 1.54;
 }
 
 .v7-os-badge {
   display: inline-block;
-  font-size: 12px;
+  font-size: clamp(12px, 0.85vw, 15.5px);
   color: #5ce697;
 }
 
@@ -1956,7 +2023,7 @@
   justify-content: center;
   color: #98ffc2;
   font-weight: 700;
-  font-size: 14px;
+  font-size: clamp(14px, 1.0vw, 18.5px);
   padding: 4px 10px;
   border: 1px solid rgba(85, 232, 146, 0.72);
   background: rgba(16, 62, 34, 0.42);
@@ -2096,14 +2163,14 @@
   margin: 0;
   padding-bottom: 4px;
   border-bottom: 1px solid rgba(84, 56, 34, 0.30);
-  font: 700 clamp(15px, 1.25vw, 18.5px)/1.24 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  font: 700 clamp(15px, 1.25vw, 23px)/1.24 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
   color: #23140b;
   line-break: strict;
 }
 
 .v7-podcast-card-desc {
   margin: 3px 0;
-  font: 400 14px/1.40 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  font: 400 clamp(14px, 1.05vw, 19px)/1.40 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
   color: #362316;
   line-break: strict;
   text-wrap: balance;
@@ -2123,7 +2190,7 @@
   min-height: 44px;
   min-width: 44px;
   color: #154652;
-  font: italic 700 14.5px/1.2 var(--lab-font-serif, Georgia, "Songti SC", serif);
+  font: italic 700 clamp(14.5px, 1.08vw, 19.5px)/1.2 var(--lab-font-serif, Georgia, "Songti SC", serif);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -2149,12 +2216,20 @@
 }
 
 /* Keep all 9 cards (21.4%..53.2%) + brass bell (54.4%..57.5%) inside squarish windows while 100% full-bleed on desktop,
-   with >= 960px proportional 16:9 height so 14px 3-line race names + date/distance fit 100% BELOW every painted brass pin! */
+   with >= 1080px proportional 16:9 height so >= 11px dates/distances + >= 14px race names scale with --v7-mtn-w! */
 .v7-mountain-art-frame {
-  width: max(100vw, calc(max(100dvh, 960px) * 16 / 9));
-  height: max(100dvh, 960px, calc(100vw * 9 / 16));
-  left: max(50%, calc(0.325 * max(100vw, calc(max(100dvh, 960px) * 16 / 9))));
-  top: min(50%, calc(100dvh - 0.385 * max(100dvh, 960px, calc(100vw * 9 / 16))));
+  --v7-mtn-w: max(100vw, calc(max(100dvh, 1080px) * 16 / 9));
+  --v7-mtn-h: max(100dvh, 1080px, calc(100vw * 9 / 16));
+  width: var(--v7-mtn-w);
+  height: var(--v7-mtn-h);
+  left: max(50%, calc(0.325 * var(--v7-mtn-w)));
+  top: min(50%, calc(100dvh - 0.385 * var(--v7-mtn-h)));
+}
+
+.v7-mountain-portrait-frame {
+  width: max(100%, calc(100dvh * 9 / 16), min(121vw, 436px));
+  height: max(100%, calc(100vw * 16 / 9), calc(min(121vw, 436px) * 16 / 9));
+  top: 50%;
 }
 
 .v7-painted-cork-layer {
@@ -2244,21 +2319,21 @@
 }
 
 .v7-painted-card-date {
-  font: 700 8.5px/1 var(--lab-font-mono, monospace);
-  letter-spacing: -0.02em;
+  font: 700 max(11px, calc(var(--v7-mtn-w, 1920px) * 0.00575))/1 var(--lab-font-mono, monospace);
+  letter-spacing: -0.025em;
   color: var(--v7-cinnabar);
   white-space: nowrap;
 }
 
 .v7-painted-card-dist {
-  font: 700 8.3px/1 var(--lab-font-mono, monospace);
-  letter-spacing: -0.025em;
+  font: 700 max(11px, calc(var(--v7-mtn-w, 1920px) * 0.00575))/1 var(--lab-font-mono, monospace);
+  letter-spacing: -0.03em;
   color: var(--v7-teal);
   white-space: nowrap;
 }
 
 .v7-painted-card-title {
-  font: 700 14px/1.02 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  font: 700 max(14px, calc(var(--v7-mtn-w, 1920px) * 0.00745))/1.02 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
   letter-spacing: -0.015em;
   color: #24160c;
   display: block;
@@ -2266,7 +2341,7 @@
 }
 
 .v7-painted-card-disc {
-  font: 700 14px/1.08 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  font: 700 max(14px, calc(var(--v7-mtn-w, 1920px) * 0.00745))/1.08 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
   color: #6f2210;
   margin-top: 1px;
 }
@@ -2274,7 +2349,7 @@
 .v7-painted-card-link-label {
   align-self: flex-end;
   color: #154652;
-  font: italic 700 12.2px/1.06 var(--lab-font-serif, Georgia, "Songti SC", serif);
+  font: italic 700 max(12px, calc(var(--v7-mtn-w, 1920px) * 0.0065))/1.06 var(--lab-font-serif, Georgia, "Songti SC", serif);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -2285,26 +2360,32 @@
 
 .v7-cork-board-pager {
   position: absolute;
-  left: 54.0%;
-  top: 79.8%;
+  left: 46.8%;
+  top: 58.4%;
+  transform: translateY(-50%);
   z-index: 9;
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 0;
-  background: transparent;
-  border: none;
+  padding: 0 6px;
+  background: linear-gradient(168deg, #fbf2dc 0%, #ebd7b1 100%);
+  border: 1.25px solid #3c2514;
+  border-radius: 3px;
+  box-shadow: 0 2px 6px rgba(22, 12, 5, 0.34);
+  color: #24150c;
 }
 
 .v7-cork-board-pager.is-portrait {
-  left: 62.0%;
-  top: 91.2%;
+  left: auto;
+  right: max(11.8%, calc((100% - 100vw) * 0.5 + 10px));
+  top: 38.8%;
+  transform: translateY(-50%);
 }
 
 .v7-mountain-scene.is-portrait-art .v7-painted-card-hit {
-  padding: 2.5px 2.5px 2px;
-  gap: 2px;
+  padding: 2px 2.5px 1.5px;
+  gap: 1.5px;
 }
 
 .v7-mountain-scene.is-portrait-art .v7-painted-card-meta {
@@ -2314,24 +2395,25 @@
 
 .v7-mountain-scene.is-portrait-art .v7-painted-card-date,
 .v7-mountain-scene.is-portrait-art .v7-painted-card-dist {
-  font-size: 8.2px;
-  line-height: 1.05;
+  font-size: 11px;
+  line-height: 1.04;
+  white-space: normal;
 }
 
 .v7-mountain-scene.is-portrait-art .v7-painted-card-title {
-  font-size: 12px;
+  font-size: clamp(12px, 2.5vw, 15px);
   font-weight: 600;
-  line-height: 1.08;
+  line-height: 1.06;
   letter-spacing: -0.025em;
 }
 
 .v7-mountain-scene.is-portrait-art .v7-painted-card-disc {
-  font-size: 12.5px;
+  font-size: clamp(12.5px, 2.6vw, 15.5px);
   margin-top: 2px;
 }
 
 .v7-mountain-scene.is-portrait-art .v7-painted-card-link-label {
-  font-size: 11.5px;
+  font-size: clamp(11.5px, 2.4vw, 14px);
 }
 
 /* ==========================================================================
@@ -2376,7 +2458,7 @@
   position: absolute;
   right: 20px;
   bottom: 18px;
-  width: min(352px, calc(100vw - 24px));
+  width: min(432px, max(352px, 22vw), calc(100vw - 24px));
   z-index: 6;
 }
 
@@ -2499,8 +2581,8 @@
 }
 
 .v7-tag-kicker {
-  font: 700 10.5px/1.2 var(--lab-font-mono, monospace);
-  letter-spacing: 0.05em;
+  font: 700 clamp(11px, 0.78vw, 14px)/1.2 var(--lab-font-mono, monospace);
+  letter-spacing: 0.04em;
   color: #7f2713;
 }
 
@@ -2508,12 +2590,12 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
   border: 1.5px dashed rgba(138, 42, 22, 0.72);
   color: #8a2a16;
-  font: 700 10px/1 var(--lab-font-mono, monospace);
+  font: 700 11px/1 var(--lab-font-mono, monospace);
   transform: rotate(9deg);
   flex-shrink: 0;
 }
@@ -2521,7 +2603,7 @@
 .v7-postcard-title {
   display: block;
   margin: 0;
-  font: 700 18px/1.22 var(--lab-font-serif, Georgia, "Songti SC", serif);
+  font: 700 clamp(18px, 1.3vw, 23px)/1.22 var(--lab-font-serif, Georgia, "Songti SC", serif);
   color: #24160c;
 }
 
@@ -2533,7 +2615,7 @@
   gap: 8px;
   padding-top: 3px;
   border-top: 1px dashed rgba(92, 66, 40, 0.35);
-  font: 600 11px/1.2 var(--lab-font-mono, monospace);
+  font: 600 clamp(11.2px, 0.8vw, 14px)/1.2 var(--lab-font-mono, monospace);
   color: #5c432c;
 }
 
@@ -2548,14 +2630,16 @@
   border: 1.5px dashed #7f2713;
   background: rgba(255, 248, 232, 0.65);
   color: #7f2713;
-  font: 700 10px/1.1 var(--lab-font-mono, monospace);
+  font: 700 11px/1.1 var(--lab-font-mono, monospace);
   transform: rotate(2deg);
 }
 
 .v7-postcard-body {
   display: block;
   margin: 0;
-  font: italic 450 14px/1.40 var(--lab-font-serif, Georgia, "Songti SC", serif);
+  height: 112px;
+  overflow: hidden;
+  font: italic 450 clamp(14px, 1.0vw, 17.5px)/1.40 var(--lab-font-serif, Georgia, "Songti SC", serif);
   color: #2d1e13;
 }
 
@@ -2565,7 +2649,7 @@
   min-height: 44px;
   min-width: 44px;
   color: #174652;
-  font: italic 700 14px/1.15 var(--lab-font-serif, Georgia, "Songti SC", serif);
+  font: italic 700 clamp(14px, 1.0vw, 17.5px)/1.15 var(--lab-font-serif, Georgia, "Songti SC", serif);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -2593,12 +2677,40 @@
     bottom: 10px;
     width: auto;
   }
+
+  .v7-postcard-body {
+    height: 92px;
+  }
 }
 
 /* ==========================================================================
-   SIDEWAYS PHONE (e.g. 844x390, 740x360): THE PAINTED SHEET TAKES THE SCREEN
-   - Scales each 16:9 painting proportionally (16:9 width/height preserved!) onto its painted sheet
-     so 14px+ words sit sharp and readable with zero cut-off controls and zero nested scrollbars!
+   LAPTOP 200% ZOOM & COMPACT LANDSCAPE CRT (e.g. 960x540 = 1920x1080 @ 200%):
+   Keep category tabs in 1 row and frame CRT bezel cleanly so full descriptions fit!
+   ========================================================================== */
+@media (max-height: 600px) and (orientation: landscape) {
+  .v7-computer-art-frame {
+    width: max(100vw, calc(156dvh * 16 / 9));
+    height: max(calc(100vw * 9 / 16), 156dvh);
+    left: 50%;
+    top: 59.5%;
+  }
+
+  .v7-computer-scene .v7-os-menu-left {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 3px;
+  }
+
+  .v7-computer-scene .v7-os-menubar button {
+    font-size: 12px;
+    padding: 3px 4px;
+    white-space: nowrap;
+  }
+}
+
+/* ==========================================================================
+   SIDEWAYS PHONE & 200% LAPTOP ZOOM (e.g. 844x390, 720x450 = 1440x900 @ 200%):
+   THE PAINTED SHEET TAKES THE SCREEN CLEAR OF ROUND HUD BUTTONS
    ========================================================================== */
 @media (max-height: 520px) and (orientation: landscape) {
   .v7-diegetic-hud {
@@ -2620,30 +2732,39 @@
     top: 50.0%;
   }
 
-  /* 2. Personal Album (16:9 proportional zoom onto the two-page open spread, clear of HUD medallions) */
+  /* 2. Personal Album (16:9 proportional zoom anchored below 52px HUD buttons so name & headings are never covered!) */
   .v7-album-art-frame {
-    width: max(100vw, calc(146dvh * 16 / 9));
-    height: max(calc(100vw * 9 / 16), 146dvh);
+    width: max(100vw, calc((100dvh - 62px) / 0.576 * 16 / 9));
+    height: max(calc(100vw * 9 / 16), calc((100dvh - 62px) / 0.576));
     left: 50.0%;
-    top: 53.5%;
+    top: 56px;
+    transform: translate(-50%, -17.6%);
   }
 
   .v7-photo-corners-frame img {
-    width: 62px;
-    height: 62px;
+    width: 60px;
+    height: 60px;
   }
 
-  /* 3. Research Papers (16:9 proportional zoom onto open drawer + desk offprint sheet, clear of HUD medallions) */
+  /* 3. Research Papers (16:9 proportional zoom fitting all 5 folders + full sheet + lower drawer card inside 720x450 & 844x390 below HUD buttons!) */
   .v7-papers-art-frame {
-    width: max(100vw, calc(132dvh * 16 / 9));
-    height: max(calc(100vw * 9 / 16), 132dvh);
-    left: 47.0%;
-    top: 49.5%;
+    --v7-pap-w: max(100vw, calc(108dvh * 16 / 9), min(calc(125dvh * 16 / 9), calc((100vw - 16px) / 0.805)));
+    width: var(--v7-pap-w);
+    height: calc(var(--v7-pap-w) * 9 / 16);
+    left: 50%;
+    top: 53px;
+    transform: translate(-48.45%, -17.6%);
+  }
+
+  .v7-painted-folder-ink {
+    font-size: 11px;
+    letter-spacing: -0.035em;
   }
 
   .v7-drawer-card-ink {
-    font-size: 10px;
+    font-size: 11px;
     letter-spacing: 0;
+    padding: 1.5px 5px;
   }
 
   .v7-offprint-masthead {
@@ -2737,12 +2858,15 @@
     top: 18%;
   }
 
-  /* 7. Sport Corkboard (16:9 proportional zoom framing the 9-card corkboard) */
+  /* 7. Sport Corkboard (16:9 proportional zoom framing all 9 race cards + bell inside 720x450 & 844x390!) */
   .v7-mountain-art-frame {
-    width: max(100vw, calc(260dvh * 16 / 9));
-    height: max(calc(100vw * 9 / 16), 260dvh);
-    left: 74%;
-    top: -18%;
+    --v7-mtn-w: max(100vw, calc(215dvh * 16 / 9), min(calc(255dvh * 16 / 9), calc((100vw - 24px) / 0.365)));
+    --v7-mtn-h: calc(var(--v7-mtn-w) * 9 / 16);
+    width: var(--v7-mtn-w);
+    height: var(--v7-mtn-h);
+    left: 50%;
+    top: 53%;
+    transform: translate(-39.5%, -74.0%);
   }
 
   /* 8. Travel Globe Postcard: compact vertical rhythm so whole card + coordinates + 44px step buttons fit well inside 390px! */
@@ -2771,9 +2895,9 @@
   }
 
   .v7-postmark-seal {
-    width: 30px;
-    height: 30px;
-    font-size: 9.5px;
+    width: 34px;
+    height: 34px;
+    font-size: 11px;
   }
 
   .v7-postcard-title {
@@ -2782,6 +2906,7 @@
   }
 
   .v7-postcard-body {
+    height: 58px;
     font-size: 14px;
     line-height: 1.32;
   }

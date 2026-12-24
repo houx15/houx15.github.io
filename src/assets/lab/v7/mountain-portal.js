@@ -186,7 +186,7 @@ export function mountMountainPortal(mountEl, { data, getLang, sfx, signal, onExi
         flippedBibId = flippedBibId === id ? null : id;
         sfx.playPageTurn();
         render([`[data-bib-id="${CSS.escape(id)}"]`, `[data-bib-back="${CSS.escape(id)}"]`]);
-        emitRoute(true);
+        emitRoute(false);
       }, { signal });
     });
 
@@ -196,7 +196,7 @@ export function mountMountainPortal(mountEl, { data, getLang, sfx, signal, onExi
         flippedBibId = null;
         sfx.playPageTurn();
         render(['#v7-sport-prev', '#v7-sport-next']);
-        emitRoute(true);
+        emitRoute(false);
       }
     }, { signal });
 
@@ -206,7 +206,7 @@ export function mountMountainPortal(mountEl, { data, getLang, sfx, signal, onExi
         flippedBibId = null;
         sfx.playPageTurn();
         render(['#v7-sport-next', '#v7-sport-prev']);
-        emitRoute(true);
+        emitRoute(false);
       }
     }, { signal });
 
