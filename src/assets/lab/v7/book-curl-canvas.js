@@ -5,7 +5,12 @@
 // - Classic small-scale book letterpress typography in warm iron-gall sepia ink with synchronized accessible <a> & dog-ear buttons
 
 import { escapeHtml } from '../lab-common.js';
-import { computeBookPageMetrics, wrapTextLines } from './text-layout.js';
+import {
+  computeBookPageMetrics,
+  paginateSingleNoteStream,
+  resolveBookPageUrl,
+  wrapTextLines,
+} from './text-layout.js';
 
 function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
@@ -54,264 +59,7 @@ function drawPaperTexture(g, w, h, side, { transparentBase = false, ruled = fals
   }
 }
 
-export { computeBookPageMetrics };
-
-function paginateSingleNoteStream(ctx, pg, metrics, langKey) {
-  const rows = [];
-  const kicker = (pg?.kicker ? pg.kicker[langKey] : (pg?.date || '')).trim();
-  const heading = ((pg?.heading || pg?.title)?.[langKey] || '').trim();
-  const sub = (pg?.sub?.[langKey] || '').trim();
-  const body = (pg?.body?.[langKey] || '').trim();
-  const blocks = Array.isArray(pg?.blocks?.[langKey]) ? pg.blocks[langKey] : null;
-  const srcLinks = Array.isArray(pg?.sourceLinks?.[langKey]) ? pg.sourceLinks[langKey] : [];
-
-  if (kicker) {
-    ctx.font = metrics.kickerFont;
-    const kLines = wrapTextLines(ctx, kicker.toUpperCase(), metrics.textW);
-    kLines.forEach((kl, idx) => {
-      rows.push({
-        type: 'kicker',
-        text: kl,
-        advance: metrics.kickerLh,
-        afterGap: idx === kLines.length - 1 ? 6 : 0,
-        keepWithNext: true,
-      });
-    });
-  }
-
-  if (heading) {
-    ctx.font = metrics.titleFont;
-    const hLines = wrapTextLines(ctx, heading, metrics.textW);
-    hLines.forEach((hl) => {
-      rows.push({
-        type: 'heading',
-        text: hl,
-        advance: metrics.titleLh,
-        afterGap: 0,
-        keepWithNext: true,
-      });
-    });
-    rows.push({
-      type: 'rule',
-      text: '',
-      advance: 7,
-      afterGap: 5,
-      keepWithNext: true,
-    });
-  }
-
-  if (sub) {
-    ctx.font = metrics.subFont;
-    const sLines = wrapTextLines(ctx, sub, metrics.textW);
-    sLines.forEach((sl, idx) => {
-      rows.push({
-        type: 'sub',
-        text: sl,
-        advance: metrics.subLh,
-        afterGap: idx === sLines.length - 1 ? 4 : 0,
-        keepWithNext: false,
-      });
-    });
-  }
-
-  if (blocks && blocks.length > 0) {
-    blocks.forEach((blk, bIdx) => {
-      if (!blk) return;
-      if (blk.kind === 'h2' || blk.kind === 'h3') {
-        const isH2 = blk.kind === 'h2';
-        if (rows.length > 0 && rows[rows.length - 1].type !== 'rule') {
-          rows[rows.length - 1].afterGap = Math.max(
-            rows[rows.length - 1].afterGap || 0,
-            Math.round(metrics.bodySize * (isH2 ? 0.44 : 0.34))
-          );
-        }
-        ctx.font = isH2 ? metrics.h2Font : metrics.h3Font;
-        const lh = isH2 ? metrics.h2Lh : metrics.h3Lh;
-        const hLines = wrapTextLines(ctx, blk.text, metrics.textW);
-        hLines.forEach((hl, lIdx) => {
-          rows.push({
-            type: blk.kind,
-            text: hl,
-            advance: lh,
-            afterGap: lIdx === hLines.length - 1 ? Math.round(metrics.bodySize * 0.16) : 0,
-            keepWithNext: true,
-          });
-        });
-      } else if (blk.kind === 'ul' || blk.kind === 'ol') {
-        ctx.font = metrics.bodyFont;
-        const indent = metrics.listIndent;
-        const startNum = Number(blk.start) || 1;
-        const items = Array.isArray(blk.items) ? blk.items : [];
-        items.forEach((itemText, itemIdx) => {
-          const iLines = wrapTextLines(ctx, itemText, Math.max(60, metrics.textW - indent));
-          const marker = blk.kind === 'ol' ? `${startNum + itemIdx}.` : '•';
-          iLines.forEach((il, lIdx) => {
-            const isLastOfList = itemIdx === items.length - 1 && lIdx === iLines.length - 1;
-            const isLastOfItem = lIdx === iLines.length - 1;
-            rows.push({
-              type: 'listItem',
-              listKind: blk.kind,
-              marker: lIdx === 0 ? marker : '',
-              indent,
-              text: il,
-              advance: metrics.bodyLh,
-              afterGap: isLastOfList
-                ? Math.round(metrics.bodySize * 0.28)
-                : (isLastOfItem ? Math.round(metrics.bodySize * 0.08) : 0),
-              keepWithNext: false,
-            });
-          });
-        });
-      } else if (blk.kind === 'p' || blk.kind === 'blockquote') {
-        const isQuote = blk.kind === 'blockquote';
-        ctx.font = isQuote ? metrics.quoteFont : metrics.bodyFont;
-        const indent = isQuote ? Math.round(metrics.bodySize * 0.85) : 0;
-        const pLines = wrapTextLines(ctx, blk.text, Math.max(60, metrics.textW - indent));
-        pLines.forEach((bl, lIdx) => {
-          const isLastLine = lIdx === pLines.length - 1;
-          rows.push({
-            type: isQuote ? 'blockquote' : 'body',
-            indent,
-            text: bl,
-            advance: metrics.bodyLh,
-            afterGap: isLastLine && !(bIdx === 0 && srcLinks.length > 0)
-              ? Math.round(metrics.bodySize * 0.24)
-              : 0,
-            keepWithNext: false,
-          });
-        });
-      }
-      if (bIdx === 0 && srcLinks.length > 0) {
-        rows.push({
-          type: 'sourceLinks',
-          links: srcLinks,
-          advance: metrics.sourceLinksRowH,
-          afterGap: Math.round(metrics.bodySize * 0.28),
-          keepWithNext: false,
-        });
-      }
-    });
-  } else if (body) {
-    ctx.font = metrics.bodyFont;
-    const paras = body.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
-    paras.forEach((para, pIdx) => {
-      const pLines = wrapTextLines(ctx, para, metrics.textW);
-      pLines.forEach((bl) => {
-        rows.push({
-          type: 'body',
-          text: bl,
-          advance: metrics.bodyLh,
-          afterGap: 0,
-          keepWithNext: false,
-        });
-      });
-      if (pIdx === 0 && srcLinks.length > 0) {
-        rows.push({
-          type: 'sourceLinks',
-          links: srcLinks,
-          advance: metrics.sourceLinksRowH,
-          afterGap: 4,
-          keepWithNext: false,
-        });
-      }
-    });
-  } else if (srcLinks.length > 0) {
-    rows.push({
-      type: 'sourceLinks',
-      links: srcLinks,
-      advance: metrics.sourceLinksRowH,
-      afterGap: 4,
-      keepWithNext: false,
-    });
-  }
-
-  if (rows.length === 0) {
-    return [{
-      headingText: heading,
-      rows: [],
-      url: pg?.url || null,
-    }];
-  }
-
-  const measureRowsEndY = (startIdx, endExclusive) => {
-    let y = metrics.padTop;
-    for (let i = startIdx; i < endExclusive; i++) {
-      y += rows[i].advance;
-      if (i < endExclusive - 1) y += rows[i].afterGap;
-    }
-    return y;
-  };
-
-  const pages = [];
-  let cursor = 0;
-  const hasUrl = Boolean(pg?.url);
-
-  while (cursor < rows.length) {
-    const remEndY = measureRowsEndY(cursor, rows.length);
-    const finalLimit = hasUrl ? metrics.maxBottomWithUrl : metrics.maxBottomNoUrl;
-    if (remEndY <= finalLimit + 0.5) {
-      pages.push({
-        headingText: heading,
-        rows: rows.slice(cursor),
-        url: pg?.url || null,
-      });
-      cursor = rows.length;
-      break;
-    }
-
-    let end = cursor;
-    let curY = metrics.padTop;
-    while (end < rows.length) {
-      const nextBaseline = curY + rows[end].advance;
-      if (end > cursor && nextBaseline > metrics.maxBottomNoUrl + 0.5) {
-        break;
-      }
-      curY = nextBaseline + rows[end].afterGap;
-      end++;
-      if (end === cursor + 1 && nextBaseline > metrics.maxBottomNoUrl + 0.5) {
-        break;
-      }
-    }
-
-    // If all remaining text rows fit in maxBottomNoUrl while the colophon link did not fit in maxBottomWithUrl,
-    // pull back one closing line so "查阅全文" never stands alone on an empty page without closing text above it.
-    if (end >= rows.length && hasUrl && end - cursor >= 2) {
-      let pullEnd = end - 1;
-      while (pullEnd > cursor + 1 && rows[pullEnd - 1].keepWithNext) {
-        pullEnd--;
-      }
-      if (!rows.slice(cursor, pullEnd).every((r) => r.keepWithNext)) {
-        end = pullEnd;
-      }
-    }
-
-    // Never strand a header/rule/subheading at the bottom of a page without at least one following content row
-    let trimmedEnd = end;
-    while (trimmedEnd > cursor + 1 && rows[trimmedEnd - 1].keepWithNext) {
-      trimmedEnd--;
-    }
-    if (!rows.slice(cursor, trimmedEnd).every((r) => r.keepWithNext)) {
-      end = trimmedEnd;
-    }
-
-    pages.push({
-      headingText: heading,
-      rows: rows.slice(cursor, end),
-      url: null,
-    });
-    cursor = end;
-
-    if (cursor >= rows.length && hasUrl) {
-      pages.push({
-        headingText: heading,
-        rows: [],
-        url: pg.url,
-      });
-    }
-  }
-
-  return pages;
-}
+export { computeBookPageMetrics, paginateSingleNoteStream };
 
 function renderBookPageOffscreen(pageSpec, {
   pw,
@@ -435,14 +183,15 @@ function renderBookPageOffscreen(pageSpec, {
     } else if (row.type === 'listItem') {
       curY += row.advance;
       const indent = row.indent || m.listIndent;
+      const markerX = m.padLeft + (row.markerOffset || 0);
       const x0 = m.padLeft + indent;
       if (row.marker) {
         if (row.listKind === 'ol') {
           g.font = `600 ${m.bodySize}px "Newsreader", Georgia, "Songti SC", serif`;
           g.fillStyle = '#5a3921';
-          g.fillText(row.marker, m.padLeft, curY);
+          g.fillText(row.marker, markerX, curY);
         } else {
-          const dotX = m.padLeft + m.dotRadius + 2;
+          const dotX = markerX + m.dotRadius + 2;
           const dotY = curY - m.bodySize * 0.34;
           g.save();
           g.fillStyle = '#4d2f1c';
@@ -463,6 +212,7 @@ function renderBookPageOffscreen(pageSpec, {
       drawnLines.push({
         type: 'listItem',
         listKind: row.listKind,
+        depth: row.depth || 0,
         marker: row.marker || '',
         hasDot: row.listKind === 'ul' && Boolean(row.marker),
         text: row.listKind === 'ol' && row.marker ? `${row.marker} ${row.text}` : row.text,
@@ -732,7 +482,7 @@ export function mountCanvasBookSpread(bookRoot, {
             || (Array.isArray(candidate.blocks?.[langKey]) && candidate.blocks[langKey].length > 0)
             || (candidate.body?.[langKey] || '').trim()
             || (Array.isArray(candidate.sourceLinks?.[langKey]) && candidate.sourceLinks[langKey].length > 0)
-            || candidate.url
+            || resolveBookPageUrl(candidate, langKey)
           );
           if (hasContent) rawPages.push(candidate);
         }

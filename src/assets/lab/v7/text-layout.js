@@ -102,7 +102,9 @@ export function computeBookPageMetrics(pw, ph, side = 'left', perspectiveTaper =
 }
 
 export function tokenizeKinsokuUnits(para) {
-  const raw = String(para).match(/\s+|[A-Za-z0-9]+(?:[._/'’-][A-Za-z0-9]+)*|./gu) || [];
+  const raw = String(para).match(
+    /\s+|[A-Za-z0-9\u0370-\u03ff]+[\u0300-\u036f\u20d7]*(?:[._/'’-][A-Za-z0-9\u0370-\u03ff]+[\u0300-\u036f\u20d7]*)*[\u00b2\u00b3\u00b9\u2070-\u209f\u1d2c-\u1d6a′″]*|.[\u0300-\u036f\u20d7\u00b2\u00b3\u00b9\u2070-\u209f\u1d2c-\u1d6a′″]*/gu
+  ) || [];
   const units = [];
   let pendingOpen = '';
 
@@ -193,8 +195,10 @@ export function wrapTextLines(ctx, text, maxWidth) {
   for (let i = 1; i < lines.length; i++) {
     const leadMatch = lines[i].match(CJK_NO_LINE_START_RE);
     if (leadMatch && lines[i - 1].length > 1) {
-      // Pull an entire trailing ASCII word/token (never slicing one letter off an English word!) or one CJK unit
-      const tailUnitMatch = lines[i - 1].match(/([A-Za-z0-9]+(?:[._/'’-][A-Za-z0-9]+)*|[^\sA-Za-z0-9])\s*$/u);
+      // Pull an entire trailing ASCII/math word/token (never slicing one letter off an English word!) or one CJK unit
+      const tailUnitMatch = lines[i - 1].match(
+        /([A-Za-z0-9\u0370-\u03ff]+[\u0300-\u036f\u20d7]*(?:[._/'’-][A-Za-z0-9\u0370-\u03ff]+[\u0300-\u036f\u20d7]*)*[\u00b2\u00b3\u00b9\u2070-\u209f\u1d2c-\u1d6a′″]*|[^\sA-Za-z0-9])\s*$/u
+      );
       if (tailUnitMatch && tailUnitMatch.index > 0) {
         const moved = tailUnitMatch[1];
         const prefix = lines[i - 1].slice(0, tailUnitMatch.index).trimEnd();
@@ -450,6 +454,7 @@ function sliceStructuredAtoms(entries, atoms, startAtom, endAtom) {
           kind: 'li',
           listKind: entry.listKind,
           listId: entry.listId,
+          depth: entry.depth || 0,
           marker: firstTok === 0 ? entry.marker : '',
           isContinuation: firstTok > 0,
           text,
@@ -466,9 +471,23 @@ function sliceStructuredAtoms(entries, atoms, startAtom, endAtom) {
 // - Flows prose and list items token-by-token down to the footer so non-final pages stay full
 // - Never orphans a heading (h2/h3) at the foot of a page without following content
 // - Never strands a colophon link alone on an empty page without closing text above it
-export function paginateStructuredBlocksByDom(rawBlocks, fitsFn, { sourceLinks = [], colophon = null } = {}) {
+export function paginateStructuredBlocksByDom(
+  rawBlocks,
+  fitsFn,
+  { sourceLinks = [], sourceLinksLead = false, colophon = null } = {}
+) {
   const blocks = Array.isArray(rawBlocks) ? rawBlocks : [];
   const entries = [];
+  const hasSourceLinks = Array.isArray(sourceLinks) && sourceLinks.length > 0;
+
+  if (hasSourceLinks && sourceLinksLead) {
+    entries.push({
+      type: 'sourceLinks',
+      links: sourceLinks,
+      tokens: ['__SOURCE_LINKS__'],
+      keepWithNext: false,
+    });
+  }
 
   blocks.forEach((b, bIdx) => {
     if (!b) return;
@@ -480,21 +499,33 @@ export function paginateStructuredBlocksByDom(rawBlocks, fitsFn, { sourceLinks =
       if (toks.length > 0) entries.push({ type: b.kind, tokens: toks, keepWithNext: false });
     } else if (b.kind === 'ul' || b.kind === 'ol') {
       const startNum = Number(b.start) || 1;
-      (b.items || []).forEach((it, itemIdx) => {
-        const toks = tokenizeFlowTokens(it);
+      let topIdx = 0;
+      (b.items || []).forEach((rawIt) => {
+        const isObj = rawIt !== null && typeof rawIt === 'object';
+        const textStr = isObj ? String(rawIt.text || '') : String(rawIt || '');
+        const depth = isObj && Number(rawIt.depth) > 0 ? 1 : 0;
+        const itemListKind = isObj && (rawIt.listKind === 'ol' || rawIt.listKind === 'ul')
+          ? rawIt.listKind
+          : b.kind;
+        const marker = isObj && rawIt.marker !== undefined
+          ? String(rawIt.marker)
+          : (itemListKind === 'ol' ? `${startNum + topIdx}.` : '•');
+        if (depth === 0) topIdx++;
+        const toks = tokenizeFlowTokens(textStr);
         if (toks.length > 0) {
           entries.push({
             type: 'li',
-            listKind: b.kind,
+            listKind: itemListKind,
             listId: bIdx,
-            marker: b.kind === 'ol' ? `${startNum + itemIdx}.` : '•',
+            depth,
+            marker,
             tokens: toks,
             keepWithNext: false,
           });
         }
       });
     }
-    if (bIdx === 0 && Array.isArray(sourceLinks) && sourceLinks.length > 0) {
+    if (bIdx === 0 && hasSourceLinks && !sourceLinksLead) {
       entries.push({
         type: 'sourceLinks',
         links: sourceLinks,
@@ -504,7 +535,7 @@ export function paginateStructuredBlocksByDom(rawBlocks, fitsFn, { sourceLinks =
     }
   });
 
-  if (entries.length === 0 && Array.isArray(sourceLinks) && sourceLinks.length > 0) {
+  if (entries.length === 0 && hasSourceLinks) {
     entries.push({
       type: 'sourceLinks',
       links: sourceLinks,
@@ -612,4 +643,299 @@ export function paginateStructuredBlocksByDom(rawBlocks, fitsFn, { sourceLinks =
   }
 
   return pages.length > 0 ? pages : [allBlocks];
+}
+
+export function resolveBookPageUrl(pg, langKey = 'en') {
+  if (!pg) return null;
+  if (pg.url && typeof pg.url === 'object') {
+    return pg.url[langKey] || pg.url.en || pg.url.zh || null;
+  }
+  if (langKey === 'zh' && pg.urlZh) {
+    return pg.urlZh;
+  }
+  return typeof pg.url === 'string' && pg.url ? pg.url : null;
+}
+
+// Isomorphic book note paginator shared by live 2D Canvas book spreads and build-time 1440x900 page-cap measurement
+export function paginateSingleNoteStream(ctx, pg, metrics, langKey) {
+  const rows = [];
+  const kicker = (pg?.kicker ? pg.kicker[langKey] : (pg?.date || '')).trim();
+  const heading = ((pg?.heading || pg?.title)?.[langKey] || '').trim();
+  const sub = (pg?.sub?.[langKey] || '').trim();
+  const body = (pg?.body?.[langKey] || '').trim();
+  const blocks = Array.isArray(pg?.blocks?.[langKey]) ? pg.blocks[langKey] : null;
+  const srcLinks = Array.isArray(pg?.sourceLinks?.[langKey]) ? pg.sourceLinks[langKey] : [];
+  const srcLinksLead = Boolean(
+    typeof pg?.sourceLinksLead === 'object' ? pg?.sourceLinksLead?.[langKey] : pg?.sourceLinksLead
+  );
+  const pageUrl = resolveBookPageUrl(pg, langKey);
+
+  if (kicker) {
+    ctx.font = metrics.kickerFont;
+    const kLines = wrapTextLines(ctx, kicker.toUpperCase(), metrics.textW);
+    kLines.forEach((kl, idx) => {
+      rows.push({
+        type: 'kicker',
+        text: kl,
+        advance: metrics.kickerLh,
+        afterGap: idx === kLines.length - 1 ? 6 : 0,
+        keepWithNext: true,
+      });
+    });
+  }
+
+  if (heading) {
+    ctx.font = metrics.titleFont;
+    const hLines = wrapTextLines(ctx, heading, metrics.textW);
+    hLines.forEach((hl) => {
+      rows.push({
+        type: 'heading',
+        text: hl,
+        advance: metrics.titleLh,
+        afterGap: 0,
+        keepWithNext: true,
+      });
+    });
+    rows.push({
+      type: 'rule',
+      text: '',
+      advance: 7,
+      afterGap: 5,
+      keepWithNext: true,
+    });
+  }
+
+  if (sub) {
+    ctx.font = metrics.subFont;
+    const sLines = wrapTextLines(ctx, sub, metrics.textW);
+    sLines.forEach((sl, idx) => {
+      rows.push({
+        type: 'sub',
+        text: sl,
+        advance: metrics.subLh,
+        afterGap: idx === sLines.length - 1 ? 4 : 0,
+        keepWithNext: false,
+      });
+    });
+  }
+
+  if (srcLinksLead && srcLinks.length > 0) {
+    rows.push({
+      type: 'sourceLinks',
+      links: srcLinks,
+      advance: metrics.sourceLinksRowH,
+      afterGap: Math.round(metrics.bodySize * 0.28),
+      keepWithNext: false,
+    });
+  }
+
+  if (blocks && blocks.length > 0) {
+    blocks.forEach((blk, bIdx) => {
+      if (!blk) return;
+      const attachTrailingSourceLinks = bIdx === 0 && srcLinks.length > 0 && !srcLinksLead;
+      if (blk.kind === 'h2' || blk.kind === 'h3') {
+        const isH2 = blk.kind === 'h2';
+        if (rows.length > 0 && rows[rows.length - 1].type !== 'rule') {
+          rows[rows.length - 1].afterGap = Math.max(
+            rows[rows.length - 1].afterGap || 0,
+            Math.round(metrics.bodySize * (isH2 ? 0.44 : 0.34))
+          );
+        }
+        ctx.font = isH2 ? metrics.h2Font : metrics.h3Font;
+        const lh = isH2 ? metrics.h2Lh : metrics.h3Lh;
+        const hLines = wrapTextLines(ctx, blk.text, metrics.textW);
+        hLines.forEach((hl, lIdx) => {
+          rows.push({
+            type: blk.kind,
+            text: hl,
+            advance: lh,
+            afterGap: lIdx === hLines.length - 1 ? Math.round(metrics.bodySize * 0.16) : 0,
+            keepWithNext: true,
+          });
+        });
+      } else if (blk.kind === 'ul' || blk.kind === 'ol') {
+        ctx.font = metrics.bodyFont;
+        const baseIndent = metrics.listIndent;
+        const startNum = Number(blk.start) || 1;
+        const items = Array.isArray(blk.items) ? blk.items : [];
+        let topIdx = 0;
+        items.forEach((rawItem, itemIdx) => {
+          const isObj = rawItem !== null && typeof rawItem === 'object';
+          const itemText = isObj ? String(rawItem.text || '') : String(rawItem || '');
+          const depth = isObj && Number(rawItem.depth) > 0 ? 1 : 0;
+          const itemListKind = isObj && (rawItem.listKind === 'ol' || rawItem.listKind === 'ul')
+            ? rawItem.listKind
+            : blk.kind;
+          const marker = isObj && rawItem.marker !== undefined
+            ? String(rawItem.marker)
+            : (itemListKind === 'ol' ? `${startNum + topIdx}.` : '•');
+          if (depth === 0) topIdx++;
+          const markerOffset = depth * baseIndent;
+          const indent = baseIndent + markerOffset;
+          const iLines = wrapTextLines(ctx, itemText, Math.max(60, metrics.textW - indent));
+          iLines.forEach((il, lIdx) => {
+            const isLastOfList = itemIdx === items.length - 1 && lIdx === iLines.length - 1;
+            const isLastOfItem = lIdx === iLines.length - 1;
+            rows.push({
+              type: 'listItem',
+              listKind: itemListKind,
+              marker: lIdx === 0 ? marker : '',
+              depth,
+              markerOffset,
+              indent,
+              text: il,
+              advance: metrics.bodyLh,
+              afterGap: isLastOfList
+                ? Math.round(metrics.bodySize * 0.28)
+                : (isLastOfItem ? Math.round(metrics.bodySize * 0.08) : 0),
+              keepWithNext: false,
+            });
+          });
+        });
+      } else if (blk.kind === 'p' || blk.kind === 'blockquote') {
+        const isQuote = blk.kind === 'blockquote';
+        ctx.font = isQuote ? metrics.quoteFont : metrics.bodyFont;
+        const indent = isQuote ? Math.round(metrics.bodySize * 0.85) : 0;
+        const pLines = wrapTextLines(ctx, blk.text, Math.max(60, metrics.textW - indent));
+        pLines.forEach((bl, lIdx) => {
+          const isLastLine = lIdx === pLines.length - 1;
+          rows.push({
+            type: isQuote ? 'blockquote' : 'body',
+            indent,
+            text: bl,
+            advance: metrics.bodyLh,
+            afterGap: isLastLine && !attachTrailingSourceLinks
+              ? Math.round(metrics.bodySize * 0.24)
+              : 0,
+            keepWithNext: false,
+          });
+        });
+      }
+      if (attachTrailingSourceLinks) {
+        rows.push({
+          type: 'sourceLinks',
+          links: srcLinks,
+          advance: metrics.sourceLinksRowH,
+          afterGap: Math.round(metrics.bodySize * 0.28),
+          keepWithNext: false,
+        });
+      }
+    });
+  } else if (body) {
+    ctx.font = metrics.bodyFont;
+    const paras = body.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+    paras.forEach((para, pIdx) => {
+      const pLines = wrapTextLines(ctx, para, metrics.textW);
+      pLines.forEach((bl) => {
+        rows.push({
+          type: 'body',
+          text: bl,
+          advance: metrics.bodyLh,
+          afterGap: 0,
+          keepWithNext: false,
+        });
+      });
+      if (pIdx === 0 && srcLinks.length > 0 && !srcLinksLead) {
+        rows.push({
+          type: 'sourceLinks',
+          links: srcLinks,
+          advance: metrics.sourceLinksRowH,
+          afterGap: 4,
+          keepWithNext: false,
+        });
+      }
+    });
+  } else if (srcLinks.length > 0 && !srcLinksLead) {
+    rows.push({
+      type: 'sourceLinks',
+      links: srcLinks,
+      advance: metrics.sourceLinksRowH,
+      afterGap: 4,
+      keepWithNext: false,
+    });
+  }
+
+  if (rows.length === 0) {
+    return [{
+      headingText: heading,
+      rows: [],
+      url: pageUrl,
+    }];
+  }
+
+  const measureRowsEndY = (startIdx, endExclusive) => {
+    let y = metrics.padTop;
+    for (let i = startIdx; i < endExclusive; i++) {
+      y += rows[i].advance;
+      if (i < endExclusive - 1) y += rows[i].afterGap;
+    }
+    return y;
+  };
+
+  const pages = [];
+  let cursor = 0;
+  const hasUrl = Boolean(pageUrl);
+
+  while (cursor < rows.length) {
+    const remEndY = measureRowsEndY(cursor, rows.length);
+    const finalLimit = hasUrl ? metrics.maxBottomWithUrl : metrics.maxBottomNoUrl;
+    if (remEndY <= finalLimit + 0.5) {
+      pages.push({
+        headingText: heading,
+        rows: rows.slice(cursor),
+        url: pageUrl,
+      });
+      cursor = rows.length;
+      break;
+    }
+
+    let end = cursor;
+    let curY = metrics.padTop;
+    while (end < rows.length) {
+      const nextBaseline = curY + rows[end].advance;
+      if (end > cursor && nextBaseline > metrics.maxBottomNoUrl + 0.5) {
+        break;
+      }
+      curY = nextBaseline + rows[end].afterGap;
+      end++;
+      if (end === cursor + 1 && nextBaseline > metrics.maxBottomNoUrl + 0.5) {
+        break;
+      }
+    }
+
+    if (end >= rows.length && hasUrl && end - cursor >= 2) {
+      let pullEnd = end - 1;
+      while (pullEnd > cursor + 1 && rows[pullEnd - 1].keepWithNext) {
+        pullEnd--;
+      }
+      if (!rows.slice(cursor, pullEnd).every((r) => r.keepWithNext)) {
+        end = pullEnd;
+      }
+    }
+
+    let trimmedEnd = end;
+    while (trimmedEnd > cursor + 1 && rows[trimmedEnd - 1].keepWithNext) {
+      trimmedEnd--;
+    }
+    if (!rows.slice(cursor, trimmedEnd).every((r) => r.keepWithNext)) {
+      end = trimmedEnd;
+    }
+
+    pages.push({
+      headingText: heading,
+      rows: rows.slice(cursor, end),
+      url: null,
+    });
+    cursor = end;
+
+    if (cursor >= rows.length && hasUrl) {
+      pages.push({
+        headingText: heading,
+        rows: [],
+        url: pageUrl,
+      });
+    }
+  }
+
+  return pages;
 }

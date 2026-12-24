@@ -11,6 +11,7 @@ import {
   paginateProseByDomMeasurement,
   paginateStructuredBlocksByDom,
   renderNoOrphanTitleHtml,
+  resolveBookPageUrl,
   tokenizeFlowTokens,
 } from './text-layout.js';
 
@@ -31,7 +32,7 @@ function renderStructuredPageBlocksHtml(pageBlocks, { isNotePortrait = false } =
       const listTag = b.listKind === 'ol' ? 'ol' : 'ul';
       const listId = b.listId;
       const itemsHtml = [];
-      while (i < pageBlocks.length && pageBlocks[i]?.kind === 'li' && pageBlocks[i].listKind === b.listKind && pageBlocks[i].listId === listId) {
+      while (i < pageBlocks.length && pageBlocks[i]?.kind === 'li' && pageBlocks[i].listId === listId) {
         const item = pageBlocks[i];
         let markerHtml = '';
         if (!item.isContinuation && item.marker) {
@@ -41,7 +42,9 @@ function renderStructuredPageBlocksHtml(pageBlocks, { isNotePortrait = false } =
             markerHtml = `<span class="v7-ink-dot" aria-hidden="true"></span>`;
           }
         }
-        itemsHtml.push(`<li class="${liCls}" data-list-kind="${escapeHtml(item.listKind)}">${markerHtml}<span class="v7-ink-li-text">${escapeHtml(item.text)}</span></li>`);
+        const nestedCls = item.depth > 0 ? ' is-nested' : '';
+        const depthAttr = item.depth > 0 ? ' data-depth="1"' : '';
+        itemsHtml.push(`<li class="${liCls}${nestedCls}" data-list-kind="${escapeHtml(item.listKind)}"${depthAttr}>${markerHtml}<span class="v7-ink-li-text">${escapeHtml(item.text)}</span></li>`);
         i++;
       }
       html.push(`<${listTag} class="v7-ink-list is-${listTag}">${itemsHtml.join('')}</${listTag}>`);
@@ -55,7 +58,10 @@ function renderStructuredPageBlocksHtml(pageBlocks, { isNotePortrait = false } =
     } else if (b.kind === 'blockquote') {
       html.push(`<blockquote class="v7-flow-quote"><p${proseCls}>${escapeHtml(b.text)}</p></blockquote>`);
     } else if (b.kind === 'sourceLinks' && Array.isArray(b.links) && b.links.length > 0) {
-      html.push(`<div class="v7-note-source-links">${b.links.map((lk, idx) => `${idx > 0 ? '<span class="v7-note-source-sep" aria-hidden="true">·</span>' : ''}<a class="v7-ink-link v7-note-source-link" href="${escapeHtml(lk.url)}" target="_blank" rel="noopener">${escapeHtml(lk.label)}</a>`).join('')}</div>`);
+      html.push(`<div class="v7-note-source-links">${b.links.map((lk, idx) => {
+        const extAttr = (/^https?:\/\//i.test(lk.url) || /\.pdf(?:$|[?#])/i.test(lk.url)) ? ' target="_blank" rel="noopener"' : '';
+        return `${idx > 0 ? '<span class="v7-note-source-sep" aria-hidden="true">·</span>' : ''}<a class="v7-ink-link v7-note-source-link" href="${escapeHtml(lk.url)}"${extAttr}>${escapeHtml(lk.label)}</a>`;
+      }).join('')}</div>`);
     } else if (b.kind === 'colophon' && b.url) {
       html.push(`<div class="v7-note-single-colophon"><a class="v7-excerpt-full-link" href="${escapeHtml(b.url)}">${escapeHtml(b.label)}</a></div>`);
     } else if (b.text) {
@@ -220,6 +226,9 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
       const kickerStr = pg.kicker?.[langKey] || '';
       const headStr = pg.heading?.[langKey] || '';
       const srcLinks = Array.isArray(pg.sourceLinks?.[langKey]) ? pg.sourceLinks[langKey] : [];
+      const srcLinksLead = Boolean(
+        typeof pg.sourceLinksLead === 'object' ? pg.sourceLinksLead?.[langKey] : pg.sourceLinksLead
+      );
       const rawBlocks = Array.isArray(pg.blocks?.[langKey]) && pg.blocks[langKey].length > 0
         ? pg.blocks[langKey]
         : (pg.body?.[langKey] || '')
@@ -228,8 +237,10 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
             .filter(Boolean)
             .map((text) => ({ kind: 'p', text }));
 
-      const colophon = (pg.url || book.url)
-        ? { url: pg.url || book.url, label: colophonLabel }
+      const resolvedNoteUrl = resolveBookPageUrl(pg, langKey)
+        || (isZh ? (book.urlZh || book.url) : book.url);
+      const colophon = resolvedNoteUrl
+        ? { url: resolvedNoteUrl, label: colophonLabel }
         : null;
 
       const setDom = (pageBlocks, isFirstChunk) => {
@@ -248,7 +259,7 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
           setDom(pageBlocks, chunkIdx === 0);
           return bodyEl.scrollHeight <= bodyEl.clientHeight + 1;
         },
-        { sourceLinks: srcLinks, colophon }
+        { sourceLinks: srcLinks, sourceLinksLead: srcLinksLead, colophon }
       );
 
       chunks.forEach((ch, idx) => {
@@ -1213,6 +1224,10 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
       const openingBlocks = Array.isArray(art.openingBlocks?.[langKey]) && art.openingBlocks[langKey].length > 0
         ? art.openingBlocks[langKey]
         : paras.map((text) => ({ kind: 'p', text }));
+      const srcLinks = Array.isArray(art.sourceLinks?.[langKey]) ? art.sourceLinks[langKey] : [];
+      const srcLinksLead = Boolean(
+        typeof art.sourceLinksLead === 'object' ? art.sourceLinksLead?.[langKey] : art.sourceLinksLead
+      );
       const fullUrl = art.url[langKey];
 
       mountEl.innerHTML = wrapScene(`
@@ -1249,11 +1264,15 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
         proseEl.innerHTML = renderStructuredPageBlocksHtml(pageBlocks, { isNotePortrait: false });
       };
 
-      const leaves = openingBlocks.length > 0
-        ? paginateStructuredBlocksByDom(openingBlocks, (pageBlocks, lfIdx) => {
-            setExcerptDom(pageBlocks, lfIdx);
-            return proseEl.scrollHeight <= proseEl.clientHeight + 1;
-          })
+      const leaves = (openingBlocks.length > 0 || srcLinks.length > 0)
+        ? paginateStructuredBlocksByDom(
+            openingBlocks,
+            (pageBlocks, lfIdx) => {
+              setExcerptDom(pageBlocks, lfIdx);
+              return proseEl.scrollHeight <= proseEl.clientHeight + 1;
+            },
+            { sourceLinks: srcLinks, sourceLinksLead: srcLinksLead }
+          )
         : [[]];
       excerptLeavesCount = leaves.length;
       if (excerptLeafIdx >= leaves.length) excerptLeafIdx = leaves.length - 1;

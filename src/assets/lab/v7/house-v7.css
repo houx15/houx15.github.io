@@ -875,6 +875,11 @@ html[data-v7-compact-text="1"] .house-skip,
   overflow-wrap: break-word;
 }
 
+.v7-ink-li.is-nested,
+.v7-excerpt-prose .v7-ink-li.is-nested {
+  margin-left: 1.24em;
+}
+
 .v7-ink-dot {
   position: absolute;
   left: 0.22em;
