@@ -396,7 +396,13 @@ async function initHouseV7() {
   function computePortraitFloorplanRects(vpW, vpH) {
     const PW = 756;
     const PH = 1344;
-    const scale = Math.max(vpW / PW, vpH / PH);
+    const HOUSE_SPAN_W = 582;
+    const HOUSE_SPAN_H = 420;
+    const desiredHouseW = Math.min(
+      Math.max(200, vpW - 24),
+      Math.max(200, vpH - 136) * (HOUSE_SPAN_W / HOUSE_SPAN_H)
+    );
+    const scale = Math.max(vpW / PW, vpH / PH, desiredHouseW / HOUSE_SPAN_W);
     const dw = PW * scale;
     const dh = PH * scale;
     const dx = (vpW - dw) * 0.5;
@@ -547,13 +553,14 @@ async function initHouseV7() {
       else if (state.room === 'studio') leftFrac = 0.945 - visFrac;
     } else {
       // B2 Portrait phones (390x844, 390x664, 360x740, 360x640):
-      // Main object & its plate stand whole while the adjacent object or working door is visibly cut at a screen edge!
+      // Main object & its nameplate stand whole (a little right of the middle), while the adjacent object
+      // on the left (Study: oak filing cabinet; Workshop: end of workbench; Studio: plant / canvases) is cut by the left edge!
       if (state.room === 'study') {
         leftFrac = clamp(0.456, 0, 1 - visFrac);
       } else if (state.room === 'workshop') {
-        leftFrac = clamp(0.865 - visFrac, 0.518, 0.572);
+        leftFrac = clamp(0.574 - 0.58 * visFrac, 0, 1 - visFrac);
       } else if (state.room === 'studio') {
-        leftFrac = clamp(0.875 - visFrac, 0.530, 0.582);
+        leftFrac = clamp(0.584 - 0.58 * visFrac, 0, 1 - visFrac);
       }
     }
     scrollViewport.scrollLeft = Math.round(clamp(leftFrac * trackW, 0, maxScroll));
