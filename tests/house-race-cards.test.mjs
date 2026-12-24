@@ -2,10 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { chromium } from 'playwright';
+import buildLabHouseV7 from '../src/_data/labHouseV7.js';
 
 const ROOT = path.resolve('.');
 const MIME = {
@@ -43,13 +43,13 @@ function serveDir(rootDir) {
   });
 }
 
-async function walkTextFiles(dir, out = []) {
+async function walkAllSiteFiles(dir, out = []) {
   const entries = await fs.readdir(dir, { withFileTypes: true });
   for (const ent of entries) {
     const full = path.join(dir, ent.name);
     if (ent.isDirectory()) {
-      await walkTextFiles(full, out);
-    } else if (/\.(html|js|json|css|xml|txt)$/i.test(ent.name)) {
+      await walkAllSiteFiles(full, out);
+    } else {
       out.push(full);
     }
   }
@@ -57,29 +57,42 @@ async function walkTextFiles(dir, out = []) {
 }
 
 test(
-  'built site has zero 待刊 / WP-0 hits and Sport race cards meet >=14px (1440) / >=12px (390) with zero cut-off text in both languages and sizes',
+  'built site has zero 待刊 / WP-0 / knoweia.com / race.leiut.cn hits, clean link-free fallbacks, and Sport race cards meet >=14px (1440) / >=12px (390) with zero cut-off text in both languages and sizes',
   { timeout: 90000 },
   async (t) => {
-    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'house-races-'));
-    t.after(() => fs.rm(tmpDir, { recursive: true, force: true }));
-    for (const name of ['src', 'lib', 'content', 'eleventy.config.js', 'package.json']) {
-      await fs.cp(path.join(ROOT, name), path.join(tmpDir, name), { recursive: true });
-    }
-    await fs.symlink(path.join(ROOT, 'node_modules'), path.join(tmpDir, 'node_modules'), 'dir');
+    const house = await buildLabHouseV7({ root: ROOT });
+    const dalianPin = house.travelPins.find((p) => p.id === 'pin-dalian');
+    assert.ok(dalianPin && dalianPin.url === null, 'Dalian travel pin must have url === null');
+    const dalianRace = house.races.find((r) => r.date === '2025-05');
+    assert.ok(dalianRace && dalianRace.url === null, 'Dalian race must have url === null');
+    const knoweiaProj = house.projectsDirectory.items.find((p) => p.slug === 'knoweia');
+    assert.ok(knoweiaProj, 'Knoweia project must remain');
+    assert.deepEqual(
+      knoweiaProj.externalLinks,
+      [{ label: 'GitHub', url: 'https://github.com/houx15/llm-course-desktop' }],
+      'Knoweia must keep only GitHub in externalLinks'
+    );
+
     execFileSync(process.execPath, [path.join(ROOT, 'node_modules/@11ty/eleventy/cmd.cjs')], {
-      cwd: tmpDir,
+      cwd: ROOT,
       stdio: 'pipe',
     });
-    const siteDir = path.join(tmpDir, '_site');
+    const siteDir = path.join(ROOT, '_site');
 
-    // 1. Search entire built _site for 待刊 and WP-0: strictly zero hits!
-    const textFiles = await walkTextFiles(siteDir);
-    assert.ok(textFiles.length > 10, 'Built _site must contain output files');
-    for (const fp of textFiles) {
-      const content = await fs.readFile(fp, 'utf8');
+    // 1. Search EVERY file in built _site for knoweia.com and race.leiut.cn (and text files for 待刊 / WP-0): strictly zero hits!
+    const allFiles = await walkAllSiteFiles(siteDir);
+    assert.ok(allFiles.length > 50, 'Built _site must contain output files');
+    for (const fp of allFiles) {
+      const buf = await fs.readFile(fp);
+      const latin = buf.toString('latin1');
       const rel = path.relative(siteDir, fp);
-      assert.equal(content.includes('待刊'), false, `Forbidden 待刊 found in built file ${rel}`);
-      assert.equal(content.includes('WP-0'), false, `Forbidden WP-0 found in built file ${rel}`);
+      assert.equal(/knoweia\.com/i.test(latin), false, `Removed external domain knoweia.com found in built file ${rel}`);
+      assert.equal(/race\.leiut\.cn|leiut\.cn/i.test(latin), false, `Removed external domain race.leiut.cn found in built file ${rel}`);
+      if (/\.(html|js|json|css|xml|txt|svg)$/i.test(fp)) {
+        const content = buf.toString('utf8');
+        assert.equal(content.includes('待刊'), false, `Forbidden 待刊 found in built file ${rel}`);
+        assert.equal(content.includes('WP-0'), false, `Forbidden WP-0 found in built file ${rel}`);
+      }
     }
 
     // 2. Measure race cards in real Chromium across both languages (/ and /zh/) and both sizes (1440x900 and 390x844)
@@ -188,6 +201,54 @@ test(
             );
           }
         }
+
+        // 3. Verify Dalian card back, Dalian postcard back, Knoweia computer view, Knoweia project page, and About sport row
+        //    have zero empty "visit"/"record" buttons and zero lone separators in both languages and sizes.
+        await page.click('[data-bib-id="race-7"]');
+        await page.waitForSelector('.v7-bib-card.is-flipped .v7-painted-card-hit.is-back-plain');
+        const dalianBack = await page.$eval('.v7-bib-card.is-flipped', (el) => ({
+          hasAnchor: Boolean(el.querySelector('a')),
+          hasLinkLabel: Boolean(el.querySelector('.v7-painted-card-link-label')),
+          disc: (el.querySelector('.v7-painted-card-disc')?.textContent || '').trim(),
+        }));
+        assert.equal(dalianBack.hasAnchor, false, `${c.label}: Dalian flipped race card must not render an anchor`);
+        assert.equal(dalianBack.hasLinkLabel, false, `${c.label}: Dalian flipped race card must not render an empty link label`);
+        assert.ok(dalianBack.disc.length > 0, `${c.label}: Dalian flipped race card must still show discipline`);
+
+        const prefix = c.urlPath === '/zh/' ? '/zh' : '';
+        await page.goto(`http://127.0.0.1:${port}${prefix}/#places/pin-dalian`, { waitUntil: 'networkidle' });
+        await page.waitForSelector('#v7-postcard-flip-front');
+        await page.click('#v7-postcard-flip-front');
+        await page.waitForSelector('#v7-postcard-flipper.is-flipped');
+        const postcardLinks = await page.$$eval('#v7-postcard-back-foot a', (els) => els.map((a) => a.getAttribute('href')));
+        assert.deepEqual(postcardLinks, [], `${c.label}: Dalian flipped postcard must have no external record link`);
+
+        await page.goto(`http://127.0.0.1:${port}${prefix}/#projects/learning-apps/knoweia`, { waitUntil: 'networkidle' });
+        await page.waitForSelector('#v7-os-links');
+        const compLinks = await page.$$eval('#v7-os-links a', (els) =>
+          els.map((a) => ({ text: a.textContent.trim(), href: a.getAttribute('href') }))
+        );
+        assert.equal(compLinks.length, 2, `${c.label}: Knoweia in Workshop Computer must show exactly Project Page + GitHub`);
+        assert.ok(compLinks.every((l) => l.text.length > 0 && !/knoweia\.com/i.test(l.href || '')), `${c.label}: Knoweia computer links must be clean`);
+
+        await page.goto(`http://127.0.0.1:${port}${prefix}/projects/knoweia/`, { waitUntil: 'networkidle' });
+        const projLinks = await page.$$eval('.project-links a', (els) =>
+          els.map((a) => ({ text: a.textContent.trim(), href: a.getAttribute('href') }))
+        );
+        assert.deepEqual(
+          projLinks,
+          [{ text: 'GitHub', href: 'https://github.com/houx15/llm-course-desktop' }],
+          `${c.label}: Knoweia project page must list only GitHub in .project-links`
+        );
+        const proseKnoweiaAnchors = await page.$$eval('.prose a', (els) => els.map((a) => a.getAttribute('href') || ''));
+        assert.equal(proseKnoweiaAnchors.some((h) => /knoweia\.com/i.test(h)), false);
+
+        await page.goto(`http://127.0.0.1:${port}${prefix}/about/#sports`, { waitUntil: 'networkidle' });
+        const dalianRowHasAnchor = await page.$eval('#sports', (sec) => {
+          const row = [...sec.querySelectorAll('li')].find((li) => li.textContent.includes('2025-05'));
+          return row ? Boolean(row.querySelector('a')) : true;
+        });
+        assert.equal(dalianRowHasAnchor, false, `${c.label}: About #sports 2025-05 Dalian row must be plain text with no anchor`);
       } finally {
         await ctx.close();
       }

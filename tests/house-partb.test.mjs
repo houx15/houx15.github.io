@@ -94,9 +94,19 @@ test('Part B data checks: 5 press links in Album, Personal writing in TOC, imput
   const trustPaper = house.publishedPapers.find((p) => p.id === 'trust-imputation');
   assert.equal(trustPaper?.readingListUrl, 'https://github.com/houx15/data-imputation-reading-list');
 
-  // 4. Dalian race link preserved on both Sport cards and Places globe pin (S3-6)
+  // 4. Dalian race and Knoweia carry no broken external links (race.leiut.cn / knoweia.com removed)
   const dalianPin = house.travelPins.find((p) => p.id === 'pin-dalian');
-  assert.ok(dalianPin?.url && dalianPin.url.includes('leiut.cn'), 'Dalian travel pin must preserve link from sports.json');
+  assert.ok(dalianPin, 'Dalian travel pin must exist');
+  assert.equal(dalianPin.url, null, 'Dalian travel pin must not link to race.leiut.cn');
+  const dalianRace = house.races.find((r) => r.date === '2025-05');
+  assert.ok(dalianRace && dalianRace.url === null, 'Dalian race card must not link to race.leiut.cn');
+  const knoweiaProj = house.projectsDirectory.items.find((p) => p.slug === 'knoweia');
+  assert.ok(knoweiaProj, 'Knoweia project must remain in projectsDirectory');
+  assert.equal(
+    knoweiaProj.externalLinks.some((l) => /knoweia\.com/i.test(l.url)),
+    false,
+    'Knoweia project must not link to knoweia.com'
+  );
 
   // 5. No invented podcast sentence when none exists in repository content files (S3-5)
   assert.equal(house.podcastDeck.sentence, null);
