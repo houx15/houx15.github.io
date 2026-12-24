@@ -2,12 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import matter from 'gray-matter';
 import { load } from 'cheerio';
 import { chromium } from 'playwright';
 import { loadContent } from '../lib/content.mjs';
+import { markdown } from '../lib/markdown.mjs';
 import buildLabHouseV7 from '../src/_data/labHouseV7.js';
 const { blockAnnouncesUnshownContent } = buildLabHouseV7;
 import { computeBookPageMetrics } from '../src/assets/lab/v7/text-layout.js';
@@ -25,11 +26,64 @@ const MIME = {
   '.woff2': 'font/woff2',
 };
 
-function serveDir(rootDir) {
+let builtSiteDirPromise = null;
+function ensureInPlaceSiteBuild() {
+  if (!builtSiteDirPromise) {
+    builtSiteDirPromise = Promise.resolve().then(() => {
+      execFileSync(process.execPath, [path.join(ROOT, 'node_modules/@11ty/eleventy/cmd.cjs')], {
+        cwd: ROOT,
+        stdio: 'pipe',
+      });
+      return path.join(ROOT, '_site');
+    });
+  }
+  return builtSiteDirPromise;
+}
+
+function makeSyntheticEntry({ type, slug, mdEn, mdZh = null }) {
+  const parsedEn = matter(mdEn);
+  const html = markdown.render(parsedEn.content);
+  let zh;
+  if (mdZh) {
+    const parsedZh = matter(mdZh);
+    const metaZh = { ...parsedEn.data, ...parsedZh.data, lang: 'zh-CN' };
+    zh = {
+      ...metaZh,
+      type,
+      slug,
+      directory: path.join(ROOT, 'content', type, slug),
+      html: markdown.render(parsedZh.content),
+      isTranslation: true,
+      headings: [],
+      url: `/zh/${type}/${slug}/`,
+      readingTime: 2,
+    };
+  }
+  return {
+    ...parsedEn.data,
+    zh,
+    type,
+    slug,
+    directory: path.join(ROOT, 'content', type, slug),
+    html,
+    headings: [],
+    lang: parsedEn.data.lang || 'en',
+    url: `/${type}/${slug}/`,
+    readingTime: 2,
+  };
+}
+
+function serveDir(rootDir, houseDataOverride = null) {
+  const overrideJson = houseDataOverride ? Buffer.from(JSON.stringify(houseDataOverride), 'utf8') : null;
   const srv = http.createServer(async (req, res) => {
     try {
       const u = new URL(req.url, 'http://127.0.0.1');
       let rel = decodeURIComponent(u.pathname);
+      if (overrideJson && rel === '/lab/house-v7-data.json') {
+        res.writeHead(200, { 'content-type': MIME['.json'] });
+        res.end(overrideJson);
+        return;
+      }
       if (rel.endsWith('/')) rel += 'index.html';
       const fp = path.resolve(rootDir, '.' + rel);
       if (!fp.startsWith(rootDir)) {
@@ -46,21 +100,6 @@ function serveDir(rootDir) {
   return new Promise((resolve) => {
     srv.listen(0, '127.0.0.1', () => resolve({ server: srv, port: srv.address().port }));
   });
-}
-
-async function buildIsolatedSite(t, mutateFn = null) {
-  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'house-review3-'));
-  t.after(() => fs.rm(tmpDir, { recursive: true, force: true }));
-  for (const name of ['src', 'lib', 'content', 'eleventy.config.js', 'package.json']) {
-    await fs.cp(path.join(ROOT, name), path.join(tmpDir, name), { recursive: true });
-  }
-  await fs.symlink(path.join(ROOT, 'node_modules'), path.join(tmpDir, 'node_modules'), 'dir');
-  if (mutateFn) await mutateFn(tmpDir);
-  execFileSync(process.execPath, [path.join(ROOT, 'node_modules/@11ty/eleventy/cmd.cjs')], {
-    cwd: tmpDir,
-    stdio: 'pipe',
-  });
-  return path.join(tmpDir, '_site');
 }
 
 function normalizeTextStream(str) {
@@ -144,46 +183,45 @@ test('Reading note pagination and drawing share one computeBookPageMetrics funct
 });
 
 test(
-  'Item 1 & Item 4: every reading note in both languages at 390, 844, 960, 1366, 1440, 1512, 1920, and 2560 draws 100% of its words in exact order with no line wider than its page, and 在线全文 · PDF are real links (or omitted if unlinked)',
+  'Item 1 & Item 4: every reading note in both languages at 390, 844, 960, 1366, 1440, 1512, 1920, and 2560 draws 100% of its words in exact order with no line wider than its page, real links are extracted, and unlinked words are never removed',
   { timeout: 180000 },
   async (t) => {
-    const siteDir = await buildIsolatedSite(t, async (tmpDir) => {
-      // Also add a second note that has plain unlinked "· 在线全文 · PDF" to verify unlinked words are omitted
-      // AND every note in content/notes is tested!
-      const secondNoteDir = path.join(tmpDir, 'content/notes/unlinked-tail-check');
-      await fs.mkdir(secondNoteDir, { recursive: true });
-      await fs.writeFile(
-        path.join(secondNoteDir, 'index.md'),
-        [
-          '---',
-          'title: 第二篇测试笔记：无链接尾标清理与跨页完整性',
-          'summary: 验证多篇读书笔记在所有窗口宽度下一字不漏且未附地址的尾标不会伪装成文字链接。',
-          "date: '2026-09-18'",
-          'draft: false',
-          'category: notes',
-          'lang: zh-CN',
-          '---',
-          '',
-          '**论文：** Unlinked Citation Header · 2026 年 9 月 · 在线全文 · PDF',
-          '',
-          '第一段正文核对所有句子按原有顺序完整绘制在书页之内，不会在翻页处丢失任何一行文字，也不会越过书脊中缝。',
-          '',
-          '## 方法与检验',
-          '',
-          '第二段补充较长的中英文混合句子（Empirical Copula, Bootstrap 95% confidence intervals, and multi-agent trajectory filtering）以检验不同页宽下的折行宽度。',
-          '',
-        ].join('\n'),
-        'utf8'
-      );
+    const siteDir = await ensureInPlaceSiteBuild();
+    const houseData = await buildLabHouseV7({
+      root: ROOT,
+      drafts: false,
+      extraEntries: [
+        makeSyntheticEntry({
+          type: 'notes',
+          slug: 'unlinked-tail-check',
+          mdEn: [
+            '---',
+            'title: 第二篇测试笔记：无链接尾标保留与跨页完整性',
+            'summary: 验证多篇读书笔记在所有窗口宽度下一字不漏且未附链接的文字绝不被删去。',
+            "date: '2026-09-18'",
+            'draft: false',
+            'category: notes',
+            'lang: zh-CN',
+            '---',
+            '',
+            '**论文：** Unlinked Citation Header · 2026 年 9 月 · 在线全文 · PDF',
+            '',
+            '第一段正文核对所有句子按原有顺序完整绘制在书页之内，不会在翻页处丢失任何一行文字，也不会越过书脊中缝。',
+            '',
+            '## 方法与检验',
+            '',
+            '第二段补充较长的中英文混合句子（Empirical Copula, Bootstrap 95% confidence intervals, and multi-agent trajectory filtering）以检验不同页宽下的折行宽度。',
+            '',
+          ].join('\n'),
+        }),
+      ],
     });
-
-    const houseData = JSON.parse(await fs.readFile(path.join(siteDir, 'lab/house-v7-data.json'), 'utf8'));
     assert.ok(houseData.bookshelfBooks.length >= 2, 'Expected both real and synthetic notes in bookshelfBooks');
 
     const unlinkedNote = houseData.bookshelfBooks.find((b) => b.slug === 'unlinked-tail-check');
     assert.ok(unlinkedNote, 'Synthetic unlinked note must exist');
     assert.equal(unlinkedNote.pages[0].sourceLinks.zh.length, 0);
-    assert.ok(!unlinkedNote.pages[0].body.zh.includes('在线全文'), 'Unlinked 在线全文 · PDF must be omitted');
+    assert.ok(unlinkedNote.pages[0].body.zh.includes('在线全文 · PDF'), 'Unlinked 在线全文 · PDF words must never be removed');
 
     const massNote = houseData.bookshelfBooks.find((b) => b.slug === 'mass-multi-agent-self-supervision');
     assert.ok(massNote, 'MASS note must exist');
@@ -196,7 +234,7 @@ test(
       'MASS note must extract real arxiv HTML and PDF links'
     );
 
-    const { server, port } = await serveDir(siteDir);
+    const { server, port } = await serveDir(siteDir, houseData);
     t.after(() => server.close());
 
     const browser = await chromium.launch({ headless: true });
@@ -447,7 +485,7 @@ test(
   'Audit of all other paged views (Articles excerpt, Papers offprint, Album, Projects summary, Places postcard) + Beijing postcard provenance',
   { timeout: 150000 },
   async (t) => {
-    const siteDir = await buildIsolatedSite(t);
+    const siteDir = await ensureInPlaceSiteBuild();
     const houseData = JSON.parse(await fs.readFile(path.join(siteDir, 'lab/house-v7-data.json'), 'utf8'));
 
     // Provenance check: Higgz Technology & UNICEF must not appear on the Beijing postcard
@@ -564,7 +602,7 @@ test(
   'Item 2: phone 390x664 and 390x844 round brass edge arrow buttons show only where there is more, never cover objects/plates, have >=44px targets & SR labels with no visible words, bring every object/door whole, and honor reduced motion',
   { timeout: 120000 },
   async (t) => {
-    const siteDir = await buildIsolatedSite(t);
+    const siteDir = await ensureInPlaceSiteBuild();
     const { server, port } = await serveDir(siteDir);
     t.after(() => server.close());
 
@@ -740,7 +778,7 @@ test(
   'Item 3: English race names fit whole without touching or crossing lower card edges at 844x390 and 640x400',
   { timeout: 60000 },
   async (t) => {
-    const siteDir = await buildIsolatedSite(t);
+    const siteDir = await ensureInPlaceSiteBuild();
     const { server, port } = await serveDir(siteDir);
     t.after(() => server.close());
 
@@ -788,8 +826,7 @@ test(
 );
 
 // Independent raw-HTML block parser (written in the test without calling labHouseV7's selector)
-// to verify Must-hold #5 and Review-4 items 1–6: shown blocks equal the exact first N blocks of the source
-// (or a whole-sentence prefix of block 0 when block 0 alone exceeds the 1440x900 page/sheet upper limit).
+// to verify Must-hold #5, Review-4 items 1–6, and Review-5 items 1–4.
 function independentConvertMathMl($, katexEl) {
   const $k = $(katexEl);
   if ($k.closest('.katex-display').length > 0 || $k.hasClass('katex-error')) return null;
@@ -799,43 +836,60 @@ function independentConvertMathMl($, katexEl) {
   const roots = sem.length ? sem.children().not('annotation, annotation-xml').toArray() : math.children().toArray();
   if (!roots.length) return null;
 
-  const supMap = {
-    '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹',
-    '+': '⁺', '-': '⁻', '−': '⁻', '=': '⁼', '(': '⁽', ')': '⁾',
-    a: 'ᵃ', b: 'ᵇ', c: 'ᶜ', d: 'ᵈ', e: 'ᵉ', f: 'ᶠ', g: 'ᵍ', h: 'ʰ', i: 'ⁱ', j: 'ʲ', k: 'ᵏ', l: 'ˡ', m: 'ᵐ',
-    n: 'ⁿ', o: 'ᵒ', p: 'ᵖ', r: 'ʳ', s: 'ˢ', t: 'ᵗ', u: 'ᵘ', v: 'ᵛ', w: 'ʷ', x: 'ˣ', y: 'ʸ', z: 'ᶻ',
-    A: 'ᴬ', B: 'ᴮ', D: 'ᴰ', E: 'ᴱ', G: 'ᴳ', H: 'ᴴ', I: 'ᴵ', J: 'ᴶ', K: 'ᴷ', L: 'ᴸ', M: 'ᴹ', N: 'ᴺ',
-    O: 'ᴼ', P: 'ᴾ', R: 'ᴿ', T: 'ᵀ', U: 'ᵁ', V: 'ⱽ', W: 'ᵂ',
-  };
-  const subMap = {
-    '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄', '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉',
-    '+': '₊', '-': '₋', '−': '₋', '=': '₌', '(': '₍', ')': '₎',
-    a: 'ₐ', e: 'ₑ', h: 'ₕ', i: 'ᵢ', j: 'ⱼ', k: 'ₖ', l: 'ₗ', m: 'ₘ', n: 'ₙ', o: 'ₒ', p: 'ₚ', r: 'ᵣ', s: 'ₛ', t: 'ₜ', u: 'ᵤ', v: 'ᵥ', x: 'ₓ',
-  };
-  const accMap = { '^': '\u0302', 'ˆ': '\u0302', '¯': '\u0304', 'ˉ': '\u0304', '‾': '\u0304', '~': '\u0303', '˜': '\u0303', '˙': '\u0307', '¨': '\u0308', '→': '\u20d7', '⃗': '\u20d7' };
-  const namedOps = new Set(['log', 'ln', 'exp', 'sin', 'cos', 'tan', 'cot', 'sec', 'csc', 'arcsin', 'arccos', 'arctan', 'sinh', 'cosh', 'tanh', 'lim', 'sup', 'inf', 'max', 'min', 'arg', 'det', 'dim', 'ker', 'deg', 'gcd', 'Pr', 'Var', 'Cov']);
-  const bigOps = new Set(['∑', '∏', '∐', '∫', '∬', '∭', '∮', '⋃', '⋂', '⨁', '⨂', '⋁', '⋀', 'lim', 'sup', 'inf', 'max', 'min']);
+  const supSrc = '0123456789+-−()abcdefghijklmnoprstuvwxyzABDEGHIJKLMNOPRTUVW';
+  const supDst = '⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁻⁽⁾ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻᴬᴮᴰᴱᴳᴴᴵᴶᴷᴸᴹᴺᴼᴾᴿᵀᵁⱽᵂ';
+  const subSrc = '0123456789+-−()aehijklmnoprstuvx';
+  const subDst = '₀₁₂₃₄₅₆₇₈₉₊₋₋₍₎ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓ';
+  const supMap = Object.fromEntries(Array.from(supSrc).map((c, i) => [c, Array.from(supDst)[i]]));
+  const subMap = Object.fromEntries(Array.from(subSrc).map((c, i) => [c, Array.from(subDst)[i]]));
+  const letterRe = /^[A-Za-z\u0391-\u03A9\u03B1-\u03C9\u03D1\u03D5\u03D6\u03F1\u03F5]$/;
+  const namedOps = new Set('log ln exp sin cos tan cot sec csc arcsin arccos arctan sinh cosh tanh lim sup inf max min arg det dim ker deg gcd Pr Var Cov'.split(' '));
 
-  const mapScript = (sn, mp, isSub) => {
+  const tagOf = (n) => (n?.type === 'tag' ? (n.tagName || '').toLowerCase() : '');
+  const okVar = ($el) => {
+    const mv = ($el.attr('mathvariant') || '').trim();
+    return !mv || mv === 'normal';
+  };
+  const leaf = ($el) => ($el.children().length === 0 && okVar($el) ? $el.text().trim() : null);
+
+  const mapScript = (sn, mp, allowPrime) => {
     const $s = $(sn);
-    if ($s.find('msup, msub, msubsup, mfrac, msqrt, mroot, mtable, mover, munder, munderover').length > 0) return null;
-    const raw = $s.text().replace(/[\s\u2061-\u2063]+/g, '');
-    if (!raw || Array.from(raw).length > 4 || (isSub && /[A-Za-z]{3,}/.test(raw))) return null;
-    let res = '';
-    for (const ch of Array.from(raw)) {
-      if (!mp[ch]) return null;
-      res += mp[ch];
+    if (!okVar($s)) return null;
+    const toks = tagOf(sn) === 'mrow' ? $s.children().toArray() : [sn];
+    if (!toks.length) return null;
+    if (allowPrime && toks.length === 1 && tagOf(toks[0]) === 'mo') {
+      const p = leaf($(toks[0]));
+      if (p === '′' || p === "'" || p === '″') return p === "'" ? '′' : p;
     }
-    return res;
+    let res = '';
+    for (const tk of toks) {
+      const tt = tagOf(tk);
+      if (tt !== 'mi' && tt !== 'mn' && tt !== 'mo') return null;
+      const v = leaf($(tk));
+      if (!v) return null;
+      if (tt === 'mi' && (v.length !== 1 || !/^[A-Za-z]$/.test(v))) return null;
+      if (tt === 'mn' && !/^\d+$/.test(v)) return null;
+      if (tt === 'mo' && !/^[+\-−()]$/.test(v)) return null;
+      for (const ch of Array.from(v)) {
+        if (!mp[ch]) return null;
+        res += mp[ch];
+      }
+    }
+    return res || null;
   };
 
   const walkRow = (nodes) => {
     const list = [];
     for (const nd of nodes) {
+      if (nd.type === 'text') {
+        if (String(nd.data || '').trim()) return null;
+        continue;
+      }
       const p = walkNode(nd);
       if (!p) return null;
       if (p.kind !== 'empty') list.push(p);
     }
+    if (list.length === 1 || (list.length === 2 && list[1].kind === 'funcApp')) return list[0];
     let s = '';
     for (let i = 0; i < list.length; i++) {
       const cur = list[i];
@@ -890,83 +944,92 @@ function independentConvertMathMl($, katexEl) {
   };
 
   const walkNode = (nd) => {
-    if (!nd) return { kind: 'empty', text: '' };
-    if (nd.type === 'text') {
-      const t = String(nd.data || '').replace(/\s+/g, ' ').trim();
-      return t ? { kind: 'atom', text: t } : { kind: 'empty', text: '' };
-    }
-    if (nd.type !== 'tag') return { kind: 'empty', text: '' };
-    const tg = (nd.tagName || '').toLowerCase();
+    const tg = tagOf(nd);
+    if (!tg) return null;
     const $n = $(nd);
-    if (tg === 'mrow' || tg === 'mstyle' || tg === 'mpadded') return walkRow($n.contents().toArray());
-    if (tg === 'mi' || tg === 'mn') {
-      const t = $n.text().trim();
+    if (!okVar($n)) return null;
+    if (tg === 'mrow') return walkRow($n.contents().toArray());
+    if (tg === 'mspace') return $n.children().length === 0 ? { kind: 'space', text: ' ' } : null;
+    if (tg === 'mn') {
+      const t = leaf($n);
+      return t && /^\d+(?:\.\d+)?$/.test(t) ? { kind: 'atom', text: t } : null;
+    }
+    if (tg === 'mi') {
+      const t = leaf($n);
+      if (t === null) return null;
       if (!t) return { kind: 'empty', text: '' };
-      if (t.includes('\\')) return null;
-      if (bigOps.has(t) && t.length === 1) return { kind: 'prefix', text: t };
       if (namedOps.has(t)) return { kind: 'namedOp', text: t };
-      return { kind: 'atom', text: t };
+      if (letterRe.test(t)) return { kind: 'atom', text: t };
+      if (t === '∇') return { kind: 'prefix', text: '∇' };
+      if (t === '∥' || t === '|' || t === '/') return { kind: 'atom', text: t };
+      return null;
     }
-    if (tg === 'mtext') {
-      const r = $n.text();
-      if (!r) return { kind: 'empty', text: '' };
-      if (/^[\s\u00a0\u2000-\u200b\u202f\u205f]+$/.test(r)) return { kind: 'space', text: ' ' };
-      return r.includes('\\') ? null : { kind: 'atom', text: r.replace(/\s+/g, ' ') };
-    }
-    if (tg === 'mspace') return { kind: 'space', text: ' ' };
     if (tg === 'mo') {
-      const op = $n.text().trim();
+      const op = leaf($n);
+      if (op === null) return null;
       if (!op) return { kind: 'empty', text: '' };
       if (op === '\u2061' || op === '\u2062' || op === '\u2063') return { kind: 'funcApp', text: '' };
-      if (op.includes('\\')) return null;
       if (/^[(\[{⟨⌈⌊]$/.test(op)) return { kind: 'open', text: op };
       if (/^[)\]}⟩⌉⌋]$/.test(op)) return { kind: 'close', text: op };
       if (op === ',' || op === ';' || op === ':') return { kind: 'sep', text: op };
       if (/^[!%'′″°]$/.test(op)) return { kind: 'postfix', text: op };
-      if (/^[=≠<>≤≥≪≫≈∼≃≅≡∝∈∉⊂⊆⊃⊇→←↔↦⇒⇐⇔⊢⊨⊥∥]$/.test(op)) return { kind: 'rel', text: op };
+      if (/^[=≠<>≤≥≪≫≈∼≃≅≡∝∈∉⊂⊆⊃⊇→←↔↦⇒⇐⇔⊥]$/.test(op)) return { kind: 'rel', text: op };
       if (/^[+−\-±∓]$/.test(op)) return { kind: 'pm', text: op === '-' ? '−' : op };
-      if (/^[×·⋅∗÷/∪∩⊕⊗∧∨∖∘]$/.test(op)) return { kind: 'bin', text: op };
-      if (/^[¬∀∃∂∇]$/.test(op) || bigOps.has(op)) return { kind: 'prefix', text: op };
-      return op.length <= 3 ? { kind: 'atom', text: op } : null;
+      if (/^[×·⋅∗÷/∪∩⊕⊗]$/.test(op)) return { kind: 'bin', text: op };
+      if (/^[¬∀∃∂∇]$/.test(op)) return { kind: 'prefix', text: op };
+      if (op === '|' || op === '‖' || op === '∥') return { kind: 'atom', text: op === '‖' ? '∥' : op };
+      return null;
     }
-    if (tg === 'msup') {
+    if (tg === 'msup' || tg === 'msub' || tg === 'msubsup') {
       const k = $n.children().toArray();
-      if (k.length !== 2 || bigOps.has($(k[0]).text().trim())) return null;
+      if (k.length !== (tg === 'msubsup' ? 3 : 2)) return null;
+      const $b = $(k[0]);
+      if ($b.is('msup, msub, msubsup, msqrt') || $b.find('msup, msub, msubsup, msqrt').length > 0) return null;
       const b = walkNode(k[0]);
       if (!b?.text) return null;
-      const rawSup = $(k[1]).text().trim();
-      const pr = /^(?:['′]+|″)$/.test(rawSup) ? rawSup.replace(/''/g, '″').replace(/'/g, '′') : null;
-      const sup = pr || mapScript(k[1], supMap, false);
-      return sup ? { kind: 'atom', text: b.text + sup } : null;
-    }
-    if (tg === 'msub') {
-      const k = $n.children().toArray();
-      if (k.length !== 2 || bigOps.has($(k[0]).text().trim())) return null;
-      const b = walkNode(k[0]);
-      const sub = mapScript(k[1], subMap, true);
-      return (b?.text && sub) ? { kind: 'atom', text: b.text + sub } : null;
-    }
-    if (tg === 'msubsup') {
-      const k = $n.children().toArray();
-      if (k.length !== 3 || bigOps.has($(k[0]).text().trim())) return null;
-      const b = walkNode(k[0]);
-      const sub = mapScript(k[1], subMap, true);
-      const rawSup = $(k[2]).text().trim();
-      const pr = /^(?:['′]+|″)$/.test(rawSup) ? rawSup.replace(/''/g, '″').replace(/'/g, '′') : null;
-      const sup = pr || mapScript(k[2], supMap, false);
-      return (b?.text && sub && sup) ? { kind: 'atom', text: b.text + sub + sup } : null;
+      const outKind = b.kind === 'namedOp' ? 'namedOp' : 'atom';
+      if (tg === 'msup') {
+        const sup = mapScript(k[1], supMap, true);
+        return sup ? { kind: outKind, text: b.text + sup } : null;
+      }
+      if (tg === 'msub') {
+        const sub = mapScript(k[1], subMap, false);
+        return sub ? { kind: outKind, text: b.text + sub } : null;
+      }
+      const sub = mapScript(k[1], subMap, false);
+      const sup = mapScript(k[2], supMap, true);
+      return sub && sup ? { kind: outKind, text: b.text + sub + sup } : null;
     }
     if (tg === 'mover') {
       const k = $n.children().toArray();
-      if (k.length !== 2) return null;
-      const b = walkNode(k[0]);
-      const acc = accMap[$(k[1]).text().trim()];
-      return (b && Array.from(b.text).length === 1 && acc) ? { kind: 'atom', text: (b.text + acc).normalize('NFC') } : null;
+      if (k.length !== 2 || tagOf(k[0]) !== 'mi') return null;
+      const ltr = leaf($(k[0]));
+      const acc = leaf($(k[1]));
+      return (ltr && letterRe.test(ltr) && (acc === '^' || acc === 'ˆ' || acc === '\u0302'))
+        ? { kind: 'atom', text: `${ltr}\u0302`.normalize('NFC') }
+        : null;
     }
     if (tg === 'msqrt') {
-      const r = walkRow($n.contents().toArray());
-      if (!r?.text || /[\s+=−\-<>≤≥≈×÷/]/.test(r.text) || Array.from(r.text).length > 4) return null;
-      return { kind: 'atom', text: `√${r.text}` };
+      let k = $n.children().toArray();
+      if (k.length === 1 && tagOf(k[0]) === 'mrow' && okVar($(k[0]))) k = $(k[0]).children().toArray();
+      if (k.length !== 1) return null;
+      const kt = tagOf(k[0]);
+      if (kt === 'mn') {
+        const num = walkNode(k[0]);
+        return num ? { kind: 'atom', text: `√${num.text}` } : null;
+      }
+      if (kt === 'mi') {
+        const ltr = leaf($(k[0]));
+        return ltr && letterRe.test(ltr) ? { kind: 'atom', text: `√${ltr}` } : null;
+      }
+      if (kt === 'msub') {
+        const sk = $(k[0]).children().toArray();
+        if (sk.length !== 2 || tagOf(sk[0]) !== 'mi') return null;
+        const ltr = leaf($(sk[0]));
+        const sub = mapScript(sk[1], subMap, false);
+        return ltr && letterRe.test(ltr) && sub ? { kind: 'atom', text: `√${ltr}${sub}` } : null;
+      }
+      return null;
     }
     return null;
   };
@@ -975,7 +1038,7 @@ function independentConvertMathMl($, katexEl) {
   return out?.text || null;
 }
 
-function independentExtractSourceBlocks(rawHtml) {
+function independentExtractSourceBlocks(rawHtml, { entryUrl = '/' } = {}) {
   const $ = load(rawHtml || '');
   $('style, script, link, noscript, nav, section.footnotes, a.footnote-backref, hr.footnotes-sep').remove();
   $('sup').each((_, sup) => {
@@ -985,11 +1048,19 @@ function independentExtractSourceBlocks(rawHtml) {
     }
   });
 
-  // Both notes and articles strip leading/trailing action links ("在线全文 · PDF") from the opening paragraph
+  const resolveHref = (raw) => {
+    const h = String(raw || '').trim();
+    if (!h || h.startsWith('#') || /^(?:javascript|data|vbscript|mailto|tel):/i.test(h)) return null;
+    if (/^https?:\/\//i.test(h) || h.startsWith('/')) return h;
+    const base = entryUrl.startsWith('/') ? entryUrl : `/${entryUrl}`;
+    const u = new URL(h, `https://houx15.local${base.endsWith('/') ? base : `${base}/`}`);
+    return `${u.pathname}${u.search}${u.hash}`;
+  };
+
   let firstP = $();
   for (const el of $('body').children().toArray()) {
     const tg = (el.tagName || '').toLowerCase();
-    if (tg === 'hr' || ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(tg)) continue;
+    if (tg === 'hr' || /^h[1-6]$/.test(tg)) continue;
     if (tg === 'p') firstP = $(el);
     break;
   }
@@ -1004,7 +1075,7 @@ function independentExtractSourceBlocks(rawHtml) {
         continue;
       }
       if (n.type === 'tag' && n.tagName === 'a') {
-        const href = ($(n).attr('href') || '').trim();
+        const resolved = resolveHref($(n).attr('href'));
         const label = $(n).text().replace(/\s+/g, ' ').trim();
         let pIdx = idx - 1;
         while (pIdx >= 0 && nodes[pIdx].type === 'text' && !String(nodes[pIdx].data || '').trim()) pIdx--;
@@ -1012,7 +1083,7 @@ function independentExtractSourceBlocks(rawHtml) {
         const prevTxt = prev?.type === 'text' ? String(prev.data || '') : '';
         const hasSep = /[·|/｜]\s*$/.test(prevTxt);
         const isLeadBar = pIdx < 0 && (extractedCount > 0 || /^(?:在线全文|全文|PDF|HTML|Online full text|Full text|Preprint|ArXiv|Paper|Code|源码|代码)$/i.test(label));
-        if ((hasSep || isLeadBar) && label && label.length <= 24 && (/^https?:\/\//i.test(href) || href.startsWith('/'))) {
+        if ((hasSep || isLeadBar) && label && label.length <= 24 && resolved) {
           extractedCount++;
           $(n).remove();
           if (hasSep && prev?.type === 'text') prev.data = prevTxt.replace(/\s*[·|/｜]\s*$/, '');
@@ -1022,18 +1093,14 @@ function independentExtractSourceBlocks(rawHtml) {
       }
       break;
     }
-    const rawTxt = firstP.text().trim();
-    const cleaned = rawTxt.replace(/(?:\s*[·|/｜]\s*(?:在线全文|PDF|HTML|Online full text))+\s*$/i, '').trim();
-    if (!cleaned || /^(?:在线全文|PDF|HTML|Online full text)(?:\s*[·|/｜]\s*(?:在线全文|PDF|HTML|Online full text))*$/i.test(cleaned)) {
+    if (extractedCount > 0 && !firstP.text().trim()) {
       firstP.remove();
-    } else if (extractedCount === 0 && cleaned !== rawTxt) {
-      firstP.text(cleaned);
     }
   }
 
   const prepInline = ($el) => {
     const c = $el.clone();
-    if (c.find('.katex-display, .katex-error, table, figure, pre, canvas, iframe, video, audio, fieldset, form').length > 0) {
+    if (c.find('.katex-display, .katex-error, table, figure, pre, ul, ol, canvas, iframe, video, audio, fieldset, form').length > 0) {
       return { bad: true, clone: c };
     }
     let bad = false;
@@ -1043,7 +1110,7 @@ function independentExtractSourceBlocks(rawHtml) {
       if (!plain) { bad = true; return; }
       $(k).replaceWith(plain);
     });
-    if (bad || c.find('math').length > 0) return { bad: true, clone: c };
+    if (bad || c.find('math, img, svg').length > 0) return { bad: true, clone: c };
     return { bad: false, clone: c };
   };
 
@@ -1067,7 +1134,7 @@ function independentExtractSourceBlocks(rawHtml) {
         return;
       }
       if (tag === 'hr') return;
-      if (['h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(tag)) {
+      if (/^h[1-6]$/.test(tag)) {
         const p = prepInline($(el));
         if (p.bad) { blocks.push({ kind: 'unsettable', tag }); return; }
         const text = p.clone.text().replace(/\s+/g, ' ').trim();
@@ -1078,6 +1145,7 @@ function independentExtractSourceBlocks(rawHtml) {
         const collected = [];
         let badList = false;
         const visit = (listNode, depth) => {
+          if (depth >= 2) { badList = true; return; }
           const lk = (listNode.tagName || 'ul').toLowerCase() === 'ol' ? 'ol' : 'ul';
           const st = Number($(listNode).attr('start')) || 1;
           const effD = depth > 0 ? 1 : 0;
@@ -1092,7 +1160,7 @@ function independentExtractSourceBlocks(rawHtml) {
               buf.forEach((n) => w.append($(n).clone()));
               buf = [];
               const pr = prepInline(w);
-              if (pr.bad || pr.clone.find('svg, img').length > 0) { badList = true; return; }
+              if (pr.bad) { badList = true; return; }
               const txt = pr.clone.text().replace(/\s+/g, ' ').trim();
               if (txt) {
                 collected.push({ text: txt, depth: effD, listKind: lk, marker: !emitted ? mk : '' });
@@ -1122,14 +1190,6 @@ function independentExtractSourceBlocks(rawHtml) {
       if (tag === 'p' || tag === 'blockquote') {
         const pr = prepInline($(el));
         if (pr.bad) { blocks.push({ kind: 'unsettable', tag: 'math-inline' }); return; }
-        const hasMedia = pr.clone.find('img, svg').length > 0;
-        const stripped = pr.clone.clone();
-        stripped.find('img, svg').remove();
-        if (hasMedia && !stripped.text().trim()) {
-          blocks.push({ kind: 'unsettable', tag: 'figure' });
-          return;
-        }
-        pr.clone.find('img, svg').remove();
         const c = pr.clone;
         c.find('br').replaceWith('\n');
         const innerPs = c.children('p');
@@ -1145,16 +1205,18 @@ function independentExtractSourceBlocks(rawHtml) {
   return blocks;
 }
 
-test('Block-equality test: shown blocks equal the unbroken first N blocks of the source for every note and post in en and zh, stopping cleanly without colons, headings, cut sentences, or unshown announcements', async (t) => {
+test('Block-equality test: shown blocks equal the unbroken first N blocks of the source for every note and post in en and zh, stopping cleanly without colons, headings, cut sentences, or unshown announcements', async () => {
   const [entries, house] = await Promise.all([
     loadContent(ROOT, { drafts: false }),
     buildLabHouseV7({ root: ROOT, drafts: false }),
   ]);
 
-  const verifyEntryBlocks = (entry, shownByLang, isNote) => {
+  const verifyEntryBlocks = (entry, shownByLang) => {
     for (const lang of ['en', 'zh']) {
-      const srcHtml = (lang === 'zh' && entry.zh?.html) ? entry.zh.html : entry.html;
-      const sourceBlocks = independentExtractSourceBlocks(srcHtml, { isNote });
+      const hasZh = lang === 'zh' && Boolean(entry.zh?.html);
+      const srcHtml = hasZh ? entry.zh.html : entry.html;
+      const entryUrl = hasZh ? (entry.zh.url || entry.url) : entry.url;
+      const sourceBlocks = independentExtractSourceBlocks(srcHtml, { entryUrl });
       const shown = shownByLang[lang];
 
       assert.ok(
@@ -1189,6 +1251,15 @@ test('Block-equality test: shown blocks equal the unbroken first N blocks of the
           `[${entry.type}/${entry.slug} ${lang}] Must never end on a colon ("${last.text}")`
         );
       }
+      if (Array.isArray(last.items) && last.items.length > 0) {
+        const lastItem = last.items[last.items.length - 1];
+        const lastTxt = typeof lastItem === 'string' ? lastItem : String(lastItem?.text || '');
+        assert.equal(
+          /[:：][”’"')\]]*$/.test(lastTxt.trim()),
+          false,
+          `[${entry.type}/${entry.slug} ${lang}] Must never end on a list item with a colon ("${lastTxt}")`
+        );
+      }
     }
   };
 
@@ -1197,7 +1268,7 @@ test('Block-equality test: shown blocks equal the unbroken first N blocks of the
   for (const book of house.bookshelfBooks) {
     const entry = publishedNotes.find((e) => e.slug === book.slug);
     assert.ok(entry, `Missing note source for ${book.slug}`);
-    verifyEntryBlocks(entry, book.pages[0].blocks, true);
+    verifyEntryBlocks(entry, book.pages[0].blocks);
   }
 
   const publishedPosts = entries.filter((e) => e.type === 'blog' || e.type === 'reports');
@@ -1206,21 +1277,13 @@ test('Block-equality test: shown blocks equal the unbroken first N blocks of the
   for (const art of shownPosts) {
     const entry = publishedPosts.find((e) => e.slug === art.slug && e.type === art.type);
     assert.ok(entry, `Missing post source for ${art.slug}`);
-    verifyEntryBlocks(entry, art.openingBlocks, false);
+    verifyEntryBlocks(entry, art.openingBlocks);
   }
 
-  // Also test synthetic bilingual posts & notes containing ul/ol lists, nav, footnotes, and colon intros before tables/code
-  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'house-blocks-eq-'));
-  t.after(() => fs.rm(tmpDir, { recursive: true, force: true }));
-  for (const rel of ['content', 'src/_data']) {
-    await fs.cp(path.join(ROOT, rel), path.join(tmpDir, rel), { recursive: true });
-  }
-
-  const listPostDir = path.join(tmpDir, 'content/blog/synthetic-list-colon-table');
-  await fs.mkdir(listPostDir, { recursive: true });
-  await fs.writeFile(
-    path.join(listPostDir, 'index.md'),
-    [
+  const synEntry = makeSyntheticEntry({
+    type: 'blog',
+    slug: 'synthetic-list-colon-table',
+    mdEn: [
       '---',
       'title: "Structured Evaluation Checklist"',
       'summary: "Verifies ordered and bullet lists in article excerpts."',
@@ -1246,11 +1309,7 @@ test('Block-equality test: shown blocks equal the unbroken first N blocks of the
       '[^1]: Footnote text that must stay out of the opening sheet.',
       '',
     ].join('\n'),
-    'utf8'
-  );
-  await fs.writeFile(
-    path.join(listPostDir, 'index.zh.md'),
-    [
+    mdZh: [
       '---',
       'title: "结构化评估核对清单"',
       'summary: "验证文章摘录中的列表、导航剔除与冒号回退边界。"',
@@ -1274,34 +1333,12 @@ test('Block-equality test: shown blocks equal the unbroken first N blocks of the
       '```',
       '',
     ].join('\n'),
-    'utf8'
-  );
+  });
 
-  const [synEntries, synHouse] = await Promise.all([
-    loadContent(tmpDir, { drafts: false }),
-    buildLabHouseV7({ root: tmpDir, drafts: false }),
-  ]);
-  const synEntry = synEntries.find((e) => e.slug === 'synthetic-list-colon-table');
-  const synArt = synHouse.articlesStack.items.find((a) => a.slug === 'synthetic-list-colon-table');
-  assert.ok(synEntry && synArt);
-  verifyEntryBlocks(synEntry, synArt.openingBlocks, false);
-  assert.deepEqual(
-    synArt.openingBlocks.en.map((b) => b.kind),
-    ['p', 'ol'],
-    'English synthetic post must include opening paragraph + ordered list and stop before colon+table'
-  );
-  assert.deepEqual(
-    synArt.openingBlocks.zh.map((b) => b.kind),
-    ['p', 'ul'],
-    'Chinese synthetic post must include opening paragraph + bullet list and stop before colon+code'
-  );
-
-  // Also verify independent block-equality on synthetic bilingual future-content entries (nested lists, formulas, h4-h6, article source links)
-  const synNoteDir = path.join(tmpDir, 'content/notes/synthetic-bilingual-future-eq');
-  await fs.mkdir(synNoteDir, { recursive: true });
-  await fs.writeFile(
-    path.join(synNoteDir, 'index.md'),
-    [
+  const eqNoteEntry = makeSyntheticEntry({
+    type: 'notes',
+    slug: 'synthetic-bilingual-future-eq',
+    mdEn: [
       '---',
       'title: "Synthetic Bilingual Equality Note"',
       'summary: "Checks block equality for nested lists, inline math, and h5 headings."',
@@ -1310,7 +1347,7 @@ test('Block-equality test: shown blocks equal the unbroken first N blocks of the
       'lang: en',
       '---',
       '',
-      '**Paper:** Citation · [Online full text](https://example.org/en) · [PDF](https://example.org/en.pdf)',
+      '**Paper:** Citation · [Online full text](https://example.org/en) · [PDF](en.pdf)',
       '',
       'Energy relation $E=mc^2$ holds across steps.',
       '',
@@ -1326,11 +1363,7 @@ test('Block-equality test: shown blocks equal the unbroken first N blocks of the
       'Matrix $\\begin{pmatrix}1 & 0\\\\0 & 1\\end{pmatrix}$ stops the excerpt before here.',
       '',
     ].join('\n'),
-    'utf8'
-  );
-  await fs.writeFile(
-    path.join(synNoteDir, 'index.zh.md'),
-    [
+    mdZh: [
       '---',
       'title: "双语块相等核查笔记"',
       'summary: "核对嵌套列表、行内公式与五级标题的块相等性。"',
@@ -1339,7 +1372,7 @@ test('Block-equality test: shown blocks equal the unbroken first N blocks of the
       'lang: zh-CN',
       '---',
       '',
-      '**论文：** 引文 · [在线全文](https://example.org/zh) · [PDF](https://example.org/zh.pdf)',
+      '**论文：** 引文 · [在线全文](https://example.org/zh) · [PDF](zh.pdf)',
       '',
       '质能关系 $E=mc^2$ 在各步保持可读。',
       '',
@@ -1355,17 +1388,16 @@ test('Block-equality test: shown blocks equal the unbroken first N blocks of the
       '矩阵 $\\begin{pmatrix}1 & 0\\\\0 & 1\\end{pmatrix}$ 作为不可排块在此之前停下。',
       '',
     ].join('\n'),
-    'utf8'
-  );
+  });
 
-  const [eqEntries2, eqHouse2] = await Promise.all([
-    loadContent(tmpDir, { drafts: false }),
-    buildLabHouseV7({ root: tmpDir, drafts: false }),
-  ]);
-  const eqNoteEntry = eqEntries2.find((e) => e.slug === 'synthetic-bilingual-future-eq');
-  const eqNoteBook = eqHouse2.bookshelfBooks.find((b) => b.slug === 'synthetic-bilingual-future-eq');
-  assert.ok(eqNoteEntry && eqNoteBook);
-  verifyEntryBlocks(eqNoteEntry, eqNoteBook.pages[0].blocks, true);
+  const synHouse = await buildLabHouseV7({ root: ROOT, drafts: false, extraEntries: [synEntry, eqNoteEntry] });
+  const synArt = synHouse.articlesStack.items.find((a) => a.slug === 'synthetic-list-colon-table');
+  const eqNoteBook = synHouse.bookshelfBooks.find((b) => b.slug === 'synthetic-bilingual-future-eq');
+  assert.ok(synArt && eqNoteBook);
+  verifyEntryBlocks(synEntry, synArt.openingBlocks);
+  verifyEntryBlocks(eqNoteEntry, eqNoteBook.pages[0].blocks);
+  assert.deepEqual(synArt.openingBlocks.en.map((b) => b.kind), ['p', 'ol']);
+  assert.deepEqual(synArt.openingBlocks.zh.map((b) => b.kind), ['p', 'ul']);
 });
 
 test(
@@ -1381,297 +1413,251 @@ test(
       (_, i) => `第${i + 1}句话检验当作者在首段连续写下九十句长文时，书页与桌面稿纸都只会保留到完整句号为止。`
     ).join('');
 
-    const siteDir = await buildIsolatedSite(t, async (tmpDir) => {
-      // 1, 2, 3, 4: Bilingual note with index.md + index.zh.md, nested lists, inline formula ($E=mc^2$ + $\alpha + \beta \le 1$),
-      // h4/h5/h6 headings, followed by a paragraph with an unsettable stacked fraction ($\frac{a+b}{c+d}$) where the excerpt must stop!
-      const biNoteDir = path.join(tmpDir, 'content/notes/future-bilingual-structured-note');
-      await fs.mkdir(biNoteDir, { recursive: true });
-      await fs.writeFile(
-        path.join(biNoteDir, 'index.md'),
-        [
-          '---',
-          'title: "Bilingual Note on Nested Lists and Formulas"',
-          'summary: "Tests bilingual note colophon links, nested lists, readable inline formulas, and h4-h6 headings."',
-          'date: "2026-12-18"',
-          'draft: false',
-          'category: notes',
-          'lang: en',
-          '---',
-          '',
-          '**Paper:** [Structured Trajectories](https://example.org/paper) · Dec 2026 · [Online full text](https://example.org/html) · [PDF](https://example.org/paper.pdf)',
-          '',
-          'Opening observation with inline code `loss.backward()` and formula $E=mc^2$ plus bound $\\alpha + \\beta \\le 1$ in one paragraph.',
-          '',
-          '1. Outer step one',
-          '   - Inner bullet alpha',
-          '   - Inner bullet beta',
-          '2. Outer step two',
-          '',
-          '##### Level-five note heading',
-          '',
-          'Paragraph right under the level-five heading stays attached.',
-          '',
-          'Unsettable stacked fraction $\\frac{a + b}{c + d}$ stops the opening before this block.',
-          '',
-        ].join('\n'),
-        'utf8'
-      );
-      await fs.writeFile(
-        path.join(biNoteDir, 'index.zh.md'),
-        [
-          '---',
-          'title: "双语嵌套清单与公式读书笔记"',
-          'summary: "检验双语读书笔记的中文查阅全文链接、嵌套清单缩进、行内公式单次可读印刷与五级标题。"',
-          'date: "2026-12-18"',
-          'draft: false',
-          'category: notes',
-          'lang: zh-CN',
-          '---',
-          '',
-          '**论文：** [结构化轨迹学习](https://example.org/paper) · 2026 年 12 月 · [在线全文](https://example.org/zh-html) · [PDF](https://example.org/zh-paper.pdf)',
-          '',
-          '行内代码 `loss.backward()` 与公式 $E=mc^2$ 以及约束 $\\alpha + \\beta \\le 1$ 都在这一段可读地只印一次。',
-          '',
-          '- 外层一',
-          '  - 内层一',
-          '  - 内层二',
-          '- 外层二',
-          '',
-          '##### 五级小标题',
-          '',
-          '五级标题后的段落完整保留。',
-          '',
-          '包含复杂分式 $\\frac{a + b}{c + d}$ 的段落视为不可排块，摘录在此之前停下。',
-          '',
-        ].join('\n'),
-        'utf8'
-      );
-
-      // 6 (Note): Bilingual note whose first paragraph has 90 sentences -> must cut after a whole sentence at <= 6 book pages at 1440x900
-      const longNoteDir = path.join(tmpDir, 'content/notes/future-ninety-sentence-note');
-      await fs.mkdir(longNoteDir, { recursive: true });
-      await fs.writeFile(
-        path.join(longNoteDir, 'index.md'),
-        [
-          '---',
-          'title: "Ninety-Sentence Opening Note"',
-          'summary: "Tests the 6-page book upper limit on a 90-sentence first paragraph."',
-          'date: "2026-12-19"',
-          'draft: false',
-          'category: notes',
-          'lang: en',
-          '---',
-          '',
-          en90Sentences,
-          '',
-          'Second paragraph after the ninety-sentence opening.',
-          '',
-        ].join('\n'),
-        'utf8'
-      );
-      await fs.writeFile(
-        path.join(longNoteDir, 'index.zh.md'),
-        [
-          '---',
-          'title: "九十句超长首段读书笔记"',
-          'summary: "检验九十句超长首段在书页中的六页上限与整句截断。"',
-          'date: "2026-12-19"',
-          'draft: false',
-          'category: notes',
-          'lang: zh-CN',
-          '---',
-          '',
-          zh90Sentences,
-          '',
-          '九十句首段之后的第二段正文。',
-          '',
-        ].join('\n'),
-        'utf8'
-      );
-
-      // 6 (Note multi-block): Bilingual note with 62 short paragraphs (< 760 chars total!) -> must stop on a WHOLE block at <= 6 pages at 1440x900
-      const manyBlocksNoteDir = path.join(tmpDir, 'content/notes/future-many-short-blocks-note');
-      await fs.mkdir(manyBlocksNoteDir, { recursive: true });
-      await fs.writeFile(
-        path.join(manyBlocksNoteDir, 'index.md'),
-        [
-          '---',
-          'title: "Many Short Blocks Note"',
-          'summary: "Tests whole-block upper limit when many short blocks would exceed six book pages."',
-          'date: "2026-12-17"',
-          'draft: false',
-          'category: notes',
-          'lang: en',
-          '---',
-          '',
-          ...Array.from({ length: 62 }, (_, i) => `Block ${i + 1}.`),
-          '',
-        ].join('\n\n'),
-        'utf8'
-      );
-      await fs.writeFile(
-        path.join(manyBlocksNoteDir, 'index.zh.md'),
-        [
-          '---',
-          'title: "多短段整块上限笔记"',
-          'summary: "检验许多短段叠加超过六页时按整块停下。"',
-          'date: "2026-12-17"',
-          'draft: false',
-          'category: notes',
-          'lang: zh-CN',
-          '---',
-          '',
-          ...Array.from({ length: 62 }, (_, i) => `第${i + 1}段。`),
-          '',
-        ].join('\n\n'),
-        'utf8'
-      );
-
-      // 2, 3, 4, 5 (Article): Bilingual article starting with "在线全文 · PDF" / "Online full text · PDF",
-      // nested list, h4 and h6 headings, readable inline formula $x_1 + x_2 = y_0$, stopping before unsettable $\sum_{i=1}^n x_i$
-      const linksArtDir = path.join(tmpDir, 'content/blog/future-article-links-nested-formula');
-      await fs.mkdir(linksArtDir, { recursive: true });
-      await fs.writeFile(
-        path.join(linksArtDir, 'index.md'),
-        [
-          '---',
-          'title: "Article Starting With Source Links and Nested Items"',
-          'summary: "Verifies real opening links, nested lists, h4/h6 headings, and inline formula boundaries in articles."',
-          'date: "2026-12-20"',
-          'draft: false',
-          'lang: en',
-          '---',
-          '',
-          '[Online full text](https://example.org/art-html) · [PDF](https://example.org/art.pdf)',
-          '',
-          'Linear conservation $x_1 + x_2 = y_0$ holds across all observed runs.',
-          '',
-          '#### Level-four article heading',
-          '',
-          '- Primary item A',
-          '  1. Nested numbered one',
-          '  2. Nested numbered two',
-          '- Primary item B',
-          '',
-          '###### Level-six article heading',
-          '',
-          'Closing shown sentence under level-six heading.',
-          '',
-          'Series limit $\\sum_{i=1}^n x_i$ cannot be set inline well and stops the excerpt before here.',
-          '',
-        ].join('\n'),
-        'utf8'
-      );
-      await fs.writeFile(
-        path.join(linksArtDir, 'index.zh.md'),
-        [
-          '---',
-          'title: "以在线全文与 PDF 开头的双语文章"',
-          'summary: "验证文章开头的真实链接、嵌套列表、四级与六级小标题以及行内公式边界。"',
-          'date: "2026-12-20"',
-          'draft: false',
-          'lang: zh-CN',
-          '---',
-          '',
-          '[在线全文](https://example.org/zh-art-html) · [PDF](https://example.org/zh-art.pdf)',
-          '',
-          '线性守恒关系 $x_1 + x_2 = y_0$ 在全部试验中成立。',
-          '',
-          '#### 四级文章标题',
-          '',
-          '1. 外层步骤一',
-          '   - 内层要点甲',
-          '   - 内层要点乙',
-          '2. 外层步骤二',
-          '',
-          '###### 六级文章标题',
-          '',
-          '六级标题下的完整正文句子。',
-          '',
-          '带上下限的求和式 $\\sum_{i=1}^n x_i$ 计为不可排块，摘录在此之前结束。',
-          '',
-        ].join('\n'),
-        'utf8'
-      );
-
-      // 6 (Article): Bilingual article with 90-sentence first paragraph -> must cut after a whole sentence at <= 4 sheets at 1440x900
-      const longArtDir = path.join(tmpDir, 'content/blog/future-ninety-sentence-article');
-      await fs.mkdir(longArtDir, { recursive: true });
-      await fs.writeFile(
-        path.join(longArtDir, 'index.md'),
-        [
-          '---',
-          'title: "Ninety-Sentence Opening Article"',
-          'summary: "Tests the 4-sheet article upper limit on a 90-sentence first paragraph."',
-          'date: "2026-12-21"',
-          'draft: false',
-          'lang: en',
-          '---',
-          '',
-          en90Sentences,
-          '',
-          'Second paragraph after the ninety-sentence article opening.',
-          '',
-        ].join('\n'),
-        'utf8'
-      );
-      await fs.writeFile(
-        path.join(longArtDir, 'index.zh.md'),
-        [
-          '---',
-          'title: "九十句超长首段文章"',
-          'summary: "检验文章首段超长时在四页稿纸内按完整句子截断并保留阅读全文链接。"',
-          'date: "2026-12-21"',
-          'draft: false',
-          'lang: zh-CN',
-          '---',
-          '',
-          zh90Sentences,
-          '',
-          '九十句首段之后的第二段文章正文。',
-          '',
-        ].join('\n'),
-        'utf8'
-      );
-
-      // 6 (Article multi-block): Bilingual article with 44 short paragraphs (< 580 chars total!) -> must stop on a WHOLE block at <= 4 sheets at 1440x900
-      const manyBlocksArtDir = path.join(tmpDir, 'content/blog/future-many-short-blocks-article');
-      await fs.mkdir(manyBlocksArtDir, { recursive: true });
-      await fs.writeFile(
-        path.join(manyBlocksArtDir, 'index.md'),
-        [
-          '---',
-          'title: "Many Short Blocks Article"',
-          'summary: "Tests whole-block upper limit when many short blocks would exceed four article sheets."',
-          'date: "2026-12-16"',
-          'draft: false',
-          'lang: en',
-          '---',
-          '',
-          ...Array.from({ length: 44 }, (_, i) => `Line ${i + 1}.`),
-          '',
-        ].join('\n\n'),
-        'utf8'
-      );
-      await fs.writeFile(
-        path.join(manyBlocksArtDir, 'index.zh.md'),
-        [
-          '---',
-          'title: "多短段整块上限文章"',
-          'summary: "检验多短段超过四张稿纸时只保留整块。"',
-          'date: "2026-12-16"',
-          'draft: false',
-          'lang: zh-CN',
-          '---',
-          '',
-          ...Array.from({ length: 44 }, (_, i) => `第${i + 1}行。`),
-          '',
-        ].join('\n\n'),
-        'utf8'
-      );
+    const siteDir = await ensureInPlaceSiteBuild();
+    const houseData = await buildLabHouseV7({
+      root: ROOT,
+      drafts: false,
+      extraEntries: [
+        makeSyntheticEntry({
+          type: 'notes',
+          slug: 'future-bilingual-structured-note',
+          mdEn: [
+            '---',
+            'title: "Bilingual Note on Nested Lists and Formulas"',
+            'summary: "Tests bilingual note colophon links, nested lists, readable inline formulas, and h4-h6 headings."',
+            'date: "2026-12-18"',
+            'draft: false',
+            'category: notes',
+            'lang: en',
+            '---',
+            '',
+            '**Paper:** [Structured Trajectories](https://example.org/paper) · Dec 2026 · [Online full text](https://example.org/html) · [PDF](https://example.org/paper.pdf)',
+            '',
+            'Opening observation with inline code `loss.backward()` and formula $E=mc^2$ plus bound $\\alpha + \\beta \\le 1$ in one paragraph.',
+            '',
+            '1. Outer step one',
+            '   - Inner bullet alpha',
+            '   - Inner bullet beta',
+            '2. Outer step two',
+            '',
+            '##### Level-five note heading',
+            '',
+            'Paragraph right under the level-five heading stays attached.',
+            '',
+            'Unsettable stacked fraction $\\frac{a + b}{c + d}$ stops the opening before this block.',
+            '',
+          ].join('\n'),
+          mdZh: [
+            '---',
+            'title: "双语嵌套清单与公式读书笔记"',
+            'summary: "检验双语读书笔记的中文查阅全文链接、嵌套清单缩进、行内公式单次可读印刷与五级标题。"',
+            'date: "2026-12-18"',
+            'draft: false',
+            'category: notes',
+            'lang: zh-CN',
+            '---',
+            '',
+            '**论文：** [结构化轨迹学习](https://example.org/paper) · 2026 年 12 月 · [在线全文](https://example.org/zh-html) · [PDF](https://example.org/zh-paper.pdf)',
+            '',
+            '行内代码 `loss.backward()` 与公式 $E=mc^2$ 以及约束 $\\alpha + \\beta \\le 1$ 都在这一段可读地只印一次。',
+            '',
+            '- 外层一',
+            '  - 内层一',
+            '  - 内层二',
+            '- 外层二',
+            '',
+            '##### 五级小标题',
+            '',
+            '五级标题后的段落完整保留。',
+            '',
+            '包含复杂分式 $\\frac{a + b}{c + d}$ 的段落视为不可排块，摘录在此之前停下。',
+            '',
+          ].join('\n'),
+        }),
+        makeSyntheticEntry({
+          type: 'notes',
+          slug: 'future-ninety-sentence-note',
+          mdEn: [
+            '---',
+            'title: "Ninety-Sentence Opening Note"',
+            'summary: "Tests the 6-page book upper limit on a 90-sentence first paragraph."',
+            'date: "2026-12-19"',
+            'draft: false',
+            'category: notes',
+            'lang: en',
+            '---',
+            '',
+            en90Sentences,
+            '',
+            'Second paragraph after the ninety-sentence opening.',
+            '',
+          ].join('\n'),
+          mdZh: [
+            '---',
+            'title: "九十句超长首段读书笔记"',
+            'summary: "检验九十句超长首段在书页中的六页上限与整句截断。"',
+            'date: "2026-12-19"',
+            'draft: false',
+            'category: notes',
+            'lang: zh-CN',
+            '---',
+            '',
+            zh90Sentences,
+            '',
+            '九十句首段之后的第二段正文。',
+            '',
+          ].join('\n'),
+        }),
+        makeSyntheticEntry({
+          type: 'notes',
+          slug: 'future-many-short-blocks-note',
+          mdEn: [
+            '---',
+            'title: "Many Short Blocks Note"',
+            'summary: "Tests whole-block upper limit when many short blocks would exceed six book pages."',
+            'date: "2026-12-17"',
+            'draft: false',
+            'category: notes',
+            'lang: en',
+            '---',
+            '',
+            ...Array.from({ length: 62 }, (_, i) => `Block ${i + 1}.`),
+            '',
+          ].join('\n\n'),
+          mdZh: [
+            '---',
+            'title: "多短段整块上限笔记"',
+            'summary: "检验许多短段叠加超过六页时按整块停下。"',
+            'date: "2026-12-17"',
+            'draft: false',
+            'category: notes',
+            'lang: zh-CN',
+            '---',
+            '',
+            ...Array.from({ length: 62 }, (_, i) => `第${i + 1}段。`),
+            '',
+          ].join('\n\n'),
+        }),
+        makeSyntheticEntry({
+          type: 'blog',
+          slug: 'future-article-links-nested-formula',
+          mdEn: [
+            '---',
+            'title: "Article Starting With Source Links and Nested Items"',
+            'summary: "Verifies real opening links, nested lists, h4/h6 headings, and inline formula boundaries in articles."',
+            'date: "2026-12-20"',
+            'draft: false',
+            'lang: en',
+            '---',
+            '',
+            '[Online full text](https://example.org/art-html) · [PDF](https://example.org/art.pdf)',
+            '',
+            'Linear conservation $x_1 + x_2 = y_0$ holds across all observed runs.',
+            '',
+            '#### Level-four article heading',
+            '',
+            '- Primary item A',
+            '  1. Nested numbered one',
+            '  2. Nested numbered two',
+            '- Primary item B',
+            '',
+            '###### Level-six article heading',
+            '',
+            'Closing shown sentence under level-six heading.',
+            '',
+            'Series limit $\\sum_{i=1}^n x_i$ cannot be set inline well and stops the excerpt before here.',
+            '',
+          ].join('\n'),
+          mdZh: [
+            '---',
+            'title: "以在线全文与 PDF 开头的双语文章"',
+            'summary: "验证文章开头的真实链接、嵌套列表、四级与六级小标题以及行内公式边界。"',
+            'date: "2026-12-20"',
+            'draft: false',
+            'lang: zh-CN',
+            '---',
+            '',
+            '[在线全文](https://example.org/zh-art-html) · [PDF](https://example.org/zh-art.pdf)',
+            '',
+            '线性守恒关系 $x_1 + x_2 = y_0$ 在全部试验中成立。',
+            '',
+            '#### 四级文章标题',
+            '',
+            '1. 外层步骤一',
+            '   - 内层要点甲',
+            '   - 内层要点乙',
+            '2. 外层步骤二',
+            '',
+            '###### 六级文章标题',
+            '',
+            '六级标题下的完整正文句子。',
+            '',
+            '带上下限的求和式 $\\sum_{i=1}^n x_i$ 计为不可排块，摘录在此之前结束。',
+            '',
+          ].join('\n'),
+        }),
+        makeSyntheticEntry({
+          type: 'blog',
+          slug: 'future-ninety-sentence-article',
+          mdEn: [
+            '---',
+            'title: "Ninety-Sentence Opening Article"',
+            'summary: "Tests the 4-sheet article upper limit on a 90-sentence first paragraph."',
+            'date: "2026-12-21"',
+            'draft: false',
+            'lang: en',
+            '---',
+            '',
+            en90Sentences,
+            '',
+            'Second paragraph after the ninety-sentence article opening.',
+            '',
+          ].join('\n'),
+          mdZh: [
+            '---',
+            'title: "九十句超长首段文章"',
+            'summary: "检验文章首段超长时在四页稿纸内按完整句子截断并保留阅读全文链接。"',
+            'date: "2026-12-21"',
+            'draft: false',
+            'lang: zh-CN',
+            '---',
+            '',
+            zh90Sentences,
+            '',
+            '九十句首段之后的第二段文章正文。',
+            '',
+          ].join('\n'),
+        }),
+        makeSyntheticEntry({
+          type: 'blog',
+          slug: 'future-many-short-blocks-article',
+          mdEn: [
+            '---',
+            'title: "Many Short Blocks Article"',
+            'summary: "Tests whole-block upper limit when many short blocks would exceed four article sheets."',
+            'date: "2026-12-16"',
+            'draft: false',
+            'lang: en',
+            '---',
+            '',
+            ...Array.from({ length: 44 }, (_, i) => `Line ${i + 1}.`),
+            '',
+          ].join('\n\n'),
+          mdZh: [
+            '---',
+            'title: "多短段整块上限文章"',
+            'summary: "检验多短段超过四张稿纸时只保留整块。"',
+            'date: "2026-12-16"',
+            'draft: false',
+            'lang: zh-CN',
+            '---',
+            '',
+            ...Array.from({ length: 44 }, (_, i) => `第${i + 1}行。`),
+            '',
+          ].join('\n\n'),
+        }),
+      ],
     });
-
-    const houseData = JSON.parse(await fs.readFile(path.join(siteDir, 'lab/house-v7-data.json'), 'utf8'));
 
     // --- Data-level & Block-equality checks for Items 1–6 in both languages ---
     const biNote = houseData.bookshelfBooks.find((b) => b.slug === 'future-bilingual-structured-note');
@@ -1757,7 +1743,6 @@ test(
       assert.ok(artText.length < full90.length && full90.startsWith(artText), `90-sentence ${lang} article must be a prefix of block 0`);
       assert.ok(/[.!?。！？]$/.test(artText), `90-sentence ${lang} article must end cleanly after a whole sentence: "${artText.slice(-30)}"`);
 
-      // Multi-block short paragraphs: every kept block must be a whole unclipped block, strictly < 62 / < 44 blocks
       assert.ok(
         manyNote.pages[0].blocks[lang].length >= 15 && manyNote.pages[0].blocks[lang].length < 62,
         `Expected multi-block ${lang} note to keep 15..61 whole blocks (got ${manyNote.pages[0].blocks[lang].length})`
@@ -1776,14 +1761,13 @@ test(
     }
 
     // --- Live Browser Verification across viewports and both languages ---
-    const { server, port } = await serveDir(siteDir);
+    const { server, port } = await serveDir(siteDir, houseData);
     t.after(() => server.close());
 
     const browser = await chromium.launch({ headless: true });
     t.after(() => browser.close());
     const page = await browser.newPage();
 
-    // Verify Items 1–6 in live browser at 1440x900 (Canvas book & desktop article sheet) and 390x844 (Portrait DOM book & phone sheet)
     for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(vp);
       for (const [langKey, prefix] of [['en', ''], ['zh', '/zh']]) {
@@ -1791,7 +1775,6 @@ test(
           ? '/zh/notes/future-bilingual-structured-note/'
           : '/notes/future-bilingual-structured-note/';
 
-        // Item 1, 2, 3, 4 on Bilingual Note
         await page.goto(`http://127.0.0.1:${port}${prefix}/#notes/future-bilingual-structured-note`, { waitUntil: 'networkidle' });
         await page.waitForSelector('.v7-bookshelf-scene');
 
@@ -1810,7 +1793,6 @@ test(
             allLines.some((l) => l.type === 'h3' && l.text.includes(langKey === 'zh' ? '五级小标题' : 'Level-five note heading')),
             `Canvas must draw h5 heading as h3 (${langKey})`
           );
-          // Navigate to last spread and verify colophon link href opens the Chinese page for zh and English page for en
           while (!(await page.$eval('[data-curl-dir="1"]', (b) => b.disabled))) {
             await page.click('[data-curl-dir="1"]');
             await page.waitForTimeout(480);
@@ -1849,7 +1831,6 @@ test(
           assert.equal(colophonHref, expectedNoteHref, `Portrait note colophon link mismatch for ${langKey}`);
         }
 
-        // Item 2, 3, 4, 5 on Article
         await page.goto(`http://127.0.0.1:${port}${prefix}/#desk/future-article-links-nested-formula`, { waitUntil: 'networkidle' });
         await page.waitForSelector('#v7-excerpt-prose');
         const artLinks = await page.evaluate(() =>
@@ -1889,7 +1870,6 @@ test(
         assert.ok(seenArtHeadings.some((h) => h.includes(langKey === 'zh' ? '六级文章标题' : 'Level-six article heading')));
         assert.ok(artAllText.join(' ').includes('x₁ + x₂ = y₀'));
 
-        // Item 6 at 1440x900: <= 6 book pages and <= 4 article sheets, with full-text links present
         if (vp.width === 1440) {
           for (const slug of ['future-ninety-sentence-note', 'future-many-short-blocks-note']) {
             await page.goto(`http://127.0.0.1:${port}${prefix}/#notes/${slug}`, { waitUntil: 'networkidle' });
@@ -1939,7 +1919,6 @@ test(
       }
     }
 
-    // Item 7: Room arrows focus handoff when an arrow disappears + room keeps its place after growing & shrinking window (both languages)
     for (const [langKey, prefix] of [['en', ''], ['zh', '/zh']]) {
       const ctxRoom = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'no-preference' });
       try {
@@ -1948,7 +1927,6 @@ test(
         await rp.waitForSelector('[data-hotspot-id]');
         await rp.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
-        // Focus right pan arrow and press Enter until it disappears -> focus must move to left pan arrow!
         await rp.focus('#v7-room-pan-right');
         for (let step = 0; step < 5; step++) {
           const rHidden = await rp.$eval('#v7-room-pan-right', (b) => b.hidden);
@@ -1966,7 +1944,6 @@ test(
         assert.equal(atRightEnd.leftHidden, false, `[${langKey}] Left arrow must remain visible at far right end`);
         assert.equal(atRightEnd.activeId, 'v7-room-pan-left', `[${langKey}] When right arrow disappears, focus must go to left arrow`);
 
-        // Grow window to 1440x900, then 2560x1300, then shrink back to 390x844 -> room must keep its right-end place!
         await rp.setViewportSize({ width: 1440, height: 900 });
         await rp.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
         await rp.setViewportSize({ width: 2560, height: 1300 });
@@ -1986,7 +1963,6 @@ test(
         assert.equal(afterGrowShrinkRight.rightHidden, true);
         assert.equal(afterGrowShrinkRight.leftHidden, false);
 
-        // Now focus left pan arrow and press Space until it disappears -> focus must move to right pan arrow!
         await rp.focus('#v7-room-pan-left');
         for (let step = 0; step < 6; step++) {
           const lHidden = await rp.$eval('#v7-room-pan-left', (b) => b.hidden);
@@ -2004,7 +1980,6 @@ test(
         assert.equal(atLeftEnd.rightHidden, false, `[${langKey}] Right arrow must remain visible at far left end`);
         assert.equal(atLeftEnd.activeId, 'v7-room-pan-right', `[${langKey}] When left arrow disappears, focus must go to right arrow`);
 
-        // Grow to 1440x900 and 844x390 and shrink back to 390x844 -> room must keep its left-end place!
         await rp.setViewportSize({ width: 1440, height: 900 });
         await rp.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
         await rp.setViewportSize({ width: 844, height: 390 });
@@ -2027,6 +2002,338 @@ test(
         await ctxRoom.close();
       }
     }
+
+    await page.close();
+  }
+);
+
+test(
+  'Review-5 repairs (Points 1–4): strict formula allowlist (all 11 wrong rows + all 15 ML formulas), relative entry file links & unremoved words, abbreviation/open-bracket limits in EN & ZH, and four unsettable block rules',
+  { timeout: 120000 },
+  async (t) => {
+    const evalInlineMath = (tex) => {
+      const $ = load(markdown.render(tex));
+      const k = $('.katex').first();
+      assert.ok(k.length > 0, `Expected KaTeX output for ${tex}`);
+      return buildLabHouseV7.renderInlineKatexToPlainText($, k[0]);
+    };
+
+    // 1A. All 11 wrong rows from review-5.md
+    const wrongRows = [
+      ['$e^{\\frac{1}{2}}$', null],
+      ['$x^{\\frac{1}{n}}$', null],
+      ['$x^{\\sqrt{2}}$', null],
+      ['$e^{x^2}$', null],
+      ['$2^{2^n}$', null],
+      ['$10^{10^6}$', null],
+      ['$x_{n_k}$', null],
+      ['$\\sqrt{2x}$', null],
+      ['$\\sqrt{2}x$', '√2x'],
+      ['$X \\stackrel{d}{=} Y$', null],
+      ['$\\underset{\\theta}{\\min} f$', null],
+      ['$\\mathcal{L} = L + \\lambda R$', null],
+      ['$\\mathbf{x} \\neq x$', null],
+    ];
+    for (const [tex, expected] of wrongRows) {
+      assert.equal(evalInlineMath(tex), expected, `Review-5 wrong-row formula check failed for ${tex}`);
+      if (expected === null) {
+        for (const [langKey, lead, body] of [
+          ['en', 'Safe first paragraph.', `Second paragraph contains ${tex} and must stop.`],
+          ['zh', '安全首段。', `第二段包含 ${tex}，必须在此段前停下。`],
+        ]) {
+          const parsed = buildLabHouseV7.parseSourceBlockStream(markdown.render(`${lead}\n\n${body}`));
+          const selNote = buildLabHouseV7.selectUnbrokenOpeningBlocks(parsed.stream, { mode: 'note', langKey });
+          const selArt = buildLabHouseV7.selectUnbrokenOpeningBlocks(parsed.stream, { mode: 'article', langKey });
+          assert.deepEqual(selNote.blocks, [{ kind: 'p', text: lead }], `Note (${langKey}) must stop before ${tex}`);
+          assert.deepEqual(selArt.blocks, [{ kind: 'p', text: lead }], `Article (${langKey}) must stop before ${tex}`);
+        }
+      }
+    }
+    assert.notEqual(evalInlineMath('$\\sqrt{2x}$'), evalInlineMath('$\\sqrt{2}x$'));
+
+    // 1B. All 15 machine-learning formulas from review-5.md with exact expected result
+    const fifteenMlFormulas = [
+      ['$\\theta_{t+1} = \\theta_t - \\eta \\nabla L(\\theta_t)$', 'θₜ₊₁ = θₜ − η∇L(θₜ)'],
+      ['$x \\sim \\mathcal{N}(\\mu, \\sigma^2)$', null],
+      ['$\\hat{y} = Wx + b$', 'ŷ = Wx + b'],
+      ['$\\|w\\|_2^2$', '∥w∥₂²'],
+      ['$O(n \\log n)$', 'O(n log n)'],
+      ['$3 \\times 10^{-4}$', '3 × 10⁻⁴'],
+      ['$\\beta_1 = 0.9$', 'β₁ = 0.9'],
+      ['$Q K^T / \\sqrt{d_k}$', 'QKᵀ/√dₖ'],
+      ['$W^{(l)}$', 'W⁽ˡ⁾'],
+      ['$r_t + \\gamma \\max_{a} Q(s_{t+1}, a)$', 'rₜ + γ maxₐ Q(sₜ₊₁, a)'],
+      ['$p_\\theta(x)$', null],
+      ['$W \\in \\mathbb{R}^{m \\times n}$', null],
+      ['$\\frac{1}{n}\\sum_{i=1}^n x_i$', null],
+      ['$e^{x^2}$', null],
+      ['$\\mathcal{L} = L + \\lambda R$', null],
+    ];
+    for (const [tex, expected] of fifteenMlFormulas) {
+      assert.equal(evalInlineMath(tex), expected, `Review-5 15-ML-formula check failed for ${tex}`);
+    }
+
+    // 3. Abbreviations and open brackets at the length limit across 24 beginnings in both English and Chinese
+    for (let p = 0; p < 24; p++) {
+      const leadEn = `${Array.from({ length: p + 1 }, (_, k) => `word${k + 1}`).join(' ')}. `;
+      const giantEn = leadEn + Array.from(
+        { length: 65 },
+        (_, i) => `Case ${i + 1} compares several systems (see e.g. Smith et al. in Fig. 3 and Sec. 2.4, i.e. baseline vs. Dr. J. Lee's run), "Results varied!" the authors noted; further analysis follows.`
+      ).join(' ');
+      for (const mode of ['article', 'note']) {
+        const st = buildLabHouseV7.parseSourceBlockStream(markdown.render(giantEn));
+        const sel = buildLabHouseV7.selectUnbrokenOpeningBlocks(st.stream, { mode, title: 'Abbreviation Boundary Test', langKey: 'en' });
+        const txt = sel.blocks[0].text;
+        assert.ok(txt.endsWith('further analysis follows.'), `[EN ${mode} prefix=${p}] Cut fell mid-sentence: "${txt.slice(-70)}"`);
+        assert.equal((txt.match(/\(/g) || []).length, (txt.match(/\)/g) || []).length, `[EN ${mode} prefix=${p}] Unclosed parenthesis`);
+      }
+
+      const leadZh = `${'导言铺垫'.repeat(p + 1)}。`;
+      const giantZh = leadZh + Array.from(
+        { length: 65 },
+        (_, i) => `第${i + 1}例比较了几个系统（见 Smith et al. 的第3.5节与 Fig. 3，i.e. 基线对照），“结果并不一致！”作者这样写道；其余部分留待以后讨论。`
+      ).join('');
+      for (const mode of ['article', 'note']) {
+        const st = buildLabHouseV7.parseSourceBlockStream(markdown.render(giantZh));
+        const sel = buildLabHouseV7.selectUnbrokenOpeningBlocks(st.stream, { mode, title: '缩写与括号上限测试', langKey: 'zh' });
+        const txt = sel.blocks[0].text;
+        assert.ok(txt.endsWith('其余部分留待以后讨论。'), `[ZH ${mode} prefix=${p}] Cut fell mid-sentence: "${txt.slice(-50)}"`);
+        assert.equal((txt.match(/（/g) || []).length, (txt.match(/）/g) || []).length, `[ZH ${mode} prefix=${p}] Unclosed Chinese bracket`);
+      }
+    }
+
+    // 4. Four unsettable block conditions in both languages (articles and notes)
+    const unsettableCases = [
+      {
+        name: 'three-level list',
+        en: 'Opening paragraph.\n\n- Outer item\n  - Sample prompts\n    1. Drop anything shorter than ten words\n    2. Normalize whitespace\n- Closing outer item',
+        zh: '首段说明。\n\n- 外层条目\n  - 示例提示词\n    1. 去掉不足十字的短句\n    2. 统一空白字符\n- 外层结尾',
+      },
+      {
+        name: 'list inside quotation',
+        en: 'Opening paragraph.\n\n> Quoted context paragraph.\n>\n> - First quoted item\n> - Second quoted item',
+        zh: '首段说明。\n\n> 引文第一段背景。\n>\n> - 引文内第一条\n> - 引文内第二条',
+      },
+      {
+        name: 'picture inside sentence',
+        en: 'Opening paragraph.\n\nPlease inspect ![inline chart](chart.png) before continuing.',
+        zh: '首段说明。\n\n请看 ![行内示意图](chart.png) 然后继续。',
+      },
+      {
+        name: 'list ending on colon before unshown code block',
+        en: 'Opening paragraph.\n\n- Prepare environment\n- Run this:\n\n```sh\nbun run verify\n```',
+        zh: '首段说明。\n\n- 准备运行环境\n- 执行如下命令：\n\n```sh\nbun run verify\n```',
+      },
+    ];
+    for (const c of unsettableCases) {
+      for (const [langKey, mdText, expectedLead] of [
+        ['en', c.en, 'Opening paragraph.'],
+        ['zh', c.zh, '首段说明。'],
+      ]) {
+        for (const mode of ['article', 'note']) {
+          const st = buildLabHouseV7.parseSourceBlockStream(markdown.render(mdText));
+          const sel = buildLabHouseV7.selectUnbrokenOpeningBlocks(st.stream, { mode, langKey });
+          assert.deepEqual(
+            sel.blocks,
+            [{ kind: 'p', text: expectedLead }],
+            `[${c.name} ${langKey} ${mode}] Must stop cleanly before unsettable block`
+          );
+        }
+      }
+    }
+
+    // 2 + Browser check: Relative entry file links [PDF](p.pdf), unremoved unlinked words, and giant ZH bracketed paragraph
+    const siteDir = await ensureInPlaceSiteBuild();
+    const giantZhBody = Array.from(
+      { length: 65 },
+      (_, i) => `第${i + 1}例比较了几个系统（见 Smith et al. 的第3.5节），“结果并不一致！”作者这样写道；其余部分留待以后讨论。`
+    ).join('');
+    const houseData = await buildLabHouseV7({
+      root: ROOT,
+      drafts: false,
+      extraEntries: [
+        makeSyntheticEntry({
+          type: 'blog',
+          slug: 'r5-rel-links-article',
+          mdEn: [
+            '---',
+            'title: "Relative PDF Link Article"',
+            'summary: "Tests relative p.pdf resolution on articles."',
+            'date: "2026-12-22"',
+            'draft: false',
+            'lang: en',
+            '---',
+            '',
+            '[Online full text](https://example.org/a) · [PDF](p.pdf)',
+            '',
+            'First body paragraph after relative links.',
+          ].join('\n'),
+          mdZh: [
+            '---',
+            'title: "附带相对路径文件的双语文章"',
+            'summary: "验证文章首行相对路径 p.pdf 正确解析为条目地址下链接。"',
+            'date: "2026-12-22"',
+            'draft: false',
+            'lang: zh-CN',
+            '---',
+            '',
+            '[在线全文](https://example.org/a) · [PDF](p.pdf)',
+            '',
+            '相对路径链接后的第一段正文。',
+          ].join('\n'),
+        }),
+        makeSyntheticEntry({
+          type: 'notes',
+          slug: 'r5-rel-links-note',
+          mdEn: [
+            '---',
+            'title: "Relative PDF Link Note"',
+            'summary: "Tests relative appendix.pdf resolution on notes."',
+            'date: "2026-12-22"',
+            'draft: false',
+            'category: notes',
+            'lang: en',
+            '---',
+            '',
+            '**Paper:** Citation · [Online full text](https://example.org/n) · [PDF](./appendix.pdf)',
+            '',
+            'First note paragraph after citation bar.',
+          ].join('\n'),
+          mdZh: [
+            '---',
+            'title: "附带相对路径附件的读书笔记"',
+            'summary: "验证读书笔记相对路径附件链接解析。"',
+            'date: "2026-12-22"',
+            'draft: false',
+            'category: notes',
+            'lang: zh-CN',
+            '---',
+            '',
+            '**论文：** 引文 · [在线全文](https://example.org/n) · [PDF](./appendix.pdf)',
+            '',
+            '引文栏后的第一段读书笔记正文。',
+          ].join('\n'),
+        }),
+        makeSyntheticEntry({
+          type: 'blog',
+          slug: 'r5-unlinked-words-kept',
+          mdEn: [
+            '---',
+            'title: "Unlinked Words Preserved Article"',
+            'summary: "Unlinked words are never deleted."',
+            'date: "2026-12-23"',
+            'draft: false',
+            'lang: en',
+            '---',
+            '',
+            'Online full text · PDF',
+            '',
+            'Body paragraph after plain unlinked words.',
+          ].join('\n'),
+          mdZh: [
+            '---',
+            'title: "无链接文字完整保留文章"',
+            'summary: "未提取出链接时绝不删除段落或末尾词语。"',
+            'date: "2026-12-23"',
+            'draft: false',
+            'lang: zh-CN',
+            '---',
+            '',
+            '[在线全文](https://example.org/a) · PDF',
+            '',
+            '末尾未加链接时整行文字原样保留。',
+          ].join('\n'),
+        }),
+        makeSyntheticEntry({
+          type: 'blog',
+          slug: 'r5-giant-zh-bracket-article',
+          mdEn: [
+            '---',
+            'title: "Giant Bracketed Citation Article"',
+            'summary: "Checks whole-sentence cut around Smith et al."',
+            'date: "2026-12-23"',
+            'draft: false',
+            'lang: en',
+            '---',
+            '',
+            giantZhBody,
+          ].join('\n'),
+          mdZh: [
+            '---',
+            'title: "超长括号缩写截断测试文章"',
+            'summary: "验证超长首段绝不在括号内或 et al. 处截断。"',
+            'date: "2026-12-23"',
+            'draft: false',
+            'lang: zh-CN',
+            '---',
+            '',
+            giantZhBody,
+          ].join('\n'),
+        }),
+      ],
+    });
+
+    const relArt = houseData.articlesStack.items.find((a) => a.slug === 'r5-rel-links-article');
+    assert.deepEqual(relArt.sourceLinks.en, [
+      { label: 'Online full text', url: 'https://example.org/a' },
+      { label: 'PDF', url: '/blog/r5-rel-links-article/p.pdf' },
+    ]);
+    assert.deepEqual(relArt.sourceLinks.zh, [
+      { label: '在线全文', url: 'https://example.org/a' },
+      { label: 'PDF', url: '/zh/blog/r5-rel-links-article/p.pdf' },
+    ]);
+    assert.equal(relArt.sourceLinksLead.en, true);
+    assert.equal(relArt.sourceLinksLead.zh, true);
+
+    const relNote = houseData.bookshelfBooks.find((b) => b.slug === 'r5-rel-links-note');
+    assert.deepEqual(relNote.pages[0].sourceLinks.en, [
+      { label: 'Online full text', url: 'https://example.org/n' },
+      { label: 'PDF', url: '/notes/r5-rel-links-note/appendix.pdf' },
+    ]);
+    assert.deepEqual(relNote.pages[0].sourceLinks.zh, [
+      { label: '在线全文', url: 'https://example.org/n' },
+      { label: 'PDF', url: '/zh/notes/r5-rel-links-note/appendix.pdf' },
+    ]);
+
+    const unlinkedArt = houseData.articlesStack.items.find((a) => a.slug === 'r5-unlinked-words-kept');
+    assert.equal(unlinkedArt.sourceLinks, undefined);
+    assert.equal(unlinkedArt.openingBlocks.en[0].text, 'Online full text · PDF');
+    assert.equal(unlinkedArt.openingBlocks.zh[0].text, '在线全文 · PDF');
+
+    const { server, port } = await serveDir(siteDir, houseData);
+    t.after(() => server.close());
+    const browser = await chromium.launch({ headless: true });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`http://127.0.0.1:${port}/zh/#desk/r5-rel-links-article`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('#v7-excerpt-prose');
+    const domRelLinks = await page.evaluate(() =>
+      [...document.querySelectorAll('#v7-excerpt-prose .v7-note-source-link')].map((a) => ({
+        text: a.textContent.trim(),
+        href: a.getAttribute('href'),
+        target: a.getAttribute('target'),
+      }))
+    );
+    assert.deepEqual(domRelLinks, [
+      { text: '在线全文', href: 'https://example.org/a', target: '_blank' },
+      { text: 'PDF', href: '/zh/blog/r5-rel-links-article/p.pdf', target: '_blank' },
+    ]);
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`http://127.0.0.1:${port}/zh/#desk/r5-giant-zh-bracket-article`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('#v7-excerpt-prose');
+    let sheets = 0;
+    let lastSheetText = '';
+    for (let s = 0; s < 8; s++) {
+      sheets++;
+      lastSheetText = await page.$eval('#v7-excerpt-prose', (el) => el.textContent.trim());
+      if ((await page.locator('#v7-art-leaf-next').count()) === 0) break;
+      await page.click('#v7-art-leaf-next');
+    }
+    assert.ok(sheets <= 4, `Expected <= 4 sheets at 1440x900, got ${sheets}`);
+    assert.ok(lastSheetText.endsWith('其余部分留待以后讨论。'), `Last sheet ended mid-sentence: "${lastSheetText.slice(-40)}"`);
 
     await page.close();
   }

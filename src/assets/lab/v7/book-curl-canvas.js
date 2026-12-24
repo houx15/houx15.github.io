@@ -266,7 +266,7 @@ function renderBookPageOffscreen(pageSpec, {
         linkRects.push({
           url: lk.url,
           label: lk.label,
-          external: /^https?:\/\//i.test(lk.url),
+          external: /^https?:\/\//i.test(lk.url) || /\.pdf(?:$|[?#])/i.test(lk.url),
           x: hitX,
           y: Math.max(0, curY - 29),
           w: hitW,
