@@ -3,7 +3,6 @@ import path from 'node:path';
 import readline from 'node:readline/promises';
 import {
   PicturePipelineError,
-  cleanUnusedPictures,
   previewPictures,
   publishPictures,
   startLocalPreviewServer,
@@ -12,26 +11,20 @@ import {
 function parseCliArgs(argv) {
   const positionals = [];
   const flags = {
-    remove: [],
     noServe: false,
-    yes: false,
     port: 8082,
     cacheDir: path.resolve('.cache/picture-works'),
     publicUrl: process.env.PICTURES_PUBLIC_URL || '',
     manifest: path.resolve('src/_data/pictureWorks.json'),
-    rebuildMemory: false,
   };
 
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--no-serve') flags.noServe = true;
-    else if (a === '--yes') flags.yes = true;
-    else if (a === '--rebuild-memory') flags.rebuildMemory = true;
     else if (a === '--port' && argv[i + 1]) flags.port = Number(argv[++i]) || 8082;
     else if (a === '--cache-dir' && argv[i + 1]) flags.cacheDir = path.resolve(argv[++i]);
     else if (a === '--public-url' && argv[i + 1]) flags.publicUrl = argv[++i];
     else if (a === '--manifest' && argv[i + 1]) flags.manifest = path.resolve(argv[++i]);
-    else if (a === '--remove' && argv[i + 1]) flags.remove.push(argv[++i]);
     else if (a === '-h' || a === '--help') flags.help = true;
     else if (a.startsWith('-')) throw new PicturePipelineError(`Unknown option "${a}".`);
     else positionals.push(a);
@@ -42,9 +35,8 @@ function parseCliArgs(argv) {
 function printUsage() {
   console.log([
     'Usage:',
-    '  bun run pictures preview <folder> [--port 8082] [--no-serve] [--remove <series/work>]',
-    '  bun run pictures publish <folder> --public-url <https://...workers.dev> [--remove <series/work>] [--rebuild-memory]',
-    '  bun run pictures clean <folder> [--yes]',
+    '  bun run pictures preview <folder> [--port 8082] [--no-serve]',
+    '  bun run pictures publish <folder> --public-url <https://...workers.dev>',
   ].join('\n'));
 }
 
@@ -64,12 +56,6 @@ async function confirmYes(promptText) {
   }
 }
 
-const printNotListed = (refs) => {
-  for (const ref of refs) {
-    console.log(`Published before but not on the site list, not added: ${ref} (to bring it back, put its picture into the folder and run preview and publish again; to forget it, publish --remove ${ref})`);
-  }
-};
-
 async function main() {
   const { positionals, flags } = parseCliArgs(process.argv.slice(2));
   if (flags.help || positionals.length === 0) {
@@ -78,8 +64,8 @@ async function main() {
   }
 
   const [subcmd, folderArg] = positionals;
-  if (subcmd !== 'preview' && subcmd !== 'publish' && subcmd !== 'clean') {
-    throw new PicturePipelineError(`Unknown subcommand "${subcmd}" (expected "preview", "publish", or "clean").`);
+  if (subcmd !== 'preview' && subcmd !== 'publish') {
+    throw new PicturePipelineError(`Unknown subcommand "${subcmd}" (expected "preview" or "publish").`);
   }
   if (!folderArg) {
     throw new PicturePipelineError(`Please provide the local pictures folder path for "${subcmd}".`);
@@ -89,18 +75,9 @@ async function main() {
     const res = await previewPictures({
       folderPath: folderArg,
       cacheDir: flags.cacheDir,
-      siteManifestPath: flags.manifest,
-      remove: flags.remove,
     });
     const total = res.manifest.series.reduce((s, x) => s + x.works.length, 0);
     console.log(`Preview ready: ${total} work(s) across ${res.manifest.series.length} series (${res.processedCount} encoded, ${res.reusedCount} reused).`);
-    for (const m of res.missingReported) {
-      console.log(`No longer in folder (kept until publish --remove ${m}): ${m}`);
-    }
-    printNotListed(res.notListed);
-    if (res.unknown.length > 0) {
-      console.log(`On the site list but missing in .pictures-memory.json: ${res.unknown.join(', ')}. Publish will stop and say what to do.`);
-    }
     if (res.worksMissingExplicitAlt.length > 0) {
       console.log(`Missing alt text in series.txt (required before publish): ${res.worksMissingExplicitAlt.join(', ')}`);
     }
@@ -118,47 +95,27 @@ async function main() {
     return;
   }
 
-  if (subcmd === 'publish') {
-    const pub = await publishPictures({
-      folderPath: folderArg,
-      publicBaseUrl: flags.publicUrl,
-      cacheDir: flags.cacheDir,
-      siteManifestPath: flags.manifest,
-      remove: flags.remove,
-      rebuildMemory: flags.rebuildMemory,
-    });
-    console.log(`Published (${pub.uploadedOriginalsCount} original(s), ${pub.uploadedPublicCount} public size(s) uploaded) -> ${path.basename(pub.siteManifestPath)}.`);
-    if (pub.newWorks.length > 0) console.log(`New works: ${pub.newWorks.join(', ')}`);
-    if (pub.changedWorks.length > 0) console.log(`Changed works: ${pub.changedWorks.join(', ')}`);
-    if (pub.movedWorks.length > 0) console.log(`Moved to another series: ${pub.movedWorks.join(', ')}`);
-    if (pub.removedWorks.length > 0) console.log(`Removed from list: ${pub.removedWorks.join(', ')} (run "bun run pictures clean" after the site update is live)`);
-    if (pub.missingReported.length > 0) console.log(`No longer in folder (kept until --remove <series/work>): ${pub.missingReported.join(', ')}`);
-    printNotListed(pub.notListed);
+  const pub = await publishPictures({
+    folderPath: folderArg,
+    publicBaseUrl: flags.publicUrl,
+    cacheDir: flags.cacheDir,
+    siteManifestPath: flags.manifest,
+    confirm: async ({ added, changed, gone }) => {
+      for (const [title, names] of [['New', added], ['Changed', changed], ['Will disappear from the site', gone]]) {
+        if (names.length > 0) console.log(`${title} (${names.length}):\n${names.map((n) => `  - ${n}`).join('\n')}`);
+      }
+      if (added.length + changed.length + gone.length === 0) console.log('The list stays as it is.');
+      return changed.length + gone.length === 0 || confirmYes('Go on? Type "yes" to confirm: ');
+    },
+  });
+  if (!pub.published) {
+    console.log('Cancelled; nothing uploaded, the site list was not changed.');
     return;
   }
-
-  // subcmd === 'clean'
-  const cleaned = await cleanUnusedPictures({
-    folderPath: folderArg,
-    siteManifestPath: flags.manifest,
-    confirm: async ({ plan, stillLive }) => {
-      if (stillLive.length > 0) console.log(`Still shown on the live site, kept: ${stillLive.join(', ')}`);
-      if (plan.length === 0) {
-        console.log('No unused picture files in storage.');
-        return false;
-      }
-      console.log('Unused files in storage:');
-      for (const item of plan) {
-        console.log(`  - ${item.refKey} (${item.reason}): ${item.originals.length} original(s), ${item.public.length} public size(s)`);
-      }
-      console.log('Note: a browser that already saw a deleted picture may still keep it in browser cache for up to a year.');
-      if (flags.yes || await confirmYes('Delete these unused files from storage? Type "yes" to confirm: ')) return true;
-      console.log('Cancelled; nothing deleted.');
-      return false;
-    },
-    onDeleted: ({ refKey, kind, key }) => console.log(`Deleted ${kind} for ${refKey}: ${key}`),
-  });
-  if (cleaned.deletedCount > 0) console.log(`Cleaned ${cleaned.deletedCount} unused storage object(s).`);
+  console.log(`Published (${pub.uploadedOriginalsCount} original(s), ${pub.uploadedPublicCount} public size(s) uploaded) -> ${path.basename(pub.siteManifestPath)}.`);
+  if (pub.leftovers.length > 0) {
+    console.log(`No longer used, but still in the storage (whoever has the exact address can still open the w/ files):\n${pub.leftovers.map((k) => `  - ${k}${k.startsWith('originals/') ? '.*' : ''}`).join('\n')}`);
+  }
 }
 
 main().catch((err) => {

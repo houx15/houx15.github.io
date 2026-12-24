@@ -1,11 +1,13 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { rmSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import buildLabHouseV7 from '../src/_data/labHouseV7.js';
 import { acquireSharedTestSite } from './helpers/site-build.mjs';
@@ -61,26 +63,6 @@ function makeSolidPng(width, height, [r, g, b]) {
   return Buffer.concat([sig, pngChunk('IHDR', ihdr), pngChunk('IDAT', idat), pngChunk('IEND', Buffer.alloc(0))]);
 }
 
-// A small stand-in for the live site, in its own process because runCli blocks this one. It serves tmpRoot/live.json, or 404.
-async function startLiveStandIn(t, tmpRoot) {
-  const file = path.join(tmpRoot, 'live.json');
-  const child = spawn(process.execPath, ['-e', `
-    const srv = require('http').createServer((q, r) => require('fs').readFile(${JSON.stringify(file)}, (e, b) => r.writeHead(e ? 404 : 200).end(b)));
-    srv.listen(0, '127.0.0.1', () => console.log(srv.address().port));`], { stdio: ['ignore', 'pipe', 'inherit'] });
-  t.after(() => child.kill());
-  const port = await new Promise((resolve) => child.stdout.once('data', (d) => resolve(String(d).trim())));
-  process.env.PICTURES_LIVE_LIST_URL = `http://127.0.0.1:${port}/`;
-  return {
-    // What a visitor sees after the site list went live, in the shape the site really serves.
-    show: async (listPath) => {
-      const { pictureWorks } = await buildLabHouseV7({ pictureWorks: JSON.parse(await fs.readFile(listPath, 'utf8')) });
-      await fs.writeFile(file, JSON.stringify({ pictureWorks }));
-    },
-    raw: (text) => fs.writeFile(file, text),
-    gone: () => fs.rm(file, { force: true }),
-  };
-}
-
 async function setupPretendedWranglerEnv(tmpRoot) {
   const binDir = path.join(tmpRoot, 'fake-bin');
   const bucketsDir = path.join(tmpRoot, 'fake-buckets');
@@ -122,16 +104,29 @@ const dest = path.join(B, target);
 if (action === 'put') {
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.copyFileSync(srcFile, dest);
-} else if (action === 'delete') {
-  if (!fs.existsSync(dest)) {
-    process.stderr.write(\`NoSuchKey for account 0123456789abcdef0123456789abcdef \${dest}\\n\`);
-    process.exit(1);
-  }
-  fs.unlinkSync(dest);
+} else {
+  process.stderr.write('only put is expected');
+  process.exit(1);
 }
 `;
   const wranglerPath = path.join(binDir, 'wrangler');
   await fs.writeFile(wranglerPath, fakeWranglerJs, { mode: 0o755 });
+
+  // Stand-in for the public address: the real Worker, reading the pretended public bucket. No request leaves this process.
+  const publicStub = path.join(binDir, 'public-address.mjs');
+  await fs.writeFile(publicStub, `
+import fs from 'node:fs';
+import worker from ${JSON.stringify(pathToFileURL(path.join(ROOT, 'workers/pictures/src/index.mjs')).href)};
+const head = async (key) => fs.statSync(process.env.FAKE_BUCKETS + '/houx15-pictures-public/' + key, { throwIfNoEntry: false }) || null;
+globalThis.fetch = async (url, init) => {
+  const mode = process.env.PUBLIC_ADDRESS;
+  if (mode === 'down' || !String(url).startsWith('https://x.example.workers.dev/')) throw new TypeError('fetch failed');
+  if (mode === 'error') return new Response(null, { status: 503 });
+  if (mode === 'html') return new Response(null, { status: 200, headers: { 'content-type': 'text/html' } });
+  if (mode === 'other') return new Response(null, { status: 404 });
+  return worker.fetch(new Request(url, init), { PUBLIC_PICTURES: { head } });
+};
+`);
 
   // On non-macOS CI (ubuntu-latest), provide a tiny PNG decoder helper via PICTURE_DECODER_BIN
   let linuxDecoderPath = '';
@@ -163,20 +158,18 @@ process.stdout.write(JSON.stringify({ width: w, height: h, sizes }));
     await fs.writeFile(linuxDecoderPath, stubJs, { mode: 0o755 });
   }
 
-  const runCli = (cliArgs, { failAt = 0, input = '' } = {}) => {
-    fs.rm(path.join(bucketsDir, '.counter'), { recursive: true, force: true }).catch(() => {});
-    try { execFileSync('rm', ['-rf', path.join(bucketsDir, '.counter')]); } catch {}
-    const env = {
-      ...process.env,
-      PATH: `${binDir}:${process.env.PATH}`,
-      FAKE_BUCKETS: bucketsDir,
-      ...(failAt > 0 ? { FAIL_AT: String(failAt) } : {}),
-      ...(linuxDecoderPath ? { PICTURE_DECODER_BIN: linuxDecoderPath } : {}),
-    };
-    if (!failAt) delete env.FAIL_AT;
-    return spawnSync(process.execPath, [CLI, ...cliArgs], {
+  const runCli = (cliArgs, { failAt = 0, input = '', address = '' } = {}) => {
+    rmSync(path.join(bucketsDir, '.counter'), { recursive: true, force: true });
+    return spawnSync(process.execPath, ['--import', pathToFileURL(publicStub).href, CLI, ...cliArgs], {
       cwd: ROOT,
-      env,
+      env: {
+        ...process.env,
+        PATH: `${binDir}:${process.env.PATH}`,
+        FAKE_BUCKETS: bucketsDir,
+        FAIL_AT: String(failAt),
+        PUBLIC_ADDRESS: address,
+        ...(linuxDecoderPath ? { PICTURE_DECODER_BIN: linuxDecoderPath } : {}),
+      },
       input,
       encoding: 'utf8',
     });
@@ -201,420 +194,251 @@ process.stdout.write(JSON.stringify({ width: w, height: h, sizes }));
   return { bucketsDir, cacheDir, runCli, listBucketFiles };
 }
 
-test('Review #27 Hold 1 & Point 3: preview before publish --remove, replaced picture, clean command with confirmation & scrubbed errors', async (t) => {
-  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'rev27-h1-'));
-  t.after(() => fs.rm(tmp, { recursive: true, force: true }));
-  const { cacheDir, runCli, listBucketFiles } = await setupPretendedWranglerEnv(tmp);
-  const live = await startLiveStandIn(t, tmp);
-  const inDir = path.join(tmp, 'in');
-  const listPath = path.join(tmp, 'list.json');
-
-  await fs.mkdir(path.join(inDir, 'Sea'), { recursive: true });
-  await fs.writeFile(path.join(inDir, 'Sea', 'one.png'), makeSolidPng(800, 600, [40, 110, 180]));
-  await fs.writeFile(path.join(inDir, 'Sea', 'two.png'), makeSolidPng(800, 600, [180, 90, 50]));
-  await fs.writeFile(
-    path.join(inDir, 'Sea', 'series.txt'),
-    ['[one.png]', 'alt: First sea study', '[two.png]', 'alt: Second sea study'].join('\n'),
-    'utf8'
-  );
-
-  let r = runCli(['preview', inDir, '--no-serve', '--cache-dir', cacheDir]);
-  assert.equal(r.status, 0, r.stderr);
-  r = runCli(['publish', inDir, '--public-url', 'https://x.example.workers.dev', '--cache-dir', cacheDir, '--manifest', listPath]);
-  assert.equal(r.status, 0, r.stderr);
-  assert.equal((await listBucketFiles('houx15-pictures-public')).length, 4);
-  assert.equal((await listBucketFiles('houx15-pictures-originals')).length, 2);
-
-  // Take out two.png, run preview --remove sea/two, then publish --remove sea/two
-  await fs.rm(path.join(inDir, 'Sea', 'two.png'));
-  r = runCli(['preview', inDir, '--no-serve', '--cache-dir', cacheDir, '--remove', 'sea/two']);
-  assert.equal(r.status, 0, r.stderr);
-  r = runCli(['publish', inDir, '--public-url', 'https://x.example.workers.dev', '--cache-dir', cacheDir, '--manifest', listPath, '--remove', 'sea/two']);
-  assert.equal(r.status, 0, r.stderr);
-  const manifestAfterRemove = JSON.parse(await fs.readFile(listPath, 'utf8'));
-  assert.deepEqual(manifestAfterRemove.series[0].works.map((w) => w.id), ['one']);
-
-  // Also replace one.png in place with corrected pixels
-  await fs.writeFile(path.join(inDir, 'Sea', 'one.png'), makeSolidPng(800, 600, [20, 160, 130]));
-  r = runCli(['preview', inDir, '--no-serve', '--cache-dir', cacheDir]);
-  assert.equal(r.status, 0, r.stderr);
-  r = runCli(['publish', inDir, '--public-url', 'https://x.example.workers.dev', '--cache-dir', cacheDir, '--manifest', listPath]);
-  assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /sea\/one/, 'Publish must name changed work sea/one');
-
-  // Before `clean`, old files of two.png AND old replaced files of one.png are still in buckets (3 originals, 6 public)
-  assert.equal((await listBucketFiles('houx15-pictures-public')).length, 6);
-  assert.equal((await listBucketFiles('houx15-pictures-originals')).length, 3);
-
-  await live.show(listPath);
-
-  // `clean` without "yes" deletes nothing
-  r = runCli(['clean', inDir, '--manifest', listPath], { input: 'no\n' });
-  assert.equal(r.status, 0, r.stderr);
-  assert.equal((await listBucketFiles('houx15-pictures-public')).length, 6);
-
-  // `clean` interrupted halfway (FAIL_AT=2) scrubs account ID from error and notes the 1st deletion
-  r = runCli(['clean', inDir, '--manifest', listPath], { input: 'yes\n', failAt: 2 });
-  assert.notEqual(r.status, 0);
-  assert.doesNotMatch(r.stderr, /0123456789abcdef0123456789abcdef/, 'Failed deletion must scrub account ID');
-
-  // Running `clean` again finishes deleting all unused files of both removed `two` and replaced `one`, mentioning browser caching
-  r = runCli(['clean', inDir, '--manifest', listPath], { input: 'yes\n' });
-  assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /browser|缓存|cache/i, 'clean must warn that browsers may cache seen images');
-
-  const finalManifest = JSON.parse(await fs.readFile(listPath, 'utf8'));
-  const activePubKeys = finalManifest.series[0].works[0].sizes.map((s) => s.path).sort();
-  assert.deepEqual(await listBucketFiles('houx15-pictures-public'), activePubKeys);
-  assert.equal((await listBucketFiles('houx15-pictures-originals')).length, 1);
-});
-
-test('Review #27 Hold 2 & Point 1: IDs are given once and kept (Chinese shared digits, two series with shared year, wave.jpg+wave.png, adding English names, renaming file)', async (t) => {
-  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'rev27-h2-'));
-  t.after(() => fs.rm(tmp, { recursive: true, force: true }));
-  const { cacheDir, runCli } = await setupPretendedWranglerEnv(tmp);
-  const inDir = path.join(tmp, 'in');
-  const listPath = path.join(tmp, 'list.json');
-
-  const shDir = path.join(inDir, '上海 2024');
-  const bjDir = path.join(inDir, '北京 2024');
-  await fs.mkdir(shDir, { recursive: true });
-  await fs.mkdir(bjDir, { recursive: true });
-
-  await fs.writeFile(path.join(shDir, '春 1.png'), makeSolidPng(700, 500, [200, 80, 90]));
-  await fs.writeFile(path.join(shDir, '秋 1.png'), makeSolidPng(700, 500, [210, 150, 40]));
-  await fs.writeFile(path.join(shDir, 'wave.png'), makeSolidPng(700, 500, [40, 120, 200]));
-  await fs.writeFile(path.join(shDir, 'wave.jpg'), makeSolidPng(700, 500, [60, 180, 190]));
-  await fs.writeFile(
-    path.join(shDir, 'series.txt'),
-    [
-      '[春 1.png]', 'alt: Spring 1',
-      '[秋 1.png]', 'alt: Autumn 1',
-      '[wave.png]', 'alt: Wave PNG',
-      '[wave.jpg]', 'alt: Wave two',
-    ].join('\n'),
-    'utf8'
-  );
-
-  await fs.writeFile(path.join(bjDir, '胡同.png'), makeSolidPng(700, 500, [130, 130, 130]));
-  await fs.writeFile(path.join(bjDir, 'series.txt'), ['[胡同.png]', 'alt: Hutong alley'].join('\n'), 'utf8');
-
-  assert.equal(runCli(['preview', inDir, '--no-serve', '--cache-dir', cacheDir]).status, 0);
-  assert.equal(runCli(['publish', inDir, '--public-url', 'https://x.example.workers.dev', '--cache-dir', cacheDir, '--manifest', listPath]).status, 0);
-
-  const m1 = JSON.parse(await fs.readFile(listPath, 'utf8'));
-  assert.equal(m1.series.length, 2, 'Two series with shared year 2024 must stay separate');
-  const sh1 = m1.series.find((s) => s.name === '上海 2024');
-  const bj1 = m1.series.find((s) => s.name === '北京 2024');
-  assert.notEqual(sh1.id, bj1.id);
-  assert.equal(sh1.works.length, 4);
-  assert.equal(bj1.works.length, 1);
-
-  const springId = sh1.works.find((w) => w.title === '春 1').id;
-  const autumnId = sh1.works.find((w) => w.title === '秋 1').id;
-  const hutongId = bj1.works[0].id;
-
-  // Take out 春 1.png without --remove: 春 1 must stay in the list (reported missing), 秋 1 must NOT be duplicated!
-  await fs.rm(path.join(shDir, '春 1.png'));
-  assert.equal(runCli(['preview', inDir, '--no-serve', '--cache-dir', cacheDir]).status, 0);
-  const pubAfterTakeout = runCli(['publish', inDir, '--public-url', 'https://x.example.workers.dev', '--cache-dir', cacheDir, '--manifest', listPath]);
-  assert.equal(pubAfterTakeout.status, 0, pubAfterTakeout.stderr);
-  assert.match(pubAfterTakeout.stdout, new RegExp(`${sh1.id}/${springId}`));
-
-  const m2 = JSON.parse(await fs.readFile(listPath, 'utf8'));
-  const sh2 = m2.series.find((s) => s.id === sh1.id);
-  assert.equal(sh2.works.filter((w) => w.id === autumnId).length, 1, '秋 1 must appear once');
-  assert.equal(sh2.works.some((w) => w.id === springId), true, '春 1 must remain until explicitly --remove-d');
-
-  // Add English names to series and works, and rename 胡同.png -> 老胡同.png (unchanged content!)
-  await fs.writeFile(
-    path.join(shDir, 'series.txt'),
-    [
-      'en: Shanghai 2024',
-      '[秋 1.png]', 'en: Autumn One', 'alt: Autumn 1',
-      '[wave.png]', 'alt: Wave PNG',
-      '[wave.jpg]', 'alt: Wave two',
-    ].join('\n'),
-    'utf8'
-  );
-  await fs.rename(path.join(bjDir, '胡同.png'), path.join(bjDir, '老胡同.png'));
-  await fs.writeFile(path.join(bjDir, 'series.txt'), ['[老胡同.png]', 'alt: Hutong alley'].join('\n'), 'utf8');
-
-  assert.equal(runCli(['preview', inDir, '--no-serve', '--cache-dir', cacheDir]).status, 0);
-  assert.equal(runCli(['publish', inDir, '--public-url', 'https://x.example.workers.dev', '--cache-dir', cacheDir, '--manifest', listPath]).status, 0);
-
-  const m3 = JSON.parse(await fs.readFile(listPath, 'utf8'));
-  assert.equal(m3.series.length, 2, 'Adding English series name must not duplicate the series');
-  const sh3 = m3.series.find((s) => s.id === sh1.id);
-  assert.equal(sh3.works.length, 4, 'Adding English work title must not duplicate the work');
-  const bj3 = m3.series.find((s) => s.id === bj1.id);
-  assert.equal(bj3.works.length, 1, 'Renamed file with unchanged content must keep its single work entry');
-  assert.equal(bj3.works[0].id, hutongId, 'Renamed file must keep its original work id');
-  assert.equal(bj3.works[0].title, '老胡同');
-});
-
-test('Review #27 Hold 3, Hold 4, Point 1, Point 2 & Point 5: publish requires matching preview & alt text, hidden memory in folder survives .cache deletion, missing memory stops publish, and broken upload resumes', async (t) => {
-  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'rev27-h34-'));
-  t.after(() => fs.rm(tmp, { recursive: true, force: true }));
-  const { bucketsDir, cacheDir, runCli } = await setupPretendedWranglerEnv(tmp);
-  const inDir = path.join(tmp, 'in');
-  const listPath = path.join(tmp, 'list.json');
-
-  await fs.mkdir(path.join(inDir, 'Sea'), { recursive: true });
-  await fs.writeFile(path.join(inDir, 'Sea', 'one.png'), makeSolidPng(700, 500, [50, 90, 140]));
-
-  // 1) Publish without any preview stops
-  let r = runCli(['publish', inDir, '--public-url', 'https://x.example.workers.dev', '--cache-dir', cacheDir, '--manifest', listPath]);
-  assert.notEqual(r.status, 0, 'Publish without preview must stop');
-
-  // 2) Preview without alt text succeeds, then publish stops and names the work missing alt text
-  r = runCli(['preview', inDir, '--no-serve', '--cache-dir', cacheDir]);
-  assert.equal(r.status, 0, r.stderr);
-  r = runCli(['publish', inDir, '--public-url', 'https://x.example.workers.dev', '--cache-dir', cacheDir, '--manifest', listPath]);
-  assert.notEqual(r.status, 0, 'Publish with missing alt text must stop');
-  assert.match(r.stderr, /one\.png|sea\/one/i);
-
-  // 3) Add alt text, preview, then slip unpreviewed `private draft.png` into folder -> publish stops and names difference
-  await fs.writeFile(path.join(inDir, 'Sea', 'series.txt'), ['[one.png]', 'alt: Sea horizon'].join('\n'), 'utf8');
-  assert.equal(runCli(['preview', inDir, '--no-serve', '--cache-dir', cacheDir]).status, 0);
-  await fs.writeFile(path.join(inDir, 'Sea', 'private draft.png'), makeSolidPng(700, 500, [99, 10, 10]));
-  r = runCli(['publish', inDir, '--public-url', 'https://x.example.workers.dev', '--cache-dir', cacheDir, '--manifest', listPath]);
-  assert.notEqual(r.status, 0, 'Publish must refuse unpreviewed files');
-  assert.match(r.stderr, /private draft\.png/);
-  await fs.rm(path.join(inDir, 'Sea', 'private draft.png'));
-
-  // 4) Publish succeeds; memory lives in `<inDir>/.pictures-memory.json` (not only in `.cache`)
-  r = runCli(['publish', inDir, '--public-url', 'https://x.example.workers.dev', '--cache-dir', cacheDir, '--manifest', listPath]);
-  assert.equal(r.status, 0, r.stderr);
-  const memFiles = (await fs.readdir(inDir)).filter((f) => f.startsWith('.'));
-  assert.equal(memFiles.length, 1, 'Exactly one hidden memory file must live inside the pictures folder');
-
-  // 5) Misspelt --remove, bare --remove without series/, and --remove while file still exists all stop clearly
-  assert.notEqual(runCli(['publish', inDir, '--public-url', 'https://x.example.workers.dev', '--cache-dir', cacheDir, '--manifest', listPath, '--remove', 'sea/misspelt']).status, 0);
-  assert.notEqual(runCli(['publish', inDir, '--public-url', 'https://x.example.workers.dev', '--cache-dir', cacheDir, '--manifest', listPath, '--remove', 'one']).status, 0);
-  assert.notEqual(runCli(['publish', inDir, '--public-url', 'https://x.example.workers.dev', '--cache-dir', cacheDir, '--manifest', listPath, '--remove', 'sea/one']).status, 0);
-
-  // 6) Delete `.cache` completely, add `Land/hill.png` + `Land/ridge.png`, break upload halfway (`FAIL_AT=3`), then resume
-  await fs.rm(cacheDir, { recursive: true, force: true });
-  await fs.mkdir(path.join(inDir, 'Land'), { recursive: true });
-  await fs.writeFile(path.join(inDir, 'Land', 'hill.png'), makeSolidPng(700, 500, [80, 140, 70]));
-  await fs.writeFile(path.join(inDir, 'Land', 'ridge.png'), makeSolidPng(700, 500, [110, 130, 90]));
-  await fs.writeFile(path.join(inDir, 'Land', 'series.txt'), ['[hill.png]', 'alt: Green hill', '[ridge.png]', 'alt: Far ridge'].join('\n'), 'utf8');
-
-  assert.equal(runCli(['preview', inDir, '--no-serve', '--cache-dir', cacheDir]).status, 0);
-  await fs.writeFile(path.join(bucketsDir, 'calls.log'), '', 'utf8');
-  r = runCli(['publish', inDir, '--public-url', 'https://x.example.workers.dev', '--cache-dir', cacheDir, '--manifest', listPath], { failAt: 4 });
-  assert.notEqual(r.status, 0);
-  const callsFirstTry = (await fs.readFile(path.join(bucketsDir, 'calls.log'), 'utf8')).split('\n').filter((l) => l.startsWith('r2 object put '));
-  assert.ok(callsFirstTry.length >= 2, 'At least 1 upload succeeded before failure');
-
-  await fs.writeFile(path.join(bucketsDir, 'calls.log'), '', 'utf8');
-  r = runCli(['publish', inDir, '--public-url', 'https://x.example.workers.dev', '--cache-dir', cacheDir, '--manifest', listPath]);
-  assert.equal(r.status, 0, r.stderr);
-  const callsResume = (await fs.readFile(path.join(bucketsDir, 'calls.log'), 'utf8')).split('\n').filter((l) => l.startsWith('r2 object put '));
-  // Land has 2 works * (1 orig + 2 sizes) = 6 objects total; Sea's 3 objects were remembered in .pictures-memory.json AND first try saved >=1 upload!
-  assert.ok(callsResume.length < 6, `Resumed publish must skip already-uploaded objects (ran ${callsResume.length} puts instead of 6+)`);
-
-  const mAfterCacheGone = JSON.parse(await fs.readFile(listPath, 'utf8'));
-  assert.equal(mAfterCacheGone.series.some((s) => s.id === 'sea'), true, 'Deleting .cache must not drop earlier published works');
-
-  // 7) If the hidden memory file is missing while the site list has works, publish says so and stops!
-  await fs.rm(path.join(inDir, memFiles[0]));
-  r = runCli(['publish', inDir, '--public-url', 'https://x.example.workers.dev', '--cache-dir', cacheDir, '--manifest', listPath]);
-  assert.notEqual(r.status, 0, 'Missing memory file while site has works must stop publish');
-});
-
-// One pictures folder with short helpers for the tests below. A colour is a picture.
+// One pictures folder with short helpers. A colour is a picture; every publish ends with the same two questions:
+// does the list show exactly the folder (each file with its own picture), and is every file on the list in the storage?
 async function setupRound(t, name) {
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), name));
   t.after(() => fs.rm(tmp, { recursive: true, force: true }));
   const env = await setupPretendedWranglerEnv(tmp);
-  const live = await startLiveStandIn(t, tmp);
   const inDir = path.join(tmp, 'in');
   const listPath = path.join(tmp, 'list.json');
-  const memPath = path.join(inDir, '.pictures-memory.json');
-  const run = (cmd, ...rest) => env.runCli([cmd, inDir, '--manifest', listPath, '--cache-dir', env.cacheDir,
-    ...(cmd === 'preview' ? ['--no-serve'] : []), ...(cmd === 'publish' ? ['--public-url', 'https://x.example.workers.dev'] : []),
-    ...rest.filter((x) => typeof x === 'string')], rest.find((x) => typeof x === 'object'));
-  const ok = (...args) => { const r = run(...args); assert.equal(r.status, 0, r.stderr); return r.stdout; };
-  return {
-    ...env, live, inDir, listPath, memPath, run, ok,
-    put: async (rel, rgb) => {
-      await fs.mkdir(path.dirname(path.join(inDir, rel)), { recursive: true });
-      await fs.writeFile(path.join(inDir, rel), makeSolidPng(300, 200, rgb));
-      const dir = path.dirname(path.join(inDir, rel));
-      const names = (await fs.readdir(dir)).filter((f) => f.endsWith('.png'));
-      await fs.writeFile(path.join(dir, 'series.txt'), names.map((f) => `[${f}]\nalt: Picture ${f}`).join('\n'));
+  const at = (rel) => path.join(inDir, rel);
+  await fs.mkdir(inDir);
+  const pictureOf = new Map(); // file content -> public paths, over the whole test
+
+  const describe = async (dir) => {
+    const names = (await fs.readdir(dir)).filter((f) => f.endsWith('.png'));
+    await fs.writeFile(path.join(dir, 'series.txt'), names.map((f) => `[${f}]\nalt: Picture ${f}`).join('\n'));
+  };
+  const f = {
+    ...env, tmp, inDir, listPath, at,
+    run: (cmd, opts) => env.runCli([cmd, inDir, '--manifest', listPath, '--cache-dir', env.cacheDir,
+      ...(cmd === 'preview' ? ['--no-serve'] : ['--public-url', 'https://x.example.workers.dev'])], opts),
+    ok: (cmd, opts) => { const r = f.run(cmd, opts); assert.equal(r.status, 0, r.stderr); return r.stdout; },
+    put: async (rel, rgb, size = [300, 200]) => {
+      await fs.mkdir(path.dirname(at(rel)), { recursive: true });
+      await fs.writeFile(at(rel), makeSolidPng(...size, rgb));
+      await describe(path.dirname(at(rel)));
     },
     move: async (from, to) => {
-      const text = `\n[${path.basename(to)}]\nalt: Picture ${path.basename(from)}\n`;
-      await fs.mkdir(path.dirname(path.join(inDir, to)), { recursive: true });
-      await fs.rename(path.join(inDir, from), path.join(inDir, to));
-      await fs.appendFile(path.join(inDir, path.dirname(to), 'series.txt'), text);
+      await fs.mkdir(path.dirname(at(to)), { recursive: true });
+      await fs.rename(at(from), at(to));
+      await describe(path.dirname(at(from)));
+      await describe(path.dirname(at(to)));
     },
-    both: (...args) => { ok('preview', ...args); return ok('publish', ...args); },
-    refs: async () => JSON.parse(await fs.readFile(listPath, 'utf8')).series.flatMap((s) => s.works.map((w) => `${s.id}/${w.id}`)).sort(),
-    paths: async () => JSON.parse(await fs.readFile(listPath, 'utf8')).series.flatMap((s) => s.works.flatMap((w) => w.sizes.map((z) => z.path))).sort(),
-    cloud: async () => [...await env.listBucketFiles('houx15-pictures-originals'), ...await env.listBucketFiles('houx15-pictures-public')],
+    list: async () => JSON.parse(await fs.readFile(listPath, 'utf8')),
+    check: async () => {
+      const inFolder = [];
+      for (const dir of (await fs.readdir(inDir)).filter((x) => !x.startsWith('.'))) {
+        for (const file of (await fs.readdir(at(dir))).filter((x) => x.endsWith('.png'))) {
+          inFolder.push({ name: `${dir}/${file.slice(0, -4)}`, content: (await fs.readFile(at(`${dir}/${file}`))).toString('base64') });
+        }
+      }
+      const works = (await f.list()).series.flatMap((s) => s.works.map((w) => ({ name: `${s.name}/${w.title}`, paths: w.sizes.map((z) => z.path) })));
+      assert.deepEqual(works.map((w) => w.name).sort(), inFolder.map((x) => x.name).sort());
+      const pub = await env.listBucketFiles('houx15-pictures-public');
+      const originals = await env.listBucketFiles('houx15-pictures-originals');
+      for (const { name: n, content } of inFolder) {
+        const { paths } = works.find((w) => w.name === n);
+        if (!pictureOf.has(content)) {
+          assert.ok(![...pictureOf.values()].some((p) => p.includes(paths[0])), `${n} shows another picture`);
+          pictureOf.set(content, paths);
+        }
+        assert.deepEqual(paths, pictureOf.get(content), `${n} shows its own picture`);
+        assert.ok(paths.every((p) => pub.includes(p)), `${n} is in the storage`);
+        const original = originals.find((o) => o.startsWith(`originals/${paths.at(-1).slice(2, 26)}.`));
+        assert.equal((await fs.readFile(path.join(env.bucketsDir, 'houx15-pictures-originals', original))).toString('base64'), content);
+      }
+    },
+    round: async () => {
+      f.ok('preview');
+      const out = f.ok('publish', { input: 'yes\n' });
+      await f.check();
+      return out;
+    },
   };
+  return f;
 }
 
-test('Second look #27, 1: clean keeps what the live site shows, deletes nothing when it cannot read it, and names a broken upload as such', async (t) => {
-  const f = await setupRound(t, 'rev27b-clean-');
+test('Pictures: an ordinary round (add, replace, rename a file and a series, move, copy, take out, put an old folder back)', async (t) => {
+  const f = await setupRound(t, 'pic-round-');
   await f.put('Sea/one.png', [40, 110, 180]);
   await f.put('Sea/two.png', [180, 90, 50]);
-  f.both();
-  await f.live.show(f.listPath);
-  await fs.rm(path.join(f.inDir, 'Sea/two.png'));
+  await f.put('上海 2024/春 1.png', [200, 80, 90]);
+  await f.put('上海 2024/秋 1.png', [210, 150, 40]);
+  await f.put('北京 2024/胡同.png', [130, 130, 130]);
+  assert.match(await f.round(), /New \(5\):[\s\S]*Sea \/ one[\s\S]*5 original\(s\), 5 public/);
+  const first = await f.list();
+  assert.equal(new Set(first.series.map((s) => s.id)).size, 3);
+  const backup = path.join(f.tmp, 'backup');
+  await fs.cp(f.inDir, backup, { recursive: true });
+
+  // Nothing new: nothing asked, nothing sent
+  const same = f.ok('publish');
+  assert.match(same, /stays as it is[\s\S]*0 original\(s\), 0 public/);
+  assert.deepEqual(await f.list(), first);
+
+  // Replace: asks; anything but yes leaves everything as it was
   await f.put('Sea/one.png', [20, 160, 130]);
-  f.both('--remove', 'sea/two');
-  const before = await f.cloud();
-  assert.equal(before.length, 6);
+  f.ok('preview');
+  assert.match(f.ok('publish', { input: '\n' }), /Changed \(1\):\n {2}- Sea \/ one[\s\S]*Cancelled/);
+  assert.deepEqual(await f.list(), first);
+  const oldOne = first.series.find((s) => s.name === 'Sea').works[0].sizes[0].path;
+  const replaced = f.ok('publish', { input: 'yes\n' });
+  assert.match(replaced, /1 original\(s\), 1 public/);
+  assert.ok(replaced.includes(`- ${oldOne}`) && replaced.includes(`- originals/${oldOne.slice(2, 26)}.*`), 'names the files no longer used');
+  await f.check();
 
-  // The live site still has the old list: old pictures and their originals stay
-  assert.match(f.ok('clean', '--yes'), /live site, kept: .*sea\//);
-  assert.deepEqual(await f.cloud(), before);
+  // Rename a file, rename a series, move, copy: never a second upload, and nothing is called unused
+  await f.move('Sea/two.png', 'Sea/second.png');
+  assert.match(await f.round(), /New \(1\):\n {2}- Sea \/ second\nWill disappear from the site \(1\):\n {2}- Sea \/ two\n/);
+  await fs.rename(f.at('Sea'), f.at('Ocean'));
+  await f.move('上海 2024/春 1.png', '北京 2024/春 1.png');
+  await fs.mkdir(f.at('Copies'));
+  await fs.copyFile(f.at('北京 2024/胡同.png'), f.at('Copies/again.png'));
+  await f.move('Copies/again.png', 'Copies/copy.png');
+  const moved = await f.round();
+  assert.match(moved, /0 original\(s\), 0 public/);
+  assert.doesNotMatch(moved, /No longer used/);
 
-  // Not reachable, not JSON, without pictureWorks, or with a damaged list
-  for (const text of [null, '<html>', '{"version":7}', '{"pictureWorks":{"series":[{"id":"sea"}]}}']) {
-    await (text === null ? f.live.gone() : f.live.raw(text));
-    const r = f.run('clean', '--yes');
+  // Take out; its files are named and stay in the storage
+  await fs.rm(f.at('Ocean/second.png'));
+  assert.match(await f.round(), /disappear from the site \(1\):\n {2}- Ocean \/ second\n[\s\S]*No longer used[\s\S]*- w\//);
+
+  // Put the old folder back, with a cold and a warm cache: the first list again, and nothing to send
+  await fs.rm(f.inDir, { recursive: true });
+  await fs.cp(backup, f.inDir, { recursive: true });
+  await fs.rm(f.cacheDir, { recursive: true });
+  assert.match(await f.round(), /0 original\(s\), 0 public/);
+  assert.deepEqual(await f.list(), first);
+
+  // A file deleted by hand in the storage comes back by itself with the next publish
+  await fs.rm(path.join(f.bucketsDir, 'houx15-pictures-public', oldOne));
+  assert.match(await f.round(), /1 original\(s\), 1 public/);
+
+  // An empty folder shows itself before anything happens
+  await fs.rm(f.inDir, { recursive: true });
+  await fs.mkdir(f.inDir);
+  f.ok('preview');
+  assert.match(f.ok('publish', { input: 'no\n' }), /disappear from the site \(5\)[\s\S]*Cancelled/);
+  assert.deepEqual(await f.list(), first);
+});
+
+test('Pictures: an upload that breaks off goes on, and a silent or wrong public address stops before the list changes', async (t) => {
+  const f = await setupRound(t, 'pic-broken-');
+  await f.put('Land/hill.png', [80, 140, 70], [800, 600]);
+  await f.put('Land/ridge.png', [110, 130, 90], [800, 600]);
+  f.ok('preview');
+  for (const address of ['down', 'error', 'html']) {
+    const r = f.run('publish', { address });
     assert.notEqual(r.status, 0);
-    assert.match(r.stderr, /Nothing deleted: cannot read the picture list of the live site/);
-    assert.deepEqual(await f.cloud(), before);
+    assert.match(r.stderr, /public address .* does not answer as expected/);
+    await assert.rejects(f.list());
+    assert.equal((await f.listBucketFiles('houx15-pictures-originals')).length, 0);
   }
 
-  // An upload that broke off is kept while it is the last preview, and is never called removed
-  await f.live.show(f.listPath);
-  await f.put('Sea/three.png', [5, 5, 90]);
-  f.ok('preview');
-  assert.notEqual(f.run('publish', { failAt: 2 }).status, 0);
-  assert.doesNotMatch(f.ok('clean', { input: 'no\n' }), /three/);
-  await fs.rm(path.join(f.inDir, 'Sea/three.png'));
-  f.ok('preview');
-  const out = f.ok('clean', '--yes');
-  assert.match(out, /sea\/one \(replaced\)/);
-  assert.match(out, /sea\/two \(removed\)/);
-  assert.match(out, /sea\/three \(unfinished upload\)/);
-  assert.equal((await f.cloud()).length, 2);
-  assert.deepEqual(await f.listBucketFiles('houx15-pictures-public'), await f.paths());
-});
-
-test('Second look #27, 2: a renamed folder is the same series, a moved picture leaves its old series, a copy leaves the old one in place', async (t) => {
-  const f = await setupRound(t, 'rev27b-move-');
-  for (const [i, n] of ['one', 'two', 'three'].entries()) await f.put(`Sea/${n}.png`, [40 + i * 60, 110, 180]);
-  await f.put('Land/hill.png', [80, 140, 70]);
-  f.both();
-  const refs = await f.refs();
-
-  // Renamed, with one picture replaced and one taken out at the same time
-  await fs.rename(path.join(f.inDir, 'Sea'), path.join(f.inDir, 'Ocean'));
-  await f.put('Ocean/two.png', [1, 2, 3]);
-  await fs.rm(path.join(f.inDir, 'Ocean/three.png'));
-  assert.match(f.both(), /sea\/three/);
-  assert.deepEqual(await f.refs(), refs);
-  const list = JSON.parse(await fs.readFile(f.listPath, 'utf8'));
-  assert.equal(list.series.find((s) => s.id === 'sea').name, 'Ocean');
-
-  // Moved to another series; also when the upload breaks off in between
-  await f.move('Ocean/one.png', 'Land/first.png');
-  await f.put('Land/dale.png', [9, 99, 9]);
-  f.ok('preview');
-  assert.notEqual(f.run('publish', { failAt: 1 }).status, 0);
-  assert.match(f.ok('publish'), /Moved to another series: sea\/one -> land\/first/);
-  assert.deepEqual(await f.refs(), ['land/dale', 'land/first', 'land/hill', 'sea/three', 'sea/two']);
-
-  // The same picture in both folders: the one in the old place stays, the copy is a new work
-  await f.put('Air/copy.png', [80, 140, 70]);
-  f.both();
-  assert.deepEqual(await f.refs(), ['air/copy', 'land/dale', 'land/first', 'land/hill', 'sea/three', 'sea/two']);
-
-  // Only one of three pictures is found in a new folder while the old folder is gone: it moved, the others stay listed
-  await f.move('Land/dale.png', 'Field/dale.png');
-  await fs.rename(path.join(f.inDir, 'Land'), path.join(path.dirname(f.inDir), 'put-away'));
-  f.both();
-  assert.deepEqual(await f.refs(), ['air/copy', 'field/dale', 'land/first', 'land/hill', 'sea/three', 'sea/two']);
-});
-
-test('Second look #27, 3: an unreadable memory stops every command untouched, an old one brings nothing back, a missing one neither loses nor doubles', async (t) => {
-  const f = await setupRound(t, 'rev27b-memory-');
-  await f.put('Sea/one.png', [40, 110, 180]);
-  await f.put('Sea/two.png', [180, 90, 50]);
-  await f.put('Sea/three.png', [90, 20, 150]);
-  f.both();
-  await f.live.show(f.listPath);
-  const old = await fs.readFile(f.memPath, 'utf8');
-  const oldList = await fs.readFile(f.listPath, 'utf8');
-  await fs.rm(path.join(f.inDir, 'Sea/two.png'));
-  f.both('--remove', 'sea/two');
-  const good = await fs.readFile(f.memPath, 'utf8');
-  const list = await fs.readFile(f.listPath, 'utf8');
-
-  for (const bad of [good.slice(0, good.length / 2), '', '{}', '[]']) {
-    await fs.writeFile(f.memPath, bad);
-    for (const cmd of ['preview', 'publish', 'clean']) {
-      const r = f.run(cmd, { input: 'yes\n' });
-      assert.notEqual(r.status, 0, cmd);
-      assert.match(r.stderr, /Cannot read "\.pictures-memory\.json".*backup/, cmd);
-      assert.equal(await fs.readFile(f.memPath, 'utf8'), bad, cmd);
+  // An original always comes before its sizes, so sizes in the storage never lack their original
+  for (const failAt of [1, 2, 3, 4, 5, 6]) {
+    const r = f.run('publish', { failAt });
+    if (r.status === 0) break;
+    assert.doesNotMatch(r.stderr, /0123456789abcdef0123456789abcdef|\/var\/|\/tmp\//, 'error text is cleaned');
+    await assert.rejects(f.list());
+    const originals = await f.listBucketFiles('houx15-pictures-originals');
+    const largest = JSON.parse(await fs.readFile(path.join(f.cacheDir, 'pictureWorks.preview.json'), 'utf8')).series[0].works.map((w) => w.sizes.map((z) => z.path));
+    for (const key of await f.listBucketFiles('houx15-pictures-public')) {
+      const own = largest.find((sizes) => sizes.includes(key)).at(-1);
+      assert.ok(originals.some((o) => o.includes(own.slice(2, 26))));
     }
   }
-  assert.equal(await fs.readFile(f.listPath, 'utf8'), list);
+  f.ok('publish');
+  await f.check();
+  assert.match(f.ok('publish'), /0 original\(s\), 0 public/);
 
-  // An older memory: sea/two is named, not added; its files stay; putting the picture back brings it back
-  await fs.writeFile(f.memPath, old);
-  assert.match(f.ok('preview'), /not added: sea\/two .*put its picture into the folder/);
-  assert.match(f.ok('publish'), /not added: sea\/two/);
-  assert.deepEqual(await f.refs(), ['sea/one', 'sea/three']);
-  await f.live.show(f.listPath);
-  assert.doesNotMatch(f.ok('clean', { input: 'no\n' }), /two/);
-  await f.put('Sea/two.png', [180, 90, 50]);
-  f.both();
-  assert.deepEqual(await f.refs(), ['sea/one', 'sea/three', 'sea/two']);
-  assert.deepEqual(JSON.parse(await fs.readFile(f.listPath, 'utf8')).series[0].works.map((w) => w.sizes[0].path).sort(),
-    JSON.parse(oldList).series[0].works.map((w) => w.sizes[0].path).sort());
-
-  // No memory and no backup, one file renamed and one away meanwhile: stops with the way out, then recognises the pictures
-  await fs.rm(f.memPath);
-  await f.move('Sea/one.png', 'Sea/first.png');
-  await fs.rename(path.join(f.inDir, 'Sea/two.png'), path.join(path.dirname(f.inDir), 'two.png'));
-  assert.match(f.run('publish').stderr, /git pull.*--rebuild-memory/);
-  assert.match(f.ok('preview'), /missing in \.pictures-memory\.json/);
-  assert.match(f.run('publish').stderr, /--rebuild-memory/);
-  const r = f.run('publish', '--rebuild-memory');
-  assert.notEqual(r.status, 0);
-  assert.match(r.stderr, /recognised for sea\/two\./);
-  await fs.rename(path.join(path.dirname(f.inDir), 'two.png'), path.join(f.inDir, 'Sea/two.png'));
+  // Uploaded, but the address belongs to something else: the list stays
+  const before = await f.list();
+  await f.put('Land/dale.png', [9, 99, 9]);
   f.ok('preview');
-  f.ok('publish', '--rebuild-memory');
-  assert.deepEqual(await f.refs(), ['sea/first', 'sea/three', 'sea/two']);
-  f.both();
-  assert.equal((await f.refs()).length, 3);
+  const r = f.run('publish', { address: 'other' });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /does not show it/);
+  assert.deepEqual(await f.list(), before);
 });
 
-test('Second look #27: one ordinary round (publish, rename the series, replace one, take one out, publish, clean before and after the site is live)', async (t) => {
-  const f = await setupRound(t, 'rev27b-round-');
-  for (const [i, n] of ['one', 'two', 'three'].entries()) await f.put(`Sea/${n}.png`, [40 + i * 60, 110, 180]);
-  f.both();
-  await f.live.show(f.listPath);
+test('Pictures: only what was previewed, with alt text, is published', async (t) => {
+  const f = await setupRound(t, 'pic-preview-');
+  await f.put('Sea/one.png', [50, 90, 140]);
+  assert.match(f.run('publish').stderr, /before preview/);
+  await fs.rm(f.at('Sea/series.txt'));
+  f.ok('preview');
+  assert.match(f.run('publish').stderr, /missing alt text \(Sea\/one\.png\)/);
+  await f.put('Sea/one.png', [50, 90, 140]);
+  assert.match(f.run('publish').stderr, /changed "Sea\/one\.png"/);
+  f.ok('preview');
+  await f.put('Sea/private draft.png', [99, 10, 10]);
+  assert.match(f.run('publish').stderr, /added "Sea\/private draft\.png"/);
+  await f.move('Sea/private draft.png', '../draft.png');
+  await fs.appendFile(f.at('Sea/series.txt'), '\n');
+  f.ok('publish');
+  await fs.writeFile(f.at('Sea/series.txt'), `en: The Sea\n${await fs.readFile(f.at('Sea/series.txt'), 'utf8')}`);
+  assert.match(f.run('publish').stderr, /changed order or series name/);
+  f.ok('preview');
+  assert.match(f.ok('publish', { input: 'yes\n' }), /Changed \(1\):\n {2}- Sea \(series name\)/);
 
-  await fs.rename(path.join(f.inDir, 'Sea'), path.join(f.inDir, 'Ocean'));
-  await f.put('Ocean/one.png', [7, 77, 7]);
-  await fs.rm(path.join(f.inDir, 'Ocean/two.png'));
-  assert.match(f.ok('preview'), /kept until publish --remove sea\/two/);
-  const out = f.ok('publish', '--remove', 'sea/two');
-  assert.match(out, /1 original\(s\), 1 public/);
-  assert.match(out, /Removed from list: sea\/two/);
-  assert.deepEqual(await f.refs(), ['sea/one', 'sea/three']);
+  // A damaged site list stops and stays as it is; a damaged cached picture is never sent
+  await fs.writeFile(f.listPath, '{"series":[');
+  assert.match(f.run('publish', { input: 'yes\n' }).stderr, /Cannot read "list\.json"; nothing was changed/);
+  assert.equal(await fs.readFile(f.listPath, 'utf8'), '{"series":[');
+  await fs.rm(f.listPath);
+  await f.put('Sea/two.png', [1, 60, 9]);
+  f.ok('preview');
+  const dir = path.join(f.cacheDir, 'public/w');
+  for (const x of await fs.readdir(dir)) await fs.truncate(path.join(dir, x), 40);
+  assert.match(f.run('publish').stderr, /damaged in the local cache/);
+  f.ok('preview');
+  f.ok('publish');
+});
 
-  f.ok('clean', '--yes');
-  assert.equal((await f.cloud()).length, 8, 'before the live list changes, nothing is deleted');
-  await f.live.show(f.listPath);
-  assert.match(f.ok('clean', '--yes'), /Cleaned 4 /);
-  assert.deepEqual(await f.listBucketFiles('houx15-pictures-public'), await f.paths());
-  assert.equal((await f.listBucketFiles('houx15-pictures-originals')).length, 2);
-  assert.match(f.ok('clean', '--yes'), /No unused/);
-  assert.match(f.both(), /0 original\(s\), 0 public/);
+test('Pictures: the ways of losing or mixing up a picture found in the reviews of #27', async (t) => {
+  // Third look 1 and second look 1: no command deletes, so versions A, B and C all stay for a live page or a waiting PR
+  const f = await setupRound(t, 'pic-reviews-');
+  const versions = [];
+  for (const rgb of [[200, 0, 0], [0, 0, 200], [0, 200, 0]]) {
+    await f.put('Sea/one.png', rgb);
+    await f.round();
+    versions.push((await f.list()).series[0].works[0].sizes[0].path);
+  }
+  assert.deepEqual(await f.listBucketFiles('houx15-pictures-public'), [...versions].sort());
+  assert.match(f.runCli(['clean', f.inDir]).stderr, /Unknown subcommand/);
+
+  // Third look 2: blue is put away, red becomes Bay/two while Sea goes away
+  await f.put('Sea/one.png', [200, 0, 0]);
+  await f.put('Sea/two.png', [0, 0, 200]);
+  await f.round();
+  const saved = path.join(f.tmp, 'saved');
+  await fs.cp(f.inDir, saved, { recursive: true });
+  await fs.rm(f.at('Sea/two.png'));
+  await f.move('Sea/one.png', 'Bay/two.png');
+  await fs.rm(f.at('Sea'), { recursive: true });
+  assert.match(await f.round(), /disappear from the site \(2\):\n {2}- Sea \/ one\n {2}- Sea \/ two\n/);
+
+  // Third look 3 and 4: an older folder comes back, with a warm cache, also after its files were deleted by hand
+  const restore = async () => { await fs.rm(f.inDir, { recursive: true }); await fs.cp(saved, f.inDir, { recursive: true }); };
+  await restore();
+  await f.round();
+  await f.put('Sea/one.png', [0, 0, 200]);
+  await f.round();
+  await restore();
+  await f.round();
+  await fs.rm(f.at('Sea/one.png'));
+  await f.round();
+  await fs.rm(path.join(f.bucketsDir, 'houx15-pictures-public', versions[0]));
+  await restore();
+  assert.match(await f.round(), /1 original\(s\), 1 public/);
+
+  // Second look 3: a memory file left from an earlier version, readable or not, plays no part
+  await fs.writeFile(f.at('.pictures-memory.json'), '{"version":2,"works":');
+  await fs.rm(f.at('Sea/two.png'));
+  await f.round();
 });
 
 let kbBrowserPromise = null;

@@ -7,7 +7,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
-  cleanUnusedPictures,
   parseTextSidecar,
   previewPictures,
   publishPictures,
@@ -253,7 +252,7 @@ test('Cross-platform RIFF WebP metadata scrubber, series.txt parser, and read-on
   }
 });
 
-test('macOS native 12-picture Stage 2 pipeline: HEIC+GPS+rotation, wide-gamut Display P3 TIFF/PNG, 4200px, small, WebP, dual macOS tools (ImageIO + sips), preview server, publish & clean', { skip: process.platform !== 'darwin' }, async (t) => {
+test('macOS native 12-picture Stage 2 pipeline: HEIC+GPS+rotation, wide-gamut Display P3 TIFF/PNG, 4200px, small, WebP, dual macOS tools (ImageIO + sips), preview server & publish', { skip: process.platform !== 'darwin' }, async (t) => {
   const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'houx15-pic-stage2-'));
   t.after(() => fs.rm(tmpRoot, { recursive: true, force: true }));
 
@@ -345,7 +344,7 @@ test('macOS native 12-picture Stage 2 pipeline: HEIC+GPS+rotation, wide-gamut Di
   const pocketWork = stillSeries.works.find((w) => w.title?.en === 'Pocket Coast');
   assert.deepEqual(pocketWork.sizes.map((z) => [z.w, z.h]), [[500, 360]]);
 
-  const untitledWork = s1.works.find((w) => w.id === 'study-05');
+  const untitledWork = s1.works.find((w) => /^study-05-[a-f0-9]{6}$/.test(w.id));
   assert.equal(untitledWork.title, undefined);
   assert.equal(untitledWork.year, undefined);
   assert.equal(untitledWork.note, undefined);
@@ -386,69 +385,25 @@ test('macOS native 12-picture Stage 2 pipeline: HEIC+GPS+rotation, wide-gamut Di
     }
   });
 
-  // 4. Incremental publish -> second run uploads 0 -> takeout reported -> explicit --remove -> clean deletes unused storage objects
-  const r2Calls = { originals: [], public: [], deletedOriginals: [], deletedPublic: [] };
-  const mockUploader = {
-    async putOriginal(arg) { r2Calls.originals.push(arg); },
-    async putPublic(arg) { r2Calls.public.push(arg); },
-    async deleteOriginal(arg) { r2Calls.deletedOriginals.push(arg); },
-    async deletePublic(arg) { r2Calls.deletedPublic.push(arg); },
-  };
-
-  const pub1 = await publishPictures({
-    folderPath: picturesFolder,
-    publicBaseUrl: 'https://houx15-pictures.example.workers.dev',
-    cacheDir,
-    siteManifestPath,
-    uploader: mockUploader,
+  // 4. Publish sends everything once, a second run sends nothing, a picture taken out leaves the list and its files are named
+  const stored = new Set();
+  const uploader = { async putOriginal({ key }) { stored.add(key); }, async putPublic({ key }) { stored.add(key); } };
+  t.mock.method(globalThis, 'fetch', async (url) => (stored.has(new URL(url).pathname.slice(1))
+    ? new Response(null, { status: 200, headers: { 'content-type': 'image/webp' } }) : new Response(null, { status: 404 })));
+  const publish = () => publishPictures({
+    folderPath: picturesFolder, publicBaseUrl: 'https://houx15-pictures.example.workers.dev', cacheDir, siteManifestPath, uploader,
   });
+
+  const pub1 = await publish();
   assert.equal(pub1.uploadedOriginalsCount, 13);
   assert.ok(pub1.uploadedPublicCount >= 29);
+  const pub2 = await publish();
+  assert.equal(pub2.uploadedOriginalsCount + pub2.uploadedPublicCount, 0);
 
-  const pub2 = await publishPictures({
-    folderPath: picturesFolder,
-    publicBaseUrl: 'https://houx15-pictures.example.workers.dev',
-    cacheDir,
-    siteManifestPath,
-    uploader: mockUploader,
-  });
-  assert.equal(pub2.uploadedOriginalsCount, 0);
-  assert.equal(pub2.uploadedPublicCount, 0);
-
-  const pocketRef = `${stillSeries.id}/${pocketWork.id}`;
   await fs.rm(path.join(picturesFolder, '静物习作', '掌心海岸.png'));
-  await previewPictures({ folderPath: picturesFolder, cacheDir, siteManifestPath });
-  const pub3 = await publishPictures({
-    folderPath: picturesFolder,
-    publicBaseUrl: 'https://houx15-pictures.example.workers.dev',
-    cacheDir,
-    siteManifestPath,
-    uploader: mockUploader,
-  });
-  assert.deepEqual(pub3.missingReported, [pocketRef]);
-  assert.equal(r2Calls.deletedOriginals.length, 0);
-
-  const pub4 = await publishPictures({
-    folderPath: picturesFolder,
-    publicBaseUrl: 'https://houx15-pictures.example.workers.dev',
-    cacheDir,
-    siteManifestPath,
-    remove: [pocketRef],
-    uploader: mockUploader,
-  });
-  assert.deepEqual(pub4.removedWorks, [pocketRef]);
-  assert.equal(r2Calls.deletedOriginals.length, 0, 'publish changes the list only; clean deletes from storage');
-
-  const liveSrv = http.createServer(async (_, res) => res.end(`{"pictureWorks":${await fs.readFile(siteManifestPath, 'utf8')}}`));
-  await new Promise((r) => liveSrv.listen(0, '127.0.0.1', r));
-  t.after(() => new Promise((r) => { liveSrv.closeAllConnections(); liveSrv.close(r); }));
-  const cleaned = await cleanUnusedPictures({
-    folderPath: picturesFolder,
-    siteManifestPath,
-    liveListUrl: `http://127.0.0.1:${liveSrv.address().port}/`,
-    uploader: mockUploader,
-  });
-  assert.equal(cleaned.deletedCount, 2);
-  assert.equal(r2Calls.deletedOriginals.length, 1);
-  assert.equal(r2Calls.deletedPublic.length, 1);
+  await previewPictures({ folderPath: picturesFolder, cacheDir });
+  const pub3 = await publish();
+  assert.deepEqual(pub3.gone, ['静物习作 / 掌心海岸']);
+  assert.equal(pub3.leftovers.length, 2);
+  assert.ok(pub3.leftovers.every((k) => [...stored].some((x) => x.startsWith(k))));
 });
