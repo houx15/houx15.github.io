@@ -29,25 +29,27 @@
 }
 
 html[data-house-lamp="dark"] {
-  color-scheme: dark;
-  --hr-paper: #221b14;
-  --hr-paper-deep: #1b150f;
-  --hr-paper-plate: #2a2119;
-  --hr-paper-code: #2e241b;
-  --hr-ink: #eadfcd;
-  --hr-ink-soft: #c2b097;
-  --hr-ink-faint: #9d896f;
-  --hr-accent: #e59a54;
-  --hr-accent-teal: #83c2cf;
-  --hr-rule: rgba(226, 198, 158, 0.18);
-  --hr-rule-strong: rgba(226, 198, 158, 0.32);
-  --hr-target-bg: rgba(229, 154, 84, 0.20);
+  color-scheme: light;
+  --hr-paper: #ddd0b6;
+  --hr-paper-deep: #d2c1a1;
+  --hr-paper-plate: #e4d8c0;
+  --hr-paper-code: #cab895;
+  --hr-ink: #1e150d;
+  --hr-ink-soft: #402e1f;
+  --hr-ink-faint: #533d2a;
+  --hr-accent: #6c2212;
+  --hr-accent-teal: #15444c;
+  --hr-rule: rgba(68, 45, 25, 0.24);
+  --hr-rule-strong: rgba(56, 36, 18, 0.38);
+  --hr-target-bg: rgba(196, 134, 48, 0.26);
   --hr-sheet-shadow:
-    0 1px 0 #18120d,
-    0 4px 0 #130e0a,
-    0 24px 58px rgba(0, 0, 0, 0.68);
+    0 1px 0 #cbb996,
+    0 4px 0 #bda984,
+    0 26px 64px rgba(0, 0, 0, 0.72),
+    0 0 96px rgba(242, 184, 92, 0.14);
   --hr-slip-shadow:
-    0 14px 34px rgba(0, 0, 0, 0.56);
+    0 1px 0 #cbb996,
+    0 16px 38px rgba(0, 0, 0, 0.62);
 }
 
 html:has(> body.house-desk-reader) {
@@ -87,7 +89,16 @@ body.house-desk-reader {
 }
 
 html[data-house-lamp="dark"] .house-desk-backdrop {
-  filter: brightness(0.40) saturate(0.88) sepia(0.16);
+  filter: brightness(0.38) saturate(0.86) sepia(0.18);
+}
+
+html[data-house-lamp="dark"] body.house-desk-reader::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(ellipse 68% 72% at 50% 44%, rgba(255, 198, 112, 0.14) 0%, rgba(12, 7, 3, 0.42) 100%);
 }
 
 /* Skip Link */
@@ -379,18 +390,21 @@ html[data-house-lamp="dark"] .house-toc-list a[aria-current="location"] {
   color: var(--hr-ink-soft);
 }
 
-.house-article-byline {
+body.house-desk-reader .house-article-byline,
+body.house-desk-reader .house-article-byline.article-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 0;
+  row-gap: 6px;
+  column-gap: 0;
   font-size: 0.875rem;
   color: var(--hr-ink-faint);
 }
 
-.house-article-byline > * + *::before {
+body.house-desk-reader .house-article-byline > * + *::before,
+body.house-desk-reader .house-article-byline.article-meta > * + *::before {
   content: "·";
-  margin: 0 10px;
+  margin: 0 0.55rem;
   color: var(--hr-ink-faint);
 }
 
@@ -849,37 +863,128 @@ body.house-desk-reader .house-manuscript-colophon.site-footer {
 
 /* ==========================================================================
    Personal Writing Journal Kind (data-house-kind="journal")
-   - Preserves personal-writing.css faces (Instrument Serif & Spectral) and laid ivory paper
-     by the sunlit window bench, with dark-lamp evening harmony.
+   - Read directly in the painted cord-bound journal's own page (top cap, seamlessly repeating
+     middle band with cords & leather on the left and worn page stack on the right, bottom cap),
+     over the sunlit oak window-bench wood (zero second sheet, zero blank journal underneath).
+   - In evening lamp mode, the painted page dims warmly under the lamp with dark ink (>= 10:1 contrast).
    ========================================================================== */
 body.house-desk-reader[data-house-kind="journal"] {
-  --hr-paper: #f8f5ee;
-  --hr-paper-deep: #efe8d8;
-  --hr-paper-plate: #fcfaf4;
-  --hr-paper-code: #ebe3d0;
-  --hr-ink: #262b26;
-  --hr-ink-soft: #59554b;
-  --hr-ink-faint: #756f62;
-  --hr-accent: #744b36;
-  --hr-accent-teal: #2a585c;
+  --hr-paper: #f5eee0;
+  --hr-paper-deep: #ece2cd;
+  --hr-paper-plate: rgba(255, 251, 242, 0.55);
+  --hr-paper-code: rgba(226, 214, 190, 0.55);
+  --hr-ink: #22201b;
+  --hr-ink-soft: #4e473c;
+  --hr-ink-faint: #665d4f;
+  --hr-accent: #6e3f28;
+  --hr-accent-teal: #214e53;
+  --journal-top-ar: 736 / 64;
+  --journal-bot-ar: 736 / 65;
   background-color: #4f3721;
   font-family: Spectral, Georgia, "Songti SC", "Noto Serif CJK SC", serif;
 }
 
 html[data-house-lamp="dark"] body.house-desk-reader[data-house-kind="journal"] {
-  --hr-paper: #231e18;
-  --hr-paper-deep: #1b1712;
-  --hr-paper-plate: #2b241d;
-  --hr-paper-code: #302820;
-  --hr-ink: #ece4d5;
-  --hr-ink-soft: #c5b69f;
-  --hr-ink-faint: #9f907a;
-  --hr-accent: #df9f64;
-  --hr-accent-teal: #8bc3cc;
+  --hr-paper: #d9cbb1;
+  --hr-paper-deep: #cebda0;
+  --hr-paper-plate: rgba(232, 220, 196, 0.45);
+  --hr-paper-code: rgba(201, 184, 154, 0.52);
+  --hr-ink: #1b1712;
+  --hr-ink-soft: #3d3429;
+  --hr-ink-faint: #514536;
+  --hr-accent: #642614;
+  --hr-accent-teal: #154248;
 }
 
-body.house-desk-reader[data-house-kind="journal"] .house-desk-layout.is-no-toc {
-  grid-template-columns: minmax(0, 736px);
+body.house-desk-reader[data-house-kind="journal"] .house-desk-layout.is-journal-book-layout.is-no-toc {
+  grid-template-columns: minmax(0, 900px);
+}
+
+@media (min-width: 1900px) {
+  body.house-desk-reader[data-house-kind="journal"] .house-desk-layout.is-journal-book-layout.is-no-toc {
+    grid-template-columns: minmax(0, 980px);
+  }
+}
+
+.house-journal-book {
+  position: relative;
+  width: 100%;
+  filter: drop-shadow(0 24px 44px rgba(18, 10, 4, 0.46));
+}
+
+html[data-house-lamp="dark"] .house-journal-book {
+  filter: drop-shadow(0 28px 58px rgba(0, 0, 0, 0.76));
+}
+
+.house-journal-cap {
+  width: 100%;
+  background-repeat: no-repeat;
+  background-position: top center;
+  background-size: 100% 100%;
+  pointer-events: none;
+}
+
+.house-journal-cap--top {
+  aspect-ratio: var(--journal-top-ar);
+  background-image: url('/assets/lab/v7/art/journal-page-top.webp');
+  margin-bottom: -0.5px;
+}
+
+.house-journal-cap--bottom {
+  aspect-ratio: var(--journal-bot-ar);
+  background-image: url('/assets/lab/v7/art/journal-page-bottom.webp');
+  margin-top: -0.5px;
+}
+
+.house-journal-mid {
+  position: relative;
+  width: 100%;
+}
+
+.house-journal-mid::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: url('/assets/lab/v7/art/journal-page-mid.webp');
+  background-position: top center;
+  background-size: 100% auto;
+  background-repeat: repeat-y;
+}
+
+html[data-house-lamp="dark"] .house-journal-cap--top,
+html[data-house-lamp="dark"] .house-journal-mid::before,
+html[data-house-lamp="dark"] .house-journal-cap--bottom {
+  filter: brightness(0.83) sepia(0.14) saturate(1.04);
+}
+
+.house-desk-manuscript.house-journal-manuscript {
+  position: relative;
+  z-index: 1;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 10px 12.2% 18px 21.6%;
+}
+
+@media (max-width: 640px) {
+  body.house-desk-reader[data-house-kind="journal"] main#main {
+    width: 100%;
+    overflow-x: clip;
+    padding: 58px 0 36px;
+  }
+
+  .house-journal-book {
+    width: calc(100% + 28px);
+    margin-left: -20px;
+    margin-right: -8px;
+  }
+
+  .house-desk-manuscript.house-journal-manuscript {
+    padding: 6px 10.2% 14px 20.4%;
+  }
 }
 
 body.house-desk-reader[data-house-kind="journal"] .house-article-header h1 {
@@ -914,32 +1019,11 @@ body.house-desk-reader[data-house-kind="journal"] .prose h3 {
   letter-spacing: -0.012em;
 }
 
-body.house-desk-reader[data-house-kind="journal"] .house-article-byline.article-meta > * + *::before {
-  margin-right: 0.55rem;
-}
-
-body.house-desk-reader[data-house-kind="journal"] .house-meta-bar .article-tags {
-  gap: 6px 16px;
-}
-
-body.house-desk-reader[data-house-kind="journal"] .house-meta-bar .article-tags a {
-  background: none;
-  border: 0;
-  padding: 2px 0;
-  font-family: Spectral, Georgia, "Songti SC", "Noto Serif CJK SC", serif;
-  font-style: italic;
-  font-size: 0.90625rem;
-  color: var(--hr-ink-soft);
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.22em;
-}
-
 body.house-desk-reader[data-house-kind="journal"] .prose p:has(br) {
   margin-bottom: 1.6em;
 }
 
-/* Embedded Chart & Empirical Paper Harmony (#ai-paper) in Light & Dark Lamp */
+/* Embedded Chart & Empirical Paper Harmony (#ai-paper) in Light & Evening Lamp */
 html[data-house-lamp="dark"] body.house-desk-reader #ai-paper {
   --ink: var(--hr-ink);
   --muted: var(--hr-ink-soft);
@@ -959,7 +1043,7 @@ html[data-house-lamp="dark"] body.house-desk-reader #ai-paper .time {
 }
 
 html[data-house-lamp="dark"] body.house-desk-reader #ai-paper .gap {
-  background: rgba(229, 154, 84, 0.14);
+  background: rgba(168, 72, 28, 0.14);
   color: var(--hr-ink);
 }
 
@@ -973,7 +1057,7 @@ html[data-house-lamp="dark"] body.house-desk-reader #ai-paper svg text {
 }
 
 html[data-house-lamp="dark"] body.house-desk-reader #ai-paper svg line[stroke="#dce2dd"] {
-  stroke: rgba(226, 198, 158, 0.16);
+  stroke: rgba(68, 45, 25, 0.18);
 }
 
 /* ==========================================================================

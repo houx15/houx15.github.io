@@ -1532,18 +1532,22 @@ test('Personal writing journal & desk note-pad companion: category-driven split,
     await twentyPage.route(`http://127.0.0.1:${port}/lab/house-v7-data.json`, async (route) => {
       const parsed = JSON.parse(rawHouseJson);
       const seed = parsed.personalJournal.items[0];
-      parsed.personalJournal.items = Array.from({ length: 20 }, (_, i) => ({
-        ...seed,
-        id: `essay-${i + 1}`,
-        slug: `essay-${i + 1}`,
-        title: {
-          en: `Window-Bench Journal Entry ${i + 1}: Notes on Time and Light`,
-          zh: `窗边随笔第 ${i + 1} 篇：关于时间与光线的手记`,
-        },
-        year: i < 10 ? '2026' : '2025',
-        date: `${i < 10 ? '2026' : '2025'}-${String((i % 12) + 1).padStart(2, '0')}-15`,
-        monthDay: `${String((i % 12) + 1).padStart(2, '0')}-15`,
-      }));
+      parsed.personalJournal.items = Array.from({ length: 20 }, (_, i) => {
+        const year = i < 12 ? '2026' : '2025';
+        const month = String(12 - (i % 12)).padStart(2, '0');
+        return {
+          ...seed,
+          id: `essay-${i + 1}`,
+          slug: `essay-${i + 1}`,
+          title: {
+            en: `Window-Bench Journal Entry ${20 - i}: Notes on Time and Light`,
+            zh: `窗边随笔第 ${20 - i} 篇：关于时间与光线的手记`,
+          },
+          year,
+          date: `${year}-${month}-15`,
+          monthDay: `${month}·15`,
+        };
+      });
       parsed.personalJournal.total = 20;
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(parsed) });
     });
@@ -1552,39 +1556,67 @@ test('Personal writing journal & desk note-pad companion: category-driven split,
     const twentyCheck = await twentyPage.evaluate(() => {
       const sheet = document.querySelector('.v7-journal-sheet.is-toc');
       const lines = [...sheet.querySelectorAll('.v7-toc-line-btn')];
+      const dates = [...sheet.querySelectorAll('.v7-toc-date')].map((el) => el.getAttribute('datetime') || '');
       const pager = sheet.querySelector('#v7-toc-foot .v7-folio-num')?.textContent?.trim() || '';
       const sheetRect = sheet.getBoundingClientRect();
       const allInside = lines.every((el) => {
         const r = el.getBoundingClientRect();
         return r.bottom <= sheetRect.bottom + 1 && r.top >= sheetRect.top - 1;
       });
-      return { page1Count: lines.length, pager, allInside };
+      return { page1Count: lines.length, dates, pager, allInside };
     });
     assert.ok(twentyCheck.page1Count >= 4 && twentyCheck.page1Count < 20, `20 essays must paginate cleanly across multiple journal pages (got ${twentyCheck.page1Count} on page 1)`);
+    assert.deepEqual(twentyCheck.dates, [...twentyCheck.dates].sort((a, b) => b.localeCompare(a)), '20-essay journal TOC must list newest first');
     assert.match(twentyCheck.pager, /^1 \/ [2-9]/, `20 essays must show page indicator 1 / N, got "${twentyCheck.pager}"`);
     assert.equal(twentyCheck.allInside, true, 'Every TOC row on page 1 of 20 essays must fit inside the painted journal page');
   } finally {
     await twentyPage.close();
   }
 
-  // 3. Full personal essay reads in the journal's own pages by the window with Instrument Serif & Spectral, and Back leads to #journal?line=...
-  await page.goto(`http://127.0.0.1:${port}/blog/this-is-how-i-learn-about-time/`, { waitUntil: 'networkidle' });
-  const essayReader = await page.evaluate(() => ({
-    kind: document.body.dataset.houseKind,
-    backHref: document.getElementById('house-back-desk')?.getAttribute('href'),
-    crumbHref: document.querySelector('.house-folio-crumb[data-desk-link]')?.getAttribute('href'),
-    backdropStyle: document.body.getAttribute('style') || '',
-    h1Font: getComputedStyle(document.querySelector('.house-article-header h1')).fontFamily,
-    proseFont: getComputedStyle(document.querySelector('.prose')).fontFamily,
-  }));
+  // 3. Full personal essay reads inside the 3-slice painted journal page (zero card box, zero blank journal behind,
+  //    single head link back to journal, tags omitted visually, Chinese UI head when ?ui=zh)
+  await page.goto(`http://127.0.0.1:${port}/blog/this-is-how-i-learn-about-time/?ui=zh`, { waitUntil: 'networkidle' });
+  await page.waitForSelector('[data-article-translation]:not([hidden])');
+  const essayReader = await page.evaluate(() => {
+    const ms = document.querySelector('.house-journal-manuscript');
+    const cs = getComputedStyle(ms);
+    return {
+      kind: document.body.dataset.houseKind,
+      backHref: document.getElementById('house-back-desk')?.getAttribute('href'),
+      crumbs: [...document.querySelectorAll('.house-folio-crumbs .house-folio-crumb')].map((a) => ({
+        text: a.textContent.trim(),
+        href: a.getAttribute('href'),
+      })),
+      hasTopCap: Boolean(document.querySelector('.house-journal-cap--top')),
+      hasMidBand: Boolean(document.querySelector('.house-journal-mid')),
+      hasBottomCap: Boolean(document.querySelector('.house-journal-cap--bottom')),
+      manuscriptBorderTop: cs.borderTopWidth,
+      manuscriptBg: cs.backgroundColor,
+      visibleTags: [...document.querySelectorAll('.article-tags')].some((el) => !el.hidden && el.offsetParent !== null),
+      translateText: document.querySelector('[data-translate]')?.textContent?.trim(),
+      bylineText: document.querySelector('.house-article-byline')?.textContent?.replace(/\s+/g, ' ').trim(),
+      proseLang: document.querySelector('.prose')?.getAttribute('lang'),
+      backdropStyle: document.body.getAttribute('style') || '',
+      h1Font: getComputedStyle(document.querySelector('.house-article-header h1')).fontFamily,
+      proseFont: getComputedStyle(document.querySelector('.prose')).fontFamily,
+    };
+  });
   assert.equal(essayReader.kind, 'journal');
-  assert.equal(essayReader.backHref, '/#journal?line=this-is-how-i-learn-about-time');
-  assert.equal(essayReader.crumbHref, '/#journal?line=this-is-how-i-learn-about-time');
-  assert.match(essayReader.backdropStyle, /station-journal\.webp/);
+  assert.equal(essayReader.backHref, '/zh/#journal?line=this-is-how-i-learn-about-time');
+  assert.deepEqual(essayReader.crumbs, [{ text: '随笔', href: '/zh/#journal?line=this-is-how-i-learn-about-time' }]);
+  assert.equal(essayReader.hasTopCap && essayReader.hasMidBand && essayReader.hasBottomCap, true, 'Journal essay must render inside top + repeating-mid + bottom painted journal slices');
+  assert.equal(essayReader.manuscriptBorderTop, '0px', 'Journal essay must have zero CSS box border');
+  assert.equal(essayReader.manuscriptBg, 'rgba(0, 0, 0, 0)', 'Journal essay manuscript must be transparent over painted journal paper');
+  assert.equal(essayReader.visibleTags, false, 'Tags must be omitted visually on personal essays');
+  assert.equal(essayReader.translateText, '全文翻译 · 中文', 'Chinese UI on English essay must show Chinese translate button label');
+  assert.match(essayReader.bylineText, /2026年11月17日.*4 分钟阅读/, 'Chinese UI must localize date and reading minutes');
+  assert.equal(essayReader.proseLang, 'en', 'Essay body stays in its original language');
+  assert.match(essayReader.backdropStyle, /journal-bench-backdrop\.webp/);
   assert.match(essayReader.h1Font, /Instrument Serif/);
   assert.match(essayReader.proseFont, /Spectral/);
 
-  // 4. Desk note-pad AI companion lies beside the sheet on 1440 & 2560 covering zero text, and turns dark paper with the lamp out
+  // 4. Evening lamp mode (?lamp=dark): page and companion note pad stay dimmed warm paper with dark ink (>= 4.5:1 contrast, NOT a black panel),
+  //    and companion lies beside the sheet on 1440 & 2560 covering zero text
   for (const vp of [{ width: 1440, height: 900 }, { width: 2560, height: 1300 }]) {
     await page.setViewportSize(vp);
     await page.goto(`http://127.0.0.1:${port}/blog/review-hub/?lamp=dark`, { waitUntil: 'networkidle' });
@@ -1592,18 +1624,37 @@ test('Personal writing journal & desk note-pad companion: category-driven split,
     await page.click('#house-companion-btn');
     await page.waitForSelector('#companion-dialog[open]');
     const layout = await page.evaluate(() => {
-      const sheet = document.querySelector('.house-desk-manuscript').getBoundingClientRect();
-      const pad = document.getElementById('companion-dialog').getBoundingClientRect();
-      const bg = getComputedStyle(document.getElementById('companion-dialog')).backgroundImage + ' ' + getComputedStyle(document.getElementById('companion-dialog')).backgroundColor;
-      const inkRgb = (getComputedStyle(document.getElementById('companion-dialog')).color.match(/\d+/g) || []).slice(0, 3).map(Number);
-      return { sheetRight: sheet.right, padLeft: pad.left, padRight: pad.right, vw: window.innerWidth, bg, inkRgb };
+      const toLin = (c) => {
+        const s = c / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      };
+      const lum = (rgb) => 0.2126 * toLin(rgb[0]) + 0.7152 * toLin(rgb[1]) + 0.0722 * toLin(rgb[2]);
+      const parseFirstRgb = (str) => {
+        const m = str.match(/rgb\((\d+),\s*(\d+),\s*(\d+)\)/);
+        return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+      };
+      const sheetEl = document.querySelector('.house-desk-manuscript');
+      const padEl = document.getElementById('companion-dialog');
+      const sheet = sheetEl.getBoundingClientRect();
+      const pad = padEl.getBoundingClientRect();
+      const paperRgb = parseFirstRgb(getComputedStyle(sheetEl).backgroundImage) || [221, 208, 182];
+      const inkRgb = parseFirstRgb(getComputedStyle(document.querySelector('.prose')).color);
+      const padPaperRgb = parseFirstRgb(getComputedStyle(padEl).backgroundImage) || [221, 208, 182];
+      const padInkRgb = parseFirstRgb(getComputedStyle(padEl).color);
+      const lBg = lum(paperRgb), lFg = lum(inkRgb);
+      const contrast = (Math.max(lBg, lFg) + 0.05) / (Math.min(lBg, lFg) + 0.05);
+      const lPadBg = lum(padPaperRgb), lPadFg = lum(padInkRgb);
+      const padContrast = (Math.max(lPadBg, lPadFg) + 0.05) / (Math.min(lPadBg, lPadFg) + 0.05);
+      return { sheetRight: sheet.right, padLeft: pad.left, padRight: pad.right, vw: window.innerWidth, lBg, contrast, lPadBg, padContrast };
     });
     assert.ok(
       layout.padLeft >= layout.sheetRight - 2,
       `At ${vp.width}x${vp.height}, companion note pad (left=${layout.padLeft.toFixed(1)}) must sit beside manuscript sheet (right=${layout.sheetRight.toFixed(1)}) without covering text`
     );
     assert.ok(layout.padRight <= layout.vw, `Companion note pad must fit inside ${vp.width} viewport`);
-    assert.ok(Math.min(...layout.inkRgb) >= 180, `In dark lamp mode, companion note pad must use warm light ink on dark paper, got rgb(${layout.inkRgb.join(',')})`);
+    assert.ok(layout.lBg >= 0.35 && layout.lBg <= 0.78, `Evening lamp sheet must be dimmed warm paper (not a black panel), got luminance ${layout.lBg.toFixed(3)}`);
+    assert.ok(layout.contrast >= 4.5, `Evening lamp prose contrast must be >= 4.5:1, got ${layout.contrast.toFixed(2)}:1`);
+    assert.ok(layout.lPadBg >= 0.35 && layout.padContrast >= 4.5, `Evening lamp companion note pad must also be warm paper with >= 4.5:1 contrast`);
   }
 
   assert.deepEqual(errors, []);

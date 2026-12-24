@@ -5,6 +5,7 @@
 // - Connects Return-to-Desk navigation cleanly back to #desk?line=<slug> when coming from or entering the House
 
 const LANG_STORAGE_KEY = 'houx15_lab_lang';
+const LANG_STORAGE_KEY_ALT = 'houx15-lab-lang';
 const LAMP_STORAGE_KEY = 'houx15-house-lamp';
 
 function readStored(key) {
@@ -23,12 +24,13 @@ function writeStored(key, val) {
 
 function resolveInitialUiLang() {
   const params = new URLSearchParams(window.location.search);
-  const qLang = params.get('ui');
-  if (qLang === 'en' || qLang === 'zh') return qLang;
+  const qLang = params.get('ui') || params.get('lang');
+  if (qLang === 'en') return 'en';
+  if (qLang === 'zh' || qLang === 'zh-CN') return 'zh';
   if (document.body?.dataset?.hasLocalePair === 'true') {
     return window.location.pathname.startsWith('/zh/') ? 'zh' : 'en';
   }
-  const saved = readStored(LANG_STORAGE_KEY);
+  const saved = readStored(LANG_STORAGE_KEY) || readStored(LANG_STORAGE_KEY_ALT);
   if (saved === 'en' || saved === 'zh') return saved;
   try {
     if (document.referrer) {
@@ -148,6 +150,25 @@ function initHouseDeskReader() {
     const transSec = document.querySelector('[data-article-translation]');
     if (transSec) {
       transSec.dataset.uiLanguage = isZh ? 'zh-CN' : 'en';
+      transSec.setAttribute('aria-label', isZh ? '文章翻译' : 'Article translation');
+      const targetWord = transSec.dataset.sourceLanguage === 'zh-CN' ? 'English' : '中文';
+      const isTranslated = transSec.dataset.translated === 'true';
+      const btnTranslate = transSec.querySelector('[data-translate]');
+      if (btnTranslate) {
+        btnTranslate.textContent = isTranslated
+          ? (isZh ? '重新显示译文' : 'Show translation')
+          : (isZh ? `全文翻译 · ${targetWord}` : `Translate full article · ${targetWord}`);
+      }
+      const btnOrig = transSec.querySelector('[data-original]');
+      if (btnOrig) btnOrig.textContent = isZh ? '返回原文' : 'Read original';
+      const btnCancel = transSec.querySelector('[data-translation-cancel]');
+      if (btnCancel) btnCancel.textContent = isZh ? '取消翻译' : 'Cancel translation';
+      const noticeEl = transSec.querySelector('[data-translation-notice]');
+      if (noticeEl) {
+        noticeEl.textContent = isZh
+          ? '机器翻译，未经作者审校。代码、公式与图片保留原样；可随时返回原文并与 AI 讨论。'
+          : 'Machine translation, not reviewed by the author. Code, equations and images remain unchanged. You can return to the original and continue chatting with the AI.';
+      }
     }
   }
   applyUiLang(uiLang);
@@ -155,6 +176,7 @@ function initHouseDeskReader() {
   langBtn?.addEventListener('click', (e) => {
     const next = uiLang === 'zh' ? 'en' : 'zh';
     writeStored(LANG_STORAGE_KEY, next);
+    writeStored(LANG_STORAGE_KEY_ALT, next);
     if (hasLocalePair) {
       // Pages with their own English and Chinese version navigate directly to the other version
       return;
@@ -162,6 +184,32 @@ function initHouseDeskReader() {
     e.preventDefault();
     applyUiLang(next);
   });
+
+  // Snap .house-journal-mid height to an exact integer multiple of the painted middle tile height
+  // so journal-page-mid.webp meets journal-page-bottom.webp at row 0 with zero visible seam
+  const journalMid = document.querySelector('.house-journal-mid');
+  const journalManuscript = journalMid?.querySelector('.house-journal-manuscript');
+  if (journalMid && journalManuscript && typeof ResizeObserver !== 'undefined') {
+    const tileRatio = Number(journalMid.dataset.tileRatio) || 0.3;
+    let snapping = false;
+    const syncJournalMidTileSnap = () => {
+      if (snapping) return;
+      snapping = true;
+      journalMid.style.minHeight = '';
+      const w = journalMid.getBoundingClientRect().width;
+      const tileH = w * tileRatio;
+      if (tileH > 24) {
+        const naturalH = journalManuscript.getBoundingClientRect().height;
+        const snappedH = Math.max(tileH, Math.ceil(naturalH / tileH) * tileH);
+        journalMid.style.minHeight = `${Math.round(snappedH)}px`;
+      }
+      snapping = false;
+    };
+    syncJournalMidTileSnap();
+    const ro = new ResizeObserver(syncJournalMidTileSnap);
+    ro.observe(journalManuscript);
+    window.addEventListener('resize', syncJournalMidTileSnap, { passive: true });
+  }
 
   // If the reader arrived directly from the House homepage in this tab, Return-to-Desk pops history cleanly
   document.querySelectorAll('[data-desk-link]').forEach((a) => {

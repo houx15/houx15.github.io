@@ -22,8 +22,8 @@ export const HOUSE_READER_KINDS = Object.freeze({
   },
   journal: {
     kind: 'journal',
-    art: '/assets/lab/v7/art/station-journal.webp',
-    artPortrait: '/assets/lab/v7/art/station-journal-portrait.webp',
+    art: '/assets/lab/v7/art/journal-bench-backdrop.webp',
+    artPortrait: '/assets/lab/v7/art/journal-bench-backdrop-portrait.webp',
     objectLabel: { en: 'Personal Journal', zh: '窗边随笔本' },
     returnLabel: { en: 'Return to Personal Journal', zh: '返回窗边随笔本' },
     backAria: { en: 'Back to Personal Journal', zh: '返回窗边随笔本' },

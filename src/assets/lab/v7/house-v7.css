@@ -1321,6 +1321,10 @@ html[data-v7-compact-text="1"] .house-skip,
   flex-shrink: 0;
 }
 
+.v7-stack-folio-head .v7-folio-turn-link {
+  border-bottom: none;
+}
+
 .v7-stack-running-title {
   font: 700 clamp(12.5px, 0.92vw, 17px)/1.2 var(--lab-font-mono, ui-monospace, monospace);
   letter-spacing: 0.08em;
