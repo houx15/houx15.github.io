@@ -271,7 +271,7 @@ async function initHouseV7() {
     const maxScroll = Math.max(0, trackW - vpW);
     let frac = 0.5;
     if (state.mode === 'floorplan') {
-      frac = 0.32;
+      frac = 0.205;
     } else {
       const rm = roomsById.get(state.room);
       if (typeof rm?.defaultMobileScrollFrac === 'number') {
@@ -559,9 +559,33 @@ async function initHouseV7() {
     return { x: cx - lw * 0.5, y: cy - lh * 0.5, w: lw, h: lh, cx, cy };
   }
 
-  // Painted in-world physical category plates mounted directly onto each interactive object/doorway
-  // (engraved brass plate, drawer paper card, tucked bookmark slip, weathered enamel plaque, architectural cartouche).
-  // Zero floating labels; sharp and readable at both 1440 and 390 in English and Chinese.
+  // Hand-painted in-world physical category plates with organic gouache wear, tarnish, directional window light,
+  // variable-weight sepia ink outlines, oxidized slotted screws, and grounded shadows matching the brass desk lamp.
+  function hashSeed(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function traceOrganicPlatePath(g, x, y, w, h, r, seedNum) {
+    const rr = Math.min(r, w * 0.45, h * 0.45);
+    const wob = (k) => Math.sin(seedNum * 0.017 + k * 2.399) * 0.36;
+    g.beginPath();
+    g.moveTo(x + rr, y + wob(1));
+    g.quadraticCurveTo(x + w * 0.5, y + wob(2), x + w - rr, y + wob(3));
+    g.quadraticCurveTo(x + w + wob(4) * 0.5, y, x + w + wob(4), y + rr);
+    g.lineTo(x + w + wob(5), y + h - rr);
+    g.quadraticCurveTo(x + w, y + h + wob(6) * 0.5, x + w - rr, y + h + wob(6));
+    g.quadraticCurveTo(x + w * 0.5, y + h + wob(7), x + rr, y + h + wob(8));
+    g.quadraticCurveTo(x + wob(9) * 0.5, y + h, x + wob(9), y + h - rr);
+    g.lineTo(x + wob(10), y + rr);
+    g.quadraticCurveTo(x, y + wob(1) * 0.5, x + rr, y + wob(1));
+    g.closePath();
+  }
+
   function drawSinglePhysicalPlate(plate, dr, isZh) {
     if (!plate?.text) return;
     const label = (plate.text[isZh ? 'zh' : 'en'] || '').trim();
@@ -571,190 +595,185 @@ async function initHouseV7() {
     const py = dr.dy + plate.y * dr.dh;
     const angleRad = ((plate.angle || 0) * Math.PI) / 180;
     const mat = plate.material || 'brass';
-
-    // Scale typography gently with room scale while guaranteeing >= 12.2px readability at 390 and 1440
-    const baseFontPx = mat === 'parchment'
-      ? clamp(13.5 * dr.scale, 13.0, 15.5)
-      : mat === 'paper-drawer'
-        ? clamp(11.6 * dr.scale, 11.4, 13.2)
-        : clamp(12.2 * dr.scale, 12.0, 14.0);
+    const seed = hashSeed(`${plate.text.en}:${mat}`);
+    const fontFamily = '"Newsreader", Georgia, "Songti SC", "STSong", serif';
 
     ctx.save();
     ctx.translate(px, py);
-    if (angleRad) ctx.rotate(angleRad);
-
-    const fontFamily = '"Newsreader", Georgia, "Songti SC", "STSong", serif';
-    ctx.font = `${mat === 'bookmark' ? 'italic ' : ''}700 ${baseFontPx.toFixed(1)}px ${fontFamily}`;
-    const textW = ctx.measureText(label).width;
-
-    if (mat === 'paper-drawer') {
-      // Brass drawer label-holder frame with ivory index card inside
-      const cardW = Math.max(46, textW + 14);
-      const cardH = Math.round(baseFontPx + 8);
-      const frameW = cardW + 7;
-      const frameH = cardH + 6;
-
-      // Grounded shadow on oak drawer face
-      ctx.fillStyle = 'rgba(34, 19, 8, 0.26)';
-      roundedRectPath(ctx, -frameW * 0.5 + 1, -frameH * 0.5 + 1.5, frameW, frameH, 2.2);
-      ctx.fill();
-
-      // Antique brass outer holder
-      const bg = ctx.createLinearGradient(0, -frameH * 0.5, 0, frameH * 0.5);
-      bg.addColorStop(0, '#e3be76');
-      bg.addColorStop(1, '#a97932');
-      ctx.fillStyle = bg;
-      roundedRectPath(ctx, -frameW * 0.5, -frameH * 0.5, frameW, frameH, 2.2);
-      ctx.fill();
-      ctx.lineWidth = 1.15;
-      ctx.strokeStyle = '#332012';
-      ctx.stroke();
-
-      // Ivory paper index slip
-      ctx.fillStyle = '#fbf2de';
-      ctx.fillRect(-cardW * 0.5, -cardH * 0.5, cardW, cardH);
-      ctx.lineWidth = 0.75;
-      ctx.strokeStyle = 'rgba(68, 45, 25, 0.55)';
-      ctx.strokeRect(-cardW * 0.5, -cardH * 0.5, cardW, cardH);
-
-      ctx.fillStyle = '#25160c';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(label, 0, 0.5);
-    } else if (mat === 'bookmark') {
-      // Cream cotton paper bookmark tag with crimson silk stitch band resting on the oak bench lip
-      const w = Math.max(58, textW + 20);
-      const h = Math.round(baseFontPx + 9);
-
-      ctx.fillStyle = 'rgba(36, 20, 8, 0.28)';
-      roundedRectPath(ctx, -w * 0.5 + 1.2, -h * 0.5 + 1.8, w, h, 2);
-      ctx.fill();
-
-      const pg = ctx.createLinearGradient(-w * 0.5, -h * 0.5, w * 0.5, h * 0.5);
-      pg.addColorStop(0, '#fbf3e1');
-      pg.addColorStop(1, '#ead7b4');
-      ctx.fillStyle = pg;
-      roundedRectPath(ctx, -w * 0.5, -h * 0.5, w, h, 2);
-      ctx.fill();
-
-      // Crimson ribbon header band on left end of bookmark slip
-      ctx.fillStyle = '#9b352b';
-      ctx.fillRect(-w * 0.5 + 1, -h * 0.5 + 1, 5, h - 2);
-
-      ctx.lineWidth = 1.15;
-      ctx.strokeStyle = '#362214';
-      roundedRectPath(ctx, -w * 0.5, -h * 0.5, w, h, 2);
-      ctx.stroke();
-
-      ctx.fillStyle = '#26170c';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(label, 2.5, 0.5);
-    } else if (mat === 'enamel') {
-      // Weathered cream-and-pine trailhead plaque screwed onto the timber mountain door
-      const w = Math.max(54, textW + 22);
-      const h = Math.round(baseFontPx + 10);
-
-      ctx.fillStyle = 'rgba(28, 16, 7, 0.30)';
-      roundedRectPath(ctx, -w * 0.5 + 1, -h * 0.5 + 1.8, w, h, 3);
-      ctx.fill();
-
-      const eg = ctx.createLinearGradient(0, -h * 0.5, 0, h * 0.5);
-      eg.addColorStop(0, '#f7eed9');
-      eg.addColorStop(1, '#e3d1ad');
-      ctx.fillStyle = eg;
-      roundedRectPath(ctx, -w * 0.5, -h * 0.5, w, h, 3);
-      ctx.fill();
-
-      ctx.lineWidth = 1.35;
-      ctx.strokeStyle = '#2b2216';
-      ctx.stroke();
-
-      ctx.lineWidth = 0.75;
-      ctx.strokeStyle = 'rgba(54, 72, 52, 0.62)';
-      roundedRectPath(ctx, -w * 0.5 + 2.5, -h * 0.5 + 2.5, w - 5, h - 5, 1.8);
-      ctx.stroke();
-
-      for (const rx of [-w * 0.5 + 5.5, w * 0.5 - 5.5]) {
-        ctx.beginPath();
-        ctx.arc(rx, 0, 1.3, 0, Math.PI * 2);
-        ctx.fillStyle = '#4a3824';
-        ctx.fill();
-      }
-
-      ctx.fillStyle = '#21291e';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(label, 0, 0.5);
-    } else if (mat === 'parchment') {
-      // Architectural floorplan room nameplate
-      const w = Math.max(66, textW + 26);
-      const h = Math.round(baseFontPx + 11);
-
-      ctx.fillStyle = 'rgba(28, 16, 7, 0.32)';
-      roundedRectPath(ctx, -w * 0.5 + 1.2, -h * 0.5 + 2, w, h, 3);
-      ctx.fill();
-
-      const cg = ctx.createLinearGradient(0, -h * 0.5, 0, h * 0.5);
-      cg.addColorStop(0, '#fbf1dc');
-      cg.addColorStop(1, '#dfc594');
-      ctx.fillStyle = cg;
-      roundedRectPath(ctx, -w * 0.5, -h * 0.5, w, h, 3);
-      ctx.fill();
-
-      ctx.lineWidth = 1.35;
-      ctx.strokeStyle = '#2b1c11';
-      ctx.stroke();
-
-      ctx.lineWidth = 0.75;
-      ctx.strokeStyle = 'rgba(92, 62, 32, 0.52)';
-      roundedRectPath(ctx, -w * 0.5 + 2.5, -h * 0.5 + 2.5, w - 5, h - 5, 1.8);
-      ctx.stroke();
-
-      ctx.fillStyle = '#24160c';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(label, 0, 0.5);
-    } else {
-      // Engraved antique-brass furniture / door plate with tiny mounting rivets
-      const w = Math.max(54, textW + 22);
-      const h = Math.round(baseFontPx + 9);
-
-      ctx.fillStyle = 'rgba(26, 14, 5, 0.32)';
-      roundedRectPath(ctx, -w * 0.5 + 1, -h * 0.5 + 1.6, w, h, 2.5);
-      ctx.fill();
-
-      const bg = ctx.createLinearGradient(-w * 0.4, -h * 0.5, w * 0.4, h * 0.5);
-      bg.addColorStop(0, '#f4dfa9');
-      bg.addColorStop(0.52, '#d5a856');
-      bg.addColorStop(1, '#b68536');
-      ctx.fillStyle = bg;
-      roundedRectPath(ctx, -w * 0.5, -h * 0.5, w, h, 2.5);
-      ctx.fill();
-
-      ctx.lineWidth = 1.25;
-      ctx.strokeStyle = '#2c1b0f';
-      ctx.stroke();
-
-      // Subtle upper sunlit bevel highlight
-      ctx.lineWidth = 0.75;
-      ctx.strokeStyle = 'rgba(255, 248, 222, 0.52)';
-      roundedRectPath(ctx, -w * 0.5 + 1.6, -h * 0.5 + 1.6, w - 3.2, h - 3.2, 1.6);
-      ctx.stroke();
-
-      // Two tiny engraved mounting rivets
-      for (const rx of [-w * 0.5 + 5.2, w * 0.5 - 5.2]) {
-        ctx.beginPath();
-        ctx.arc(rx, 0, 1.3, 0, Math.PI * 2);
-        ctx.fillStyle = '#3b2513';
-        ctx.fill();
-      }
-
-      ctx.fillStyle = '#221409';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(label, 0, 0.5);
+    if (typeof plate.skewY === 'number' && plate.skewY !== 0) {
+      ctx.transform(1, plate.skewY, 0, 1, 0, 0);
+    } else if (angleRad) {
+      ctx.rotate(angleRad);
     }
+
+    // 1. Direct letterpress ink onto already-painted upper drawer brass card holder in study-v7.webp
+    if (mat === 'paper-drawer-ink') {
+      const fPx = clamp((isZh ? 8.6 : 9.4) * dr.scale, 8.8, 11.2);
+      ctx.font = `700 ${fPx.toFixed(1)}px ${fontFamily}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(255, 248, 232, 0.36)';
+      ctx.fillText(label, 0.4, 0.9);
+      ctx.fillStyle = '#2d1c10';
+      ctx.fillText(label, 0, 0.4);
+      ctx.restore();
+      return;
+    }
+
+    // 2. Direct sepia ink onto already-painted cream cotton bookmark slip coming out of the album in study-v7.webp
+    if (mat === 'bookmark-ink') {
+      const fPx = clamp((isZh ? 9.0 : 8.6) * dr.scale, 8.8, 11.0);
+      ctx.font = `${isZh ? '' : 'italic '}700 ${fPx.toFixed(1)}px ${fontFamily}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(255, 248, 232, 0.38)';
+      ctx.fillText(label, 0.4, 0.9);
+      ctx.fillStyle = '#2b1a0e';
+      ctx.fillText(label, 0, 0.4);
+      ctx.restore();
+      return;
+    }
+
+    const baseFontPx = mat === 'wall-plaque'
+      ? clamp(12.2 * dr.scale, 11.8, 14.2)
+      : clamp(11.8 * dr.scale, 11.4, 13.6);
+
+    ctx.font = `700 ${baseFontPx.toFixed(1)}px ${fontFamily}`;
+    const textW = ctx.measureText(label).width;
+    const w = mat === 'wall-plaque' ? Math.max(58, textW + 22) : Math.max(52, textW + 21);
+    const h = Math.round(baseFontPx + (mat === 'wall-plaque' ? 9 : 8.5));
+    const x0 = -w * 0.5;
+    const y0 = -h * 0.5;
+
+    // Grounded two-stage warm umber shadow (soft ambient + tight contact crease, matching the brass lamp base)
+    ctx.save();
+    ctx.fillStyle = 'rgba(34, 19, 7, 0.19)';
+    traceOrganicPlatePath(ctx, x0 + 1.8, y0 + 2.7, w, h, 2.4, seed);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(30, 16, 6, 0.30)';
+    traceOrganicPlatePath(ctx, x0 + 0.8, y0 + 1.4, w, h, 2.4, seed);
+    ctx.fill();
+    ctx.restore();
+
+    // Clip interior gouache brushwork & patina blotches to the organic hand-drawn plate contour
+    ctx.save();
+    traceOrganicPlatePath(ctx, x0, y0, w, h, 2.3, seed);
+    ctx.clip();
+
+    if (mat === 'wall-plaque') {
+      // Aged warm limewash-and-ochre wall nameplate with rubbed brass bevel
+      const wg = ctx.createLinearGradient(x0, y0, x0 + w * 0.8, y0 + h);
+      wg.addColorStop(0, '#efe1c2');
+      wg.addColorStop(0.55, '#d9c093');
+      wg.addColorStop(1, '#bfa06d');
+      ctx.fillStyle = wg;
+      ctx.fillRect(x0 - 2, y0 - 2, w + 4, h + 4);
+    } else if (mat === 'enamel') {
+      // Weathered stone-cream trailhead enamel plaque with aged edge patina
+      const eg = ctx.createLinearGradient(x0, y0, x0 + w * 0.5, y0 + h);
+      eg.addColorStop(0, '#eee2c8');
+      eg.addColorStop(0.6, '#dac7a2');
+      eg.addColorStop(1, '#c2ab82');
+      ctx.fillStyle = eg;
+      ctx.fillRect(x0 - 2, y0 - 2, w + 4, h + 4);
+    } else {
+      // Worn antique gouache brass (exact warm olive-ochre-umber palette of the Study's painted brass desk lamp!)
+      const sunShift = ((seed % 7) - 3) * 0.04;
+      const bg = ctx.createLinearGradient(x0 + w * (0.15 + sunShift), y0, x0 + w * 0.85, y0 + h);
+      bg.addColorStop(0, '#d8b772');
+      bg.addColorStop(0.45, '#ba934d');
+      bg.addColorStop(0.82, '#9c7536');
+      bg.addColorStop(1, '#846029');
+      ctx.fillStyle = bg;
+      ctx.fillRect(x0 - 2, y0 - 2, w + 4, h + 4);
+
+      // Soft off-center window-light sheen patch (worn rubbed metal, never a uniform shiny rectangle!)
+      const sheenX = x0 + w * (0.28 + ((seed % 5) * 0.06));
+      const sheen = ctx.createRadialGradient(sheenX, y0 + h * 0.30, 1, sheenX, y0 + h * 0.35, w * 0.46);
+      sheen.addColorStop(0, 'rgba(248, 226, 168, 0.38)');
+      sheen.addColorStop(1, 'rgba(248, 226, 168, 0)');
+      ctx.fillStyle = sheen;
+      ctx.fillRect(x0 - 2, y0 - 2, w + 4, h + 4);
+    }
+
+    // Deterministic organic tarnish & wear mottling around corners and lower rim
+    for (let k = 0; k < 4; k++) {
+      const bx = k % 2 === 0 ? x0 + ((seed >> k) % 7) : x0 + w - ((seed >> (k + 2)) % 8);
+      const by = k < 2 ? y0 + h - 2 : y0 + 2;
+      const pr = 7 + ((seed >> (k * 3)) % 6);
+      const pat = ctx.createRadialGradient(bx, by, 0.5, bx, by, pr);
+      pat.addColorStop(0, 'rgba(78, 51, 22, 0.26)');
+      pat.addColorStop(1, 'rgba(78, 51, 22, 0)');
+      ctx.fillStyle = pat;
+      ctx.fillRect(x0 - 2, y0 - 2, w + 4, h + 4);
+    }
+
+    // Subtle upper sunlit bevel hairline & lower inner tarnish crease
+    ctx.strokeStyle = 'rgba(252, 239, 204, 0.40)';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(x0 + 2.5, y0 + 1.4);
+    ctx.lineTo(x0 + w - 3.5, y0 + 1.4);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(64, 40, 18, 0.34)';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(x0 + 2.0, y0 + h - 1.3);
+    ctx.lineTo(x0 + w - 2.0, y0 + h - 1.3);
+    ctx.stroke();
+
+    if (mat === 'enamel' || mat === 'wall-plaque') {
+      ctx.strokeStyle = mat === 'enamel' ? 'rgba(54, 70, 50, 0.46)' : 'rgba(104, 72, 38, 0.42)';
+      ctx.lineWidth = 0.75;
+      traceOrganicPlatePath(ctx, x0 + 2.3, y0 + 2.3, w - 4.6, h - 4.6, 1.4, seed + 7);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Variable-weight hand-inked sepia outline (lighter warm sepia top-left, deeper umber bottom-right)
+    ctx.lineWidth = 1.15;
+    ctx.strokeStyle = '#3b2514';
+    traceOrganicPlatePath(ctx, x0, y0, w, h, 2.3, seed);
+    ctx.stroke();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x0 - 2, y0 + h * 0.35, w + 4, h * 0.8);
+    ctx.clip();
+    ctx.lineWidth = 1.35;
+    ctx.strokeStyle = '#24150a';
+    traceOrganicPlatePath(ctx, x0, y0, w, h, 2.3, seed);
+    ctx.stroke();
+    ctx.restore();
+
+    // Two tiny oxidized slotted mounting screws (each rotated slightly differently like real hand-driven brass screws!)
+    const screwOff = mat === 'wall-plaque' ? 5.8 : 5.2;
+    [-w * 0.5 + screwOff, w * 0.5 - screwOff].forEach((rx, idx) => {
+      ctx.beginPath();
+      ctx.arc(rx, 0, 1.45, 0, Math.PI * 2);
+      ctx.fillStyle = mat === 'brass' ? '#6c4c24' : '#584126';
+      ctx.fill();
+      ctx.lineWidth = 0.65;
+      ctx.strokeStyle = '#27170b';
+      ctx.stroke();
+
+      const slotAng = ((seed % 11) * 0.22) + idx * 0.95;
+      ctx.beginPath();
+      ctx.moveTo(rx - Math.cos(slotAng) * 1.1, -Math.sin(slotAng) * 1.1);
+      ctx.lineTo(rx + Math.cos(slotAng) * 1.1, Math.sin(slotAng) * 1.1);
+      ctx.strokeStyle = '#231409';
+      ctx.lineWidth = 0.7;
+      ctx.stroke();
+    });
+
+    // Etched / stamped engraving ink with subtle lower catchlight
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(248, 228, 178, 0.34)';
+    ctx.fillText(label, 0.4, 1.0);
+    ctx.fillStyle = mat === 'enamel' ? '#232a20' : '#24150a';
+    ctx.fillText(label, 0, 0.5);
 
     ctx.restore();
   }

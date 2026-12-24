@@ -177,6 +177,18 @@ export async function mountGalaxyGlobePortal(mountEl, { data, getLang, sfx, sign
     const isZh = getLang() === 'zh';
     const pin = data.travelPins[activeIdx] || data.travelPins[0];
     if (backLabelEl) backLabelEl.textContent = isZh ? '返回画室' : 'Return through Starlight Door';
+    canvas.setAttribute(
+      'aria-label',
+      isZh
+        ? '银河系手绘旅行地球仪，左右拖动旋转查看足迹地点'
+        : 'Interactive 3D painted travel globe mounted on a 23.4-degree brass meridian axle in the Milky Way. Drag horizontally to spin.'
+    );
+    kbdTarget.setAttribute(
+      'aria-label',
+      isZh
+        ? '使用左右方向键旋转旅行地球仪'
+        : 'Spin travel globe around its brass axle with Left and Right arrow keys'
+    );
 
     const kindLabel = pin.kind === 'campus'
       ? (isZh ? '求学与访学' : 'ACADEMIC')

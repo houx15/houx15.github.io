@@ -155,3 +155,23 @@ test('adding a made-up article to content/blog adds one TOC line and zero scene 
   assert.equal(topItem.title.en, 'Synthetic Category Order Verification Essay');
   assert.ok(topItem.opening.en[0].includes('Opening paragraph of the synthetic verification article'));
 });
+
+test('every article opening preserves author verse line breaks and never stops mid-word', async () => {
+  const house = await buildLabHouseV7({ root: ROOT });
+  const poem = house.articlesStack.items.find((a) => a.slug === 'this-is-how-i-learn-about-time');
+  assert.ok(poem, 'Poem article must exist in articlesStack');
+  assert.ok(
+    poem.opening.en[0].includes('then I write\nWrite in a way'),
+    'Poem opening must preserve author <br> verse line breaks'
+  );
+
+  for (const art of house.articlesStack.items) {
+    for (const lang of ['en', 'zh']) {
+      const paras = art.opening[lang];
+      assert.ok(Array.isArray(paras) && paras.length > 0, `${art.slug} (${lang}) must have non-empty opening`);
+      for (const p of paras) {
+        assert.equal(/[A-Za-z]\.\.\.$|[A-Za-z]…$/.test(p), false, `${art.slug} (${lang}) opening must never stop mid-word: ${p}`);
+      }
+    }
+  }
+});

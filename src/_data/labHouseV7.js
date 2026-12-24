@@ -5,29 +5,107 @@ import { loadContent } from '../../lib/content.mjs';
 import { milestones, consultingSummary } from '../assets/biography.js';
 import { locales } from '../assets/ui.js';
 
-function extractParagraphsFromHtml(html, maxParas = 3, maxChars = 620) {
+function clipProseAtBoundary(text, budget) {
+  const clean = String(text || '').trim();
+  if (clean.length <= budget) return clean;
+
+  // 1. Multi-line verse / poem: keep complete author lines only, never stop mid-line or mid-word!
+  if (clean.includes('\n')) {
+    const lines = clean.split('\n').map((l) => l.trim()).filter(Boolean);
+    const kept = [];
+    let len = 0;
+    for (const ln of lines) {
+      const nextLen = kept.length === 0 ? ln.length : len + 1 + ln.length;
+      if (kept.length > 0 && nextLen > budget) break;
+      kept.push(ln);
+      len = nextLen;
+      if (len >= budget) break;
+    }
+    if (kept.length > 0) return kept.join('\n');
+  }
+
+  // 2. Prose: end cleanly at the end of a complete sentence (.!?。！？； — never splitting decimals like 3.6 or 130.75!)
+  const sentences = clean.match(/(?:[^.!?。！？；\n]|\.(?=[0-9A-Za-z]))+(?:[。！？；]+|[.!?]+(?![0-9A-Za-z]))(?:["'”’）)\]]+)?/g);
+  if (sentences && sentences.length > 0) {
+    let acc = '';
+    for (const rawSent of sentences) {
+      const s = rawSent.trim();
+      if (!s) continue;
+      const joiner = !acc
+        ? ''
+        : (/[\u3000-\u303f\uff00-\uffef\u4e00-\u9fff]$/.test(acc) ? '' : ' ');
+      const next = acc ? `${acc}${joiner}${s}` : s;
+      if (acc && next.length > budget) break;
+      if (!acc && s.length > budget + 60) break;
+      acc = next;
+    }
+    if (acc.length >= 36) return acc;
+  }
+
+  // 3. Fallback for an extra-long single sentence: stop at last clause punctuation or whole word boundary
+  const slice = clean.slice(0, budget);
+  const clauseMatch = Math.max(
+    slice.lastIndexOf('，'),
+    slice.lastIndexOf('；'),
+    slice.lastIndexOf('：'),
+    slice.lastIndexOf('、'),
+    slice.lastIndexOf(', '),
+    slice.lastIndexOf('; '),
+    slice.lastIndexOf(' — ')
+  );
+  if (clauseMatch >= Math.floor(budget * 0.55)) {
+    return `${slice.slice(0, clauseMatch).trimEnd()}…`;
+  }
+  const lastSpace = slice.lastIndexOf(' ');
+  if (lastSpace >= Math.floor(budget * 0.6)) {
+    return `${slice.slice(0, lastSpace).replace(/[.,;:!?-]+$/, '').trimEnd()}…`;
+  }
+  return `${slice.trimEnd()}…`;
+}
+
+function extractParagraphsFromHtml(html, maxParas = 3, maxChars = 560) {
   const $ = load(html || '');
   $('figure, style, script, pre, table, .katex-display, [data-chart], sup.footnote-ref, section.footnotes').remove();
+  $('br').replaceWith('\n');
+
   const paras = [];
   let total = 0;
   for (const el of $('p').toArray()) {
-    const txt = $(el).text().replace(/\s+/g, ' ').trim();
-    if (!txt || txt.length < 18) continue;
-    if (paras.length >= maxParas || (total > 220 && total + txt.length > maxChars)) break;
-    const clipped = (total + txt.length > maxChars)
-      ? `${txt.slice(0, Math.max(80, maxChars - total - 1)).trimEnd()}…`
-      : txt;
-    paras.push(clipped);
-    total += clipped.length;
+    const raw = $(el).text();
+    const lines = raw
+      .split('\n')
+      .map((ln) => ln.replace(/[ \t\r\u00a0]+/g, ' ').trim())
+      .filter(Boolean);
+    const txt = lines.join('\n').trim();
+    if (!txt) continue;
+
+    if (paras.length >= maxParas) break;
+    if (total + txt.length <= maxChars) {
+      paras.push(txt);
+      total += txt.length;
+      continue;
+    }
+
+    const remaining = maxChars - total;
+    if (paras.length > 0 && remaining < 120) break;
+
+    const clipped = clipProseAtBoundary(txt, Math.max(120, remaining));
+    // Only append if clipped fits cleanly or this is the very first block
+    if (paras.length === 0 || total + clipped.length <= maxChars + 45) {
+      paras.push(clipped);
+      total += clipped.length;
+    }
+    break;
   }
+
   if (paras.length === 0) {
-    const fallback = $.text().replace(/\s+/g, ' ').trim();
-    if (fallback) paras.push(fallback.length > maxChars ? `${fallback.slice(0, maxChars - 1).trimEnd()}…` : fallback);
+    const fallback = $.text().replace(/[ \t\r\u00a0]+/g, ' ').trim();
+    if (fallback) paras.push(clipProseAtBoundary(fallback, maxChars));
   }
   return paras;
 }
 
-function buildNoteBookSpreads(entry) {
+function buildNoteBookData(entry) {
   const $ = load(entry.html || '');
   $('figure, style, script, pre, table, [data-chart], sup.footnote-ref, section.footnotes').remove();
 
@@ -50,61 +128,54 @@ function buildNoteBookSpreads(entry) {
       if (heading && joined) {
         sections.push({
           heading,
-          body: joined.length > 250 ? `${joined.slice(0, 249).trimEnd()}…` : joined,
+          body: clipProseAtBoundary(joined, 340),
         });
       }
     }
   }
 
-  const introParas = extractParagraphsFromHtml(entry.html, 2, 260);
+  const introParas = extractParagraphsFromHtml(entry.html, 2, 300);
   const introText = (entry.summary || introParas.join(' ')).trim();
-  const pages = [
+  const singlePages = [
     {
       kicker: { en: `READING NOTE · ${entry.date}`, zh: `读书与拆解笔记 · ${entry.date}` },
       heading: { en: entry.title, zh: entry.zh?.title || entry.title },
       body: { en: introText, zh: entry.zh?.summary || introText },
-      url: null,
+      url: entry.url,
     },
   ];
 
-  for (let i = 0; i < sections.length && pages.length < 5; i++) {
-    pages.push({
+  for (let i = 0; i < sections.length && singlePages.length < 6; i++) {
+    singlePages.push({
       kicker: { en: `SECTION 0${i + 1}`, zh: `笔记摘录 · 0${i + 1}` },
       heading: { en: sections[i].heading, zh: sections[i].heading },
       body: { en: sections[i].body, zh: sections[i].body },
-      url: null,
+      url: i === sections.length - 1 || singlePages.length === 5 ? entry.url : null,
     });
   }
 
-  pages.push({
-    kicker: { en: 'COMPLETE NOTE', zh: '完整笔记原文' },
-    heading: { en: entry.title, zh: entry.zh?.title || entry.title },
-    body: {
-      en: entry.summary || introText,
-      zh: entry.zh?.summary || entry.summary || introText,
-    },
-    url: entry.url,
-  });
+  const spreadPages = singlePages.map((pg, idx) => ({
+    ...pg,
+    url: idx === singlePages.length - 1 ? entry.url : null,
+  }));
 
-  if (pages.length % 2 === 1) {
-    const last = pages[pages.length - 1];
-    last.url = entry.url;
-    pages.splice(pages.length - 1, 0, {
-      kicker: { en: 'COLOPHON', zh: '篇尾索引' },
+  if (spreadPages.length % 2 === 1) {
+    spreadPages.push({
+      kicker: { en: 'COMPLETE NOTE', zh: '完整笔记原文' },
       heading: { en: `${entry.readingTime} min read`, zh: `全文约 ${entry.readingTime} 分钟阅读` },
       body: {
-        en: `Authored ${entry.date} in content/notes/${entry.slug}.`,
-        zh: `写于 ${entry.date}，收录于学习笔记（/notes/${entry.slug}/）。`,
+        en: entry.summary || introText,
+        zh: entry.zh?.summary || entry.summary || introText,
       },
-      url: null,
+      url: entry.url,
     });
   }
 
   const spreads = [];
-  for (let i = 0; i < pages.length; i += 2) {
-    spreads.push({ left: pages[i], right: pages[i + 1] });
+  for (let i = 0; i < spreadPages.length; i += 2) {
+    spreads.push({ left: spreadPages[i], right: spreadPages[i + 1] });
   }
-  return spreads;
+  return { pages: singlePages, spreads };
 }
 
 function classifyProjectGroup(entry) {
@@ -144,8 +215,9 @@ export default async function buildLabHouseV7(opts = {}) {
     .filter((e) => e.type === 'blog' || e.type === 'reports')
     .sort((a, b) => b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug))
     .map((e) => {
-      const openingEn = extractParagraphsFromHtml(e.html, 3, 580);
-      const openingZh = e.zh ? extractParagraphsFromHtml(e.zh.html, 3, 580) : openingEn;
+      const enBudget = (e.lang && e.lang.startsWith('zh')) ? 450 : 545;
+      const openingEn = extractParagraphsFromHtml(e.html, 3, enBudget);
+      const openingZh = e.zh ? extractParagraphsFromHtml(e.zh.html, 3, 450) : openingEn;
       return {
         id: `${e.type}-${e.slug}`,
         slug: e.slug,
@@ -241,8 +313,8 @@ export default async function buildLabHouseV7(opts = {}) {
         },
         entries: [],
         links: [
-          { label: { en: 'Curriculum Vitae (EN PDF)', zh: '英文简历 CV (EN PDF)' }, url: '/assets/resumes/Yuxin_Hou_Resume_EN.pdf', external: true },
-          { label: { en: 'Résumé in Chinese (ZH PDF)', zh: '中文简历 (ZH PDF)' }, url: '/assets/resumes/Hou_Yuxin_Resume_CN.pdf', external: true },
+          { label: { en: 'Curriculum Vitae (PDF)', zh: '英文简历（PDF）' }, url: '/assets/resumes/Yuxin_Hou_Resume_EN.pdf', external: true },
+          { label: { en: 'Résumé in Chinese (PDF)', zh: '中文简历（PDF）' }, url: '/assets/resumes/Hou_Yuxin_Resume_CN.pdf', external: true },
           { label: { en: 'Full About Page', zh: '完整关于页' }, url: '/about/', urlZh: '/zh/about/', external: false },
         ],
       },
@@ -395,9 +467,11 @@ export default async function buildLabHouseV7(opts = {}) {
 
   const workingPapers = rawPapers.working.map((p, idx) => {
     const extra = workingNotes[p.id] || { url: '/research/', repoUrl: null, note: { en: 'Working manuscript.', zh: '工作论文。' } };
+    const num = String(idx + 1).padStart(2, '0');
     return {
       id: p.id,
-      tabCode: `WP-${String(idx + 1).padStart(2, '0')}`,
+      tabCode: `WP-${num}`,
+      tabCodeZh: `待刊 ${num}`,
       tabLabel: workingTabLabels[p.id] || { en: p.title.en, zh: p.title['zh-CN'] },
       title: { en: p.title.en, zh: p.title['zh-CN'] },
       authors: { en: p.authors.en.join(', '), zh: p.authors['zh-CN'].join('、') },
@@ -427,6 +501,7 @@ export default async function buildLabHouseV7(opts = {}) {
   const bookshelfBooks = noteEntries.map((note, idx) => {
     const pal = spinePalette[idx % spinePalette.length];
     const shortRaw = note.title.split(/[：:—–-]/)[0].trim().slice(0, 14);
+    const noteBook = buildNoteBookData(note);
     return {
       id: `note-${note.slug}`,
       slug: note.slug,
@@ -443,7 +518,8 @@ export default async function buildLabHouseV7(opts = {}) {
       },
       author: { en: `Yuxin Hou · ${note.date}`, zh: `侯煜欣 · ${note.date}` },
       url: note.url,
-      spreads: buildNoteBookSpreads(note),
+      pages: noteBook.pages,
+      spreads: noteBook.spreads,
     };
   });
 
@@ -452,10 +528,10 @@ export default async function buildLabHouseV7(opts = {}) {
   //             -> The Computer in the Workshop (one calm ordered list, nowhere else)
   // -------------------------------------------------------------------------
   const projectGroupMeta = [
-    { id: 'learning-apps', label: { en: 'Learning & Reading', zh: '学习与阅读应用' } },
-    { id: 'agent-systems', label: { en: 'Agent & Dev Systems', zh: 'Agent 与开发工具' } },
-    { id: 'research-writing', label: { en: 'Research & Writing', zh: '学术与写作工作流' } },
-    { id: 'voice-hardware', label: { en: 'Voice, Media & Hardware', zh: '语音、播客与硬件' } },
+    { id: 'learning-apps', label: { en: 'Learning & Reading', zh: '学习与阅读应用' }, shortLabel: { en: 'Learning', zh: '学习与阅读' } },
+    { id: 'agent-systems', label: { en: 'Agent & Dev Systems', zh: 'Agent 与开发工具' }, shortLabel: { en: 'Agents', zh: '开发工具' } },
+    { id: 'research-writing', label: { en: 'Research & Writing', zh: '学术与写作工作流' }, shortLabel: { en: 'Research', zh: '学术与写作' } },
+    { id: 'voice-hardware', label: { en: 'Voice, Media & Hardware', zh: '语音、播客与硬件' }, shortLabel: { en: 'Voice & HW', zh: '语音与硬件' } },
   ];
 
   const projectItems = publishedEntries
@@ -493,35 +569,19 @@ export default async function buildLabHouseV7(opts = {}) {
     .filter((g) => g.items.length > 0);
 
   // -------------------------------------------------------------------------
-  // CATEGORY 7: PODCAST -> Emergence FM Open-Reel Tape Deck (zero project duplication!)
+  // CATEGORY 7: PODCAST -> Emergence FM Painted Open-Reel Tape Recorder & Reel-Box Card
   // -------------------------------------------------------------------------
   const podcastDeck = {
     podcastUrl: 'https://www.xiaoyuzhoufm.com/podcast/69c0cc5b52e635e0091de4fe',
-    title: { en: 'Emergence FM · 涌现FM', zh: '《涌现FM》播客' },
-    subtitle: {
-      en: 'Conversations on AI research, technology, and society hosted on Xiaoyuzhou FM.',
-      zh: '在小宇宙播出的播客节目，围绕人工智能研究、技术实践与社会议题展开对话。',
+    title: { en: '《涌现FM》 · Emergence FM', zh: '《涌现FM》' },
+    sentence: {
+      en: 'Conversations on AI research, technology practice, and society, hosted on Xiaoyuzhou FM.',
+      zh: '围绕人工智能研究、技术实践与社会议题展开对话的播客节目。',
     },
-    reels: [
-      {
-        id: 'reel-a',
-        code: 'REEL A · CONVERSATIONS',
-        title: { en: 'Research & Builder Dialogues', zh: '研究与产品构建对谈' },
-        notes: [
-          { tag: 'TOPIC 01', en: 'Large language models, human judgment, and social inquiry', zh: '大语言模型、人类判断与社会科学追问' },
-          { tag: 'TOPIC 02', en: 'Building everyday tools for learning, reading, and creation', zh: '面向学习、阅读与创作的工具实践' },
-        ],
-      },
-      {
-        id: 'reel-b',
-        code: 'REEL B · FIELD NOTES',
-        title: { en: 'Listening & Channel Index', zh: '节目收听与频道主页' },
-        notes: [
-          { tag: 'CHANNEL', en: 'Hosted on Xiaoyuzhou FM (涌现FM)', zh: '发布平台：小宇宙 App《涌现FM》' },
-          { tag: 'HOST', en: 'Cohosted by Yuxin Hou', zh: '主播之一：侯煜欣' },
-        ],
-      },
-    ],
+    listenLabel: {
+      en: 'Listen on Xiaoyuzhou',
+      zh: '在小宇宙收听',
+    },
   };
 
   // -------------------------------------------------------------------------
@@ -730,7 +790,7 @@ export default async function buildLabHouseV7(opts = {}) {
       id: 'study',
       name: { en: 'The Study', zh: '书房' },
       shortTab: { en: 'Study', zh: '书房' },
-      defaultMobileScrollFrac: 0.528,
+      defaultMobileScrollFrac: 0.648,
       subtitle: {
         en: 'Reading notes on the shelf, research papers in the oak cabinet, Daily Nuts on the tea table, articles on the desk, and personal album on the window bench',
         zh: '书架读书笔记、橡木柜学术论文、茶几每日坚果报纸、书桌文章稿叠与窗台个人册页',
@@ -738,8 +798,8 @@ export default async function buildLabHouseV7(opts = {}) {
       art: '/assets/lab/v7/art/study-v7.webp',
       grid: { col: 0, row: 0 },
       floorplanBox: { x: 0.16, y: 0.08, w: 0.36, h: 0.42 },
-      floorplanPlate: { x: 0.34, y: 0.13, angle: 0, material: 'parchment', text: { en: 'Study', zh: '书房' } },
-      labelPos: { x: 0.33, y: 0.13 },
+      floorplanPlate: { x: 0.272, y: 0.232, skewY: -0.48, material: 'wall-plaque', text: { en: 'Study', zh: '书房' } },
+      labelPos: { x: 0.272, y: 0.232 },
       doors: [
         {
           id: 'door-study-to-studio',
@@ -767,7 +827,7 @@ export default async function buildLabHouseV7(opts = {}) {
       id: 'workshop',
       name: { en: 'Workshop', zh: '工坊' },
       shortTab: { en: 'Workshop', zh: '工坊' },
-      defaultMobileScrollFrac: 0.782,
+      defaultMobileScrollFrac: 0.606,
       subtitle: {
         en: 'Projects on the vintage computer and outdoor sports beyond the mountain door',
         zh: '老式电脑中的全部项目，以及雪山木门外的户外运动记录',
@@ -775,8 +835,8 @@ export default async function buildLabHouseV7(opts = {}) {
       art: '/assets/lab/v7/art/workshop-v7.webp',
       grid: { col: 1, row: 0 },
       floorplanBox: { x: 0.53, y: 0.14, w: 0.37, h: 0.40 },
-      floorplanPlate: { x: 0.71, y: 0.18, angle: 0, material: 'parchment', text: { en: 'Workshop', zh: '工坊' } },
-      labelPos: { x: 0.72, y: 0.19 },
+      floorplanPlate: { x: 0.767, y: 0.283, skewY: 0.48, material: 'wall-plaque', text: { en: 'Workshop', zh: '工坊' } },
+      labelPos: { x: 0.767, y: 0.283 },
       doors: [
         {
           id: 'door-workshop-to-study',
@@ -805,7 +865,7 @@ export default async function buildLabHouseV7(opts = {}) {
       id: 'studio',
       name: { en: 'Studio & Podcast', zh: '画室与播客角' },
       shortTab: { en: 'Studio', zh: '画室' },
-      defaultMobileScrollFrac: 0.786,
+      defaultMobileScrollFrac: 0.622,
       subtitle: {
         en: 'Emergence FM on the open-reel tape deck and places on the globe beyond the starlight door',
         zh: '开盘录音台上的《涌现FM》播客，以及星盘木门外的足迹地球仪',
@@ -813,8 +873,8 @@ export default async function buildLabHouseV7(opts = {}) {
       art: '/assets/lab/v7/art/studio-v7.webp',
       grid: { col: 0, row: 1 },
       floorplanBox: { x: 0.15, y: 0.50, w: 0.36, h: 0.44 },
-      floorplanPlate: { x: 0.25, y: 0.84, angle: 0, material: 'parchment', text: { en: 'Studio', zh: '画室' } },
-      labelPos: { x: 0.24, y: 0.81 },
+      floorplanPlate: { x: 0.236, y: 0.550, skewY: -0.48, material: 'wall-plaque', text: { en: 'Studio', zh: '画室' } },
+      labelPos: { x: 0.236, y: 0.550 },
       doors: [
         {
           id: 'door-studio-to-study',
@@ -847,6 +907,7 @@ export default async function buildLabHouseV7(opts = {}) {
       category: 'notes',
       room: 'study',
       art: '/assets/lab/v7/art/station-bookshelf.webp',
+      artPortrait: '/assets/lab/v7/art/station-bookshelf-portrait.webp',
       box: { x: 0.235, y: 0.21, w: 0.175, h: 0.55 },
       plate: { x: 0.326, y: 0.302, angle: 3.1, material: 'brass', text: { en: 'Reading Notes', zh: '读书笔记' } },
       shortTitle: { en: 'Reading Notes', zh: '读书笔记' },
@@ -860,7 +921,7 @@ export default async function buildLabHouseV7(opts = {}) {
       art: '/assets/lab/v7/art/station-papers-cabinet.webp',
       artAlt: '/assets/lab/v7/art/station-papers-lower.webp',
       box: { x: 0.415, y: 0.51, w: 0.082, h: 0.23 },
-      plate: { x: 0.465, y: 0.596, angle: -5.5, material: 'paper-drawer', text: { en: 'Papers', zh: '研究论文' } },
+      plate: { x: 0.4680, y: 0.5856, angle: -3.5, material: 'paper-drawer-ink', text: { en: 'Papers', zh: '研究论文' } },
       shortTitle: { en: 'Papers', zh: '研究论文' },
       title: { en: 'Oak Filing Cabinet · Research Papers', zh: '橡木档案柜 · 学术论文' },
       returnLabel: { en: 'Back to Study', zh: '返回书房' },
@@ -871,7 +932,7 @@ export default async function buildLabHouseV7(opts = {}) {
       room: 'study',
       href: dailyNutsUrl,
       external: true,
-      box: { x: 0.185, y: 0.785, w: 0.145, h: 0.15 },
+      box: { x: 0.185, y: 0.775, w: 0.155, h: 0.165 },
       plate: null, // Painted directly as 'DAILY NUTS · 每日坚果' masthead on the tea-table newspaper
       shortTitle: { en: 'Daily Nuts', zh: '每日坚果' },
       title: { en: 'DAILY NUTS · 每日坚果 (Today’s Newspaper)', zh: '每日坚果 · DAILY NUTS（今日报纸）' },
@@ -894,8 +955,8 @@ export default async function buildLabHouseV7(opts = {}) {
       room: 'study',
       art: '/assets/lab/v7/art/station-album.webp',
       artPortrait: '/assets/lab/v7/art/station-album-portrait.webp',
-      box: { x: 0.718, y: 0.620, w: 0.072, h: 0.098 },
-      plate: { x: 0.758, y: 0.696, angle: -6.8, material: 'bookmark', text: { en: 'About Me', zh: '关于我' } },
+      box: { x: 0.712, y: 0.618, w: 0.082, h: 0.105 },
+      plate: { x: 0.7594, y: 0.6584, angle: -9.8, material: 'bookmark-ink', text: { en: 'About Me', zh: '关于我' } },
       shortTitle: { en: 'About Me', zh: '关于我' },
       title: { en: 'Personal Album · About Me', zh: '窗台个人册页 · 关于我' },
       returnLabel: { en: 'Back to Study', zh: '返回书房' },
@@ -905,6 +966,7 @@ export default async function buildLabHouseV7(opts = {}) {
       category: 'projects',
       room: 'workshop',
       art: '/assets/lab/v7/art/closeup-computer.webp',
+      artPortrait: '/assets/lab/v7/art/closeup-computer-portrait.webp',
       box: { x: 0.495, y: 0.41, w: 0.165, h: 0.37 },
       plate: { x: 0.588, y: 0.615, angle: 4.5, material: 'brass', text: { en: 'Projects', zh: '项目' } },
       shortTitle: { en: 'Projects', zh: '项目' },
@@ -916,6 +978,7 @@ export default async function buildLabHouseV7(opts = {}) {
       category: 'podcast',
       room: 'studio',
       art: '/assets/lab/v7/art/closeup-podcast.webp',
+      artPortrait: '/assets/lab/v7/art/closeup-podcast-portrait.webp',
       box: { x: 0.50, y: 0.35, w: 0.165, h: 0.44 },
       plate: { x: 0.602, y: 0.625, angle: 4.2, material: 'brass', text: { en: 'Podcast', zh: '播客' } },
       shortTitle: { en: 'Podcast', zh: '播客' },

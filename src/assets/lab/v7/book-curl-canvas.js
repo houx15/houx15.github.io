@@ -322,23 +322,24 @@ export function mountCanvasBookSpread(bookRoot, {
     const pw = bw * 0.5;
     const ph = bh;
     if (!pageCache || pageCache.bw !== bw || pageCache.bh !== bh || pageCache.dpr !== dpr) {
+      const fmtFolio = (n) => (isZh ? `${n}` : `p. ${n}`);
       const staticSpreads = spreads.map((sp, idx) => ({
         left: renderBookPageOffscreen(sp.left, {
-          pw, ph, dpr, side: 'left', folio: `p. ${idx * 2 + 1}`, isZh, linkLabel,
+          pw, ph, dpr, side: 'left', folio: fmtFolio(idx * 2 + 1), isZh, linkLabel,
           canTurn: idx > 0, transparentBase: transparentStatic, ruled, perspectiveTaper,
         }),
         right: renderBookPageOffscreen(sp.right, {
-          pw, ph, dpr, side: 'right', folio: `p. ${idx * 2 + 2}`, isZh, linkLabel,
+          pw, ph, dpr, side: 'right', folio: fmtFolio(idx * 2 + 2), isZh, linkLabel,
           canTurn: idx < spreads.length - 1, transparentBase: transparentStatic, ruled, perspectiveTaper,
         }),
       }));
       const opaqueSpreads = spreads.map((sp, idx) => ({
         left: renderBookPageOffscreen(sp.left, {
-          pw, ph, dpr, side: 'left', folio: `p. ${idx * 2 + 1}`, isZh, linkLabel,
+          pw, ph, dpr, side: 'left', folio: fmtFolio(idx * 2 + 1), isZh, linkLabel,
           canTurn: false, transparentBase: false, ruled, perspectiveTaper,
         }),
         right: renderBookPageOffscreen(sp.right, {
-          pw, ph, dpr, side: 'right', folio: `p. ${idx * 2 + 2}`, isZh, linkLabel,
+          pw, ph, dpr, side: 'right', folio: fmtFolio(idx * 2 + 2), isZh, linkLabel,
           canTurn: false, transparentBase: false, ruled, perspectiveTaper,
         }),
       }));
@@ -353,8 +354,8 @@ export function mountCanvasBookSpread(bookRoot, {
     const cur = cache.staticSpreads[k];
     const sp = spreads[k];
 
-    folioLeftEl.textContent = `p. ${k * 2 + 1}`;
-    folioRightEl.textContent = `p. ${k * 2 + 2}`;
+    folioLeftEl.textContent = isZh ? `第 ${k * 2 + 1} 页` : `p. ${k * 2 + 1}`;
+    folioRightEl.textContent = isZh ? `第 ${k * 2 + 2} 页` : `p. ${k * 2 + 2}`;
     btnPrev.disabled = k <= 0;
     btnNext.disabled = k >= spreads.length - 1;
 
@@ -367,11 +368,11 @@ export function mountCanvasBookSpread(bookRoot, {
     const linkHtml = [];
     if (cur.left.linkRect) {
       const lr = cur.left.linkRect;
-      linkHtml.push(`<a class="v7-ink-link v7-canvas-book-link" href="${escapeHtml(lr.url)}" style="left:${lr.x.toFixed(1)}px;top:${lr.y.toFixed(1)}px;width:${lr.w.toFixed(1)}px;height:${lr.h.toFixed(1)}px" aria-label="${escapeHtml(`${lHead || 'Left page'}: ${lr.label}`)}"><span class="v7-sr-only">${escapeHtml(lr.label)}</span></a>`);
+      linkHtml.push(`<a class="v7-ink-link v7-canvas-book-link" href="${escapeHtml(lr.url)}" style="left:${lr.x.toFixed(1)}px;top:${lr.y.toFixed(1)}px;width:${lr.w.toFixed(1)}px;height:${lr.h.toFixed(1)}px" aria-label="${escapeHtml(`${lHead || (isZh ? '左页' : 'Left page')}: ${lr.label}`)}"><span class="v7-sr-only">${escapeHtml(lr.label)}</span></a>`);
     }
     if (cur.right.linkRect) {
       const rr = cur.right.linkRect;
-      linkHtml.push(`<a class="v7-ink-link v7-canvas-book-link" href="${escapeHtml(rr.url)}" style="left:${(cache.pw + rr.x).toFixed(1)}px;top:${rr.y.toFixed(1)}px;width:${rr.w.toFixed(1)}px;height:${rr.h.toFixed(1)}px" aria-label="${escapeHtml(`${rHead || 'Right page'}: ${rr.label}`)}"><span class="v7-sr-only">${escapeHtml(rr.label)}</span></a>`);
+      linkHtml.push(`<a class="v7-ink-link v7-canvas-book-link" href="${escapeHtml(rr.url)}" style="left:${(cache.pw + rr.x).toFixed(1)}px;top:${rr.y.toFixed(1)}px;width:${rr.w.toFixed(1)}px;height:${rr.h.toFixed(1)}px" aria-label="${escapeHtml(`${rHead || (isZh ? '右页' : 'Right page')}: ${rr.label}`)}"><span class="v7-sr-only">${escapeHtml(rr.label)}</span></a>`);
     }
     linkHtml.push(`<div class="v7-sr-only">${escapeHtml(`${lHead} ${lBody} ${rHead} ${rBody}`)}</div>`);
     linksSlot.innerHTML = linkHtml.join('');

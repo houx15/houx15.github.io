@@ -60,6 +60,7 @@ function wireBackdropDismiss(mountEl, onExit, signal) {
 function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedMotion, onExit }) {
   let pulledBookIdx = 0;
   let spreadIdx = 0;
+  let mobilePageIdx = 0;
   let bookController = null;
 
   function render() {
@@ -68,7 +69,10 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
     if (pulledBookIdx >= books.length) pulledBookIdx = 0;
     const book = books[pulledBookIdx] || null;
     const spreads = book ? book.spreads : [];
+    const singlePages = book ? (book.pages || []) : [];
     if (spreadIdx >= spreads.length) spreadIdx = 0;
+    if (mobilePageIdx >= singlePages.length) mobilePageIdx = Math.max(0, singlePages.length - 1);
+    if (mobilePageIdx < 0) mobilePageIdx = 0;
     const isDesktopPainted = window.innerWidth > 820;
 
     // 6 painted shelf slots exist in station-bookshelf.webp; only indices < books.length get interactive buttons!
@@ -89,28 +93,78 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
       `;
     }).join('');
 
-    mountEl.innerHTML = `
-      <div class="v7-object-scene v7-bookshelf-scene" data-station="bookshelf">
-        ${renderPaperCornerBack(station, isZh)}
+    if (!isDesktopPainted) {
+      bookController = null;
+      const pg = singlePages[mobilePageIdx] || null;
+      const langKey = isZh ? 'zh' : 'en';
+      const mobileArtUrl = station.artPortrait || station.art;
+      mountEl.innerHTML = `
+        <div class="v7-object-scene v7-bookshelf-scene is-mobile-single-note is-portrait-art" data-station="bookshelf"
+          style="background-image:url('${escapeHtml(mobileArtUrl)}')">
+          ${renderPaperCornerBack(station, isZh)}
 
-        <div class="v7-art-lock-frame v7-bookshelf-art-frame" style="background-image:url('${escapeHtml(station.art)}')">
-          <div class="v7-painted-shelf-hotspots" style="grid-template-columns:repeat(${totalPaintedSpines}, 1fr)" role="group"
+          <div class="v7-painted-shelf-hotspots is-portrait-shelf" style="grid-template-columns:repeat(${totalPaintedSpines}, 1fr)" role="group"
             aria-label="${isZh ? '书架读书笔记' : 'Reading notes on the bookshelf'}">
             ${shelfSlotsHtml}
           </div>
 
-          <button type="button" class="v7-painted-ribbon-hit" id="v7-ribbon-back"
-            aria-label="${escapeHtml(station.returnLabel[isZh ? 'zh' : 'en'])}"></button>
+          ${book && pg ? `
+            <article class="v7-note-single-mount" id="v7-active-book"
+              aria-label="${escapeHtml(book.title[langKey])}">
+              <div class="v7-note-single-leaf">
+                <div class="v7-note-single-body">
+                  ${pg.kicker ? `<span class="v7-note-single-kicker">${escapeHtml(pg.kicker[langKey])}</span>` : ''}
+                  ${pg.heading ? `<h2 class="v7-note-single-heading">${escapeHtml(pg.heading[langKey])}</h2>` : ''}
+                  ${pg.body ? `<p class="v7-note-single-prose">${escapeHtml(pg.body[langKey])}</p>` : ''}
+                  <div class="v7-note-single-link-row">
+                    <a class="v7-excerpt-full-link" href="${escapeHtml(book.url)}">
+                      ${isZh ? '阅读完整笔记' : 'Read full note'}
+                    </a>
+                  </div>
+                </div>
 
-          ${book ? `
-            <article class="v7-painted-desk-book" id="v7-active-book"
-              aria-label="${escapeHtml(book.title[isZh ? 'zh' : 'en'])}">
-              <div class="v7-book-block v7-painted-book-block"></div>
+                <footer class="v7-album-turn-bar">
+                  ${mobilePageIdx > 0 ? `
+                    <button type="button" class="v7-folio-turn-link" id="v7-note-prev">
+                      ${isZh ? '上一页' : 'Previous'}
+                    </button>
+                  ` : '<span></span>'}
+                  <span class="v7-album-folio">${mobilePageIdx + 1} / ${singlePages.length}</span>
+                  ${mobilePageIdx < singlePages.length - 1 ? `
+                    <button type="button" class="v7-folio-turn-link" id="v7-note-next">
+                      ${isZh ? '下一页' : 'Next page'}
+                    </button>
+                  ` : '<span></span>'}
+                </footer>
+              </div>
             </article>
           ` : ''}
         </div>
-      </div>
-    `;
+      `;
+    } else {
+      mountEl.innerHTML = `
+        <div class="v7-object-scene v7-bookshelf-scene" data-station="bookshelf">
+          ${renderPaperCornerBack(station, isZh)}
+
+          <div class="v7-art-lock-frame v7-bookshelf-art-frame" style="background-image:url('${escapeHtml(station.art)}')">
+            <div class="v7-painted-shelf-hotspots" style="grid-template-columns:repeat(${totalPaintedSpines}, 1fr)" role="group"
+              aria-label="${isZh ? '书架读书笔记' : 'Reading notes on the bookshelf'}">
+              ${shelfSlotsHtml}
+            </div>
+
+            <button type="button" class="v7-painted-ribbon-hit" id="v7-ribbon-back"
+              aria-label="${escapeHtml(station.returnLabel[isZh ? 'zh' : 'en'])}"></button>
+
+            ${book ? `
+              <article class="v7-painted-desk-book" id="v7-active-book"
+                aria-label="${escapeHtml(book.title[isZh ? 'zh' : 'en'])}">
+                <div class="v7-book-block v7-painted-book-block"></div>
+              </article>
+            ` : ''}
+          </div>
+        </div>
+      `;
+    }
 
     const exitShelf = () => {
       sfx.playBookCover(false);
@@ -124,12 +178,29 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
       btn.addEventListener('click', () => {
         pulledBookIdx = Number(btn.dataset.pullBook);
         spreadIdx = 0;
+        mobilePageIdx = 0;
         sfx.playBookCover(true);
         render();
       }, { signal });
     });
 
-    bookController = book
+    mountEl.querySelector('#v7-note-prev')?.addEventListener('click', () => {
+      if (mobilePageIdx > 0) {
+        mobilePageIdx--;
+        sfx.playPageTurn();
+        render();
+      }
+    }, { signal });
+
+    mountEl.querySelector('#v7-note-next')?.addEventListener('click', () => {
+      if (mobilePageIdx < singlePages.length - 1) {
+        mobilePageIdx++;
+        sfx.playPageTurn();
+        render();
+      }
+    }, { signal });
+
+    bookController = (isDesktopPainted && book)
       ? mountCanvasBookSpread(mountEl.querySelector('#v7-active-book .v7-book-block'), {
           spreads,
           getSpreadIdx: () => spreadIdx,
@@ -138,21 +209,36 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
           sfx,
           signal,
           reducedMotion,
-          perspectiveTaper: isDesktopPainted,
-          transparentStatic: isDesktopPainted,
+          perspectiveTaper: true,
+          transparentStatic: true,
           ruled: false,
         })
       : null;
   }
 
   window.addEventListener('keydown', (e) => {
-    if (!bookController) return;
-    if (e.key === 'ArrowRight') {
+    if (bookController) {
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        bookController.animateTurn(1);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        bookController.animateTurn(-1);
+      }
+      return;
+    }
+    const books = data.bookshelfBooks || [];
+    const pagesLen = books[pulledBookIdx]?.pages?.length || 0;
+    if (e.key === 'ArrowRight' && mobilePageIdx < pagesLen - 1) {
       e.preventDefault();
-      bookController.animateTurn(1);
-    } else if (e.key === 'ArrowLeft') {
+      mobilePageIdx++;
+      sfx.playPageTurn();
+      render();
+    } else if (e.key === 'ArrowLeft' && mobilePageIdx > 0) {
       e.preventDefault();
-      bookController.animateTurn(-1);
+      mobilePageIdx--;
+      sfx.playPageTurn();
+      render();
     }
   }, { signal });
 
@@ -211,11 +297,12 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
     mouthEl.setAttribute('aria-label', isZh ? '抽屉内牛皮纸抽印本文件夹' : 'Manila folders inside open oak drawer');
     mouthEl.innerHTML = list.map((p, idx) => {
       const label = (p.tabLabel || p.title)[isZh ? 'zh' : 'en'];
+      const code = (isZh && p.tabCodeZh) ? p.tabCodeZh : p.tabCode;
       return `
         <button type="button" class="v7-manila-ear${idx === folderIdx ? ' is-pulled' : ''}"
           data-folder="${idx}" aria-pressed="${idx === folderIdx ? 'true' : 'false'}"
-          aria-label="${escapeHtml(`${p.tabCode} · ${label} — ${p.title[isZh ? 'zh' : 'en']}`)}">
-          ${escapeHtml(`${p.tabCode} · ${label}`)}
+          aria-label="${escapeHtml(`${code} · ${label} — ${p.title[isZh ? 'zh' : 'en']}`)}">
+          ${escapeHtml(`${code} · ${label}`)}
         </button>
       `;
     }).join('');
@@ -239,13 +326,14 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
     workBtn.setAttribute('style', topOpen ? 'left:20.5%;top:83%;' : 'left:10.5%;top:84%;');
     workBtn.textContent = isZh ? `下层抽屉 · 工作论文 (${data.workingPapers.length})` : `LOWER DRAWER · WORKING (${data.workingPapers.length})`;
 
+    const itemCode = (isZh && item.tabCodeZh) ? item.tabCodeZh : item.tabCode;
     offprintEl.setAttribute('aria-label', item.title[isZh ? 'zh' : 'en']);
     offprintEl.innerHTML = `
       <header class="v7-offprint-masthead">
         <span>${topOpen
           ? escapeHtml(`${item.journal[isZh ? 'zh' : 'en']} · ${item.year} · ${item.volume}`)
-          : (isZh ? 'WORKING PAPER · 工作论文' : 'WORKING PAPER')}</span>
-        <span>${escapeHtml(item.tabCode)}</span>
+          : (isZh ? '工作论文' : 'WORKING PAPER')}</span>
+        <span>${escapeHtml(itemCode)}</span>
       </header>
 
       <h2 class="v7-offprint-title">${escapeHtml(item.title[isZh ? 'zh' : 'en'])}</h2>
@@ -254,10 +342,10 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
 
       <footer class="v7-offprint-foot">
         <div class="v7-offprint-links">
-          <a class="v7-ink-link" href="${escapeHtml(item.url)}"${item.url.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}>
+          <a class="v7-ink-link" href="${escapeHtml(item.url.startsWith('/') && isZh ? `/zh${item.url}` : item.url)}"${item.url.startsWith('http') ? ' target="_blank" rel="noopener"' : ''}>
             ${isZh ? '研究页详情' : 'Research entry'}
           </a>
-          ${item.externalUrl ? `<a class="v7-ink-link" href="${escapeHtml(item.externalUrl)}" target="_blank" rel="noopener">DOI / Journal</a>` : ''}
+          ${item.externalUrl ? `<a class="v7-ink-link" href="${escapeHtml(item.externalUrl)}" target="_blank" rel="noopener">${isZh ? '期刊原文' : 'DOI / Journal'}</a>` : ''}
           ${item.repoUrl ? `<a class="v7-ink-link" href="${escapeHtml(item.repoUrl)}" target="_blank" rel="noopener">GitHub</a>` : ''}
         </div>
         ${hasSecondLeaf ? `
@@ -727,6 +815,18 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
 // 6. WORKSHOP · VINTAGE CRT COMPUTER -> ALL PROJECTS (content/projects)
 //    One calm ordered directory grouped by domain; zero overlapping windows or duplicate stations.
 // ---------------------------------------------------------------------------
+function localizeProjectLinkLabel(rawLabel, isZh) {
+  const clean = String(rawLabel || '').trim();
+  if (!isZh) return clean;
+  const key = clean.toLowerCase();
+  if (key === 'source code' || key === 'code' || key === 'repository') return '源代码';
+  if (key === 'live demo' || key === 'demo' || key === 'try online') return '在线体验';
+  if (key === 'website' || key === 'official site' || key === 'homepage') return '项目主页';
+  if (key === 'download' || key === 'release') return '下载';
+  if (key === 'paper' || key === 'preprint') return '论文';
+  return clean;
+}
+
 function mountProjectsComputer(mountEl, { station, data, getLang, sfx, signal, onExit }) {
   const groups = data.projectsDirectory?.groups || [];
   let activeGroupIdx = 0;
@@ -734,65 +834,84 @@ function mountProjectsComputer(mountEl, { station, data, getLang, sfx, signal, o
 
   function render() {
     const isZh = getLang() === 'zh';
+    const isPortrait = window.innerWidth <= 820;
+    const artUrl = (isPortrait && station.artPortrait) ? station.artPortrait : station.art;
     const grp = groups[activeGroupIdx] || groups[0];
     const items = grp?.items || [];
     const selected = items.find((p) => p.slug === selectedSlug) || items[0];
     if (selected && selected.slug !== selectedSlug) selectedSlug = selected.slug;
 
-    mountEl.innerHTML = `
-      <div class="v7-object-scene v7-computer-scene" data-station="computer">
-        ${renderPaperCornerBack(station, isZh)}
+    const bezelHtml = `
+      <div class="v7-crt-screen-bezel" role="region" aria-label="${isZh ? '全部项目目录' : 'Projects Directory'}">
+        <div class="v7-crt-desktop-root">
+          <header class="v7-os-menubar">
+            <div class="v7-os-menu-left" role="tablist" aria-label="${isZh ? '项目分类' : 'Project categories'}">
+              ${groups.map((g, idx) => {
+                const tabName = (isPortrait && g.shortLabel) ? g.shortLabel[isZh ? 'zh' : 'en'] : g.label[isZh ? 'zh' : 'en'];
+                return `
+                  <button type="button" role="tab" class="${idx === activeGroupIdx ? 'is-active' : ''}"
+                    data-proj-grp="${idx}" aria-selected="${idx === activeGroupIdx ? 'true' : 'false'}">
+                    ${escapeHtml(tabName)} (${g.items.length})
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </header>
 
-        <div class="v7-art-lock-frame v7-computer-art-frame" style="background-image:url('${escapeHtml(station.art)}')">
-          <div class="v7-crt-screen-bezel" role="region" aria-label="${isZh ? '全部项目目录' : 'Projects Directory'}">
-            <div class="v7-crt-desktop-root">
-              <header class="v7-os-menubar">
-                <div class="v7-os-menu-left" role="tablist" aria-label="${isZh ? '项目分类' : 'Project categories'}">
-                  ${groups.map((g, idx) => `
-                    <button type="button" role="tab" class="${idx === activeGroupIdx ? 'is-active' : ''}"
-                      data-proj-grp="${idx}" aria-selected="${idx === activeGroupIdx ? 'true' : 'false'}">
-                      ${escapeHtml(g.label[isZh ? 'zh' : 'en'])} (${g.items.length})
+          <div class="v7-os-win-body">
+            <div class="v7-os-split">
+              <div class="v7-os-sidebar" role="group" aria-label="${escapeHtml(grp?.label[isZh ? 'zh' : 'en'] || (isZh ? '项目列表' : 'Projects'))}">
+                ${items.map((p) => {
+                  const shortName = p.name[isZh ? 'zh' : 'en'].split(/[：:—]/)[0].trim();
+                  return `
+                    <button type="button" class="v7-os-file${p.slug === selected?.slug ? ' is-selected' : ''}"
+                      data-proj-slug="${escapeHtml(p.slug)}" aria-pressed="${p.slug === selected?.slug ? 'true' : 'false'}">
+                      <span class="v7-os-file-mark" aria-hidden="true">${p.slug === selected?.slug ? '&gt;' : '·'}</span>
+                      <span class="v7-os-file-name">${escapeHtml(shortName)}</span>
                     </button>
-                  `).join('')}
-                </div>
-                <span>${data.projectsDirectory?.total || 0}</span>
-              </header>
+                  `;
+                }).join('')}
+              </div>
 
-              <div class="v7-os-win-body">
-                <div class="v7-os-split">
-                  <div class="v7-os-sidebar" role="group" aria-label="${escapeHtml(grp?.label[isZh ? 'zh' : 'en'] || 'Projects')}">
-                    ${items.map((p) => `
-                      <button type="button" class="v7-os-file${p.slug === selected?.slug ? ' is-selected' : ''}"
-                        data-proj-slug="${escapeHtml(p.slug)}" aria-pressed="${p.slug === selected?.slug ? 'true' : 'false'}">
-                        ${p.slug === selected?.slug ? '&gt; ' : '  '}${escapeHtml(p.name[isZh ? 'zh' : 'en'].split(/[：:—]/)[0].trim())}
-                      </button>
+              ${selected ? `
+                <div class="v7-os-detail">
+                  <div class="v7-os-record-head">
+                    <strong class="v7-os-proj-title">${escapeHtml(selected.name[isZh ? 'zh' : 'en'])}</strong>
+                    <span class="v7-os-badge">${escapeHtml(selected.date)}</span>
+                  </div>
+                  <p class="v7-os-proj-summary">${escapeHtml(selected.summary[isZh ? 'zh' : 'en'])}</p>
+                  <div class="v7-os-links">
+                    <a href="${escapeHtml(isZh ? selected.urlZh : selected.url)}">${isZh ? '项目详述' : 'Project Page'}</a>
+                    ${(selected.externalLinks || []).map((lk) => `
+                      <a href="${escapeHtml(lk.url)}" target="_blank" rel="noopener">${escapeHtml(localizeProjectLinkLabel(lk.label, isZh))}</a>
                     `).join('')}
                   </div>
-
-                  ${selected ? `
-                    <div class="v7-os-detail">
-                      <div class="v7-os-record-head">
-                        <strong>${escapeHtml(selected.name[isZh ? 'zh' : 'en'])}</strong>
-                        <span class="v7-os-badge">[${escapeHtml(selected.date)}]</span>
-                      </div>
-                      <p>${escapeHtml(selected.summary[isZh ? 'zh' : 'en'])}</p>
-                      <div class="v7-os-links">
-                        <a href="${escapeHtml(isZh ? selected.urlZh : selected.url)}">[${isZh ? '项目详述' : 'PROJECT PAGE'}]</a>
-                        ${(selected.externalLinks || []).map((lk) => `
-                          <a href="${escapeHtml(lk.url)}" target="_blank" rel="noopener">[${escapeHtml(lk.label.toUpperCase())}]</a>
-                        `).join('')}
-                      </div>
-                    </div>
-                  ` : ''}
                 </div>
-              </div>
+              ` : ''}
             </div>
-            <div class="v7-crt-scanlines" aria-hidden="true"></div>
-            <div class="v7-crt-glass-glare" aria-hidden="true"></div>
           </div>
         </div>
+        <div class="v7-crt-scanlines" aria-hidden="true"></div>
+        <div class="v7-crt-glass-glare" aria-hidden="true"></div>
       </div>
     `;
+
+    mountEl.innerHTML = isPortrait
+      ? `
+        <div class="v7-object-scene v7-computer-scene is-portrait-art" data-station="computer"
+          style="background-image:url('${escapeHtml(artUrl)}')">
+          ${renderPaperCornerBack(station, isZh)}
+          ${bezelHtml}
+        </div>
+      `
+      : `
+        <div class="v7-object-scene v7-computer-scene" data-station="computer">
+          ${renderPaperCornerBack(station, isZh)}
+          <div class="v7-art-lock-frame v7-computer-art-frame" style="background-image:url('${escapeHtml(artUrl)}')">
+            ${bezelHtml}
+          </div>
+        </div>
+      `;
 
     mountEl.querySelector('#v7-station-back').addEventListener('click', () => onExit(), { signal });
     wireBackdropDismiss(mountEl, onExit, signal);
