@@ -1,6 +1,7 @@
 {% set readerCfg = entry.readerConfig if (article and entry and entry.readerConfig) else houseReader.resolvePageReaderConfig({ pageUrl: page.url, article: article, entry: entry, section: section, pageClass: pageClass, personalWriting: personalWriting }) %}
-{% set ui = (locales[1] if (page.url | isChinese) else locales[0]) if (readerCfg and readerCfg.hasLocalePair) else (locales[1] if lang == 'zh-CN' or (page.url | isChinese) else locales[0]) %}
-{% set pageName = entry.author if article and entry.author else ui.name %}
+{% set contentLocale = locales[1] if lang == 'zh-CN' or (page.url | isChinese) else locales[0] %}
+{% set ui = (locales[1] if (page.url | isChinese) else locales[0]) if (readerCfg and readerCfg.hasLocalePair) else contentLocale %}
+{% set pageName = entry.author if article and entry.author else contentLocale.name %}
 {% set isHouseDeskReader = true if readerCfg else false %}
 <!doctype html>
 <html lang="{{ lang or ui.lang }}">
@@ -22,7 +23,7 @@
   {% if personalWriting or (article and entry.type == 'blog' and entry.category == 'personal') %}<link rel="stylesheet" href="/assets/personal-writing.css?v={{ stylesheetVersion }}">{% endif %}
   {% if article %}<link rel="stylesheet" href="/assets/katex/katex.min.css">{% endif %}
   {% if isHouseDeskReader %}
-  <link rel="stylesheet" href="/assets/lab/v7/house-reader.css?v={{ stylesheetVersion }}">
+  <link rel="stylesheet" href="/assets/lab/v7/house-reader.css?v={{ houseReader.version }}">
   <script>try{var p=new URLSearchParams(location.search),l=p.get('lamp'),s=localStorage.getItem('houx15-house-lamp');if(l==='1'||l==='dark'||(!l&&(s==='dark'||(!s&&matchMedia('(prefers-color-scheme:dark)').matches))))document.documentElement.dataset.houseLamp='dark';}catch(e){}</script>
   {% endif %}
 </head>
@@ -83,13 +84,7 @@
           <header class="house-folio-bar site-header">
             <nav class="house-folio-crumbs" aria-label="{{ '位置导航' if ui.prefix else 'Breadcrumb' }}" data-aria-en="Breadcrumb" data-aria-zh="位置导航">
               <a class="house-folio-crumb" href="{{ ui.prefix }}/" data-desk-link data-i18n-en="{{ readerCfg.objectLabel.en }}" data-i18n-zh="{{ readerCfg.objectLabel.zh }}">{{ readerCfg.objectLabel.zh if ui.prefix else readerCfg.objectLabel.en }}</a>
-              {% if section == 'writing' and not personalWriting %}
-              <span class="house-folio-sep" aria-hidden="true">·</span>
-              <a class="house-folio-crumb" href="{{ ui.prefix }}/writing/">{{ ui.writing }}</a>
-              {% elif not personalWriting %}
-              <span class="house-folio-sep" aria-hidden="true">·</span>
-              <a class="house-folio-crumb site-name" href="{{ ui.prefix }}/" data-house-root-link>{{ pageName }}</a>
-              {% endif %}
+              {% if section == 'writing' and not personalWriting %}<a href="{{ ui.prefix }}/writing/" hidden>{{ ui.writing }}</a>{% endif %}
             </nav>
           </header>
           {% if preview %}<p class="preview-notice">{{ ui.preview }}</p>{% endif %}
@@ -115,7 +110,7 @@
   <dialog id="companion-dialog" class="comic-dialog" aria-label="{{ '团子的纸页' if ui.prefix or lang == 'zh-CN' else 'The guide’s page' }}"><div class="comic-panel-bar"><button type="button" class="comic-panel-handle" data-panel-drag aria-label="{{ '移动聊天窗口，可拖动或使用方向键' if ui.prefix or lang == 'zh-CN' else 'Move chat window: drag or use arrow keys' }}"><span aria-hidden="true">⠿</span> {{ '一起读' if ui.prefix or lang == 'zh-CN' else 'Read together' }}</button><button type="button" class="comic-close" data-companion-close aria-label="{{ '收起聊天' if ui.prefix or lang == 'zh-CN' else 'Close chat' }}">×</button></div>{% include 'companion.njk' %}</dialog>
   {% endif %}
   <script type="module" src="/assets/privacy-dialog.js?v={{ assistantVersion }}"></script>
-  <script type="module" src="/assets/lab/v7/house-reader.js?v={{ stylesheetVersion }}"></script>
+  <script type="module" src="/assets/lab/v7/house-reader.js?v={{ houseReader.version }}"></script>
   <script type="module" src="/assets/portfolio.js?v={{ assistantVersion }}"></script>
   {% else %}
   <a class="skip-link" href="#main">{{ ui.skip }}</a>

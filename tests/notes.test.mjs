@@ -47,3 +47,21 @@ test('writing combines full-text, type and topic filters and restores shared URL
  win.location.href='https://site.test/writing/?q=needle';events.popstate();assert.deepEqual(items.map(i=>i.hidden),[false,false,true]);
  win.location.href='https://site.test/writing/?tag=bad';events.pageshow();assert.deepEqual(items.map(i=>i.hidden),[false,false,false]);
 });
+
+test('personal writing search-and-filter disclosure stays hidden below 8 essays and appears from 8 essays on', () => {
+  class Element extends EventTarget { constructor(dataset={}){super();this.dataset=dataset;this.hidden=false;this.value='';} focus(){} setAttribute(k,v){this[k]=v;} removeAttribute(k){delete this[k];} }
+  for (const [n, expectedHidden] of [[2, true], [7, true], [8, false], [20, false]]) {
+    const input = new Element(), more = new Element(), clear = new Element(), empty = new Element(), count = new Element(), tools = new Element(), filters = new Element();
+    filters.hidden = true;
+    const items = Array.from({ length: n }, (_, i) => new Element({ search: `essay ${i}` }));
+    const year = new Element(); year.querySelectorAll = () => items;
+    const root = {
+      dataset: { locale: 'zh-CN' },
+      querySelectorAll: (s) => (s === '[data-note]' ? items : s === '[data-year]' ? [year] : []),
+      querySelector: (s) => ({ input, '[data-more]': more, '[data-clear]': clear, '[data-no-results]': empty, '[data-count]': count, '.notes-tools': tools, '[data-note-filters]': filters })[s],
+    };
+    const win = { location: { href: 'https://site.test/zh/writing/personal/' }, history: { replaceState() {}, pushState() {} } };
+    initNotes(root, win);
+    assert.equal(filters.hidden, expectedHidden, `Expected [data-note-filters].hidden=${expectedHidden} for ${n} essays`);
+  }
+});

@@ -1,6 +1,15 @@
 // Unified Table-of-Kinds rule for the hand-painted House reader.
 // Maps every content type and page route to its painted surface, typography kind,
 // and exact way-back object hash in the House — zero pages hardcoded by slug.
+import fs from 'node:fs';
+import { createHash } from 'node:crypto';
+
+const houseReaderVersion = createHash('sha256')
+  .update(fs.readFileSync(new URL('../assets/lab/v7/house-reader.css', import.meta.url), 'utf8'))
+  .update('\0')
+  .update(fs.readFileSync(new URL('../assets/lab/v7/house-reader.js', import.meta.url), 'utf8'))
+  .digest('hex')
+  .slice(0, 12);
 
 export function classifyProjectGroup(slug) {
   if (['zrobot', 'supernono', 'podcast-cutter-skills'].includes(slug)) return 'voice-hardware';
@@ -145,9 +154,6 @@ export function resolvePageReaderConfig({ pageUrl = '', article = false, entry =
   if (personalWriting || cleanPath === '/writing/personal/') {
     return { ...HOUSE_READER_KINDS.journal, backHash: '#journal', hasLocalePair: true };
   }
-  if (cleanPath === '/notes/') {
-    return { ...HOUSE_READER_KINDS.notes, backHash: '#notes', hasLocalePair: true };
-  }
   if (section === 'research' || cleanPath === '/research/') {
     return { ...HOUSE_READER_KINDS.papers, backHash: '#papers', hasLocalePair: true };
   }
@@ -157,7 +163,7 @@ export function resolvePageReaderConfig({ pageUrl = '', article = false, entry =
   if (section === 'about' || cleanPath === '/about/') {
     return { ...HOUSE_READER_KINDS.badge, backHash: '#badge?back=1', hasLocalePair: true };
   }
-  if (section === 'writing' || cleanPath === '/writing/' || cleanPath === '/blog/' || cleanPath === '/reports/') {
+  if (section === 'writing' || cleanPath === '/writing/' || cleanPath === '/blog/' || cleanPath === '/reports/' || cleanPath === '/notes/') {
     return { ...HOUSE_READER_KINDS.desk, backHash: '#desk', hasLocalePair: true };
   }
   return {
@@ -172,6 +178,7 @@ export function resolvePageReaderConfig({ pageUrl = '', article = false, entry =
 }
 
 export default {
+  version: houseReaderVersion,
   kinds: HOUSE_READER_KINDS,
   entries: HOUSE_READER_ENTRIES,
   classifyProjectGroup,

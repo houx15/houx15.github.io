@@ -1597,7 +1597,8 @@ test('Personal writing journal & desk note-pad companion: category-driven split,
       hasBottomCap: Boolean(document.querySelector('.house-journal-cap--bottom')),
       manuscriptBorderTop: cs.borderTopWidth,
       manuscriptBg: cs.backgroundColor,
-      visibleTags: [...document.querySelectorAll('.article-tags')].some((el) => !el.hidden && el.offsetParent !== null),
+      headTagsCount: document.querySelectorAll('.house-article-header .article-tags').length,
+      endTagsVisible: [...document.querySelectorAll('.house-essay-end-tags .article-tags')].some((el) => !el.hidden && el.offsetParent !== null),
       translateText: document.querySelector('[data-translate]')?.textContent?.trim(),
       bylineText: document.querySelector('.house-article-byline')?.textContent?.replace(/\s+/g, ' ').trim(),
       proseLang: document.querySelector('.prose')?.getAttribute('lang'),
@@ -1612,7 +1613,8 @@ test('Personal writing journal & desk note-pad companion: category-driven split,
   assert.equal(essayReader.hasTopCap && essayReader.hasMidBand && essayReader.hasBottomCap, true, 'Journal essay must render inside top + repeating-mid + bottom painted journal slices');
   assert.equal(essayReader.manuscriptBorderTop, '0px', 'Journal essay must have zero CSS box border');
   assert.equal(essayReader.manuscriptBg, 'rgba(0, 0, 0, 0)', 'Journal essay manuscript must be transparent over painted journal paper');
-  assert.equal(essayReader.visibleTags, false, 'Tags must be omitted visually on personal essays');
+  assert.equal(essayReader.headTagsCount, 0, 'Tags must stay out of the head of personal essays');
+  assert.equal(essayReader.endTagsVisible, true, 'Tag links under personal essays must be visible at the foot as on live');
   assert.equal(essayReader.translateText, '全文翻译 · 中文', 'Chinese UI on English essay must show Chinese translate button label');
   assert.match(essayReader.bylineText, /2026年11月17日.*4 分钟阅读/, 'Chinese UI must localize date and reading minutes');
   assert.equal(essayReader.proseLang, 'en', 'Essay body stays in its original language');
@@ -1809,6 +1811,199 @@ test('Part D: All site pages resolve through Table of Kinds with single-object c
       assert.deepEqual(check.bad, [], `No wrapped byline row may start with middot on ${r} at ${w}x${h}`);
     }
   }
+
+  // 6. Second Review & Final Polish (A1-A4 & B1-B7)
+  // A1: Come from the House, click once in Contents and once on a footnote, then back link returns to the desk in ONE step (desktop & phone)
+  for (const [vw, vh, isPhone] of [[1440, 900, false], [390, 844, true]]) {
+    await page.setViewportSize({ width: vw, height: vh });
+    await page.goto(`http://127.0.0.1:${port}/#desk/review-hub`, { waitUntil: 'load' });
+    await page.waitForSelector('#v7-read-full-article');
+    await Promise.all([
+      page.waitForURL('**/blog/review-hub/'),
+      page.click('#v7-read-full-article'),
+    ]);
+    if (isPhone) {
+      await page.click('#house-mobile-toc summary');
+      await page.click('#house-mobile-toc .house-toc-list a >> nth=1');
+    } else {
+      await page.click('.house-desk-toc-rail .house-toc-list a >> nth=1');
+    }
+    assert.notEqual(new URL(page.url()).hash, '', 'Contents click must set fragment hash');
+    await page.click('.prose sup.footnote-ref a >> nth=0');
+    assert.match(new URL(page.url()).hash, /^#fn/, 'Footnote click must set #fn hash');
+    await Promise.all([
+      page.waitForURL((u) => u.pathname === '/' || u.pathname === '/zh/'),
+      page.click('#house-back-desk'),
+    ]);
+    assert.match(new URL(page.url()).hash, /^#desk/, `Back button must reach #desk in one step at ${vw}x${vh}`);
+  }
+
+  // A2: Printing a personal essay disables painted journal caps, cords, and dark filters by day and by lamp
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const lamp of ['light', 'dark']) {
+    await page.goto(`http://127.0.0.1:${port}/blog/this-is-how-i-learn-about-time/?lamp=${lamp}`, { waitUntil: 'load' });
+    await page.emulateMedia({ media: 'print' });
+    const printState = await page.evaluate(() => {
+      const topCap = getComputedStyle(document.querySelector('.house-journal-cap--top'));
+      const botCap = getComputedStyle(document.querySelector('.house-journal-cap--bottom'));
+      const midBefore = getComputedStyle(document.querySelector('.house-journal-mid'), '::before');
+      const book = getComputedStyle(document.querySelector('.house-journal-book'));
+      const ms = getComputedStyle(document.querySelector('.house-journal-manuscript'));
+      return {
+        topDisplay: topCap.display,
+        botDisplay: botCap.display,
+        midBeforeDisplay: midBefore.display,
+        midBeforeBg: midBefore.backgroundImage,
+        bookFilter: book.filter,
+        bookBg: book.backgroundColor,
+        msBg: ms.backgroundColor,
+        msColor: ms.color,
+        msPadLeft: ms.paddingLeft,
+      };
+    });
+    assert.equal(printState.topDisplay, 'none', `Journal top cap must be off in print (lamp=${lamp})`);
+    assert.equal(printState.botDisplay, 'none', `Journal bottom cap must be off in print (lamp=${lamp})`);
+    assert.equal(printState.midBeforeBg, 'none', `Journal cords middle slice must be off in print (lamp=${lamp})`);
+    assert.equal(printState.bookFilter, 'none', `Journal drop-shadow/dark filter must be off in print (lamp=${lamp})`);
+    assert.equal(printState.msBg, 'rgb(255, 255, 255)', `Journal manuscript must print on white (lamp=${lamp})`);
+    assert.equal(printState.msColor, 'rgb(17, 17, 17)', `Journal manuscript ink must print dark (lamp=${lamp})`);
+    assert.equal(printState.msPadLeft, '0px', `Journal cord left indent must reset to 0 in print (lamp=${lamp})`);
+    await page.emulateMedia({ media: 'screen' });
+  }
+
+  // A3: Browser titles of /projects/knoweia/, /projects/mind-imprint/, /projects/orgclaw/ end in "· 侯煜欣" as on live
+  for (const slug of ['knoweia', 'mind-imprint', 'orgclaw']) {
+    const html = await fs.readFile(path.join(siteDir, 'projects', slug, 'index.html'), 'utf8');
+    assert.match(html, /<title>[^<]+ · 侯煜欣<\/title>/, `/projects/${slug}/ browser title must end in "· 侯煜欣"`);
+  }
+
+  // A4: /about/ and /zh/about/ at 320 px with 200% text do not scroll sideways
+  await page.setViewportSize({ width: 320, height: 800 });
+  for (const r of ['/about/', '/zh/about/']) {
+    await page.goto(`http://127.0.0.1:${port}${r}`, { waitUntil: 'load' });
+    const overflow200 = await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+      return document.documentElement.scrollWidth - window.innerWidth;
+    });
+    assert.ok(overflow200 <= 0, `${r} at 320px with 200% text must not scroll sideways (got +${overflow200}px)`);
+  }
+
+  // B1 & B2: Single back link on lists/about/privacy/404; /notes/ lies on Study Writing Desk; single reading note says 读书笔记 / Reading notes
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const r of ['/writing/', '/writing/personal/', '/notes/', '/projects/', '/research/', '/about/', '/privacy/', '/404.html']) {
+    await page.goto(`http://127.0.0.1:${port}${r}`, { waitUntil: 'load' });
+    const crumbCount = await page.locator('.house-folio-crumbs .house-folio-crumb').count();
+    assert.equal(crumbCount, 1, `${r} top folio line must show one way back only`);
+  }
+  await page.goto(`http://127.0.0.1:${port}/notes/`, { waitUntil: 'load' });
+  const notesListInfo = await page.evaluate(() => ({
+    kind: document.body.dataset.houseKind,
+    style: document.body.getAttribute('style') || '',
+    backHref: document.getElementById('house-back-desk')?.getAttribute('href'),
+  }));
+  assert.equal(notesListInfo.kind, 'desk', '/notes/ shows all articles so it belongs on the writing desk');
+  assert.ok(notesListInfo.style.includes('station-articles-desk.webp'));
+  assert.equal(notesListInfo.backHref, '/#desk');
+
+  await page.goto(`http://127.0.0.1:${port}/notes/mass-multi-agent-self-supervision/?ui=zh`, { waitUntil: 'load' });
+  assert.deepEqual(
+    await page.locator('.house-folio-crumbs .house-folio-crumb').allTextContents(),
+    ['胡桃木书架', '读书笔记']
+  );
+  await page.goto(`http://127.0.0.1:${port}/notes/mass-multi-agent-self-supervision/?ui=en`, { waitUntil: 'load' });
+  assert.deepEqual(
+    await page.locator('.house-folio-crumbs .house-folio-crumb').allTextContents(),
+    ['Walnut Bookshelf', 'Reading notes']
+  );
+
+  // B3 & B4: Project started date is one statement without intermediate dot; phone contents uses a single rotating arrow SVG
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`http://127.0.0.1:${port}/zh/projects/mind-imprint/`, { waitUntil: 'load' });
+  const projPhone = await page.evaluate(() => {
+    const byline = document.querySelector('.house-article-byline')?.textContent?.replace(/\s+/g, ' ').trim() || '';
+    const chev = document.querySelector('#house-mobile-toc .house-toc-mobile-chevron');
+    const closedTf = getComputedStyle(chev).transform;
+    document.getElementById('house-mobile-toc').open = true;
+    const openTf = getComputedStyle(chev).transform;
+    return {
+      byline,
+      chevText: chev.textContent.trim(),
+      hasSvg: Boolean(chev.querySelector('svg')),
+      closedTf,
+      openTf,
+    };
+  });
+  assert.match(projPhone.byline, /项目始于 2026年6月20日/, 'Project origin must read as one statement without dot');
+  assert.equal(projPhone.chevText, '', 'Phone contents chevron must have no "+ / −" text');
+  assert.equal(projPhone.hasSvg, true, 'Phone contents chevron must render single arrow SVG');
+  assert.notEqual(projPhone.closedTf, projPhone.openTf, 'Phone contents arrow must turn when opened');
+
+  // B5: Warm paper tones on #ai-paper charts/boxes by day & lamp (text >= 4.5:1, data lines >= 3:1) and MASS note .mn-panel by day & lamp
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const lamp of ['light', 'dark']) {
+    await page.goto(`http://127.0.0.1:${port}/blog/ai-software-entry-level-evidence/?lamp=${lamp}`, { waitUntil: 'load' });
+    const chartColors = await page.evaluate(() => {
+      const toLin = (c) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
+      const lum = (rgb) => 0.2126 * toLin(rgb[0]) + 0.7152 * toLin(rgb[1]) + 0.0722 * toLin(rgb[2]);
+      const parseRgb = (s) => { const m = s.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/); return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null; };
+      const cr = (a, b) => { const l1 = lum(a), l2 = lum(b); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+      const panelBg = parseRgb(getComputedStyle(document.querySelector('#ai-paper .panel')).backgroundColor);
+      const timeBg = parseRgb(getComputedStyle(document.querySelector('#ai-paper .time')).backgroundColor);
+      const textFg = parseRgb(getComputedStyle(document.querySelector('#ai-paper svg text')).fill);
+      const lineStrokes = [...new Set([...document.querySelectorAll('#ai-paper svg polyline')].map((el) => getComputedStyle(el).stroke))];
+      const minLineCr = Math.min(...lineStrokes.map((s) => cr(parseRgb(s), panelBg)));
+      return {
+        panelBgStr: panelBg.join(','),
+        timeBgStr: timeBg.join(','),
+        textCr: cr(textFg, panelBg),
+        minLineCr,
+      };
+    });
+    assert.notEqual(chartColors.panelBgStr, '255,255,255', `#ai-paper .panel must not be pure white (lamp=${lamp})`);
+    assert.notEqual(chartColors.timeBgStr, '237,241,236', `#ai-paper .time must not be mint green (lamp=${lamp})`);
+    assert.ok(chartColors.textCr >= 4.5, `#ai-paper SVG text contrast must be >= 4.5:1 (got ${chartColors.textCr.toFixed(2)}, lamp=${lamp})`);
+    assert.ok(chartColors.minLineCr >= 3.0, `#ai-paper data lines contrast must be >= 3.0:1 (got ${chartColors.minLineCr.toFixed(2)}, lamp=${lamp})`);
+
+    await page.goto(`http://127.0.0.1:${port}/notes/mass-multi-agent-self-supervision/?lamp=${lamp}`, { waitUntil: 'load' });
+    const massBox = await page.evaluate(() => {
+      const toLin = (c) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
+      const lum = (rgb) => 0.2126 * toLin(rgb[0]) + 0.7152 * toLin(rgb[1]) + 0.0722 * toLin(rgb[2]);
+      const parseRgb = (s) => { const m = s.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/); return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null; };
+      const el = document.querySelector('.mn-panel');
+      const bg = parseRgb(getComputedStyle(el).backgroundColor);
+      const fg = parseRgb(getComputedStyle(el).color);
+      const lBg = lum(bg), lFg = lum(fg);
+      return { bgLum: lBg, contrast: (Math.max(lBg, lFg) + 0.05) / (Math.min(lBg, lFg) + 0.05) };
+    });
+    if (lamp === 'dark') {
+      assert.ok(massBox.bgLum < 0.65, `MASS .mn-panel must darken to warm lamplit paper by lamp (got lum ${massBox.bgLum.toFixed(3)})`);
+    }
+    assert.ok(massBox.contrast >= 4.5, `MASS .mn-panel text contrast must be >= 4.5:1 (lamp=${lamp})`);
+  }
+
+  // B6: Personal writing "搜索与筛选" appears only from 8 essays on
+  await page.goto(`http://127.0.0.1:${port}/zh/writing/personal/`, { waitUntil: 'load' });
+  assert.equal(await page.locator('[data-note-filters]').evaluate((el) => el.hidden), true, 'With < 8 essays, 搜索与筛选 must stay hidden');
+
+  // B7: /chat/ at 2560x1300 starts as a normal ~860px note pad on the stack and grows with conversation up to the window
+  await page.setViewportSize({ width: 2560, height: 1300 });
+  await page.goto(`http://127.0.0.1:${port}/chat/`, { waitUntil: 'load' });
+  const chatInitialH = await page.locator('.comic-page').evaluate((el) => Math.round(el.getBoundingClientRect().height));
+  assert.ok(chatInitialH >= 840 && chatInitialH <= 880, `/chat/ at 2560x1300 must start ~860px tall (got ${chatInitialH}px)`);
+  await page.evaluate(() => {
+    const room = document.querySelector('.comic-room');
+    const log = document.querySelector('[data-companion-log]');
+    room.classList.add('has-conversation');
+    for (let i = 0; i < 6; i++) {
+      const div = document.createElement('div');
+      div.className = 'comic-message';
+      div.style.height = '180px';
+      div.textContent = `Turn ${i + 1}`;
+      log.appendChild(div);
+    }
+  });
+  const chatGrownH = await page.locator('.comic-page').evaluate((el) => Math.round(el.getBoundingClientRect().height));
+  assert.ok(chatGrownH > chatInitialH + 150 && chatGrownH <= 1220, `/chat/ at 2560x1300 must grow with conversation up to window (got ${chatGrownH}px)`);
 
   assert.deepEqual(errors, []);
 });

@@ -232,21 +232,6 @@ function initHouseDeskReader() {
     window.addEventListener('resize', syncJournalMidTileSnap, { passive: true });
   }
 
-  // If the reader arrived directly from the House homepage in this tab, Return-to-Desk pops history cleanly
-  document.querySelectorAll('[data-desk-link]').forEach((a) => {
-    a.addEventListener('click', (e) => {
-      try {
-        if (document.referrer) {
-          const ref = new URL(document.referrer);
-          if (ref.origin === window.location.origin && (ref.pathname === '/' || ref.pathname === '/zh/') && window.history.length > 1) {
-            e.preventDefault();
-            window.history.back();
-          }
-        }
-      } catch {}
-    });
-  });
-
   // 3. Margin Contents Slip active-heading tracker & Mobile Contents auto-close
   const mobileDetails = document.getElementById('house-mobile-toc');
   document.querySelectorAll('.house-desk-toc-mobile a[href^="#"]').forEach((a) => {
