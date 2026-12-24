@@ -5,12 +5,128 @@ import { loadContent } from '../../lib/content.mjs';
 import { resolvePaperEarLabel, validateHouseData } from '../../lib/validate-house-data.mjs';
 import { milestones, consultingSummary } from '../assets/biography.js';
 import { locales } from '../assets/ui.js';
+import {
+  computeBookPageMetrics,
+  paginateSingleNoteStream,
+  wrapTextLines,
+} from '../assets/lab/v7/text-layout.js';
+
+const ABBREV_WORDS = new Set(
+  'e.g i.e al etc vs v cf viz approx ca fig figs eq eqs sec secs ch chs vol vols no nos p pp ed eds trans rev dept univ inc ltd co corp dr mr mrs ms prof sr jr st mt jan feb mar apr jun jul aug sep sept oct nov dec u.s u.k e.u u.n ph.d m.d b.a m.a b.s m.s a.m p.m'.split(' ')
+);
+const BRACKET_PAIRS = { '(': ')', '[': ']', '{': '}', '（': '）', '【': '】', '《': '》', '〈': '〉', '「': '」', '『': '』' };
+const BRACKET_CLOSERS = new Set(Object.values(BRACKET_PAIRS));
+
+function isAbbrevBeforeDot(line, dotIdx) {
+  const m = line.slice(0, dotIdx).match(/([A-Za-z]+(?:\.[A-Za-z]+)*)$/);
+  if (!m) return false;
+  const tok = m[1];
+  if (tok.length === 1 && /^[A-Z]$/.test(tok)) return true;
+  if (ABBREV_WORDS.has(tok.toLowerCase())) return true;
+  return tok.includes('.') && /^(?:[A-Za-z]\.)+[A-Za-z]$/.test(tok);
+}
+
+function splitLineIntoSentences(rawLine) {
+  const line = String(rawLine || '').trim();
+  if (!line) return [];
+  const out = [];
+  const brackets = [];
+  let start = 0;
+  let quoteMidSentence = false;
+  let inCurlyDoubleQuote = false;
+  let inAsciiDoubleQuote = false;
+
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (BRACKET_PAIRS[ch]) {
+      const closer = BRACKET_PAIRS[ch];
+      if (line.indexOf(closer, i + 1) !== -1) brackets.push(closer);
+      continue;
+    }
+    if (BRACKET_CLOSERS.has(ch)) {
+      const pos = brackets.lastIndexOf(ch);
+      if (pos !== -1) brackets.length = pos;
+      continue;
+    }
+    if (ch === '“') {
+      if (line.indexOf('”', i + 1) !== -1) {
+        inCurlyDoubleQuote = true;
+        quoteMidSentence = line.slice(start, i).trim().length > 0;
+      }
+      continue;
+    }
+    if (ch === '”') {
+      inCurlyDoubleQuote = false;
+      quoteMidSentence = false;
+      continue;
+    }
+    if (ch === '"') {
+      if (!inAsciiDoubleQuote && line.indexOf('"', i + 1) !== -1) {
+        inAsciiDoubleQuote = true;
+        quoteMidSentence = line.slice(start, i).trim().length > 0;
+      } else {
+        inAsciiDoubleQuote = false;
+        quoteMidSentence = false;
+      }
+      continue;
+    }
+
+    const isCjkTerm = ch === '。' || ch === '！' || ch === '？';
+    const isAsciiTerm = ch === '.' || ch === '!' || ch === '?';
+    if ((!isCjkTerm && !isAsciiTerm) || brackets.length > 0) continue;
+
+    if (ch === '.') {
+      if (line[i - 1] === '.' || line[i + 1] === '.') continue;
+      if (/[0-9A-Za-z]/.test(line[i + 1] || '') || isAbbrevBeforeDot(line, i)) continue;
+    }
+
+    let end = i;
+    while (end + 1 < line.length && /[!?。！？]/.test(line[end + 1])) end++;
+    let hadClosingQuote = false;
+    const wasQuoteMid = quoteMidSentence && (inCurlyDoubleQuote || inAsciiDoubleQuote);
+    while (end + 1 < line.length && /["'”’」』]/.test(line[end + 1])) {
+      if (line[end + 1] === '”') inCurlyDoubleQuote = false;
+      if (line[end + 1] === '"') inAsciiDoubleQuote = false;
+      hadClosingQuote = true;
+      end++;
+    }
+    if (hadClosingQuote) quoteMidSentence = false;
+
+    const nextCh = line[end + 1] || '';
+    if (nextCh && /[,，;；:：、)\]）】》〉]/.test(nextCh)) {
+      i = end;
+      continue;
+    }
+    if (hadClosingQuote && wasQuoteMid && nextCh && ch !== '。' && ch !== '.') {
+      i = end;
+      continue;
+    }
+    const rest = line.slice(end + 1);
+    if (isAsciiTerm && nextCh && !/^\s/.test(rest)) {
+      i = end;
+      continue;
+    }
+    if (hadClosingQuote && /^[a-z]$/.test((rest.match(/\S/) || [''])[0])) {
+      i = end;
+      continue;
+    }
+
+    const piece = line.slice(start, end + 1).trim();
+    if (piece) out.push(piece);
+    start = end + 1;
+    while (start < line.length && /\s/.test(line[start])) start++;
+    i = start - 1;
+  }
+
+  const tail = line.slice(start).trim();
+  if (tail) out.push(tail);
+  return out;
+}
 
 function clipProseAtBoundary(text, budget) {
   const clean = String(text || '').trim();
   if (clean.length <= budget) return clean;
 
-  // 1. Multi-line verse / poem: keep complete author lines only, never stop mid-line or mid-word!
   if (clean.includes('\n')) {
     const lines = clean.split('\n').map((l) => l.trim()).filter(Boolean);
     const kept = [];
@@ -25,16 +141,11 @@ function clipProseAtBoundary(text, budget) {
     if (kept.length > 0) return kept.join('\n');
   }
 
-  // 2. Prose: end cleanly at the end of a complete sentence (.!?。！？； — never splitting decimals like 3.6 or 130.75!)
-  const sentences = clean.match(/(?:[^.!?。！？；\n]|\.(?=[0-9A-Za-z]))+(?:[。！？；]+|[.!?]+(?![0-9A-Za-z]))(?:["'”’）)\]]+)?/g);
-  if (sentences && sentences.length > 0) {
+  const sentences = splitLineIntoSentences(clean);
+  if (sentences.length > 0) {
     let acc = '';
-    for (const rawSent of sentences) {
-      const s = rawSent.trim();
-      if (!s) continue;
-      const joiner = !acc
-        ? ''
-        : (/[\u3000-\u303f\uff00-\uffef\u4e00-\u9fff]$/.test(acc) ? '' : ' ');
+    for (const s of sentences) {
+      const joiner = !acc ? '' : (/[\u3000-\u303f\uff00-\uffef\u4e00-\u9fff]$/.test(acc) ? '' : ' ');
       const next = acc ? `${acc}${joiner}${s}` : s;
       if (acc && next.length > budget) break;
       acc = next;
@@ -43,12 +154,42 @@ function clipProseAtBoundary(text, budget) {
     if (acc.length > 0) return acc;
   }
 
-  // 3. Single sentence without terminal punctuation: keep complete words intact without mid-word ellipsis
   return clean;
 }
 
-function cleanNoteTrailingActionLinks($, firstP) {
+const ACTION_LINK_STANDALONE_RE = /^(?:在线全文|全文|PDF|HTML|Online full text|Full text|Preprint|ArXiv|Paper|Code|源码|代码)$/i;
+
+function findLeadingParagraphForSourceLinks($) {
+  for (const el of $('body').children().toArray()) {
+    const tag = (el.tagName || '').toLowerCase();
+    if (tag === 'hr' || /^h[1-6]$/.test(tag)) continue;
+    if (tag === 'p') return $(el);
+    if (['div', 'section', 'article', 'main', 'header'].includes(tag)) {
+      const innerFirst = $(el).children().first();
+      if (innerFirst.is('p')) return innerFirst;
+    }
+    return $();
+  }
+  return $();
+}
+
+function resolveSourceLinkHref(rawHref, entryUrl = '/') {
+  const href = String(rawHref || '').trim();
+  if (!href || href.startsWith('#') || /^(?:javascript|data|vbscript|mailto|tel):/i.test(href)) return null;
+  if (/^https?:\/\//i.test(href) || href.startsWith('/')) return href;
+  const base = String(entryUrl || '/').trim() || '/';
+  const normBase = base.startsWith('/') ? base : `/${base}`;
+  try {
+    const u = new URL(href, `https://houx15.local${normBase.endsWith('/') ? normBase : `${normBase}/`}`);
+    return `${u.pathname}${u.search}${u.hash}`;
+  } catch {
+    return null;
+  }
+}
+
+function cleanNoteTrailingActionLinks($, firstP, entryUrl = '/') {
   const sourceLinks = [];
+  let removedParagraph = false;
   if (firstP.length > 0) {
     const contents = firstP.contents().toArray();
     let idx = contents.length - 1;
@@ -59,7 +200,7 @@ function cleanNoteTrailingActionLinks($, firstP) {
         continue;
       }
       if (node.type === 'tag' && node.tagName === 'a') {
-        const href = ($(node).attr('href') || '').trim();
+        const resolvedUrl = resolveSourceLinkHref($(node).attr('href'), entryUrl);
         const label = $(node).text().replace(/\s+/g, ' ').trim();
         let prevIdx = idx - 1;
         while (prevIdx >= 0 && contents[prevIdx].type === 'text' && !String(contents[prevIdx].data || '').trim()) {
@@ -68,10 +209,11 @@ function cleanNoteTrailingActionLinks($, firstP) {
         const prevNode = prevIdx >= 0 ? contents[prevIdx] : null;
         const prevText = prevNode?.type === 'text' ? String(prevNode.data || '') : '';
         const hasSep = /[·|/｜]\s*$/.test(prevText);
-        if (hasSep && label && label.length <= 24 && (/^https?:\/\//i.test(href) || href.startsWith('/'))) {
-          sourceLinks.unshift({ label, url: href });
+        const isLeadingBarLink = prevIdx < 0 && (sourceLinks.length > 0 || ACTION_LINK_STANDALONE_RE.test(label));
+        if ((hasSep || isLeadingBarLink) && label && label.length <= 24 && resolvedUrl) {
+          sourceLinks.unshift({ label, url: resolvedUrl });
           $(node).remove();
-          if (prevNode?.type === 'text') {
+          if (hasSep && prevNode?.type === 'text') {
             prevNode.data = prevText.replace(/\s*[·|/｜]\s*$/, '');
           }
           idx = prevIdx;
@@ -80,18 +222,343 @@ function cleanNoteTrailingActionLinks($, firstP) {
       }
       break;
     }
-    const rawFirst = firstP.text().trim();
-    const cleanedFirst = rawFirst.replace(/(?:\s*[·|/｜]\s*(?:在线全文|PDF|HTML|Online full text))+\s*$/i, '').trim();
-    if (!cleanedFirst || /^(?:在线全文|PDF|HTML)(?:\s*[·|/｜]\s*(?:在线全文|PDF|HTML))*$/i.test(cleanedFirst)) {
+    if (sourceLinks.length > 0 && !firstP.text().trim()) {
       firstP.remove();
-    } else if (sourceLinks.length === 0 && cleanedFirst !== rawFirst) {
-      firstP.text(cleanedFirst);
+      removedParagraph = true;
     }
   }
-  return sourceLinks;
+  return { sourceLinks, sourceLinksLead: removedParagraph };
 }
 
-function parseSourceBlockStream(html, { extractNoteSourceLinks = false } = {}) {
+const SUP_SRC = '0123456789+-−()abcdefghijklmnoprstuvwxyzABDEGHIJKLMNOPRTUVW';
+const SUP_DST = '⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁻⁽⁾ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻᴬᴮᴰᴱᴳᴴᴵᴶᴷᴸᴹᴺᴼᴾᴿᵀᵁⱽᵂ';
+const SUB_SRC = '0123456789+-−()aehijklmnoprstuvx';
+const SUB_DST = '₀₁₂₃₄₅₆₇₈₉₊₋₋₍₎ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓ';
+const UNICODE_SUP_MAP = Object.fromEntries(Array.from(SUP_SRC).map((c, i) => [c, Array.from(SUP_DST)[i]]));
+const UNICODE_SUB_MAP = Object.fromEntries(Array.from(SUB_SRC).map((c, i) => [c, Array.from(SUB_DST)[i]]));
+const SINGLE_LETTER_RE = /^[A-Za-z\u0391-\u03A9\u03B1-\u03C9\u03D1\u03D5\u03D6\u03F1\u03F5]$/;
+const NAMED_MATH_OPS = new Set(
+  'log ln exp sin cos tan cot sec csc arcsin arccos arctan sinh cosh tanh lim sup inf max min arg det dim ker deg gcd Pr Var Cov'.split(' ')
+);
+
+// Strict allowlist for inline formulas: letters, digits, Greek, plain operators & brackets;
+// ONE level of index or power made of single letters, digits, +, - (and parens/prime) with Unicode scripts;
+// a root over one number or one letter with its index; a hat over one letter. Everything else stops.
+function renderInlineKatexToPlainText($, katexEl) {
+  const $k = $(katexEl);
+  if ($k.closest('.katex-display').length > 0 || $k.hasClass('katex-error') || $k.find('.katex-error').length > 0) {
+    return null;
+  }
+  const mathEl = $k.find('.katex-mathml math').first();
+  if (!mathEl.length || (mathEl.attr('display') || '').toLowerCase() === 'block') return null;
+  const sem = mathEl.children('semantics').first();
+  const rootNodes = sem.length
+    ? sem.children().not('annotation, annotation-xml').toArray()
+    : mathEl.children().toArray();
+  if (!rootNodes.length) return null;
+
+  const tagOf = (n) => (n?.type === 'tag' ? (n.tagName || '').toLowerCase() : '');
+  const validVariant = ($el) => {
+    const mv = ($el.attr('mathvariant') || '').trim();
+    return !mv || mv === 'normal';
+  };
+  const leafText = ($el) => ($el.children().length === 0 && validVariant($el) ? $el.text().trim() : null);
+
+  const allowScript = (scriptNode, map, allowPrime) => {
+    const $sn = $(scriptNode);
+    if (!validVariant($sn)) return null;
+    const tokens = tagOf(scriptNode) === 'mrow' ? $sn.children().toArray() : [scriptNode];
+    if (!tokens.length) return null;
+    if (tagOf(scriptNode) === 'mrow') {
+      for (const cn of $sn.contents().toArray()) {
+        if (cn.type === 'text' && String(cn.data || '').trim()) return null;
+      }
+    }
+    if (allowPrime && tokens.length === 1 && tagOf(tokens[0]) === 'mo') {
+      const p = leafText($(tokens[0]));
+      if (p === '′' || p === "'" || p === '″') return p === "'" ? '′' : p;
+    }
+    let out = '';
+    for (const tk of tokens) {
+      const tt = tagOf(tk);
+      if (tt !== 'mi' && tt !== 'mn' && tt !== 'mo') return null;
+      const val = leafText($(tk));
+      if (!val) return null;
+      if (tt === 'mi' && (val.length !== 1 || !/^[A-Za-z]$/.test(val))) return null;
+      if (tt === 'mn' && !/^\d+$/.test(val)) return null;
+      if (tt === 'mo' && !/^[+\-−()]$/.test(val)) return null;
+      for (const ch of Array.from(val)) {
+        if (!map[ch]) return null;
+        out += map[ch];
+      }
+    }
+    return out || null;
+  };
+
+  const allowRow = (nodes) => {
+    const items = [];
+    for (const n of nodes) {
+      if (n.type === 'text') {
+        if (String(n.data || '').trim()) return null;
+        continue;
+      }
+      const piece = allowNode(n);
+      if (!piece) return null;
+      if (piece.kind !== 'empty') items.push(piece);
+    }
+    if (items.length === 1 || (items.length === 2 && items[1].kind === 'funcApp')) {
+      return items[0];
+    }
+    let out = '';
+    for (let i = 0; i < items.length; i++) {
+      const cur = items[i];
+      const prev = i > 0 ? items[i - 1] : null;
+      const next = i + 1 < items.length ? items[i + 1] : null;
+      if (cur.kind === 'funcApp') {
+        if (prev && next && !['open', 'close', 'sep', 'postfix'].includes(next.kind) && !out.endsWith(' ')) out += ' ';
+        continue;
+      }
+      if (cur.kind === 'space') {
+        if (out && !out.endsWith(' ')) out += ' ';
+        continue;
+      }
+      if (cur.kind === 'pm') {
+        const isUnary = !prev || ['open', 'sep', 'rel', 'bin', 'pm', 'prefix'].includes(prev.kind);
+        if (isUnary) {
+          if (prev && ['rel', 'bin', 'sep'].includes(prev.kind) && !out.endsWith(' ')) out += ' ';
+          out += cur.text;
+        } else {
+          if (out && !out.endsWith(' ')) out += ' ';
+          out += cur.text;
+          if (next && next.kind !== 'close' && next.kind !== 'sep') out += ' ';
+        }
+        continue;
+      }
+      if (cur.kind === 'rel' || cur.kind === 'bin') {
+        if (out && !out.endsWith(' ')) out += ' ';
+        out += cur.text;
+        if (next && next.kind !== 'close' && next.kind !== 'sep') out += ' ';
+        continue;
+      }
+      if (cur.kind === 'sep') {
+        out = out.trimEnd() + cur.text;
+        if (next && next.kind !== 'close') out += ' ';
+        continue;
+      }
+      if (cur.kind === 'close' || cur.kind === 'postfix') {
+        out = out.trimEnd() + cur.text;
+        continue;
+      }
+      if (cur.kind === 'namedOp') {
+        if (prev && ['atom', 'close', 'namedOp'].includes(prev.kind) && !out.endsWith(' ')) out += ' ';
+        out += cur.text;
+        if (next && ['atom', 'namedOp', 'prefix'].includes(next.kind)) out += ' ';
+        continue;
+      }
+      if (prev && prev.kind === 'namedOp' && cur.kind !== 'open' && !out.endsWith(' ')) out += ' ';
+      out += cur.text;
+    }
+    const cleaned = out.replace(/\s+/g, ' ').trim();
+    return cleaned ? { kind: 'atom', text: cleaned } : { kind: 'empty', text: '' };
+  };
+
+  const allowNode = (node) => {
+    const tag = tagOf(node);
+    if (!tag) return null;
+    const $n = $(node);
+    if (!validVariant($n)) return null;
+
+    if (tag === 'mrow') return allowRow($n.contents().toArray());
+    if (tag === 'mspace') return $n.children().length === 0 ? { kind: 'space', text: ' ' } : null;
+    if (tag === 'mn') {
+      const t = leafText($n);
+      return t && /^\d+(?:\.\d+)?$/.test(t) ? { kind: 'atom', text: t } : null;
+    }
+    if (tag === 'mi') {
+      const t = leafText($n);
+      if (t === null) return null;
+      if (!t) return { kind: 'empty', text: '' };
+      if (NAMED_MATH_OPS.has(t)) return { kind: 'namedOp', text: t };
+      if (SINGLE_LETTER_RE.test(t)) return { kind: 'atom', text: t };
+      if (t === '∇') return { kind: 'prefix', text: '∇' };
+      if (t === '∥' || t === '|' || t === '/') return { kind: 'atom', text: t };
+      return null;
+    }
+    if (tag === 'mo') {
+      const op = leafText($n);
+      if (op === null) return null;
+      if (!op) return { kind: 'empty', text: '' };
+      if (op === '\u2061' || op === '\u2062' || op === '\u2063') return { kind: 'funcApp', text: '' };
+      if (/^[(\[{⟨⌈⌊]$/.test(op)) return { kind: 'open', text: op };
+      if (/^[)\]}⟩⌉⌋]$/.test(op)) return { kind: 'close', text: op };
+      if (op === ',' || op === ';' || op === ':') return { kind: 'sep', text: op };
+      if (/^[!%'′″°]$/.test(op)) return { kind: 'postfix', text: op };
+      if (/^[=≠<>≤≥≪≫≈∼≃≅≡∝∈∉⊂⊆⊃⊇→←↔↦⇒⇐⇔⊥]$/.test(op)) return { kind: 'rel', text: op };
+      if (/^[+−\-±∓]$/.test(op)) return { kind: 'pm', text: op === '-' ? '−' : op };
+      if (/^[×·⋅∗÷/∪∩⊕⊗]$/.test(op)) return { kind: 'bin', text: op };
+      if (/^[¬∀∃∂∇]$/.test(op)) return { kind: 'prefix', text: op };
+      if (op === '|' || op === '‖' || op === '∥') return { kind: 'atom', text: op === '‖' ? '∥' : op };
+      return null;
+    }
+    if (tag === 'msup' || tag === 'msub' || tag === 'msubsup') {
+      const kids = $n.children().toArray();
+      if (kids.length !== (tag === 'msubsup' ? 3 : 2)) return null;
+      const $b = $(kids[0]);
+      if ($b.is('msup, msub, msubsup, msqrt') || $b.find('msup, msub, msubsup, msqrt').length > 0) return null;
+      const base = allowNode(kids[0]);
+      if (!base || !base.text) return null;
+      const outKind = base.kind === 'namedOp' ? 'namedOp' : 'atom';
+      if (tag === 'msup') {
+        const sup = allowScript(kids[1], UNICODE_SUP_MAP, true);
+        return sup ? { kind: outKind, text: `${base.text}${sup}` } : null;
+      }
+      if (tag === 'msub') {
+        const sub = allowScript(kids[1], UNICODE_SUB_MAP, false);
+        return sub ? { kind: outKind, text: `${base.text}${sub}` } : null;
+      }
+      const sub = allowScript(kids[1], UNICODE_SUB_MAP, false);
+      const sup = allowScript(kids[2], UNICODE_SUP_MAP, true);
+      return sub && sup ? { kind: outKind, text: `${base.text}${sub}${sup}` } : null;
+    }
+    if (tag === 'mover') {
+      const kids = $n.children().toArray();
+      if (kids.length !== 2 || tagOf(kids[0]) !== 'mi') return null;
+      const baseLetter = leafText($(kids[0]));
+      const acc = leafText($(kids[1]));
+      if (!baseLetter || !SINGLE_LETTER_RE.test(baseLetter) || (acc !== '^' && acc !== 'ˆ' && acc !== '\u0302')) {
+        return null;
+      }
+      return { kind: 'atom', text: `${baseLetter}\u0302`.normalize('NFC') };
+    }
+    if (tag === 'msqrt') {
+      let kids = $n.children().toArray();
+      if (kids.length === 1 && tagOf(kids[0]) === 'mrow' && validVariant($(kids[0]))) {
+        kids = $(kids[0]).children().toArray();
+      }
+      if (kids.length !== 1) return null;
+      const kt = tagOf(kids[0]);
+      if (kt === 'mn') {
+        const num = allowNode(kids[0]);
+        return num ? { kind: 'atom', text: `√${num.text}` } : null;
+      }
+      if (kt === 'mi') {
+        const ltr = leafText($(kids[0]));
+        return ltr && SINGLE_LETTER_RE.test(ltr) ? { kind: 'atom', text: `√${ltr}` } : null;
+      }
+      if (kt === 'msub') {
+        const subKids = $(kids[0]).children().toArray();
+        if (subKids.length !== 2 || tagOf(subKids[0]) !== 'mi') return null;
+        const ltr = leafText($(subKids[0]));
+        const sub = allowScript(subKids[1], UNICODE_SUB_MAP, false);
+        return ltr && SINGLE_LETTER_RE.test(ltr) && sub ? { kind: 'atom', text: `√${ltr}${sub}` } : null;
+      }
+      return null;
+    }
+    return null;
+  };
+
+  const res = allowRow(rootNodes);
+  return res && res.text ? res.text : null;
+}
+
+function prepareInlineNode($, $node) {
+  const clone = $node.clone();
+  if (clone.find('.katex-display, .katex-error, table, figure, pre, ul, ol, canvas, iframe, video, audio, fieldset, form').length > 0) {
+    return { unsettable: true, tag: 'complex', clone };
+  }
+  let formulaFailed = false;
+  clone.find('.katex').each((_, kEl) => {
+    if (formulaFailed) return;
+    const plain = renderInlineKatexToPlainText($, kEl);
+    if (!plain) {
+      formulaFailed = true;
+      return;
+    }
+    $(kEl).replaceWith(plain);
+  });
+  if (formulaFailed || clone.find('math').length > 0) {
+    return { unsettable: true, tag: 'math-inline', clone };
+  }
+  if (clone.find('img, svg').length > 0) {
+    return { unsettable: true, tag: 'figure', clone };
+  }
+  return { unsettable: false, tag: '', clone };
+}
+
+function extractListBlock($, listEl) {
+  const rootTag = (listEl.tagName || 'ul').toLowerCase() === 'ol' ? 'ol' : 'ul';
+  if ($(listEl).find('table, figure, pre, canvas, iframe, video, .katex-display, .katex-error').length > 0) {
+    return { kind: 'unsettable', tag: `${rootTag}>complex`, preview: '' };
+  }
+  const collected = [];
+  let unsettableTag = '';
+
+  const visitList = (ulOrOl, depth) => {
+    if (depth >= 2) {
+      unsettableTag = `${rootTag}>depth3`;
+      return;
+    }
+    const listKind = (ulOrOl.tagName || 'ul').toLowerCase() === 'ol' ? 'ol' : 'ul';
+    const startNum = Number($(ulOrOl).attr('start')) || 1;
+    const effDepth = depth > 0 ? 1 : 0;
+
+    $(ulOrOl).children('li').each((liIdx, liEl) => {
+      if (unsettableTag) return;
+      const marker = listKind === 'ol' ? `${startNum + liIdx}.` : '•';
+      let emittedOwnForLi = false;
+      let chunkNodes = [];
+
+      const flushChunk = () => {
+        if (chunkNodes.length === 0 || unsettableTag) return;
+        const wrap = $('<div></div>');
+        chunkNodes.forEach((n) => wrap.append($(n).clone()));
+        chunkNodes = [];
+        const prep = prepareInlineNode($, wrap);
+        if (prep.unsettable) {
+          unsettableTag = `${rootTag}>${prep.tag}`;
+          return;
+        }
+        const txt = prep.clone.text().replace(/\s+/g, ' ').trim();
+        if (txt) {
+          collected.push({
+            text: txt,
+            depth: effDepth,
+            listKind,
+            marker: !emittedOwnForLi ? marker : '',
+          });
+          emittedOwnForLi = true;
+        }
+      };
+
+      $(liEl).contents().each((__, child) => {
+        if (unsettableTag) return;
+        const cTag = child.type === 'tag' ? (child.tagName || '').toLowerCase() : '';
+        if (cTag === 'ul' || cTag === 'ol') {
+          flushChunk();
+          visitList(child, depth + 1);
+        } else {
+          chunkNodes.push(child);
+        }
+      });
+      flushChunk();
+    });
+  };
+
+  visitList(listEl, 0);
+  if (unsettableTag) return { kind: 'unsettable', tag: unsettableTag, preview: '' };
+  if (collected.length === 0) return null;
+
+  const hasNested = collected.some((it) => it.depth > 0);
+  const startAttr = Number($(listEl).attr('start')) || 1;
+  const blk = {
+    kind: rootTag,
+    items: hasNested ? collected : collected.map((it) => it.text),
+  };
+  if (rootTag === 'ol' && startAttr !== 1) blk.start = startAttr;
+  return blk;
+}
+
+function parseSourceBlockStream(html, { extractNoteSourceLinks = false, entryUrl = '/' } = {}) {
   const $ = load(html || '');
   const figureFallbacks = [];
   $('figcaption').each((_, el) => {
@@ -103,7 +570,6 @@ function parseSourceBlockStream(html, { extractNoteSourceLinks = false } = {}) {
     if (alt) figureFallbacks.push(alt);
   });
 
-  // Page navigation (<nav>) and footnote marks are not body text and stay out
   $('style, script, link, noscript, nav, section.footnotes, a.footnote-backref, hr.footnotes-sep').remove();
   $('sup').each((_, sup) => {
     const $sup = $(sup);
@@ -112,34 +578,19 @@ function parseSourceBlockStream(html, { extractNoteSourceLinks = false } = {}) {
     }
   });
 
-  const sourceLinks = extractNoteSourceLinks ? cleanNoteTrailingActionLinks($, $('p').first()) : [];
+  const { sourceLinks, sourceLinksLead } = extractNoteSourceLinks
+    ? cleanNoteTrailingActionLinks($, findLeadingParagraphForSourceLinks($), entryUrl)
+    : { sourceLinks: [], sourceLinksLead: false };
   const stream = [];
 
-  const extractMultilineText = ($node) => {
-    const clone = $node.clone();
+  const extractMultilineTextFromPrepared = (clone) => {
     clone.find('br').replaceWith('\n');
     const innerPs = clone.children('p');
+    const cleanLines = (raw) => raw.split('\n').map((l) => l.replace(/[ \t\r\u00a0]+/g, ' ').trim()).filter(Boolean).join('\n');
     if (innerPs.length > 1) {
-      return innerPs
-        .map((_, pEl) =>
-          $(pEl)
-            .text()
-            .split('\n')
-            .map((l) => l.replace(/[ \t\r\u00a0]+/g, ' ').trim())
-            .filter(Boolean)
-            .join('\n')
-        )
-        .get()
-        .filter(Boolean)
-        .join('\n');
+      return innerPs.map((_, pEl) => cleanLines($(pEl).text())).get().filter(Boolean).join('\n');
     }
-    return clone
-      .text()
-      .split('\n')
-      .map((l) => l.replace(/[ \t\r\u00a0]+/g, ' ').trim())
-      .filter(Boolean)
-      .join('\n')
-      .trim();
+    return cleanLines(clone.text()).trim();
   };
 
   const walk = (parent) => {
@@ -151,7 +602,7 @@ function parseSourceBlockStream(html, { extractNoteSourceLinks = false } = {}) {
       if (
         ['table', 'figure', 'pre', 'svg', 'canvas', 'aside', 'details', 'iframe', 'video', 'audio', 'math', 'fieldset', 'form'].includes(tag)
         || hasChart
-        || /\b(table-scroll|table-wrap|figure|mn-figure|katex-display|math-display|formula)\b/.test(cls)
+        || /\b(table-scroll|table-wrap|figure|mn-figure|katex-display|katex-block|math-display|formula)\b/.test(cls)
       ) {
         const preview = $(el).text().replace(/\s+/g, ' ').trim().slice(0, 80);
         stream.push({ kind: 'unsettable', tag, preview });
@@ -168,76 +619,71 @@ function parseSourceBlockStream(html, { extractNoteSourceLinks = false } = {}) {
         return;
       }
 
-      if (['h1', 'h2', 'h3', 'h4'].includes(tag)) {
-        const text = $(el).text().replace(/\s+/g, ' ').trim();
-        if (text) {
-          stream.push({ kind: (tag === 'h1' || tag === 'h2') ? 'h2' : 'h3', text });
+      if (/^h[1-6]$/.test(tag)) {
+        const prep = prepareInlineNode($, $(el));
+        if (prep.unsettable) {
+          stream.push({ kind: 'unsettable', tag: `${tag}>${prep.tag}`, preview: '' });
+          return;
         }
+        const text = prep.clone.text().replace(/\s+/g, ' ').trim();
+        if (text) stream.push({ kind: (tag === 'h1' || tag === 'h2') ? 'h2' : 'h3', text });
         return;
       }
 
       if (tag === 'ul' || tag === 'ol') {
-        if ($(el).find('table, figure, pre, svg, canvas, .katex-display').length > 0) {
-          stream.push({ kind: 'unsettable', tag: `${tag}>complex`, preview: '' });
-          return;
-        }
-        const items = $(el)
-          .children('li')
-          .map((__, li) => {
-            const clone = $(li).clone();
-            clone.find('ul, ol').remove();
-            return clone.text().replace(/\s+/g, ' ').trim();
-          })
-          .get()
-          .filter(Boolean);
-        if (items.length > 0) {
-          const startAttr = Number($(el).attr('start')) || 1;
-          const blk = { kind: tag, items };
-          if (tag === 'ol' && startAttr !== 1) blk.start = startAttr;
-          stream.push(blk);
-        }
+        const listBlk = extractListBlock($, el);
+        if (listBlk) stream.push(listBlk);
         return;
       }
 
       if (tag === 'p' || tag === 'blockquote') {
-        const hasBlockMedia = $(el).find('img, svg, canvas, iframe, video, table, .katex-display').length > 0;
-        const strippedText = $(el).clone().find('img, svg, canvas, iframe, video, table, .katex-display').remove().text().trim();
-        if (hasBlockMedia && !strippedText) {
-          stream.push({ kind: 'unsettable', tag: 'figure', preview: '' });
+        const prep = prepareInlineNode($, $(el));
+        if (prep.unsettable) {
+          const preview = $(el).text().replace(/\s+/g, ' ').trim().slice(0, 80);
+          stream.push({ kind: 'unsettable', tag: prep.tag || 'math-inline', preview });
           return;
         }
-        const text = extractMultilineText($(el));
-        if (text) {
-          stream.push({ kind: tag, text });
-        }
+        const text = extractMultilineTextFromPrepared(prep.clone);
+        if (text) stream.push({ kind: tag, text });
       }
     });
   };
 
   walk($('body'));
-  return { stream, sourceLinks, figureFallbacks };
+  return { stream, sourceLinks, sourceLinksLead, figureFallbacks };
+}
+
+function listItemText(it) {
+  return typeof it === 'string' ? it : String(it?.text || '');
 }
 
 function blockCharLength(block) {
   if (!block) return 0;
   if (Array.isArray(block.items)) {
-    return block.items.reduce((sum, it) => sum + it.length, 0);
+    return block.items.reduce((sum, it) => sum + listItemText(it).length, 0);
   }
   return (block.text || '').length;
 }
 
 function blockEndsWithColon(block) {
-  if (!block || (block.kind !== 'p' && block.kind !== 'blockquote')) return false;
-  return /[:：][”’"')\]]*$/.test(block.text.trim());
+  if (!block) return false;
+  if (block.kind === 'p' || block.kind === 'blockquote') {
+    return /[:：][”’"')\]]*$/.test((block.text || '').trim());
+  }
+  if ((block.kind === 'ul' || block.kind === 'ol') && Array.isArray(block.items) && block.items.length > 0) {
+    return /[:：][”’"')\]]*$/.test(listItemText(block.items[block.items.length - 1]).trim());
+  }
+  return false;
 }
 
 const UNSHOWN_VISUAL_ANNOUNCE_RE = /(?:下表|下图|如下表|如下图|见下表|见下图|下面的?(?:例子|示例|表格|图表|代码|公式|图示)|如下(?:所示|例子|示例|表格|代码|公式)|\b(?:table|figure|chart|diagram|code|example)\s+below\b|\bthe following (?:table|figure|chart|diagram|example|code)\b)/i;
 const UNSHOWN_SECTION_ANNOUNCE_RE = /(?:下面的?(?:产品|方案|章节|部分|讨论|分析|机制|路径|内容|框架)|以下(?:章节|部分|分析|讨论|路径|机制)|后文将|\bin the sections? below\b|\bin what follows\b)/i;
 
 function blockAnnouncesUnshownContent(block, followingShownBlocks = []) {
-  if (!block || (block.kind !== 'p' && block.kind !== 'blockquote')) return false;
-  const t = block.text.trim();
+  if (!block) return false;
   if (blockEndsWithColon(block) && followingShownBlocks.length === 0) return true;
+  if (block.kind !== 'p' && block.kind !== 'blockquote') return false;
+  const t = block.text.trim();
   if (UNSHOWN_VISUAL_ANNOUNCE_RE.test(t)) return true;
   if (UNSHOWN_SECTION_ANNOUNCE_RE.test(t) && !followingShownBlocks.some((fb) => fb.kind === 'h2' || fb.kind === 'h3')) {
     return true;
@@ -245,51 +691,195 @@ function blockAnnouncesUnshownContent(block, followingShownBlocks = []) {
   return false;
 }
 
-function selectUnbrokenOpeningBlocks(stream, { mode = 'article', maxChars = mode === 'note' ? 760 : 580 } = {}) {
-  const kept = [];
-  let chars = 0;
-  let proseOrListCount = 0;
+// Calibrated Chromium Georgia/Newsreader + Songti SC + SFMono advance-width tables (ASCII 32..126) for 1440x900 page/sheet upper limits
+const SERIF_REGULAR_ADV = [
+  0.2412, 0.3311, 0.4116, 0.6431, 0.6099, 0.8174, 0.7104, 0.2153, 0.375, 0.375, 0.4722, 0.6431, 0.2695, 0.374, 0.2695, 0.4688,
+  0.6138, 0.4297, 0.5586, 0.5518, 0.5649, 0.5283, 0.5659, 0.5024, 0.5962, 0.5659, 0.3125, 0.3125, 0.6431, 0.6431, 0.6431, 0.4785,
+  0.9287, 0.6709, 0.6538, 0.6421, 0.749, 0.6533, 0.5991, 0.7251, 0.8149, 0.3896, 0.5176, 0.6943, 0.6035, 0.9272, 0.7671, 0.7441,
+  0.6099, 0.7441, 0.7017, 0.561, 0.6187, 0.7563, 0.6665, 0.9756, 0.7104, 0.6152, 0.6016, 0.375, 0.4688, 0.375, 0.6431, 0.6431,
+  0.5, 0.5039, 0.5601, 0.4541, 0.5742, 0.4834, 0.3252, 0.5093, 0.582, 0.293, 0.292, 0.5356, 0.2861, 0.8809, 0.5908, 0.5391,
+  0.5713, 0.5596, 0.4097, 0.4321, 0.3452, 0.5752, 0.4966, 0.7373, 0.5049, 0.4922, 0.4438, 0.4302, 0.375, 0.4302, 0.6431,
+];
+const SERIF_BOLD_ADV = [
+  0.2539, 0.3765, 0.5098, 0.7031, 0.6406, 0.8794, 0.7993, 0.269, 0.4468, 0.4468, 0.4819, 0.7031, 0.3281, 0.3789, 0.3281, 0.4717,
+  0.7012, 0.4897, 0.6265, 0.6245, 0.6494, 0.5991, 0.6479, 0.5542, 0.6763, 0.6479, 0.3672, 0.3672, 0.7031, 0.7031, 0.7031, 0.5483,
+  0.9668, 0.7583, 0.7573, 0.7153, 0.834, 0.7212, 0.6714, 0.8071, 0.9131, 0.4458, 0.5952, 0.8169, 0.6855, 1.0234, 0.8394, 0.8198,
+  0.7012, 0.8198, 0.7974, 0.6489, 0.6841, 0.8335, 0.7622, 1.1265, 0.8086, 0.7319, 0.6895, 0.4468, 0.4717, 0.4468, 0.7031, 0.7031,
+  0.5, 0.5957, 0.6455, 0.5313, 0.6631, 0.5718, 0.3931, 0.5767, 0.6797, 0.3535, 0.3462, 0.6318, 0.3442, 1.0156, 0.6899, 0.6357,
+  0.6577, 0.6484, 0.52, 0.5127, 0.3975, 0.6768, 0.5669, 0.8633, 0.5879, 0.562, 0.5254, 0.5, 0.3877, 0.5, 0.7031,
+];
 
-  for (let i = 0; i < stream.length; i++) {
-    const b = stream[i];
-    if (b.kind === 'unsettable') {
-      break;
+function createEstimated1440MeasureContext(safetyScale = 1.04) {
+  let fontSize = 18;
+  let isMono = false;
+  let isBold = false;
+  return {
+    set font(val) {
+      const str = String(val || '');
+      const szMatch = str.match(/(\d+(?:\.\d+)?)px/);
+      fontSize = szMatch ? Number(szMatch[1]) : 18;
+      isMono = /monospace|SFMono|Menlo/i.test(str);
+      isBold = /\b(?:700|600|800|bold)\b/i.test(str);
+    },
+    measureText(str) {
+      const table = isBold ? SERIF_BOLD_ADV : SERIF_REGULAR_ADV;
+      let units = 0;
+      for (const ch of Array.from(String(str || ''))) {
+        const cp = ch.codePointAt(0) || 0;
+        if ((cp >= 0x0300 && cp <= 0x036f) || cp === 0x20d7) continue;
+        if (isMono) {
+          units += cp > 0x2e7f ? 1.0 : 0.605;
+        } else if (cp >= 32 && cp <= 126) {
+          units += table[cp - 32];
+        } else if (
+          (cp >= 0x2e80 && cp <= 0x9fff)
+          || (cp >= 0xf900 && cp <= 0xfaff)
+          || (cp >= 0xfe30 && cp <= 0xfe4f)
+          || (cp >= 0xff00 && cp <= 0xffef)
+          || (cp >= 0x3000 && cp <= 0x303f)
+        ) {
+          units += 1.0;
+        } else if (ch === '—' || ch === '…') {
+          units += isBold ? 0.93 : 0.86;
+        } else if (ch === '“' || ch === '”' || ch === '‘' || ch === '’') {
+          units += 0.44;
+        } else if (
+          cp === 0x00b2 || cp === 0x00b3 || cp === 0x00b9
+          || (cp >= 0x2070 && cp <= 0x209f)
+          || (cp >= 0x1d2c && cp <= 0x1d6a)
+        ) {
+          units += 0.42;
+        } else {
+          units += isBold ? 0.66 : 0.60;
+        }
+      }
+      return { width: units * fontSize * safetyScale };
+    },
+  };
+}
+
+const BOOK_1440_METRICS = computeBookPageMetrics(435, 421, 'left', true);
+const MAX_BOOK_PAGES_1440 = 6;
+const MAX_ARTICLE_SHEETS_1440 = 4;
+
+function estimateBookPagesAt1440({ blocks, title = '', date = '2026-01-01', sourceLinks = [], sourceLinksLead = false, langKey = 'en' }) {
+  const ctx = createEstimated1440MeasureContext(1.045);
+  return paginateSingleNoteStream(ctx, {
+    kicker: { [langKey]: date || '2026-01-01' },
+    heading: { [langKey]: title || 'Reading Note' },
+    blocks: { [langKey]: blocks },
+    sourceLinks: { [langKey]: sourceLinks },
+    sourceLinksLead: { [langKey]: sourceLinksLead },
+    url: '/notes/entry/',
+  }, BOOK_1440_METRICS, langKey).length;
+}
+
+function estimateArticleSheetsAt1440({ blocks, title = '', sourceLinks = [], sourceLinksLead = false }) {
+  const ctx = createEstimated1440MeasureContext(1.045);
+  const proseW = 723;
+  const bodyFont = '400 16.128px "Newsreader", Georgia, "Songti SC", serif';
+  const bodyLh = 26.1274;
+  ctx.font = '700 25.2px "Newsreader", Georgia, "Songti SC", serif';
+  const titleLines = Math.max(1, wrapTextLines(ctx, title || 'Article Title', proseW).length);
+  const leaf0Cap = Math.max(90, 306 - Math.ceil(titleLines * 32.26 + 25));
+  const leafNCap = 302;
+
+  const rows = [];
+  const hasSourceLinks = Array.isArray(sourceLinks) && sourceLinks.length > 0;
+  if (hasSourceLinks && sourceLinksLead) {
+    rows.push({ groupId: 'src-lead', height: 42, innerGap: 0, keepWithNext: false });
+  }
+  (blocks || []).forEach((blk, bIdx) => {
+    if (!blk) return;
+    if (blk.kind === 'h2' || blk.kind === 'h3') {
+      const isH2 = blk.kind === 'h2';
+      ctx.font = isH2 ? '700 17.568px "Newsreader", Georgia, "Songti SC", serif' : '700 16.704px "Newsreader", Georgia, "Songti SC", serif';
+      const lh = isH2 ? 23.54 : 22.72;
+      wrapTextLines(ctx, blk.text, proseW).forEach((_, lIdx) => {
+        rows.push({ groupId: `b${bIdx}`, height: (lIdx === 0 ? 2 : 0) + lh, innerGap: 0, keepWithNext: true });
+      });
+    } else if (blk.kind === 'p' || blk.kind === 'blockquote') {
+      ctx.font = bodyFont;
+      wrapTextLines(ctx, blk.text, proseW - (blk.kind === 'blockquote' ? 15 : 0)).forEach(() => {
+        rows.push({ groupId: `b${bIdx}`, height: bodyLh, innerGap: 0, keepWithNext: false });
+      });
+    } else if (blk.kind === 'ul' || blk.kind === 'ol') {
+      ctx.font = bodyFont;
+      (blk.items || []).forEach((rawIt, itIdx) => {
+        const isObj = rawIt !== null && typeof rawIt === 'object';
+        const txt = isObj ? String(rawIt.text || '') : String(rawIt || '');
+        const indent = isObj && Number(rawIt.depth) > 0 ? 40 : 20;
+        wrapTextLines(ctx, txt, proseW - indent).forEach((_, lIdx) => {
+          rows.push({ groupId: `b${bIdx}`, height: bodyLh, innerGap: itIdx > 0 && lIdx === 0 ? 4.2 : 0, keepWithNext: false });
+        });
+      });
     }
-    if (b.kind === 'hr') {
-      if (proseOrListCount > 0) break;
-      continue;
+    if (bIdx === 0 && hasSourceLinks && !sourceLinksLead) {
+      rows.push({ groupId: 'src-after0', height: 42, innerGap: 0, keepWithNext: false });
     }
-    if (mode === 'article' && b.kind === 'h2' && proseOrListCount > 0 && chars >= 100) {
-      break;
+  });
+  if (rows.length === 0) return 1;
+
+  let sheets = 0;
+  let cursor = 0;
+  while (cursor < rows.length) {
+    const cap = sheets === 0 ? leaf0Cap : leafNCap;
+    let used = 0;
+    let end = cursor;
+    let prevGroup = null;
+    while (end < rows.length) {
+      const r = rows[end];
+      const gap = end === cursor ? 0 : (r.groupId !== prevGroup ? 12 : r.innerGap);
+      if (end > cursor && used + gap + r.height > cap + 0.5) break;
+      used += gap + r.height;
+      prevGroup = r.groupId;
+      end++;
+      if (end === cursor + 1 && used > cap + 0.5) break;
     }
-    const len = blockCharLength(b);
-    if (proseOrListCount > 0 && chars + len > maxChars) {
-      break;
-    }
-    kept.push({ block: b, streamIdx: i });
-    chars += len;
-    if (b.kind === 'p' || b.kind === 'blockquote' || b.kind === 'ul' || b.kind === 'ol') {
-      proseOrListCount++;
+    let trimmed = end;
+    while (trimmed > cursor + 1 && rows[trimmed - 1].keepWithNext) trimmed--;
+    if (!rows.slice(cursor, trimmed).every((r) => r.keepWithNext)) end = trimmed;
+    sheets++;
+    cursor = end;
+  }
+  return sheets;
+}
+
+function splitBlockTextIntoWholeSentences(text) {
+  const clean = String(text || '').trim();
+  if (!clean) return [];
+  const rawLines = clean.split('\n').map((l) => l.trim()).filter(Boolean);
+  const units = [];
+  for (let lIdx = 0; lIdx < rawLines.length; lIdx++) {
+    const parts = splitLineIntoSentences(rawLines[lIdx]);
+    for (let sIdx = 0; sIdx < parts.length; sIdx++) {
+      const prev = units.length > 0 ? units[units.length - 1].text : '';
+      const sep = sIdx === 0
+        ? (lIdx === 0 ? '' : '\n')
+        : (!prev || /[\u3000-\u303f\uff00-\uffef\u4e00-\u9fff]$/.test(prev) ? '' : ' ');
+      units.push({ text: parts[sIdx], sepBefore: sep });
     }
   }
+  return units;
+}
 
-  // Truncate before any block that announces unshown sections, tables, figures, code, or examples
-  for (let i = 1; i < kept.length; i++) {
-    const following = kept.slice(i + 1).map((x) => x.block);
-    if (blockAnnouncesUnshownContent(kept[i].block, following)) {
-      kept.length = i;
-      break;
-    }
+function joinSentenceUnits(units, count) {
+  let out = '';
+  const limit = Math.min(units.length, Math.max(0, count));
+  for (let i = 0; i < limit; i++) {
+    out += (i === 0 ? '' : units[i].sepBefore) + units[i].text;
   }
+  return out.trim();
+}
 
-  // Never end on a heading, a colon, or a trailing announcement of unshown content
+function isContentBlockKind(kind) {
+  return kind === 'p' || kind === 'blockquote' || kind === 'ul' || kind === 'ol';
+}
+
+function trimTrailingInvalidBlocks(kept) {
   while (kept.length > 0) {
     const last = kept[kept.length - 1].block;
-    if (last.kind === 'h2' || last.kind === 'h3') {
-      kept.pop();
-      continue;
-    }
-    if (blockEndsWithColon(last)) {
+    if (last.kind === 'h2' || last.kind === 'h3' || blockEndsWithColon(last)) {
       kept.pop();
       continue;
     }
@@ -299,44 +889,196 @@ function selectUnbrokenOpeningBlocks(stream, { mode = 'article', maxChars = mode
     }
     break;
   }
+}
+
+function findMaxFittingPrefix(total, fits) {
+  let lo = 1;
+  let hi = total;
+  let best = 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (fits(mid)) {
+      best = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return best;
+}
+
+function selectUnbrokenOpeningBlocks(
+  stream,
+  {
+    mode = 'article',
+    maxChars = mode === 'note' ? 760 : 580,
+    title = '',
+    date = '2026-01-01',
+    sourceLinks = [],
+    sourceLinksLead = false,
+    langKey = 'en',
+  } = {}
+) {
+  const kept = [];
+  let chars = 0;
+  let proseOrListCount = 0;
+
+  for (let i = 0; i < stream.length; i++) {
+    const b = stream[i];
+    if (b.kind === 'unsettable') break;
+    if (b.kind === 'hr') {
+      if (proseOrListCount > 0) break;
+      continue;
+    }
+    if (mode === 'article' && b.kind === 'h2' && proseOrListCount > 0 && chars >= 100) break;
+    const len = blockCharLength(b);
+    if (proseOrListCount > 0 && chars + len > maxChars) break;
+    kept.push({ block: b, streamIdx: i });
+    chars += len;
+    if (isContentBlockKind(b.kind)) proseOrListCount++;
+  }
+
+  for (let i = 1; i < kept.length; i++) {
+    if (blockAnnouncesUnshownContent(kept[i].block, kept.slice(i + 1).map((x) => x.block))) {
+      kept.length = i;
+      break;
+    }
+  }
+
+  trimTrailingInvalidBlocks(kept);
+
+  const maxPages1440 = mode === 'note' ? MAX_BOOK_PAGES_1440 : MAX_ARTICLE_SHEETS_1440;
+  const measurePages1440 = (candBlocks) => (
+    mode === 'note'
+      ? estimateBookPagesAt1440({ blocks: candBlocks, title, date, sourceLinks, sourceLinksLead, langKey })
+      : estimateArticleSheetsAt1440({ blocks: candBlocks, title, sourceLinks, sourceLinksLead })
+  );
+
+  while (kept.length > 0 && measurePages1440(kept.map((x) => x.block)) > maxPages1440) {
+    if (kept.filter((x) => isContentBlockKind(x.block.kind)).length <= 1) break;
+    kept.pop();
+    trimTrailingInvalidBlocks(kept);
+  }
+
+  let firstBlockSentenceClipped = false;
+  if (kept.length > 0 && measurePages1440(kept.map((x) => x.block)) > maxPages1440) {
+    const lastIdx = kept.length - 1;
+    const firstContentBlk = kept[lastIdx].block;
+    const prefixBlocks = kept.slice(0, lastIdx).map((x) => x.block);
+
+    if (firstContentBlk.kind === 'p' || firstContentBlk.kind === 'blockquote') {
+      const units = splitBlockTextIntoWholeSentences(firstContentBlk.text);
+      if (units.length > 1) {
+        let best = findMaxFittingPrefix(
+          units.length,
+          (mid) => measurePages1440([...prefixBlocks, { ...firstContentBlk, text: joinSentenceUnits(units, mid) }]) <= maxPages1440
+        );
+        while (best > 1 && /[:：][”’"')\]]*$/.test(joinSentenceUnits(units, best))) best--;
+        if (best < units.length) {
+          kept[lastIdx] = { ...kept[lastIdx], block: { ...firstContentBlk, text: joinSentenceUnits(units, best) } };
+          firstBlockSentenceClipped = true;
+        }
+      }
+    } else if ((firstContentBlk.kind === 'ul' || firstContentBlk.kind === 'ol') && Array.isArray(firstContentBlk.items)) {
+      if (firstContentBlk.items.length > 1) {
+        let best = findMaxFittingPrefix(
+          firstContentBlk.items.length,
+          (mid) => measurePages1440([...prefixBlocks, { ...firstContentBlk, items: firstContentBlk.items.slice(0, mid) }]) <= maxPages1440
+        );
+        while (best > 1 && /[:：][”’"')\]]*$/.test(listItemText(firstContentBlk.items[best - 1]).trim())) best--;
+        if (best < firstContentBlk.items.length) {
+          kept[lastIdx] = { ...kept[lastIdx], block: { ...firstContentBlk, items: firstContentBlk.items.slice(0, best) } };
+          firstBlockSentenceClipped = true;
+        }
+      }
+      const curBlk = kept[lastIdx].block;
+      if (curBlk.items.length === 1 && measurePages1440([...prefixBlocks, curBlk]) > maxPages1440) {
+        const rawIt0 = curBlk.items[0];
+        const units = splitBlockTextIntoWholeSentences(listItemText(rawIt0));
+        if (units.length > 1) {
+          const makeIt = (cnt) => {
+            const clipped = joinSentenceUnits(units, cnt);
+            return typeof rawIt0 === 'string' ? clipped : { ...rawIt0, text: clipped };
+          };
+          const best = findMaxFittingPrefix(
+            units.length,
+            (mid) => measurePages1440([...prefixBlocks, { ...curBlk, items: [makeIt(mid)] }]) <= maxPages1440
+          );
+          if (best < units.length) {
+            kept[lastIdx] = { ...kept[lastIdx], block: { ...curBlk, items: [makeIt(best)] } };
+            firstBlockSentenceClipped = true;
+          }
+        }
+      }
+    }
+  }
 
   const blocks = kept.map((x) => x.block);
   let nextIdx = kept.length > 0 ? kept[kept.length - 1].streamIdx + 1 : 0;
-  while (nextIdx < stream.length && stream[nextIdx].kind === 'hr') {
-    nextIdx++;
-  }
-  return {
-    blocks,
-    nextBlock: stream[nextIdx] || null,
-  };
+  while (nextIdx < stream.length && stream[nextIdx].kind === 'hr') nextIdx++;
+  return { blocks, nextBlock: stream[nextIdx] || null, firstBlockSentenceClipped };
 }
 
 function flattenBlocksToStrings(blocks) {
   return (blocks || []).map((b) => {
-    if (b.kind === 'ul') {
-      return (b.items || []).map((it) => it).join('\n');
-    }
-    if (b.kind === 'ol') {
+    if (b.kind === 'ul' || b.kind === 'ol') {
       const start = Number(b.start) || 1;
-      return (b.items || []).map((it, idx) => `${start + idx}. ${it}`).join('\n');
+      let topIdx = 0;
+      return (b.items || []).map((rawIt) => {
+        if (typeof rawIt === 'string') {
+          const line = b.kind === 'ol' ? `${start + topIdx}. ${rawIt}` : rawIt;
+          topIdx++;
+          return line;
+        }
+        const depth = Number(rawIt?.depth) > 0 ? 1 : 0;
+        const listKind = rawIt?.listKind || b.kind;
+        const marker = rawIt?.marker !== undefined
+          ? String(rawIt.marker)
+          : (listKind === 'ol' ? `${start + topIdx}.` : '•');
+        if (depth === 0) topIdx++;
+        const prefix = depth > 0 ? '  ' : '';
+        return listKind === 'ol' && marker ? `${prefix}${marker} ${rawIt.text}` : `${prefix}${rawIt.text}`;
+      }).join('\n');
     }
     return b.text || '';
   }).filter(Boolean);
 }
 
-function extractOpeningBlocksFromHtml(html, { mode = 'article', maxChars = mode === 'note' ? 760 : 580, fallbackSummary = '', extractNoteSourceLinks = false } = {}) {
-  const { stream, sourceLinks, figureFallbacks } = parseSourceBlockStream(html, { extractNoteSourceLinks });
-  const { blocks, nextBlock } = selectUnbrokenOpeningBlocks(stream, { mode, maxChars });
+function extractOpeningBlocksFromHtml(
+  html,
+  {
+    mode = 'article',
+    maxChars = mode === 'note' ? 760 : 580,
+    fallbackSummary = '',
+    extractNoteSourceLinks = false,
+    entryUrl = '/',
+    title = '',
+    date = '2026-01-01',
+    langKey = 'en',
+  } = {}
+) {
+  const { stream, sourceLinks, sourceLinksLead, figureFallbacks } = parseSourceBlockStream(html, { extractNoteSourceLinks, entryUrl });
+  const { blocks, nextBlock, firstBlockSentenceClipped } = selectUnbrokenOpeningBlocks(stream, {
+    mode,
+    maxChars,
+    title,
+    date,
+    sourceLinks,
+    sourceLinksLead,
+    langKey,
+  });
   if (blocks.length > 0) {
-    return { blocks, sourceLinks, nextBlock, usedFallback: false };
+    return { blocks, sourceLinks, sourceLinksLead, nextBlock, usedFallback: false, firstBlockSentenceClipped };
   }
-  const fallback = (
-    String(fallbackSummary || '').trim()
-    || figureFallbacks[0]
-    || ''
-  );
-  const fallbackBlocks = fallback ? [{ kind: 'p', text: clipProseAtBoundary(fallback, maxChars) }] : [];
-  return { blocks: fallbackBlocks, sourceLinks, nextBlock, usedFallback: true };
+  const fallback = String(fallbackSummary || '').trim() || figureFallbacks[0] || '';
+  return {
+    blocks: fallback ? [{ kind: 'p', text: clipProseAtBoundary(fallback, maxChars) }] : [],
+    sourceLinks,
+    sourceLinksLead,
+    nextBlock,
+    usedFallback: true,
+    firstBlockSentenceClipped: false,
+  };
 }
 
 function buildNoteBookData(entry) {
@@ -345,6 +1087,10 @@ function buildNoteBookData(entry) {
     maxChars: 760,
     fallbackSummary: entry.summary || entry.title,
     extractNoteSourceLinks: true,
+    entryUrl: entry.url,
+    title: entry.title,
+    date: entry.date,
+    langKey: 'en',
   });
   const resZh = entry.zh?.html
     ? extractOpeningBlocksFromHtml(entry.zh.html, {
@@ -352,6 +1098,10 @@ function buildNoteBookData(entry) {
         maxChars: 760,
         fallbackSummary: entry.zh.summary || entry.summary || entry.zh.title || entry.title,
         extractNoteSourceLinks: true,
+        entryUrl: entry.zh.url || entry.url,
+        title: entry.zh.title || entry.title,
+        date: entry.date,
+        langKey: 'zh',
       })
     : null;
 
@@ -361,6 +1111,10 @@ function buildNoteBookData(entry) {
   const fullZh = flattenBlocksToStrings(blocksZh).join('\n\n').trim() || fullEn;
   const linksEn = resEn.sourceLinks;
   const linksZh = resZh ? (resZh.sourceLinks.length > 0 ? resZh.sourceLinks : linksEn) : linksEn;
+  const leadEn = Boolean(resEn.sourceLinksLead);
+  const leadZh = resZh && resZh.sourceLinks.length > 0 ? Boolean(resZh.sourceLinksLead) : leadEn;
+  const urlEn = entry.url;
+  const urlZh = entry.zh?.url || entry.url;
 
   const singlePages = [
     {
@@ -369,7 +1123,9 @@ function buildNoteBookData(entry) {
       blocks: { en: blocksEn, zh: blocksZh },
       body: { en: fullEn, zh: fullZh },
       sourceLinks: { en: linksEn, zh: linksZh },
-      url: entry.url,
+      ...(leadEn || leadZh ? { sourceLinksLead: { en: leadEn, zh: leadZh } } : {}),
+      url: urlEn,
+      urlZh,
     },
   ];
 
@@ -391,34 +1147,33 @@ function buildNoteBookData(entry) {
 
 function classifyProjectGroup(entry) {
   const slug = entry.slug;
-  if (['zrobot', 'supernono', 'podcast-cutter-skills'].includes(slug)) {
-    return 'voice-hardware';
-  }
-  if (['mind-imprint', 'knoweia', 'epub-reader-tauri', 'edadreams', 'career-pal', 'cybersiliconvalley'].includes(slug)) {
-    return 'learning-apps';
-  }
-  if (['superpaper', 'lit-flow', 'writeright'].includes(slug)) {
-    return 'research-writing';
-  }
+  if (['zrobot', 'supernono', 'podcast-cutter-skills'].includes(slug)) return 'voice-hardware';
+  if (['mind-imprint', 'knoweia', 'epub-reader-tauri', 'edadreams', 'career-pal', 'cybersiliconvalley'].includes(slug)) return 'learning-apps';
+  if (['superpaper', 'lit-flow', 'writeright'].includes(slug)) return 'research-writing';
   return 'agent-systems';
 }
 
 buildLabHouseV7.parseSourceBlockStream = parseSourceBlockStream;
+buildLabHouseV7.renderInlineKatexToPlainText = renderInlineKatexToPlainText;
 buildLabHouseV7.blockAnnouncesUnshownContent = blockAnnouncesUnshownContent;
 buildLabHouseV7.selectUnbrokenOpeningBlocks = selectUnbrokenOpeningBlocks;
 buildLabHouseV7.flattenBlocksToStrings = flattenBlocksToStrings;
+buildLabHouseV7.estimateBookPagesAt1440 = estimateBookPagesAt1440;
+buildLabHouseV7.estimateArticleSheetsAt1440 = estimateArticleSheetsAt1440;
+buildLabHouseV7.splitBlockTextIntoWholeSentences = splitBlockTextIntoWholeSentences;
 
 export default async function buildLabHouseV7(opts = {}) {
   const root = opts.root || process.cwd();
   const includeDrafts = opts.drafts ?? (process.env.SITE_DRAFTS === '1');
-  const [sportsRaw, placesRaw, papersRaw, portfolioRaw, siteRaw, publishedEntries] = await Promise.all([
+  const [sportsRaw, placesRaw, papersRaw, portfolioRaw, siteRaw, loadedEntries] = await Promise.all([
     fs.readFile(path.join(root, 'src/_data/sports.json'), 'utf8'),
     fs.readFile(path.join(root, 'src/_data/places.json'), 'utf8').catch(() => '[]'),
     fs.readFile(path.join(root, 'src/_data/papers.json'), 'utf8'),
     fs.readFile(path.join(root, 'src/_data/portfolio.json'), 'utf8'),
     fs.readFile(path.join(root, 'src/_data/site.json'), 'utf8'),
-    loadContent(root, { drafts: includeDrafts }),
+    opts.entries ? Promise.resolve(opts.entries) : loadContent(root, { drafts: includeDrafts }),
   ]);
+  const publishedEntries = opts.extraEntries ? [...loadedEntries, ...opts.extraEntries] : loadedEntries;
 
   const rawSports = JSON.parse(sportsRaw);
   const rawPlaces = JSON.parse(placesRaw);
@@ -442,18 +1197,32 @@ export default async function buildLabHouseV7(opts = {}) {
         mode: 'article',
         maxChars: 580,
         fallbackSummary: e.summary || e.title,
+        extractNoteSourceLinks: true,
+        entryUrl: e.url,
+        title: e.title,
+        date: e.date,
+        langKey: 'en',
       });
       const resZh = e.zh
         ? extractOpeningBlocksFromHtml(e.zh.html, {
             mode: 'article',
             maxChars: 580,
             fallbackSummary: e.zh.summary || e.summary || e.zh.title,
+            extractNoteSourceLinks: true,
+            entryUrl: e.zh.url || e.url,
+            title: e.zh.title || e.title,
+            date: e.date,
+            langKey: 'zh',
           })
         : null;
       const blocksEn = resEn.blocks;
       const blocksZh = resZh && resZh.blocks.length > 0 ? resZh.blocks : blocksEn;
       const openingEn = flattenBlocksToStrings(blocksEn);
       const openingZh = flattenBlocksToStrings(blocksZh);
+      const linksEn = resEn.sourceLinks;
+      const linksZh = resZh ? (resZh.sourceLinks.length > 0 ? resZh.sourceLinks : linksEn) : linksEn;
+      const leadEn = Boolean(resEn.sourceLinksLead);
+      const leadZh = resZh && resZh.sourceLinks.length > 0 ? Boolean(resZh.sourceLinksLead) : leadEn;
       return {
         id: `${e.type}-${e.slug}`,
         slug: e.slug,
@@ -479,6 +1248,10 @@ export default async function buildLabHouseV7(opts = {}) {
           en: openingEn,
           zh: openingZh,
         },
+        ...(linksEn.length > 0 || linksZh.length > 0 ? {
+          sourceLinks: { en: linksEn, zh: linksZh },
+          ...(leadEn || leadZh ? { sourceLinksLead: { en: leadEn, zh: leadZh } } : {}),
+        } : {}),
         url: {
           en: e.url,
           zh: e.zh?.url || e.url,
@@ -777,6 +1550,7 @@ export default async function buildLabHouseV7(opts = {}) {
       },
       author: { en: `Yuxin Hou · ${note.date}`, zh: `侯煜欣 · ${note.date}` },
       url: note.url,
+      urlZh: note.zh?.url || note.url,
       pages: noteBook.pages,
       spreads: noteBook.spreads,
     };

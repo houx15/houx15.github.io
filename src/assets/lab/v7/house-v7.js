@@ -481,6 +481,8 @@ async function initHouseV7() {
     stationFullyOpaque: false,
     hotspotsDirty: true,
     needsInitialScroll: true,
+    roomHasCustomPan: false,
+    roomAnchorCenterFrac: null,
   };
 
   // In-session navigation stack so UI Back/Escape pops browser history cleanly when possible
@@ -669,6 +671,20 @@ async function initHouseV7() {
 
   let activePanTargetPx = null;
   let activePanTimer = 0;
+  let programmaticScrollDepth = 0;
+  let programmaticScrollRaf = 0;
+  let lastViewportForScroll = { vpW: 0, vpH: 0 };
+
+  function markProgrammaticScrollWindow() {
+    programmaticScrollDepth++;
+    if (programmaticScrollRaf) cancelAnimationFrame(programmaticScrollRaf);
+    programmaticScrollRaf = requestAnimationFrame(() => {
+      programmaticScrollRaf = requestAnimationFrame(() => {
+        programmaticScrollRaf = 0;
+        programmaticScrollDepth = 0;
+      });
+    });
+  }
 
   function syncRoomPanButtons() {
     if (!roomPanLeftBtn || !roomPanRightBtn) return;
@@ -692,8 +708,16 @@ async function initHouseV7() {
     const { minX0, maxX1 } = getRoomInteractiveSpan(state.room);
     const hasMoreLeft = sl > 6 && minX0 < visL - 0.016;
     const hasMoreRight = sl < maxScroll - 6 && maxX1 > visR + 0.016;
+    const activeEl = document.activeElement;
+    const leftWasFocused = Boolean(activeEl && (activeEl === roomPanLeftBtn || roomPanLeftBtn.contains(activeEl)));
+    const rightWasFocused = Boolean(activeEl && (activeEl === roomPanRightBtn || roomPanRightBtn.contains(activeEl)));
     roomPanLeftBtn.hidden = !hasMoreLeft;
     roomPanRightBtn.hidden = !hasMoreRight;
+    if (!hasMoreLeft && leftWasFocused && hasMoreRight) {
+      roomPanRightBtn.focus({ preventScroll: true });
+    } else if (!hasMoreRight && rightWasFocused && hasMoreLeft) {
+      roomPanLeftBtn.focus({ preventScroll: true });
+    }
   }
 
   function stepRoomPan(dir) {
@@ -723,6 +747,8 @@ async function initHouseV7() {
       if (targetPx === null) targetPx = maxScroll;
     }
     targetPx = clamp(targetPx, 0, maxScroll);
+    state.roomHasCustomPan = true;
+    state.roomAnchorCenterFrac = clamp((targetPx + vpW * 0.5) / trackW, 0, 1);
     sfx.playSwitchSnap();
     if (activePanTimer) {
       clearTimeout(activePanTimer);
@@ -730,6 +756,7 @@ async function initHouseV7() {
     }
     if (state.reducedMotion) {
       activePanTargetPx = null;
+      markProgrammaticScrollWindow();
       scrollViewport.scrollLeft = targetPx;
       syncRoomPanButtons();
     } else {
@@ -746,7 +773,13 @@ async function initHouseV7() {
 
   let defaultScrollRaf = 0;
 
-  function applyDefaultScrollForCurrentView(vpW, trackW, scrollable) {
+  function applyScrollForCurrentView(vpW, vpH, trackW, scrollable, { resetCustomPan = false } = {}) {
+    if (resetCustomPan) {
+      state.roomHasCustomPan = false;
+      state.roomAnchorCenterFrac = null;
+    }
+    lastViewportForScroll = { vpW, vpH };
+    markProgrammaticScrollWindow();
     activePanTargetPx = null;
     if (activePanTimer) {
       clearTimeout(activePanTimer);
@@ -763,14 +796,16 @@ async function initHouseV7() {
       return;
     }
     const maxScroll = Math.max(0, trackW - vpW);
-    const leftFrac = computeInitialLeftFrac(vpW, trackW, scrollable);
-    const targetPx = Math.round(clamp(leftFrac * trackW, 0, maxScroll));
+    const targetPx = (state.mode === 'room' && state.roomHasCustomPan && typeof state.roomAnchorCenterFrac === 'number')
+      ? Math.round(clamp(state.roomAnchorCenterFrac * trackW - vpW * 0.5, 0, maxScroll))
+      : Math.round(clamp(computeInitialLeftFrac(vpW, trackW, scrollable) * trackW, 0, maxScroll));
     void scrollViewport.offsetWidth;
     scrollViewport.scrollLeft = targetPx;
     syncRoomPanButtons();
     defaultScrollRaf = requestAnimationFrame(() => {
       defaultScrollRaf = 0;
       if (activePanTargetPx === null && scrollViewport) {
+        markProgrammaticScrollWindow();
         scrollViewport.scrollLeft = targetPx;
         syncRoomPanButtons();
       }
@@ -1586,7 +1621,9 @@ async function initHouseV7() {
     state.mode = 'room';
     ensureRoomArt(state.room, true);
     updateRoomTabsUI();
-    syncTrackAndHotspots(true, false);
+    const { vpW, vpH } = getViewportSize();
+    const sizeChangedWhileOverlay = vpW !== lastViewportForScroll.vpW || vpH !== lastViewportForScroll.vpH;
+    syncTrackAndHotspots(true, false, { preserveScrollOnResize: sizeChangedWhileOverlay });
     requestRender();
     if (pushHistory) {
       recordHistoryRoute({ kind: 'room', room: state.room }, { push: true });
@@ -1687,7 +1724,7 @@ async function initHouseV7() {
     }
   });
 
-  function syncTrackAndHotspots(rebuildDom = false, resetScroll = false) {
+  function syncTrackAndHotspots(rebuildDom = false, resetScroll = false, { preserveScrollOnResize = false } = {}) {
     const { vpW, vpH } = getViewportSize();
     if (!vpW || !vpH) return;
     const isFloorplan = state.mode === 'floorplan';
@@ -1703,7 +1740,11 @@ async function initHouseV7() {
 
     if (resetScroll || state.needsInitialScroll) {
       state.needsInitialScroll = false;
-      applyDefaultScrollForCurrentView(vpW, trackW, scrollable);
+      applyScrollForCurrentView(vpW, vpH, trackW, scrollable, { resetCustomPan: true });
+    } else if (preserveScrollOnResize && (state.mode === 'room' || state.mode === 'floorplan')) {
+      applyScrollForCurrentView(vpW, vpH, trackW, scrollable, { resetCustomPan: false });
+    } else if (state.mode === 'room' || state.mode === 'floorplan') {
+      lastViewportForScroll = { vpW, vpH };
     }
 
     const isZh = getLabLang() === 'zh';
@@ -1853,6 +1894,20 @@ async function initHouseV7() {
         activePanTimer = 0;
       }
     }
+    if (
+      state.mode === 'room'
+      && programmaticScrollDepth === 0
+      && activePanTargetPx === null
+    ) {
+      const { vpW, vpH } = getViewportSize();
+      if (vpW === lastViewportForScroll.vpW && vpH === lastViewportForScroll.vpH) {
+        const { scrollable, trackW } = computeTrackLayout(vpW, vpH);
+        if (scrollable && trackW > vpW + 2) {
+          state.roomHasCustomPan = true;
+          state.roomAnchorCenterFrac = clamp((scrollViewport.scrollLeft + vpW * 0.5) / trackW, 0, 1);
+        }
+      }
+    }
     if (activePanTargetPx === null) {
       syncRoomPanButtons();
     }
@@ -1905,7 +1960,16 @@ async function initHouseV7() {
     openPortal: (id) => openPortal(id, { pushHistory: true }),
     stepBackToRoom: () => stepBackToRoom({ viaUi: true }),
     setScrollLeft: (px) => {
-      if (scrollViewport) scrollViewport.scrollLeft = px;
+      if (scrollViewport) {
+        scrollViewport.scrollLeft = px;
+        const { vpW, vpH } = getViewportSize();
+        const { scrollable, trackW } = computeTrackLayout(vpW, vpH);
+        if (state.mode === 'room' && scrollable && trackW > vpW + 2) {
+          state.roomHasCustomPan = true;
+          state.roomAnchorCenterFrac = clamp((scrollViewport.scrollLeft + vpW * 0.5) / trackW, 0, 1);
+        }
+        syncRoomPanButtons();
+      }
     },
     getScrollInfo: () => ({
       scrollLeft: scrollViewport?.scrollLeft || 0,
@@ -2066,19 +2130,14 @@ async function initHouseV7() {
     }
   }
 
-  let prevScrollable = null;
   window.addEventListener('resize', () => {
     const { showText, exitedCompact } = syncCompactTextMode();
     if (showText) return;
     if (exitedCompact) {
       applyLocationRoute({ isInitial: false, force: true });
     }
-    const { vpW, vpH } = getViewportSize();
-    const { scrollable } = computeTrackLayout(vpW, vpH);
-    const modeChanged = exitedCompact || (prevScrollable !== null && prevScrollable !== scrollable);
-    prevScrollable = scrollable;
     state.hotspotsDirty = true;
-    syncTrackAndHotspots(exitedCompact, modeChanged);
+    syncTrackAndHotspots(exitedCompact, false, { preserveScrollOnResize: true });
     requestRender();
   });
 

@@ -226,7 +226,7 @@ eleventyComputed:
     <h3 data-i18n-en="Reading Notes (Study Bookshelf)" data-i18n-zh="读书笔记（书房书架）">{{ '读书笔记（书房书架）' if isZh else 'Reading Notes (Study Bookshelf)' }}</h3>
     <ul>
       {% for bk in labHouseV7.bookshelfBooks %}
-      <li><time datetime="{{ bk.date }}">{{ bk.date }}</time> · <a href="{{ bk.url }}" data-i18n-en="{{ bk.title.en }}" data-i18n-zh="{{ bk.title.zh }}">{{ bk.title.zh if isZh else bk.title.en }}</a></li>
+      <li><time datetime="{{ bk.date }}">{{ bk.date }}</time> · <a href="{{ bk.urlZh if isZh else bk.url }}" data-href-en="{{ bk.url }}" data-href-zh="{{ bk.urlZh }}" data-i18n-en="{{ bk.title.en }}" data-i18n-zh="{{ bk.title.zh }}">{{ bk.title.zh if isZh else bk.title.en }}</a></li>
       {% endfor %}
     </ul>
 
