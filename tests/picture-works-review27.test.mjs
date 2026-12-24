@@ -121,6 +121,7 @@ const head = async (key) => fs.statSync(process.env.FAKE_BUCKETS + '/houx15-pict
 globalThis.fetch = async (url, init) => {
   const mode = process.env.PUBLIC_ADDRESS;
   if (mode === 'down' || !String(url).startsWith('https://x.example.workers.dev/')) throw new TypeError('fetch failed');
+  if (mode?.startsWith('edit:')) fs.appendFileSync(mode.slice(5), '\\n'); // somebody else saves the site list meanwhile
   if (mode === 'error') return new Response(null, { status: 503 });
   if (mode === 'html') return new Response(null, { status: 200, headers: { 'content-type': 'text/html' } });
   if (mode === 'other') return new Response(null, { status: 404 });
@@ -196,6 +197,8 @@ process.stdout.write(JSON.stringify({ width: w, height: h, sizes }));
 
 // One pictures folder with short helpers. A colour is a picture; every publish ends with the same two questions:
 // does the list show exactly the folder (each file with its own picture), and is every file on the list in the storage?
+const EMPTY_LIST = '{"baseUrl":"","series":[]}';
+
 async function setupRound(t, name) {
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), name));
   t.after(() => fs.rm(tmp, { recursive: true, force: true }));
@@ -204,6 +207,7 @@ async function setupRound(t, name) {
   const listPath = path.join(tmp, 'list.json');
   const at = (rel) => path.join(inDir, rel);
   await fs.mkdir(inDir);
+  await fs.writeFile(listPath, EMPTY_LIST);
   const pictureOf = new Map(); // file content -> public paths, over the whole test
 
   const describe = async (dir) => {
@@ -333,7 +337,7 @@ test('Pictures: an upload that breaks off goes on, and a silent or wrong public 
     const r = f.run('publish', { address });
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /public address .* does not answer as expected/);
-    await assert.rejects(f.list());
+    assert.equal(await fs.readFile(f.listPath, 'utf8'), EMPTY_LIST);
     assert.equal((await f.listBucketFiles('houx15-pictures-originals')).length, 0);
   }
 
@@ -342,7 +346,7 @@ test('Pictures: an upload that breaks off goes on, and a silent or wrong public 
     const r = f.run('publish', { failAt });
     if (r.status === 0) break;
     assert.doesNotMatch(r.stderr, /0123456789abcdef0123456789abcdef|\/var\/|\/tmp\//, 'error text is cleaned');
-    await assert.rejects(f.list());
+    assert.equal(await fs.readFile(f.listPath, 'utf8'), EMPTY_LIST);
     const originals = await f.listBucketFiles('houx15-pictures-originals');
     const largest = JSON.parse(await fs.readFile(path.join(f.cacheDir, 'pictureWorks.preview.json'), 'utf8')).series[0].works.map((w) => w.sizes.map((z) => z.path));
     for (const key of await f.listBucketFiles('houx15-pictures-public')) {
@@ -388,7 +392,7 @@ test('Pictures: only what was previewed, with alt text, is published', async (t)
   await fs.writeFile(f.listPath, '{"series":[');
   assert.match(f.run('publish', { input: 'yes\n' }).stderr, /Cannot read "list\.json"; nothing was changed/);
   assert.equal(await fs.readFile(f.listPath, 'utf8'), '{"series":[');
-  await fs.rm(f.listPath);
+  await fs.writeFile(f.listPath, EMPTY_LIST);
   await f.put('Sea/two.png', [1, 60, 9]);
   f.ok('preview');
   const dir = path.join(f.cacheDir, 'public/w');
@@ -396,6 +400,43 @@ test('Pictures: only what was previewed, with alt text, is published', async (t)
   assert.match(f.run('publish').stderr, /damaged in the local cache/);
   f.ok('preview');
   f.ok('publish');
+});
+
+test('Pictures: a missing site list is never read as an empty one', async (t) => {
+  const f = await setupRound(t, 'pic-list-missing-');
+  await f.put('Sea/one.png', [50, 90, 140]);
+  f.ok('preview');
+  await fs.rm(f.listPath);
+  const r = f.run('publish', { input: 'yes\n' });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /site list "list\.json" is missing.*git restore/);
+  await assert.rejects(fs.access(f.listPath));
+  assert.deepEqual(await f.listBucketFiles('houx15-pictures-originals'), []);
+});
+
+test('Pictures: a site list that changed since it was compared is left alone, and the next run goes on', async (t) => {
+  const f = await setupRound(t, 'pic-list-changed-');
+  await f.put('Sea/one.png', [50, 90, 140]);
+  f.ok('preview');
+  const r = f.run('publish', { address: `edit:${f.listPath}` });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /changed by something else.*run publish again/);
+  assert.equal((await fs.readFile(f.listPath, 'utf8')).trimEnd(), EMPTY_LIST);
+  await assert.rejects(fs.access(`${f.listPath}.new`));
+  assert.match(f.ok('publish'), /0 original\(s\), 0 public/);
+  await f.check();
+});
+
+test('Pictures: the new site list is written beside the old one and renamed over it', async (t) => {
+  const f = await setupRound(t, 'pic-list-rename-');
+  await f.put('Sea/one.png', [50, 90, 140]);
+  f.ok('preview');
+  const oldFile = path.join(f.tmp, 'old-list'); // a second name of the old file: it would change too if publish wrote into it
+  await fs.link(f.listPath, oldFile);
+  f.ok('publish');
+  await f.check();
+  assert.equal(await fs.readFile(oldFile, 'utf8'), EMPTY_LIST);
+  await assert.rejects(fs.access(`${f.listPath}.new`));
 });
 
 test('Pictures: the ways of losing or mixing up a picture found in the reviews of #27', async (t) => {

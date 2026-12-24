@@ -390,6 +390,7 @@ test('macOS native 12-picture Stage 2 pipeline: HEIC+GPS+rotation, wide-gamut Di
   const uploader = { async putOriginal({ key }) { stored.add(key); }, async putPublic({ key }) { stored.add(key); } };
   t.mock.method(globalThis, 'fetch', async (url) => (stored.has(new URL(url).pathname.slice(1))
     ? new Response(null, { status: 200, headers: { 'content-type': 'image/webp' } }) : new Response(null, { status: 404 })));
+  await fs.writeFile(siteManifestPath, '{"baseUrl":"","series":[]}');
   const publish = () => publishPictures({
     folderPath: picturesFolder, publicBaseUrl: 'https://houx15-pictures.example.workers.dev', cacheDir, siteManifestPath, uploader,
   });
