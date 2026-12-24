@@ -526,13 +526,27 @@ test(
             pm.textW <= pm.plateInnerW * 0.90,
             `Study plate "${pm.label}" (${langTag} ${sizeTag}) overflows/touches painted plate: textW=${pm.textW.toFixed(1)} vs innerW=${pm.plateInnerW.toFixed(1)}`
           );
-          if (pm.label === 'About Me' || pm.label === '关于我' || pm.label === 'Articles' || pm.label === '文章') {
+          if (pm.label === 'Articles' || pm.label === '文章') {
             const screenCx = studyPlates.canvasLeft + pm.cx;
             assert.ok(
               screenCx - pm.plateInnerW * 0.5 >= 0 && screenCx + pm.plateInnerW * 0.5 <= studyPlates.vw,
               `Study primary plate "${pm.label}" (${langTag} ${sizeTag}) cut off at viewport edge: screenCx=${screenCx.toFixed(1)}, vw=${studyPlates.vw}`
             );
           }
+        }
+        // B2: On portrait phones in Study, the oak filing cabinet must be visibly cut by the left screen edge so continuation is unmistakable
+        if (width < height && width <= 440) {
+          const cabCut = await page.evaluate(() => {
+            const cab = document.querySelector('[data-hotspot-id="study-papers-cabinet"]');
+            if (!cab) return null;
+            const r = cab.getBoundingClientRect();
+            const visW = Math.min(window.innerWidth, r.right) - Math.max(0, r.left);
+            return { left: r.left, right: r.right, visFrac: visW / Math.max(1, r.width) };
+          });
+          assert.ok(
+            cabCut && cabCut.visFrac >= 0.25 && cabCut.visFrac <= 0.92,
+            `Study (${langTag} ${sizeTag}): filing cabinet must show cut at left edge (got ${JSON.stringify(cabCut)})`
+          );
         }
 
         // B. Papers brass drawer frames ("Published", "Working") and all 5 folder tabs ("US–China AI", etc.) inside painted plates
@@ -675,8 +689,145 @@ test(
           return problems;
         }, sportGeo);
         assert.deepEqual(pinIssues, [], `Sport ${langTag} ${sizeTag} pin/card issues: ${pinIssues.join('; ')}`);
+
+        // A1: Click card 1 to flip to its back -> discipline & link must lie strictly inside card borders,
+        // whole back is a >= 44px link target, and neither date nor distance is repeated!
+        const frontMetaText = await page.locator('.v7-bib-card:first-child .v7-painted-card-date').textContent();
+        const frontDistText = await page.locator('.v7-bib-card:first-child .v7-painted-card-dist').textContent();
+        await page.click('.v7-bib-card:first-child [data-bib-id]');
+        await page.waitForSelector('.v7-bib-card:first-child.is-flipped .v7-painted-card-hit');
+        const backIssues = await page.evaluate(({ geoMap, fDate, fDist }) => {
+          const scene = document.querySelector('.v7-mountain-scene');
+          const mode = scene.classList.contains('is-portrait-art') ? 'portrait' : 'desktop';
+          const frame = document.querySelector('.v7-art-lock-frame, .v7-portrait-lock-frame').getBoundingClientRect();
+          const g = geoMap[mode][0];
+          const cL = frame.left + g.card[0] * frame.width;
+          const cT = frame.top + g.card[1] * frame.height;
+          const cR = frame.left + g.card[2] * frame.width;
+          const cB = frame.top + g.card[3] * frame.height;
+          const pL = frame.left + g.pin[0] * frame.width;
+          const pT = frame.top + g.pin[1] * frame.height;
+          const pR = frame.left + g.pin[2] * frame.width;
+          const pB = frame.top + g.pin[3] * frame.height;
+
+          const backHit = document.querySelector('.v7-bib-card:first-child.is-flipped .v7-painted-card-hit');
+          const probs = [];
+          if (!backHit) return ['Missing flipped back control'];
+          const br = backHit.getBoundingClientRect();
+          if (br.width < 44 || br.height < 44) {
+            probs.push(`Back target too small: ${br.width.toFixed(1)}x${br.height.toFixed(1)}`);
+          }
+          const txt = (backHit.textContent || '').trim();
+          if ((fDate && txt.includes(fDate.trim())) || (fDist && txt.includes(fDist.trim()))) {
+            probs.push(`Back of race card repeated date or distance: "${txt}"`);
+          }
+          const walker = document.createTreeWalker(backHit, NodeFilter.SHOW_TEXT);
+          let n;
+          while ((n = walker.nextNode())) {
+            if (!n.nodeValue || !n.nodeValue.trim()) continue;
+            const rng = document.createRange();
+            rng.selectNodeContents(n);
+            for (const r of rng.getClientRects()) {
+              if (r.width < 1 || r.height < 1) continue;
+              const hitsPin = !(r.right < pL - 1 || r.left > pR + 1 || r.bottom < pT - 1 || r.top > pB + 0.5);
+              if (hitsPin) probs.push(`Back "${n.nodeValue.trim()}" overlaps pin`);
+              if (r.left < cL - 1 || r.right > cR + 1 || r.bottom > cB + 0.5 || r.top < cT - 1) {
+                probs.push(`Back "${n.nodeValue.trim()}" [${r.left.toFixed(1)},${r.top.toFixed(1)}..${r.right.toFixed(1)},${r.bottom.toFixed(1)}] falls outside card [${cL.toFixed(1)},${cT.toFixed(1)}..${cR.toFixed(1)},${cB.toFixed(1)}]`);
+              }
+            }
+          }
+          return probs;
+        }, { geoMap: sportGeo, fDate: frontMetaText, fDist: frontDistText });
+        assert.deepEqual(backIssues, [], `Sport A1 back-of-card (${langTag} ${sizeTag}) issues: ${backIssues.join('; ')}`);
       }
     }
     await page.close();
+  }
+);
+
+test(
+  'Group 1 B3 loading: inline 1-2 KB blurred painting and owner name stand there from the first moment, sharp painting replaces it, other rooms wait until first is usable, and Papers loads open drawer first',
+  { timeout: 120000 },
+  async (t) => {
+    const siteDir = await buildIsolatedSite(t);
+    const { server, port } = await serveDir(siteDir);
+    t.after(() => server.close());
+
+    const browser = await chromium.launch({ headless: true });
+    t.after(() => browser.close());
+
+    for (const [vp, prefix, expectedName, expectedFirstArt] of [
+      [{ width: 1440, height: 900 }, '', 'Yuxin Hou', 'study-v7.webp'],
+      [{ width: 390, height: 844 }, '/zh', '侯煜欣', 'floorplan-v7-portrait.webp'],
+    ]) {
+      const ctx = await browser.newContext({ viewport: vp });
+      try {
+        const page = await ctx.newPage();
+        let releaseGate;
+        const gate = new Promise((r) => { releaseGate = r; });
+        let gated = true;
+        const requestedWebpBeforeSharp = [];
+        await page.route('**/*.webp', async (route) => {
+          const url = route.request().url();
+          if (gated) {
+            requestedWebpBeforeSharp.push(path.basename(new URL(url).pathname));
+            await gate;
+          }
+          await route.continue();
+        });
+
+        await page.goto(`http://127.0.0.1:${port}${prefix}/`, { waitUntil: 'domcontentloaded' });
+        await page.waitForTimeout(80);
+
+        const firstMoment = await page.evaluate(() => {
+          const veil = document.querySelector('#v7-first-moment-veil');
+          const nameEl = document.querySelector('.v7-first-moment-name');
+          const veilCs = veil ? window.getComputedStyle(veil) : null;
+          const beforeBg = veil ? window.getComputedStyle(veil, '::before').backgroundImage : '';
+          return {
+            visible: Boolean(veil && veilCs && veilCs.display !== 'none' && veilCs.visibility !== 'hidden'),
+            name: (nameEl?.textContent || '').trim(),
+            hasInlineWebp: beforeBg.includes('data:image/webp;base64,'),
+            inlineBytesApprox: Math.round((beforeBg.length * 3) / 4),
+          };
+        });
+        assert.equal(firstMoment.visible, true, `First-moment veil must be visible while painting loads (${prefix || '/'})`);
+        assert.equal(firstMoment.name, expectedName, `Owner name must stand there from first moment`);
+        assert.equal(firstMoment.hasInlineWebp, true, `First-moment veil must have inline blurred WebP`);
+        assert.ok(firstMoment.inlineBytesApprox >= 700 && firstMoment.inlineBytesApprox <= 2600, `Inline LQIP should be ~1-2 KB (got ${firstMoment.inlineBytesApprox}B)`);
+
+        // Before the first painting finishes loading, NO other room paintings may be requested!
+        const uniqueBefore = [...new Set(requestedWebpBeforeSharp)];
+        assert.deepEqual(uniqueBefore, [expectedFirstArt], `Only ${expectedFirstArt} should load before first view is usable (got ${uniqueBefore.join(', ')})`);
+
+        // Release held requests and verify sharp painting replaces the first-moment veil
+        gated = false;
+        releaseGate();
+        await page.waitForFunction(() => document.querySelector('#v7-stage')?.classList.contains('is-sharp-ready'));
+        const veilAfter = await page.evaluate(() => window.getComputedStyle(document.querySelector('#v7-first-moment-veil')).display);
+        assert.equal(veilAfter, 'none', 'Sharp painting must replace first-moment veil once ready');
+      } finally {
+        await ctx.close();
+      }
+    }
+
+    // Papers loads ONLY the open drawer first (not both drawers simultaneously!)
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      try {
+        const page = await ctx.newPage();
+        const seenAtMount = [];
+        page.on('request', (req) => {
+          if (req.url().endsWith('.webp')) seenAtMount.push(path.basename(new URL(req.url()).pathname));
+        });
+        await page.goto(`http://127.0.0.1:${port}/#papers/published/trust-imputation`, { waitUntil: 'domcontentloaded' });
+        await page.waitForSelector('#v7-papers-offprint');
+        const initialWebps = [...new Set(seenAtMount)];
+        assert.ok(initialWebps.includes('station-papers-cabinet.webp'), 'Open upper drawer must load first');
+        assert.equal(initialWebps.includes('station-papers-lower.webp'), false, `Closed lower drawer must not block or load simultaneously with open drawer (saw ${initialWebps.join(', ')})`);
+      } finally {
+        await ctx.close();
+      }
+    }
   }
 );

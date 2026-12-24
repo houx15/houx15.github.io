@@ -113,6 +113,50 @@
   user-select: none;
 }
 
+/* B3: First-moment inline blurred painting (~1.4 KB) + owner's name, replaced immediately when sharp painting arrives */
+.v7-first-moment-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.v7-first-moment-veil::before {
+  content: "";
+  position: absolute;
+  inset: -24px;
+  background-color: #3a2617;
+  background-image: url("data:image/webp;base64,UklGRjYEAABXRUJQVlA4WAoAAAAgAAAANwAAHwAASUNDUMgBAAAAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADZWUDggSAIAAHAKAJ0BKjgAIAA+jTiYSCUjIqEwDACgEYlAF+1owMjWb5BPz7QNkvcPLd00LRp3fRjC+AJdLPNyerP8klKev7bbOPK+NXPsoZyVzwF2BT6k5gmF4MVodLNTDzsUANxgOS1Kw843pqOVHy+12F6uOiE47RqF2LnXLlhyUA+AIv/D2cx/dNqP7XnDmpZz93EUi+uyI77LCQ9jp66daPTFsfWgOVqU/xFlDiKqPt5gQLhZDkBmxiXlnLdPOg/cuy5u0Ecw1r9boM+EwzQKaOgrWsxn1kGJ4tCvFb6C8mbKGQciWl/BXctUJpDkFHrE9nsbIXe+eNF7xb1z1ysL6V7YdedTxUdJKEyl2OW1Tc9P0BsVq1fnwu/x7/aoapbh8zc5pEzwwNlnSkLNBo5a7QrTbddKLaDDGFHusN/4xLG0vY17ajg0P9l7853TF/twf4gf+CE6SWgtA2H5GyMdoifXvgruMTaMGqY9ctywQNN84M/YVmSSX1m5krzHan8uKUfAAJ04HVmRXOLXnQfbZvHtDRP4CPyRvh7f10Dut/aJ10LohPEBI5YJpHwgBNA3QD5i5qGFrddCCPacHB7qBbKbvc7R1RgaGRh040THsdLdjXnpZ1aZydT2Q0RlXymviJsp7OiC2YSrGoGIRBulUBlC2ZhHb7XQEWOgELHy8BimE0p5S9Ag8lV9sP9X8VoiD95MupX8qjaRspiS/q9YBbxsg0WB49E2SXFp1HonZi3nAkbJO249+jo9AEIXBn2XAafaFom1CZOMAAAA");
+  background-size: cover;
+  background-position: center;
+  filter: blur(13px) brightness(0.92);
+  transform: scale(1.06);
+}
+
+@media (max-width: 560px) {
+  .v7-first-moment-veil::before {
+    background-image: url("data:image/webp;base64,UklGRg4EAABXRUJQVlA4WAoAAAAgAAAAIwAAPwAASUNDUMgBAAAAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADZWUDggIAIAAHAMAJ0BKiQAQAA+lUScSqWjoqGqtAkAsBKJYwC2SB1vdDQRLZpL/We+aXC2dvhNM9i/dTLrQ1cdTuZaNcGwj1iEvcHM3rp8al45dIHbzRd7kKPYep9JF+goi3WWpCNTfiMkUKaUdGQIq1DAAAD2l0VcRwK+75SqvS6VtMU6AZ1EsOg+p1zHFLVFKMBVcL5w3obKrB7yO3ITcEc8TJe/yMwbSbieq0eF46fAUk/64CUV/x7sGXQot6u+BnkKp9oqmNFfykEayFGvv1IPvtGGtN+NZyHFDtgmgkWgtvY7TLrsW7+Sj38/Pl65lgL2ADoNzNOvR/tTME0+8NYyCY2/U/ZLCvPkctC2kXrNssCAg8TndEkzAYcpP0phMfFzBGMMeJkEHJLTYYBBLBu9L3sD0cXpBNhRqy7lKkthJ35xCwCZ6A6lFv+QQjNSwcnIZC6C8fWSO7UG6ecXrzZ2Pr8s25es82locL6S3PgEewZOsOSVqVBdR79Kt2r+QQ+/UZgftbNIh000kvlEU3dThpbz2Br60TtON/9EzJgNBa+e3AI/pQuStEMwjv95toBgMVDDHx0x3PmkdDn5lehv4hcUCHxbiVEq1qoH141eVG/Vav+LWi+GuwLpiAWpVs6awC4ThkMgLl9SqaoI0Xl7ugb/rjfuRoxzBX3r6zCOsVE1saOaA2roAfNHh/erPaHHxFNOB3t0KefiFECL05WmUgrAAAA=");
+  }
+}
+
+.v7-first-moment-name {
+  position: relative;
+  z-index: 2;
+  padding: 6px 16px;
+  color: #fff6e0;
+  font: 700 clamp(20px, 2.4vw, 28px)/1.2 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  letter-spacing: 0.03em;
+  text-shadow: 0 2px 10px rgba(20, 11, 4, 0.78), 0 1px 2px rgba(20, 11, 4, 0.92);
+}
+
+.v7-stage.is-sharp-ready .v7-first-moment-veil {
+  display: none !important;
+}
+
 .v7-scroll-viewport {
   position: relative;
   width: 100%;
@@ -2154,6 +2198,7 @@
   background: transparent;
   padding: 0;
   box-sizing: border-box;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -2162,6 +2207,7 @@
 .v7-painted-card-hit {
   flex: 1;
   width: 100%;
+  height: 100%;
   min-width: 44px;
   min-height: 44px;
   background: transparent;
@@ -2171,11 +2217,18 @@
   box-sizing: border-box;
   cursor: pointer;
   text-align: left;
+  text-decoration: none;
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
   gap: 1px;
   color: #26170d;
+}
+
+.v7-painted-card-hit.is-back-link,
+.v7-painted-card-hit.is-back-plain {
+  justify-content: space-between;
+  padding: 2.5px 5px 3.5px;
 }
 
 .v7-painted-card-hit:hover {
@@ -2213,29 +2266,21 @@
 }
 
 .v7-painted-card-disc {
-  font: 700 14px/1.14 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  font: 700 14px/1.08 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
   color: #6f2210;
-  margin-top: 2px;
+  margin-top: 1px;
 }
 
-.v7-painted-card-sub {
-  font: 600 11.5px/1.14 var(--lab-font-mono, monospace);
-  color: #4b3624;
-}
-
-.v7-painted-card-link {
-  flex-shrink: 0;
+.v7-painted-card-link-label {
   align-self: flex-end;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 3px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
   color: #154652;
-  font: italic 700 12.5px/1.1 var(--lab-font-serif, Georgia, "Songti SC", serif);
+  font: italic 700 12.2px/1.06 var(--lab-font-serif, Georgia, "Songti SC", serif);
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+
+.v7-painted-card-hit.is-back-link:hover .v7-painted-card-link-label {
+  color: #7b2613;
 }
 
 .v7-cork-board-pager {
@@ -2281,16 +2326,12 @@
 }
 
 .v7-mountain-scene.is-portrait-art .v7-painted-card-disc {
-  font-size: 12px;
-  margin-top: 3px;
+  font-size: 12.5px;
+  margin-top: 2px;
 }
 
-.v7-mountain-scene.is-portrait-art .v7-painted-card-sub {
-  font-size: 9.5px;
-}
-
-.v7-mountain-scene.is-portrait-art .v7-painted-card-link {
-  font-size: 11px;
+.v7-mountain-scene.is-portrait-art .v7-painted-card-link-label {
+  font-size: 11.5px;
 }
 
 /* ==========================================================================

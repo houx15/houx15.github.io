@@ -32,7 +32,21 @@
   <meta name="twitter:image" content="{{ socialImg }}">
   <meta name="twitter:image:alt" content="{{ socialAlt }}">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cellipse cx='32' cy='34' rx='26' ry='22' fill='%23fff' stroke='%23271d16' stroke-width='4'/%3E%3Ccircle cx='24' cy='33' r='3' fill='%23271d16'/%3E%3Ccircle cx='40' cy='33' r='3' fill='%23271d16'/%3E%3C/svg%3E">
-  <link rel="preload" href="/assets/lab/v7/art/study-v7.webp" as="image" type="image/webp" fetchpriority="high">
+  <script>
+    (function () {
+      var h = (location.hash || '').replace(/^#/, '');
+      var u = (!h || h === 'v7-stage')
+        ? (innerWidth <= 560 ? '/assets/lab/v7/art/floorplan-v7-portrait.webp' : '/assets/lab/v7/art/study-v7.webp')
+        : (h === 'plan' || h === 'floorplan')
+          ? (innerWidth < innerHeight ? '/assets/lab/v7/art/floorplan-v7-portrait.webp' : '/assets/lab/v7/art/floorplan-v7.webp')
+          : (h === 'study' ? '/assets/lab/v7/art/study-v7.webp' : (h === 'workshop' ? '/assets/lab/v7/art/workshop-v7.webp' : (h === 'studio' ? '/assets/lab/v7/art/studio-v7.webp' : '')));
+      if (u) {
+        var l = document.createElement('link');
+        l.rel = 'preload'; l.as = 'image'; l.type = 'image/webp'; l.setAttribute('fetchpriority', 'high'); l.href = u;
+        document.head.appendChild(l);
+      }
+    })();
+  </script>
   <link rel="preload" href="/lab/house-v7-data.json" as="fetch" crossorigin>
   <link rel="modulepreload" href="/assets/lab/v7/house-v7.js">
   <link rel="stylesheet" href="/assets/lab/lab-common.css">

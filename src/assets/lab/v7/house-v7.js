@@ -113,10 +113,14 @@ const PORTAL_TO_ROOM = {
   galaxy: 'studio',
 };
 
+function isPhoneDefaultToPlan() {
+  return typeof window !== 'undefined' && (window.innerWidth || 1440) <= 560;
+}
+
 function parseRouteHash(rawHash) {
   const clean = String(rawHash || '').replace(/^#/, '').trim();
   if (!clean || clean === 'v7-stage') {
-    return { kind: 'room', room: 'study' };
+    return isPhoneDefaultToPlan() ? { kind: 'floorplan' } : { kind: 'room', room: 'study' };
   }
   if (clean === 'classic-view' || clean === 'house-text-fallback') {
     return { kind: 'directory' };
@@ -295,15 +299,36 @@ async function initHouseV7() {
   }
 
   const roomImages = new Map();
-  function ensureArtRecord(key, url) {
+  let initialWarmDone = false;
+  function markSharpReady(onAfterFirstSharp) {
+    stageEl.classList.add('is-sharp-ready');
+    if (onAfterFirstSharp) {
+      setTimeout(onAfterFirstSharp, 180);
+    }
+  }
+
+  function ensureArtRecord(key, url, onReadyWarm = null) {
     if (!url) return null;
     const rec = roomImages.get(key);
-    if (rec) return rec.ready ? rec : (rec.failed ? rec : null);
+    if (rec) {
+      if (rec.ready && onReadyWarm && !rec.warmed) {
+        rec.warmed = true;
+        markSharpReady(onReadyWarm);
+      }
+      return rec.ready ? rec : (rec.failed ? rec : null);
+    }
     const img = new Image();
-    const entry = { img, ready: false, failed: false };
+    const entry = { img, ready: false, failed: false, warmed: false };
     img.onload = () => {
       entry.ready = true;
       state.hotspotsDirty = true;
+      const isCurrentView =
+        (state.mode === 'floorplan' && (key === '__floorplan__' || key === '__floorplan_portrait__')) ||
+        (state.mode === 'room' && key === state.room);
+      if (isCurrentView) {
+        entry.warmed = true;
+        markSharpReady(onReadyWarm);
+      }
       syncTrackAndHotspots(true, false);
       requestRender();
     };
@@ -316,13 +341,31 @@ async function initHouseV7() {
     return null;
   }
 
-  function ensureRoomArt(roomId) {
+  function ensureRoomArt(roomId, warmNeighborsAfter = false) {
     const room = roomsById.get(roomId);
-    return room ? ensureArtRecord(roomId, room.art) : null;
+    if (!room) return null;
+    return ensureArtRecord(
+      roomId,
+      room.art,
+      warmNeighborsAfter ? () => preloadRoomDoorDestinations(roomId) : null
+    );
   }
 
-  function ensureFloorplanArt() {
-    return ensureArtRecord('__floorplan__', data.floorplanArt || '/assets/lab/v7/art/floorplan-v7.webp');
+  function ensureFloorplanArt(usePortrait = false, warmStudyAfter = false) {
+    const key = usePortrait ? '__floorplan_portrait__' : '__floorplan__';
+    const url = usePortrait
+      ? (data.floorplanPortraitArt || '/assets/lab/v7/art/floorplan-v7-portrait.webp')
+      : (data.floorplanArt || '/assets/lab/v7/art/floorplan-v7.webp');
+    return ensureArtRecord(
+      key,
+      url,
+      warmStudyAfter && !initialWarmDone
+        ? () => {
+            initialWarmDone = true;
+            ensureRoomArt('study', false);
+          }
+        : null
+    );
   }
 
   function getViewportSize() {
@@ -333,14 +376,39 @@ async function initHouseV7() {
     };
   }
 
-  // S1-3: Whenever the 16:9 painting at full viewport height is wider than the window,
-  // allow horizontal movement regardless of window aspect ratio!
+  function isPortraitFloorplanView(vpW, vpH) {
+    return state.mode === 'floorplan' && vpW < vpH;
+  }
+
+  // S1-3 & B2: On portrait viewports the floorplan fits cleanly to the window width (non-scrolling)
+  // on the painted drawing desk; rooms always allow sideways movement whenever wider than the window!
   function computeTrackLayout(vpW, vpH) {
+    if (isPortraitFloorplanView(vpW, vpH)) {
+      return { scrollable: false, trackW: vpW, trackH: vpH };
+    }
     const naturalW = Math.round(vpH * (IMG_W / IMG_H));
     if (naturalW > vpW + 2) {
       return { scrollable: true, trackW: naturalW, trackH: vpH };
     }
     return { scrollable: false, trackW: vpW, trackH: vpH };
+  }
+
+  function computePortraitFloorplanRects(vpW, vpH) {
+    const PW = 756;
+    const PH = 1344;
+    const scale = Math.max(vpW / PW, vpH / PH);
+    const dw = PW * scale;
+    const dh = PH * scale;
+    const dx = (vpW - dw) * 0.5;
+    const dy = (vpH - dh) * 0.5;
+    const houseDw = (768 / PW) * dw;
+    const houseDh = (432 / PH) * dh;
+    const houseDx = dx + (-6 / PW) * dw;
+    const houseDy = dy + (456 / PH) * dh;
+    return {
+      bgDr: { dx, dy, dw, dh, scale },
+      houseDr: { dx: houseDx, dy: houseDy, dw: houseDw, dh: houseDh, scale: houseDw / IMG_W },
+    };
   }
 
   function computeCoverDrawRect(cw, ch) {
@@ -386,7 +454,10 @@ async function initHouseV7() {
   }
 
   function normalizeHashEquiv(h) {
-    return (!h || h === '#' || h === '#study') ? '#study' : h;
+    if (!h || h === '#' || h === '#v7-stage') {
+      return isPhoneDefaultToPlan() ? '#plan' : '#study';
+    }
+    return h;
   }
 
   function recordHistoryRoute(rt, { push = true } = {}) {
@@ -394,9 +465,10 @@ async function initHouseV7() {
     const curNorm = normalizeHashEquiv(window.location.hash);
     const nextNorm = normalizeHashEquiv(nextHash);
     const urlBase = window.location.pathname + window.location.search;
+    const defaultNorm = isPhoneDefaultToPlan() ? '#plan' : '#study';
 
     if (!push || curNorm === nextNorm) {
-      const targetUrl = (nextNorm === '#study' && !window.location.hash) ? urlBase : `${urlBase}${nextHash}`;
+      const targetUrl = (nextNorm === defaultNorm && !window.location.hash) ? urlBase : `${urlBase}${nextHash}`;
       navStack[navIdx] = nextNorm;
       window.history.replaceState({ v7Idx: navIdx }, '', targetUrl);
       lastAppliedHash = window.location.hash || '';
@@ -441,9 +513,6 @@ async function initHouseV7() {
     }
   }
 
-  ensureRoomArt('study');
-  preloadRoomDoorDestinations('study');
-
   function updateRoomTabsUI() {
     if (mapTokenBtn) {
       const inMap = state.mode === 'floorplan';
@@ -477,13 +546,14 @@ async function initHouseV7() {
       else if (state.room === 'workshop') leftFrac = 0.945 - visFrac;
       else if (state.room === 'studio') leftFrac = 0.945 - visFrac;
     } else {
-      // Portrait phones (390x844, 390x664, 360x740, 360x640): whole main object & whole plate + working door at right edge!
+      // B2 Portrait phones (390x844, 390x664, 360x740, 360x640):
+      // Main object & its plate stand whole while the adjacent object or working door is visibly cut at a screen edge!
       if (state.room === 'study') {
-        leftFrac = clamp(0.790 - visFrac, 0.475, 0.530);
+        leftFrac = clamp(0.456, 0, 1 - visFrac);
       } else if (state.room === 'workshop') {
-        leftFrac = clamp(0.842 - visFrac, 0.495, 0.552);
+        leftFrac = clamp(0.865 - visFrac, 0.518, 0.572);
       } else if (state.room === 'studio') {
-        leftFrac = clamp(0.858 - visFrac, 0.500, 0.562);
+        leftFrac = clamp(0.875 - visFrac, 0.530, 0.582);
       }
     }
     scrollViewport.scrollLeft = Math.round(clamp(leftFrac * trackW, 0, maxScroll));
@@ -494,8 +564,9 @@ async function initHouseV7() {
     stageEl.classList.remove('is-focusing-object');
     state.hoveredId = null;
     state.focusedId = null;
-    ensureFloorplanArt();
     state.mode = 'floorplan';
+    const { vpW, vpH } = getViewportSize();
+    ensureFloorplanArt(vpW < vpH, true);
     updateRoomTabsUI();
     syncTrackAndHotspots(true, true);
     requestRender();
@@ -511,10 +582,9 @@ async function initHouseV7() {
     stageEl.classList.remove('is-focusing-object');
     state.hoveredId = null;
     state.focusedId = null;
-    ensureRoomArt(roomId);
-    preloadRoomDoorDestinations(roomId);
     state.mode = 'room';
     state.room = roomId;
+    ensureRoomArt(roomId, true);
     updateRoomTabsUI();
     syncTrackAndHotspots(true, roomChanged);
     requestRender();
@@ -1087,8 +1157,6 @@ async function initHouseV7() {
 
     if (station.room && roomsById.has(station.room) && state.room !== station.room) {
       state.room = station.room;
-      ensureRoomArt(station.room);
-      preloadRoomDoorDestinations(station.room);
     }
 
     closeActiveOverlay(false);
@@ -1119,10 +1187,14 @@ async function initHouseV7() {
       : (isSquareWin && station.artSquare)
         ? station.artSquare
         : station.art;
-    const preloads = [preloadImageAsset(primaryArt)];
-    if (isPhonePort && station.artAltPortrait) preloads.push(preloadImageAsset(station.artAltPortrait));
-    else if (isSquareWin && station.artAltSquare) preloads.push(preloadImageAsset(station.artAltSquare));
-    else if (station.artAlt) preloads.push(preloadImageAsset(station.artAlt));
+    const altArt = (isPhonePort && station.artAltPortrait)
+      ? station.artAltPortrait
+      : (isSquareWin && station.artAltSquare)
+        ? station.artAltSquare
+        : station.artAlt;
+    // B3: Papers loads ONLY the open drawer's painting first!
+    const wantAltFirst = station.id === 'study-papers-cabinet' && initialRoute?.drawer === 'working' && altArt;
+    const preloads = [preloadImageAsset(wantAltFirst ? altArt : primaryArt)];
     const modPromise = (station.room === 'study' || station.room === 'workshop')
       ? import('./stations-study-workshop.js')
       : import('./stations-studio-factory.js');
@@ -1135,6 +1207,9 @@ async function initHouseV7() {
     closeupStage.hidden = false;
     closeupStage.classList.add('is-open');
     state.stationFullyOpaque = true;
+    markSharpReady(() => {
+      if (station.room) ensureRoomArt(station.room, false);
+    });
 
     const commonOpts = {
       station,
@@ -1168,8 +1243,6 @@ async function initHouseV7() {
     const parentRoom = PORTAL_TO_ROOM[portalId];
     if (parentRoom && state.room !== parentRoom) {
       state.room = parentRoom;
-      ensureRoomArt(parentRoom);
-      preloadRoomDoorDestinations(parentRoom);
     }
 
     closeActiveOverlay(false);
@@ -1239,6 +1312,9 @@ async function initHouseV7() {
 
     if (abortCtrl.signal.aborted || state.openSeq !== seq) return;
     state.stationFullyOpaque = true;
+    markSharpReady(() => {
+      if (parentRoom) ensureRoomArt(parentRoom, false);
+    });
     closeupMount.querySelector('button:not(#v7-mountain-back):not(#v7-galaxy-back), [tabindex="0"], button')?.focus({ preventScroll: true });
   }
 
@@ -1282,6 +1358,7 @@ async function initHouseV7() {
     stageEl.classList.remove('is-focusing-object');
     closeActiveOverlay(true);
     state.mode = 'room';
+    ensureRoomArt(state.room, true);
     updateRoomTabsUI();
     syncTrackAndHotspots(true, false);
     requestRender();
@@ -1389,6 +1466,9 @@ async function initHouseV7() {
     const dr = computeCoverDrawRect(trackW, trackH);
 
     if (isFloorplan) {
+      const fpCoordsDr = isPortraitFloorplanView(vpW, vpH)
+        ? computePortraitFloorplanRects(vpW, vpH).houseDr
+        : dr;
       const fpSig = `floorplan:${isZh ? 'zh' : 'en'}`;
       if (rebuildDom || hotspotLayer.dataset.mode !== fpSig) {
         hotspotLayer.dataset.mode = fpSig;
@@ -1426,10 +1506,10 @@ async function initHouseV7() {
         const el = hotspotLayer.querySelector(`[data-wing-id="${r.id}"]`);
         if (!el) continue;
         const fb = r.floorplanBox;
-        el.style.left = `${(dr.dx + fb.x * dr.dw).toFixed(1)}px`;
-        el.style.top = `${(dr.dy + fb.y * dr.dh).toFixed(1)}px`;
-        el.style.width = `${Math.max(44, fb.w * dr.dw).toFixed(1)}px`;
-        el.style.height = `${Math.max(44, fb.h * dr.dh).toFixed(1)}px`;
+        el.style.left = `${(fpCoordsDr.dx + fb.x * fpCoordsDr.dw).toFixed(1)}px`;
+        el.style.top = `${(fpCoordsDr.dy + fb.y * fpCoordsDr.dh).toFixed(1)}px`;
+        el.style.width = `${Math.max(44, fb.w * fpCoordsDr.dw).toFixed(1)}px`;
+        el.style.height = `${Math.max(44, fb.h * fpCoordsDr.dh).toFixed(1)}px`;
       }
       return;
     }
@@ -1669,18 +1749,20 @@ async function initHouseV7() {
     const dr = computeCoverDrawRect(trackW, trackH);
 
     if (isFloorplan) {
-      const fpRec = ensureFloorplanArt();
+      const usePortFp = isPortraitFloorplanView(vpW, vpH);
+      const fpRec = ensureFloorplanArt(usePortFp, true);
+      const rects = usePortFp ? computePortraitFloorplanRects(vpW, vpH) : { bgDr: dr, houseDr: dr };
       if (fpRec?.ready) {
-        ctx.drawImage(fpRec.img, dr.dx, dr.dy, dr.dw, dr.dh);
+        ctx.drawImage(fpRec.img, rects.bgDr.dx, rects.bgDr.dy, rects.bgDr.dw, rects.bgDr.dh);
       }
       if (fpRec?.ready || fpRec?.failed) {
-        drawPhysicalRoomPlates(dr, true);
-        drawInPlaceActiveLight(dr, true);
+        drawPhysicalRoomPlates(rects.houseDr, true);
+        drawInPlaceActiveLight(rects.houseDr, true);
       } else {
         animActive = true;
       }
     } else {
-      const rec = ensureRoomArt(state.room);
+      const rec = ensureRoomArt(state.room, true);
       if (rec?.ready) {
         ctx.drawImage(rec.img, dr.dx, dr.dy, dr.dw, dr.dh);
       }
@@ -1723,9 +1805,9 @@ async function initHouseV7() {
   });
 
   syncSoundButton();
+  applyLocationRoute({ isInitial: true });
   updateRoomTabsUI();
   syncTrackAndHotspots(true, true);
-  applyLocationRoute({ isInitial: true });
   requestRender();
 }
 

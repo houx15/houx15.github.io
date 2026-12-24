@@ -188,8 +188,36 @@ test(
         const ctx = await browser.newContext({ viewport: vp });
         try {
           const page = await ctx.newPage();
-          await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
-          await page.waitForFunction(() => Boolean(window.__v7Debug));
+          if (vp.width <= 560) {
+            // B2: On a phone, opening / without a hash opens on the fitted Floor Plan with all rooms & signs visible!
+            await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
+            await page.waitForFunction(() => Boolean(window.__v7Debug));
+            const fpState = await page.evaluate(([vw, vh]) => {
+              const st = window.__v7Debug.getState();
+              const wings = [...document.querySelectorAll('.v7-hotspot.is-floorplan-wing')].map((el) => {
+                const r = el.getBoundingClientRect();
+                return { id: el.dataset.wingId, left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+              });
+              const plates = (window.__v7PlateMetrics || []).map((p) => ({
+                label: p.label,
+                left: p.cx - p.plateInnerW * 0.5,
+                right: p.cx + p.plateInnerW * 0.5,
+              }));
+              return { mode: st.mode, scrollWidth: st.scrollWidth, clientWidth: st.clientWidth, wings, plates, vw, vh };
+            }, [vp.width, vp.height]);
+            assert.equal(fpState.mode, 'floorplan', `${eng.name} ${vp.width}x${vp.height}: Phone root / must open on floorplan`);
+            assert.equal(fpState.scrollWidth, fpState.clientWidth, `${eng.name} ${vp.width}x${vp.height}: Phone floorplan must fit width without horizontal overflow`);
+            assert.equal(fpState.wings.length, 3, `${eng.name} ${vp.width}x${vp.height}: All 3 active rooms must be touchable on phone floorplan`);
+            for (const p of fpState.plates) {
+              assert.ok(p.left >= 0 && p.right <= fpState.vw, `Phone floorplan sign "${p.label}" cut off: [${p.left.toFixed(1)}..${p.right.toFixed(1)}] vs ${fpState.vw}`);
+            }
+            // Tap Study room on the floorplan to enter Study!
+            await page.click('[data-wing-id="study"]');
+            await page.waitForFunction(() => window.__v7Debug.getState().room === 'study' && window.__v7Debug.getState().mode === 'room');
+          } else {
+            await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
+            await page.waitForFunction(() => Boolean(window.__v7Debug));
+          }
 
           const info = await page.evaluate(() => window.__v7Debug.getScrollInfo());
           assert.ok(

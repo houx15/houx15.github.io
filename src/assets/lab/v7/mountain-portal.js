@@ -85,25 +85,31 @@ export function mountMountainPortal(mountEl, { data, getLang, sfx, signal, onExi
 
       return `
         <div class="v7-bib-card${isFlipped ? ' is-flipped' : ''}" style="${boxStyle}">
-          <button type="button" class="v7-painted-card-hit"
-            data-bib-id="${escapeHtml(r.id)}"
-            aria-pressed="${isFlipped ? 'true' : 'false'}">
-            ${!isFlipped ? `
+          ${!isFlipped ? `
+            <button type="button" class="v7-painted-card-hit"
+              data-bib-id="${escapeHtml(r.id)}"
+              aria-pressed="false">
               <span class="v7-painted-card-meta">
                 <span class="v7-painted-card-date">${escapeHtml(r.date)}</span>
                 <span class="v7-painted-card-dist">${escapeHtml(distText)}</span>
               </span>
               <span class="v7-painted-card-title">${nameHtml}</span>
-            ` : `
+            </button>
+          ` : r.url ? `
+            <a class="v7-painted-card-hit is-back-link"
+              href="${escapeHtml(r.url)}" target="_blank" rel="noopener"
+              data-bib-back="${escapeHtml(r.id)}"
+              aria-label="${escapeHtml(`${nameText} — ${discText} · ${isZh ? '赛事记录' : 'Course record'}`)}">
               <span class="v7-painted-card-disc">${escapeHtml(discText)}</span>
-              <span class="v7-painted-card-sub">${escapeHtml(`${r.date} · ${distText}`)}</span>
-            `}
-          </button>
-          ${isFlipped && r.url ? `
-            <a class="v7-painted-card-link" href="${escapeHtml(r.url)}" target="_blank" rel="noopener">
-              ${isZh ? '赛事记录' : 'Course record'}
+              <span class="v7-painted-card-link-label">${isZh ? '赛事记录' : 'Course record'}</span>
             </a>
-          ` : ''}
+          ` : `
+            <button type="button" class="v7-painted-card-hit is-back-plain"
+              data-bib-id="${escapeHtml(r.id)}"
+              aria-pressed="true">
+              <span class="v7-painted-card-disc">${escapeHtml(discText)}</span>
+            </button>
+          `}
         </div>
       `;
     }).join('');
@@ -179,7 +185,7 @@ export function mountMountainPortal(mountEl, { data, getLang, sfx, signal, onExi
         const id = btn.dataset.bibId;
         flippedBibId = flippedBibId === id ? null : id;
         sfx.playPageTurn();
-        render([`[data-bib-id="${CSS.escape(id)}"]`]);
+        render([`[data-bib-id="${CSS.escape(id)}"]`, `[data-bib-back="${CSS.escape(id)}"]`]);
         emitRoute(true);
       }, { signal });
     });

@@ -886,7 +886,7 @@ export default async function buildLabHouseV7(opts = {}) {
       artSquare: '/assets/lab/v7/art/station-album-square.webp',
       artPortrait: '/assets/lab/v7/art/station-album-portrait.webp',
       box: { x: 0.716, y: 0.632, w: 0.068, h: 0.068 },
-      plate: { x: 0.7520, y: 0.6499, angle: 14.5, cardWidthPct: 0.0148, material: 'bookmark-ink', text: { en: 'About Me', zh: '关于我' } },
+      plate: { x: 0.7520, y: 0.6499, angle: 14.5, cardWidthPct: 0.0192, material: 'bookmark-ink', text: { en: 'About Me', zh: '关于我' } },
       shortTitle: { en: 'About Me', zh: '关于我' },
       title: { en: 'Personal Album · About Me', zh: '窗台个人册页 · 关于我' },
       returnLabel: { en: 'Back to Study', zh: '返回书房' },
@@ -920,6 +920,7 @@ export default async function buildLabHouseV7(opts = {}) {
   return {
     version: 8,
     floorplanArt: '/assets/lab/v7/art/floorplan-v7.webp',
+    floorplanPortraitArt: '/assets/lab/v7/art/floorplan-v7-portrait.webp',
     dailyNutsUrl,
     rooms,
     stations,

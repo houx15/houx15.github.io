@@ -35,6 +35,10 @@ eleventyComputed:
 <section class="v7-stage" id="v7-stage" aria-label="{{ '侯煜欣的手绘小屋主页' if isZh else 'Hand-painted house of Yuxin Hou' }}">
   <h1 class="v7-sr-only" data-i18n-en="Yuxin’s House" data-i18n-zh="侯煜欣的小屋">{{ '侯煜欣的小屋' if isZh else 'Yuxin’s House' }}</h1>
 
+  <div class="v7-first-moment-veil" id="v7-first-moment-veil" aria-hidden="true">
+    <span class="v7-first-moment-name" data-i18n-en="Yuxin Hou" data-i18n-zh="侯煜欣">{{ pageName }}</span>
+  </div>
+
   <div class="v7-scroll-viewport" id="v7-scroll-viewport">
     <div class="v7-scene-track" id="v7-scene-track">
       <canvas id="v7-canvas" width="1280" height="720" tabindex="-1" role="img"

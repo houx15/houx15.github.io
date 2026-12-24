@@ -655,15 +655,25 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
         ? ' is-square-art'
         : '';
 
+    const activeArtUrl = topOpen ? upperArtUrl : lowerArtUrl;
+    const inactiveArtUrl = topOpen ? lowerArtUrl : upperArtUrl;
+
     mountEl.innerHTML = `
       <div class="v7-object-scene v7-papers-scene${sceneModeClass}" data-station="papers" data-drawer-open="${drawer}">
         ${renderPaperCornerBack(station.returnLabel[langKey])}
-        <div class="${frameClass}" style="background-image:url('${escapeHtml(upperArtUrl)}')">
-          <div class="v7-papers-lower-layer" style="background-image:url('${escapeHtml(lowerArtUrl)}')" aria-hidden="true"></div>
+        <div class="${frameClass}" style="background-image:url('${escapeHtml(activeArtUrl)}')">
           ${controlsAndSkeletonHtml}
         </div>
       </div>
     `;
+
+    // Defer closed-drawer art preload until after the open drawer has rendered (B3)
+    setTimeout(() => {
+      if (!signal.aborted && inactiveArtUrl) {
+        const bgWarm = new Image();
+        bgWarm.src = inactiveArtUrl;
+      }
+    }, 240);
 
     const flowEl = mountEl.querySelector('#v7-offprint-flow');
     const turnSlotEl = mountEl.querySelector('#v7-offprint-turn-slot');
