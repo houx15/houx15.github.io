@@ -5,7 +5,7 @@ summary: >-
   that matters is what keeps its value as models improve, and where new value
   appears.
 date: '2026-12-23'
-draft: true
+draft: false
 lang: en
 author: Yuxin
 category: ideas
@@ -90,3 +90,14 @@ None of this guarantees a win. For every Base44, many projects started around th
 - Treat jobs and projects as positions. The person is the strategy, and a strategy only improves through action.
 
 Models will keep improving whether or not anyone stays awake. Becoming more valuable while they do takes practice, and that part can't be done asleep.
+
+---
+
+First published on [X](https://x.com/YuxinHOU5/status/2135909127549337870).
+
+## Sources
+
+- Xiang Hui, Oren Reshef, and Luofeng Zhou. [The Short-Term Effects of Generative Artificial Intelligence on Employment: Evidence from an Online Labor Market](https://doi.org/10.1287/orsc.2023.18441). *Organization Science*, 2024.
+- Microsoft. [Global AI Diffusion: Q2 2026 Trends and Insights](https://www.microsoft.com/en-us/research/wp-content/uploads/2026/09/Microsoft-AI-Diffusion-Report-2026-Q2.pdf). 2026.
+- R. David McLean and Jeffrey Pontiff. [Does Academic Research Destroy Stock Return Predictability?](https://doi.org/10.1111/jofi.12365) *The Journal of Finance*, 2016.
+- Xiao-Li Meng. [Statistical Paradises and Paradoxes in Big Data (I): Law of Large Populations, Big Data Paradox, and the 2016 US Presidential Election](https://doi.org/10.1214/18-AOAS1161SF). *The Annals of Applied Statistics*, 2018.
