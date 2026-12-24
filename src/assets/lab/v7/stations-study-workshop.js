@@ -12,11 +12,17 @@ import { paginateProseByDomMeasurement, renderNoOrphanTitleHtml, tokenizeFlowTok
 function fitSpanToMaxWidth(spanEl, maxPx, minFontPx = 11.0) {
   if (!spanEl || !(maxPx > 8)) return;
   spanEl.style.fontSize = '';
-  const rectW = Math.max(spanEl.getBoundingClientRect().width, spanEl.scrollWidth);
+  let rectW = Math.max(spanEl.getBoundingClientRect().width, spanEl.scrollWidth);
   if (rectW <= maxPx) return;
   const basePx = parseFloat(window.getComputedStyle(spanEl).fontSize) || 11.5;
-  const scaled = Math.max(minFontPx, Math.floor((basePx * (maxPx / rectW)) * 20) / 20);
+  let scaled = Math.max(minFontPx, Math.floor((basePx * (maxPx / rectW)) * 20) / 20);
   spanEl.style.fontSize = `${scaled}px`;
+  for (let step = 0; step < 5 && scaled > minFontPx; step++) {
+    rectW = Math.max(spanEl.getBoundingClientRect().width, spanEl.scrollWidth);
+    if (rectW <= maxPx) break;
+    scaled = Math.max(minFontPx, Math.floor((scaled * (maxPx / rectW) - 0.25) * 20) / 20);
+    spanEl.style.fontSize = `${scaled}px`;
+  }
 }
 
 function getStationLayoutMode(portraitMaxRatio = 0.72) {
