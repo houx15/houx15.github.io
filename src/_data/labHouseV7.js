@@ -2300,6 +2300,8 @@ export default async function buildLabHouseV7(opts = {}) {
           artAlt: '/assets/lab/v7/art/station-easel.webp',
           artAltSquare: '/assets/lab/v7/art/station-easel-square.webp',
           artAltPortrait: '/assets/lab/v7/art/station-easel-portrait.webp',
+          artAltPortraitMid: '/assets/lab/v7/art/station-easel-portrait-mid.webp',
+          labelArt: '/assets/lab/v7/art/easel-paper-label.webp',
           box: { x: 0.326, y: 0.562, w: 0.130, h: 0.212 },
           plate: { x: 0.413, y: 0.754, skewY: -0.235, compact: true, material: 'brass', text: { en: 'Works', zh: '作品' } },
           shortTitle: { en: 'Works', zh: '作品' },

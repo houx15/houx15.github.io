@@ -1516,17 +1516,27 @@ async function initHouseV7() {
       : (isSquareWin && station.artSquare)
         ? station.artSquare
         : station.art;
-    const altArt = (isPhonePort && station.artAltPortrait)
+    let altArt = (isPhonePort && station.artAltPortrait)
       ? station.artAltPortrait
       : (isSquareWin && station.artAltSquare)
         ? station.artAltSquare
         : station.artAlt;
+    if (isPhonePort && station.id === 'studio-portfolio' && initialRoute?.seriesId && initialRoute?.workId && station.artAltPortraitMid) {
+      const ser = (data.pictureWorks?.series || []).find((s) => s.id === initialRoute.seriesId);
+      const wk = ser?.works?.find((w) => w.id === initialRoute.workId);
+      if (wk && (wk.width / Math.max(1, wk.height)) > 1.15) {
+        altArt = station.artAltPortraitMid;
+      }
+    }
     // B3: Papers loads ONLY the open drawer's painting first; Works loads easel painting first when opening a work directly!
     const wantAltFirst = (
       (station.id === 'study-papers-cabinet' && initialRoute?.drawer === 'working')
       || (station.id === 'studio-portfolio' && Boolean(initialRoute?.workId))
     ) && Boolean(altArt);
     const preloads = [preloadImageAsset(wantAltFirst ? altArt : primaryArt)];
+    if (station.id === 'studio-portfolio' && initialRoute?.workId && station.labelArt) {
+      preloads.push(preloadImageAsset(station.labelArt));
+    }
     const modPromise = (station.room === 'study' || station.room === 'workshop')
       ? import('./stations-study-workshop.js')
       : import('./stations-studio-factory.js');

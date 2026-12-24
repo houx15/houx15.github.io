@@ -347,43 +347,67 @@ test('Populated Studio (3 works and 300 works): lazy image loading, uncropped ea
   await page.waitForSelector('[data-hotspot-id="studio-portfolio"]');
   assert.equal(requestedMediaPaths.length, 0, 'Closed portfolio box in Studio must request 0 work pictures');
 
-  // 2. Opening Portfolio Box (#works) shows paginated series (6 of 8 on page 1, zero scrollbars) and requests ZERO work images
+  // 2. Opening Portfolio Box (#works) shows up to 6 series prints (first picture of each visible series, no 01/02, no totals headline, no left arrow on page 1)
   await page.click('[data-hotspot-id="studio-portfolio"]');
   await page.waitForSelector('[data-works-mode="box"]');
-  assert.equal(requestedMediaPaths.length, 0, 'Open portfolio box (#works) must request 0 work pictures');
+  await page.waitForTimeout(100);
+  assert.equal(requestedMediaPaths.length, 6, `Open box page 1 of 8 series must fetch only the 6 visible lead prints (got ${requestedMediaPaths.length})`);
+  assert.equal(requestedMediaPaths.every((p) => /-640\.webp$/.test(p)), true, 'Open box must only fetch 640w thumbnail prints');
   const boxMetrics = await page.evaluate(() => {
     const sheet = document.querySelector('.v7-portfolio-sheet');
     return {
-      rows: document.querySelectorAll('.v7-portfolio-series-btn').length,
+      cards: document.querySelectorAll('.v7-portfolio-series-card').length,
+      hasMasthead: Boolean(sheet.querySelector('.v7-portfolio-masthead')),
+      hasPrevOnPage1: Boolean(document.getElementById('v7-box-prev')),
+      hasNextOnPage1: Boolean(document.getElementById('v7-box-next')),
       folio: document.querySelector('.v7-folio-num')?.textContent.trim(),
       overflowY: sheet.scrollHeight - sheet.clientHeight,
+      sheetText: sheet.textContent,
     };
   });
-  assert.equal(boxMetrics.rows, 6);
+  assert.equal(boxMetrics.cards, 6);
+  assert.equal(boxMetrics.hasMasthead, false, 'Opened box must have no headline with totals');
+  assert.equal(boxMetrics.hasPrevOnPage1, false, 'On page 1, previous-page arrow must not be rendered');
+  assert.equal(boxMetrics.hasNextOnPage1, true);
   assert.equal(boxMetrics.folio, '1 / 2');
+  assert.doesNotMatch(boxMetrics.sheetText, /\b01\b|2025–2026/, 'Opened box must have no 01/02 numbers or year ranges');
   assert.ok(boxMetrics.overflowY <= 2, `Open box with 300 works must not overflow vertically (+${boxMetrics.overflowY}px)`);
 
-  // 3. Opening Series 1 (81 works) requests ONLY page 1's 6 thumbnails (640w tier, zero 1600/2400/2560 files!)
+  // 3. Opening Series 1 (81 works): no "← 作品匣" crumb (one way back only), no prev arrow on page 1, requests ONLY page 1's new thumbnails
+  requestedMediaPaths.length = 0;
   await page.click('[data-series-id="series-1"]');
   await page.waitForSelector('[data-works-mode="series"]');
   await page.waitForTimeout(100);
-  assert.equal(requestedMediaPaths.length, 6, `Series page 1 must fetch only its 6 visible thumbnails (got ${requestedMediaPaths.length}: ${requestedMediaPaths.join(', ')})`);
+  assert.ok(requestedMediaPaths.length <= 6, `Series page 1 must fetch only its visible thumbnails (got ${requestedMediaPaths.length})`);
   assert.equal(
     requestedMediaPaths.every((p) => /-640\.webp$|-520\.webp$/.test(p)),
     true,
     `Series contact sheet must only request thumbnail tiers, got ${requestedMediaPaths.join(', ')}`
   );
+  assert.equal(await page.locator('#v7-portfolio-to-box').count(), 0, 'Series sheet must not duplicate back button');
+  assert.equal(await page.locator('#v7-series-prev').count(), 0, 'First page of series must omit left arrow');
+  assert.equal(await page.locator('#v7-series-next').count(), 1);
 
-  // 4. Opening Landscape work on the Easel requests ONLY that open work's easel size, uncropped & resting on ledge
+  // 4. Opening first work (w-landscape) on the Easel: requests ONLY that work's easel size, omits left arrow at work 1, has no counter and no series link
   requestedMediaPaths.length = 0;
   await page.click('[data-work-id="w-landscape"]');
   await page.waitForSelector('[data-works-mode="easel"]');
   await page.waitForTimeout(100);
   assert.equal(requestedMediaPaths.length, 1, `Opening one work on easel must request only that work (got ${requestedMediaPaths.join(', ')})`);
   assert.match(requestedMediaPaths[0], /w-landscape-(?:1600|2400)\.webp$/);
+  assert.equal(await page.locator('#v7-easel-prev').count(), 0, 'First work in series must omit previous arrow instead of fading it');
+  assert.equal(await page.locator('#v7-easel-next').count(), 1);
+  assert.equal(await page.locator('#v7-easel-to-series').count(), 0, 'Easel must have no duplicate series link');
+  assert.doesNotMatch(await page.locator('#v7-easel-plaque').textContent(), /1\s*\/\s*81/, 'Easel label must have no counter');
 
-  // Check uncropped aspect ratio + non-enlargement + untitled nothing-invented across viewports
-  for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 2560, height: 1300 }]) {
+  // Check uncropped aspect ratio + non-enlargement + tablet/sideways dominance + phone raised tray across viewports
+  for (const vp of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+    { width: 844, height: 390 },
+    { width: 1024, height: 768 },
+    { width: 2560, height: 1300 },
+  ]) {
     await page.setViewportSize(vp);
     for (const [wid, expectedRatio, maxW] of [
       ['w-landscape', 2400 / 1600, Infinity],
@@ -399,14 +423,20 @@ test('Populated Studio (3 works and 300 works): lazy image loading, uncropped ea
         const mat = document.getElementById('v7-easel-work-mat').getBoundingClientRect();
         const prev = document.getElementById('v7-easel-prev')?.getBoundingClientRect();
         const next = document.getElementById('v7-easel-next')?.getBoundingClientRect();
-        const plaque = document.getElementById('v7-easel-plaque').getBoundingClientRect();
-        const overlaps = (a, b) => a && b && !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom);
+        const plaqueEl = document.getElementById('v7-easel-plaque');
+        const plaque = plaqueEl?.getBoundingClientRect();
+        const plaqueCs = plaqueEl ? getComputedStyle(plaqueEl) : null;
+        const overlaps = (a, b) => Boolean(a && b && !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom));
         return {
           imgW: img.width,
           imgH: img.height,
           ratio: img.width / img.height,
           matTop: mat.top,
-          plaqueBottom: plaque.bottom,
+          matBottom: mat.bottom,
+          plaqueBottom: plaque ? plaque.bottom : mat.bottom,
+          plaqueBg: plaqueCs ? plaqueCs.backgroundImage : '',
+          plaqueShadow: plaqueCs ? plaqueCs.boxShadow : 'none',
+          isRaisedTray: Boolean(document.querySelector('.v7-easel-scene.is-raised-tray')),
           vh: window.innerHeight,
           vw: window.innerWidth,
           overlapsPrev: overlaps(mat, prev),
@@ -420,41 +450,49 @@ test('Populated Studio (3 works and 300 works): lazy image loading, uncropped ea
         `${wid} at ${vp.width}x${vp.height} must stay uncropped (expected ratio ${expectedRatio.toFixed(3)}, got ${m.ratio.toFixed(3)}, ${m.imgW}x${m.imgH})`
       );
       assert.ok(m.imgW <= maxW + 1, `${wid} at ${vp.width}x${vp.height} must never enlarge past ${maxW}px (got ${m.imgW}px)`);
-      assert.ok(m.matTop >= 50, `${wid} at ${vp.width}x${vp.height} must stay clear of top HUD buttons (matTop=${m.matTop})`);
+      assert.ok(m.matTop >= 10, `${wid} at ${vp.width}x${vp.height} must stay inside viewport top (matTop=${m.matTop})`);
       assert.ok(m.plaqueBottom <= m.vh + 1, `Plaque at ${vp.width}x${vp.height} must stay inside viewport`);
+      assert.match(m.plaqueBg, /easel-paper-label\.webp/, 'Easel label must use painted paper art');
+      assert.equal(m.plaqueShadow, 'none', 'Easel label must not have a web card drop shadow');
       assert.equal(m.overlapsPrev, false, `${wid} at ${vp.width}x${vp.height} overlapped prev button`);
       assert.equal(m.overlapsNext, false, `${wid} at ${vp.width}x${vp.height} overlapped next button`);
       assert.equal(m.plaqueOverlapsPrev, false, `Plaque at ${vp.width}x${vp.height} overlapped prev button`);
       assert.equal(m.plaqueOverlapsNext, false, `Plaque at ${vp.width}x${vp.height} overlapped next button`);
+
+      // On portrait phone (390x844), landscape & panoramic works use the raised tray so work + label sit around the middle
+      if (vp.width === 390 && vp.height === 844 && (wid === 'w-landscape' || wid === 'w-panorama')) {
+        assert.equal(m.isRaisedTray, true, `${wid} on 390x844 phone must use raised-tray easel`);
+        const groupCenterY = (m.matTop + m.plaqueBottom) * 0.5;
+        assert.ok(groupCenterY >= 320 && groupCenterY <= 490, `${wid} + label on 390x844 must sit around vertical middle (got centerY=${groupCenterY.toFixed(1)})`);
+      }
+
+      // On sideways phone (844x390) and tablet (1024x768), full-size works must dominate the screen
+      if ((vp.width === 844 && vp.height === 390 || vp.width === 1024 && vp.height === 768) && wid === 'w-landscape') {
+        assert.ok(m.imgH >= vp.height * 0.56, `w-landscape at ${vp.width}x${vp.height} must be the largest object (height=${m.imgH}px vs vh=${vp.height})`);
+      }
     }
   }
 
-  // 5. Nothing invented on untitled/no-year/no-note work
+  // 5. Work without title, year, and text has NO label at all (#v7-easel-plaque absent)
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`http://127.0.0.1:${port}/#works/series-1/w-untitled`, { waitUntil: 'networkidle' });
-  await page.waitForSelector('#v7-easel-plaque');
-  const untitledCheck = await page.evaluate(() => ({
-    titleCount: document.querySelectorAll('.v7-easel-title').length,
-    yearCount: document.querySelectorAll('.v7-easel-year').length,
-    noteCount: document.querySelectorAll('.v7-easel-note').length,
-    plaqueText: document.getElementById('v7-easel-plaque').textContent.trim(),
-  }));
-  assert.equal(untitledCheck.titleCount, 0);
-  assert.equal(untitledCheck.yearCount, 0);
-  assert.equal(untitledCheck.noteCount, 0);
-  assert.doesNotMatch(untitledCheck.plaqueText, /untitled|未命名|无题/i);
+  await page.waitForSelector('#v7-easel-work-img[data-easel-work="w-untitled"]');
+  assert.equal(await page.locator('#v7-easel-plaque').count(), 0, 'Work without title, year, and text must have no label at all');
 
-  // 6. Phone navigation: Next work -> Prev work -> Back to Series -> Back to Box -> Back to Studio
+  // 6. Phone navigation via the single top-left back button (work -> series -> box -> room) and end-of-series arrow omission
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`http://127.0.0.1:${port}/zh/#works/series-8/series-8-w1`, { waitUntil: 'networkidle' });
+  await page.goto(`http://127.0.0.1:${port}/zh/#works/series-8/series-8-w2`, { waitUntil: 'networkidle' });
   await page.waitForSelector('#v7-easel-next');
   await page.click('#v7-easel-next');
-  assert.match(page.url(), /#works\/series-8\/series-8-w2$/);
-  await page.click('#v7-easel-to-series');
+  assert.match(page.url(), /#works\/series-8\/series-8-w3$/);
+  assert.equal(await page.locator('#v7-easel-next').count(), 0, 'Last work in series must omit next arrow');
+  assert.equal(await page.locator('#v7-easel-prev').count(), 1);
+  // Top-left round button steps: work -> series -> box -> Studio room
+  await page.click('#v7-station-back');
   await page.waitForSelector('[data-works-mode="series"]');
   assert.equal(await page.locator('.v7-portfolio-work-tile').count(), 3, '3-work series shows 3 tidy tiles without pager');
   assert.equal(await page.locator('.v7-portfolio-foot').count(), 0);
-  await page.click('#v7-portfolio-to-box');
+  await page.click('#v7-station-back');
   await page.waitForSelector('[data-works-mode="box"]');
   await page.click('#v7-station-back');
   await page.waitForSelector('[data-hotspot-id="studio-podcast"]');

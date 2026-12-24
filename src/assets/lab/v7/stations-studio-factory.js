@@ -1,9 +1,12 @@
 // In-World Direct-Object Close-Up Stations for Room 3 (Studio & Podcast Corner)
 // 1. Studio Portfolio Box & Easel (studio-portfolio):
-//    - Open Portfolio Box (#works): one compartment per series with the series name; zero work pictures requested.
-//    - Open Series (#works/<seriesId>): paginated uncropped contact sheet of that series (tidy with 3 or 300 works).
-//    - Easel (#works/<seriesId>/<workId>): real uncropped, un-repainted picture resting on the painted honey-oak easel ledge,
-//      with optional title, year, and 1-line note (nothing invented), prev/next navigation, and return to series/box.
+//    - Open Portfolio Box (#works): each series shown by its first picture as an uncropped print (large when few,
+//      at most 6 per page), with the series name and number of works below it.
+//    - Open Series (#works/<seriesId>): paginated uncropped prints of that series (tidy with 3 or 300 works).
+//    - Easel (#works/<seriesId>/<workId>): real uncropped, un-repainted picture resting on the painted honey-oak
+//      easel ledge, with a painted paper label tacked onto the easel's wooden cross-board when title, year, or text
+//      is present (and no label at all when none are given).
+//    - One way back only (top-left round brass button: work -> series -> box -> room); arrows leading nowhere are omitted.
 // 2. Open-Reel Studio Tape Recorder (studio-podcast):
 //    - 《涌现FM》 directly on the painted cream paper label of the 7-inch tape-reel sleeve.
 
@@ -45,15 +48,32 @@ function renderPaperCornerBack(label) {
   `;
 }
 
-function renderInkTurnArrow(dir, id, srLabel, disabled = false) {
+function renderInkTurnArrow(dir, id, srLabel) {
   const d = dir < 0
     ? 'M16.5 7H3.5M8 2.6L3.3 7 8 11.4'
     : 'M3.5 7h13M12 2.6L16.7 7 12 11.4';
   return `
-    <button type="button" class="v7-folio-turn-link v7-ink-arrow-btn" id="${escapeHtml(id)}" aria-label="${escapeHtml(srLabel)}"${disabled ? ' disabled' : ''}>
+    <button type="button" class="v7-folio-turn-link v7-ink-arrow-btn" id="${escapeHtml(id)}" aria-label="${escapeHtml(srLabel)}">
       <svg class="v7-ink-turn-svg" viewBox="0 0 20 14" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>
       <span class="v7-sr-only">${escapeHtml(srLabel)}</span>
     </button>
+  `;
+}
+
+function renderPagerFoot(curPage, totalPages, prevId, nextId, isZh) {
+  if (totalPages <= 1) return '';
+  const prevHtml = curPage > 1
+    ? renderInkTurnArrow(-1, prevId, isZh ? '上一页' : 'Previous page')
+    : '<span aria-hidden="true"></span>';
+  const nextHtml = curPage < totalPages
+    ? renderInkTurnArrow(1, nextId, isZh ? '下一页' : 'Next page')
+    : '<span aria-hidden="true"></span>';
+  return `
+    <footer class="v7-portfolio-foot">
+      ${prevHtml}
+      <span class="v7-folio-num">${curPage} / ${totalPages}</span>
+      ${nextHtml}
+    </footer>
   `;
 }
 
@@ -82,31 +102,51 @@ function isShortLandscape() {
   return h <= 520 && w > h;
 }
 
+function isWideWorkForPhoneTray(work) {
+  if (!work) return false;
+  return (work.width / Math.max(1, work.height)) > 1.15;
+}
+
 function joinPictureUrl(baseUrl, relPath) {
   const cleanRel = String(relPath || '').replace(/^\/+/, '');
   if (!baseUrl) return `/${cleanRel}`;
   return `${String(baseUrl).replace(/\/+$/, '')}/${cleanRel}`;
 }
 
-function formatSeriesYearSpan(works) {
-  const yrs = [];
-  for (const w of works) {
-    if (w.year) {
-      const m = String(w.year).match(/\d{4}/g);
-      if (m) yrs.push(...m.map(Number));
-    }
-  }
-  if (yrs.length === 0) return '';
-  const lo = Math.min(...yrs);
-  const hi = Math.max(...yrs);
-  return lo === hi ? String(lo) : `${lo}–${hi}`;
-}
-
-// Measured horizontal oak easel ledge & top clamp coordinates across the 3 native painted easel frames
+// Measured sepia-ink ledge & solid honey-oak wooden apron cross-board coordinates across the 4 easel paintings
 const EASEL_GEOMETRY = {
-  desktop: { ledgeTopFrac: 0.6905, ledgeBotFrac: 0.7593, maxSpanFrac: 0.495, minTopFrac: 0.125 },
-  square: { ledgeTopFrac: 0.6736, ledgeBotFrac: 0.7439, maxSpanFrac: 0.68, minTopFrac: 0.155 },
-  portrait: { ledgeTopFrac: 0.6927, ledgeBotFrac: 0.7612, maxSpanFrac: 0.80, minTopFrac: 0.182 },
+  desktop: {
+    ledgeTopFrac: 0.6389,
+    apronTopFrac: 0.6997,
+    apronBotFrac: 0.8439,
+    apronWidthFrac: 0.202,
+    maxSpanFrac: 0.56,
+    minTopFrac: 0.068,
+  },
+  square: {
+    ledgeTopFrac: 0.6736,
+    apronTopFrac: 0.7380,
+    apronBotFrac: 0.8060,
+    apronWidthFrac: 0.42,
+    maxSpanFrac: 0.74,
+    minTopFrac: 0.075,
+  },
+  portrait: {
+    ledgeTopFrac: 0.5826,
+    apronTopFrac: 0.6435,
+    apronBotFrac: 0.7075,
+    apronWidthFrac: 0.50,
+    maxSpanFrac: 0.84,
+    minTopFrac: 0.125,
+  },
+  portraitMid: {
+    ledgeTopFrac: 0.5253,
+    apronTopFrac: 0.5865,
+    apronBotFrac: 0.6480,
+    apronWidthFrac: 0.50,
+    maxSpanFrac: 0.84,
+    minTopFrac: 0.140,
+  },
 };
 
 function mountStudioPortfolio(mountEl, { station, data, getLang, sfx, signal, initialRoute, onRouteChange, onExit }) {
@@ -123,14 +163,9 @@ function mountStudioPortfolio(mountEl, { station, data, getLang, sfx, signal, in
   let curWorkId = null;
   let curBoxPage = 1;
   let curSeriesPage = 1;
+  let resizeObs = null;
 
-  function getBoxPerPage(layoutMode) {
-    if (isShortLandscape()) return 4;
-    if (layoutMode === 'square') return 5;
-    return 6;
-  }
-
-  function getSeriesPerPage(layoutMode) {
+  function getGridPerPage(layoutMode) {
     if (isShortLandscape()) return 3;
     if (layoutMode === 'portrait') return 4;
     return 6;
@@ -138,6 +173,8 @@ function mountStudioPortfolio(mountEl, { station, data, getLang, sfx, signal, in
 
   function syncFromRoute(rt) {
     if (!rt) return;
+    const layoutMode = getStudioLayoutMode();
+    const per = getGridPerPage(layoutMode);
     const wantedSeries = rt.seriesId && seriesById.has(rt.seriesId) ? seriesById.get(rt.seriesId) : null;
     if (!wantedSeries) {
       curSeriesId = null;
@@ -147,15 +184,13 @@ function mountStudioPortfolio(mountEl, { station, data, getLang, sfx, signal, in
     }
     curSeriesId = wantedSeries.id;
     const sIdx = seriesList.findIndex((s) => s.id === wantedSeries.id);
-    const boxPer = getBoxPerPage(getStudioLayoutMode());
-    if (sIdx >= 0) curBoxPage = Math.floor(sIdx / boxPer) + 1;
+    if (sIdx >= 0) curBoxPage = Math.floor(sIdx / per) + 1;
 
     const wantedWork = rt.workId ? wantedSeries.works.find((w) => w.id === rt.workId) : null;
     if (wantedWork) {
       curWorkId = wantedWork.id;
       const wIdx = wantedSeries.works.findIndex((w) => w.id === wantedWork.id);
-      const serPer = getSeriesPerPage(getStudioLayoutMode());
-      if (wIdx >= 0) curSeriesPage = Math.floor(wIdx / serPer) + 1;
+      if (wIdx >= 0) curSeriesPage = Math.floor(wIdx / per) + 1;
     } else {
       curWorkId = null;
       curSeriesPage = Math.max(1, Number(rt.page) || 1);
@@ -164,8 +199,17 @@ function mountStudioPortfolio(mountEl, { station, data, getLang, sfx, signal, in
 
   syncFromRoute(initialRoute);
 
-  function resolveArtUrl(layoutMode, forEasel) {
+  function resolveEaselVariantKey(layoutMode, work) {
+    if (layoutMode === 'portrait' && isWideWorkForPhoneTray(work) && station.artAltPortraitMid) {
+      return 'portraitMid';
+    }
+    return layoutMode;
+  }
+
+  function resolveArtUrl(layoutMode, forEasel, work = null) {
     if (forEasel) {
+      const variant = resolveEaselVariantKey(layoutMode, work);
+      if (variant === 'portraitMid' && station.artAltPortraitMid) return station.artAltPortraitMid;
       if (layoutMode === 'portrait' && station.artAltPortrait) return station.artAltPortrait;
       if (layoutMode === 'square' && station.artAltSquare) return station.artAltSquare;
       return station.artAlt || station.art;
@@ -198,24 +242,23 @@ function mountStudioPortfolio(mountEl, { station, data, getLang, sfx, signal, in
   }
 
   function stepBackOneLevel() {
+    const per = getGridPerPage(getStudioLayoutMode());
     if (curSeriesId && curWorkId) {
       const ser = seriesById.get(curSeriesId);
       if (ser) {
         const wIdx = ser.works.findIndex((w) => w.id === curWorkId);
-        const serPer = getSeriesPerPage(getStudioLayoutMode());
-        if (wIdx >= 0) curSeriesPage = Math.floor(wIdx / serPer) + 1;
+        if (wIdx >= 0) curSeriesPage = Math.floor(wIdx / per) + 1;
       }
       curWorkId = null;
       sfx?.playPaperRustle?.();
       emitRoute(true);
-      render({ focusWorkId: null });
+      render();
       return true;
     }
     if (curSeriesId) {
       const prevSeriesId = curSeriesId;
       const sIdx = seriesList.findIndex((s) => s.id === prevSeriesId);
-      const boxPer = getBoxPerPage(getStudioLayoutMode());
-      if (sIdx >= 0) curBoxPage = Math.floor(sIdx / boxPer) + 1;
+      if (sIdx >= 0) curBoxPage = Math.floor(sIdx / per) + 1;
       curSeriesId = null;
       curWorkId = null;
       sfx?.playPaperRustle?.();
@@ -239,25 +282,55 @@ function mountStudioPortfolio(mountEl, { station, data, getLang, sfx, signal, in
     if (!frameEl || !matEl || !imgEl) return;
 
     const layoutMode = getStudioLayoutMode();
-    const geom = EASEL_GEOMETRY[layoutMode] || EASEL_GEOMETRY.desktop;
+    const variantKey = resolveEaselVariantKey(layoutMode, work);
+    const geom = EASEL_GEOMETRY[variantKey] || EASEL_GEOMETRY.desktop;
     const vw = window.innerWidth || 1440;
     const vh = window.innerHeight || 900;
-    const fr = frameEl.getBoundingClientRect();
+    const shortLand = isShortLandscape();
+    const isTabletLand = vw <= 1180 && vh >= 521 && vh <= 860 && vw > vh;
 
-    // Exact screen Y of the painted horizontal honey-oak easel ledge, keeping top easel clamp visible above
-    const ledgeTopY = fr.top + fr.height * geom.ledgeTopFrac;
-    const ledgeBotY = fr.top + fr.height * geom.ledgeBotFrac;
+    // Compute exact proportional cover frame from (vw, vh) so stale 100dvh layout frames never misplace the artwork
+    let frameW;
+    let frameH;
+    let centerY = vh * 0.5;
+    if (layoutMode === 'portrait') {
+      frameW = Math.max(vw, (vh * 9) / 16);
+      frameH = Math.max(vh, (vw * 16) / 9);
+    } else if (layoutMode === 'square') {
+      frameW = Math.max(vw, (vh * 3) / 4);
+      frameH = Math.max(vh, (vw * 4) / 3);
+    } else if (isTabletLand) {
+      // Scale 16:9 easel proportionally by 1.10x anchored at top=0 so the ledge sits lower with zero top/bottom gap
+      frameH = Math.max(vh * 1.10, (vw * 9) / 16);
+      frameW = (frameH * 16) / 9;
+      centerY = frameH * 0.5;
+    } else {
+      frameW = Math.max(vw, (vh * 16) / 9);
+      frameH = Math.max(vh, (vw * 9) / 16);
+      if (shortLand) centerY = vh * 0.5 + 14;
+    }
+    const frameTop = centerY - frameH * 0.5;
+    frameEl.style.width = `${Math.round(frameW)}px`;
+    frameEl.style.height = `${Math.round(frameH)}px`;
+    frameEl.style.top = `${Math.round(centerY)}px`;
 
-    const hudSafeY = isShortLandscape() ? 52 : 60;
-    const clampSafeY = fr.top + fr.height * (geom.minTopFrac || 0.12);
-    const topSafeY = Math.max(hudSafeY, clampSafeY);
+    // Exact screen Y of the painted horizontal honey-oak easel ledge
+    const ledgeTopY = frameTop + frameH * geom.ledgeTopFrac;
+
+    // On short landscape (e.g. 844x390) and tablet landscape (e.g. 1024x768), corner HUD buttons occupy only
+    // x < 64 and x > vw - 116, leaving the wide center clear near the top so the work dominates the screen.
+    const hudSafeY = shortLand ? 10 : (isTabletLand ? 20 : 54);
+    const clampSafeY = frameTop + frameH * (geom.minTopFrac || 0.08);
+    const topSafeY = (shortLand || isTabletLand) ? hudSafeY : Math.max(hudSafeY, clampSafeY);
     const availH = Math.max(96, ledgeTopY - topSafeY);
-    const isPhoneControls = vw <= 760;
-    const sideReserve = isPhoneControls ? 24 : 152;
-    const availW = Math.max(140, Math.min(vw - sideReserve, fr.width * geom.maxSpanFrac));
 
-    const matPad = vw <= 520 ? 6 : 10;
-    const matBorder = 2; // 1px top/left + 1px bottom/right on .v7-easel-work-mat
+    const isPhoneControls = vw <= 760 && !shortLand;
+    const sideReserve = isPhoneControls ? 22 : (shortLand ? 132 : 144);
+    const spanFrac = (vw <= 1180 && layoutMode === 'desktop') ? Math.max(geom.maxSpanFrac, 0.62) : geom.maxSpanFrac;
+    const availW = Math.max(140, Math.min(vw - sideReserve, frameW * spanFrac));
+
+    const matPad = (vw <= 520 || shortLand) ? 5 : (isTabletLand ? 8 : 9);
+    const matBorder = 2;
     const maxImgW = Math.max(80, availW - matPad * 2 - matBorder);
     const maxImgH = Math.max(80, availH - matPad * 2 - matBorder);
 
@@ -276,11 +349,25 @@ function mountStudioPortfolio(mountEl, { station, data, getLang, sfx, signal, in
     imgEl.style.height = `${dispH}px`;
     imgEl.setAttribute('sizes', `${dispW}px`);
 
+    // Fix the painted paper label strictly onto the painted honey-oak wooden apron cross-board of the easel
     if (plaqueEl) {
-      const floorBandTop = Math.max(ledgeBotY + 6, vh * 0.72);
-      const maxBottomSpace = Math.max(10, vh - floorBandTop - 10);
-      plaqueEl.style.top = `${Math.round(Math.min(ledgeBotY + 10, vh - 86))}px`;
-      plaqueEl.style.maxHeight = `${Math.max(58, Math.round(maxBottomSpace + 24))}px`;
+      const apronTopY = frameTop + frameH * geom.apronTopFrac;
+      const apronBotY = frameTop + frameH * geom.apronBotFrac;
+      const apronH = Math.max(36, apronBotY - apronTopY);
+      const apronMaxW = Math.round(
+        Math.min(
+          frameW * geom.apronWidthFrac,
+          isPhoneControls ? vw - 116 : vw - 144
+        )
+      );
+      plaqueEl.style.maxWidth = `${Math.max(148, apronMaxW)}px`;
+      plaqueEl.style.minWidth = `${Math.max(124, Math.min(apronMaxW, Math.round(apronMaxW * 0.72)))}px`;
+
+      // Measure natural height after width constraint and center vertically inside the solid wooden apron board
+      const pRect = plaqueEl.getBoundingClientRect();
+      const centeredTop = apronTopY + (apronH - pRect.height) * 0.5;
+      const clampedTop = Math.min(Math.max(apronTopY - 4, centeredTop), vh - pRect.height - 4);
+      plaqueEl.style.top = `${Math.round(clampedTop)}px`;
     }
   }
 
@@ -294,15 +381,16 @@ function mountStudioPortfolio(mountEl, { station, data, getLang, sfx, signal, in
       return;
     }
 
-    const artUrl = resolveArtUrl(layoutMode, true);
+    const artUrl = resolveArtUrl(layoutMode, true, work);
+    const labelArtUrl = station.labelArt || '/assets/lab/v7/art/easel-paper-label.webp';
     const frameCls = frameClassForMode(layoutMode);
     const sceneModeCls = sceneModeClassFor(layoutMode);
+    const midCls = resolveEaselVariantKey(layoutMode, work) === 'portraitMid' ? ' is-raised-tray' : '';
 
     const backLabel = isZh ? `返回《${ser.name.zh}》` : `Back to ${ser.name.en}`;
     const prevLabel = isZh ? '上一幅作品' : 'Previous work';
     const nextLabel = isZh ? '下一幅作品' : 'Next work';
 
-    // Select default src (~1600 tier) + full srcset of public sizes (never originals!)
     const preferredSrcSize = work.sizes.find((sz) => Math.max(sz.w, sz.h) >= 1200 && Math.max(sz.w, sz.h) <= 1800)
       || work.sizes[work.sizes.length - 1];
     const srcUrl = joinPictureUrl(worksData.baseUrl, preferredSrcSize.path);
@@ -316,10 +404,12 @@ function mountStudioPortfolio(mountEl, { station, data, getLang, sfx, signal, in
     const altText = work.alt ? (work.alt[langKey] || '') : titleText;
 
     const hasHead = Boolean(titleText || yearText);
-    const hasPrevNext = ser.works.length > 1;
+    const hasLabel = Boolean(titleText || yearText || noteText);
+    const hasPrev = workIdx > 0;
+    const hasNext = workIdx < ser.works.length - 1;
 
     mountEl.innerHTML = `
-      <div class="v7-object-scene v7-easel-scene${sceneModeCls}" data-station="works" data-works-mode="easel">
+      <div class="v7-object-scene v7-easel-scene${sceneModeCls}${midCls}" data-station="works" data-works-mode="easel">
         ${renderPaperCornerBack(backLabel)}
         <div class="${frameCls} v7-easel-art-frame" data-easel-frame style="background-image:url('${escapeHtml(artUrl)}')"></div>
 
@@ -337,59 +427,76 @@ function mountStudioPortfolio(mountEl, { station, data, getLang, sfx, signal, in
           >
         </figure>
 
-        ${hasPrevNext ? `
+        ${hasPrev ? `
           <button type="button" class="v7-hud-medallion v7-easel-nav-btn is-prev" id="v7-easel-prev"
-            aria-label="${escapeHtml(prevLabel)}"${workIdx <= 0 ? ' disabled' : ''}>
+            aria-label="${escapeHtml(prevLabel)}">
             <svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6L7 11l6 5"/><path d="M8 11h8"/></svg>
           </button>
+        ` : ''}
+        ${hasNext ? `
           <button type="button" class="v7-hud-medallion v7-easel-nav-btn is-next" id="v7-easel-next"
-            aria-label="${escapeHtml(nextLabel)}"${workIdx >= ser.works.length - 1 ? ' disabled' : ''}>
+            aria-label="${escapeHtml(nextLabel)}">
             <svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 5-6 5"/><path d="M14 11H6"/></svg>
           </button>
         ` : ''}
 
-        <aside class="v7-easel-plaque" id="v7-easel-plaque" aria-label="${escapeHtml(titleText || ser.name[langKey])}">
-          ${hasHead ? `
-            <div class="v7-easel-head">
-              ${titleText ? `<h2 class="v7-easel-title">${escapeHtml(titleText)}</h2>` : ''}
-              ${yearText ? `<span class="v7-easel-year">${escapeHtml(yearText)}</span>` : ''}
-            </div>
-          ` : ''}
-          ${noteText ? `<p class="v7-easel-note">${escapeHtml(noteText)}</p>` : ''}
-          <div class="v7-easel-meta">
-            <span class="v7-easel-pos">${workIdx + 1} / ${ser.works.length}</span>
-            <span class="v7-easel-dot" aria-hidden="true">·</span>
-            <button type="button" class="v7-easel-series-link" id="v7-easel-to-series">${escapeHtml(ser.name[langKey])}</button>
-          </div>
-        </aside>
+        ${hasLabel ? `
+          <aside class="v7-easel-plaque" id="v7-easel-plaque"
+            style="background-image:url('${escapeHtml(labelArtUrl)}')"
+            aria-label="${escapeHtml(titleText || yearText || noteText)}">
+            ${hasHead ? `
+              <div class="v7-easel-head">
+                ${titleText ? `<h2 class="v7-easel-title">${escapeHtml(titleText)}</h2>` : ''}
+                ${yearText ? `<span class="v7-easel-year">${escapeHtml(yearText)}</span>` : ''}
+              </div>
+            ` : ''}
+            ${noteText ? `<p class="v7-easel-note">${escapeHtml(noteText)}</p>` : ''}
+          </aside>
+        ` : ''}
       </div>
     `;
 
     layoutEaselElements();
+    const easelFrameEl = mountEl.querySelector('[data-easel-frame]');
+    if (easelFrameEl && resizeObs) {
+      resizeObs.observe(easelFrameEl);
+    }
 
     mountEl.querySelector('#v7-station-back')?.addEventListener('click', () => {
       stepBackOneLevel();
     }, { signal });
 
-    mountEl.querySelector('#v7-easel-to-series')?.addEventListener('click', () => {
-      stepBackOneLevel();
-    }, { signal });
-
     mountEl.querySelector('#v7-easel-prev')?.addEventListener('click', () => {
       if (workIdx > 0) {
-        curWorkId = ser.works[workIdx - 1].id;
+        const nextWork = ser.works[workIdx - 1];
+        curWorkId = nextWork.id;
         sfx?.playPaperRustle?.();
         emitRoute(true);
-        render({ focusSelector: '#v7-easel-prev:not(:disabled), #v7-easel-next' });
+        const targetArt = resolveArtUrl(getStudioLayoutMode(), true, nextWork);
+        if (targetArt !== artUrl) {
+          const im = new Image();
+          im.onload = im.onerror = () => { if (!signal?.aborted) render({ focusSelector: '#v7-easel-prev, #v7-easel-next, #v7-station-back' }); };
+          im.src = targetArt;
+        } else {
+          render({ focusSelector: '#v7-easel-prev, #v7-easel-next, #v7-station-back' });
+        }
       }
     }, { signal });
 
     mountEl.querySelector('#v7-easel-next')?.addEventListener('click', () => {
       if (workIdx < ser.works.length - 1) {
-        curWorkId = ser.works[workIdx + 1].id;
+        const nextWork = ser.works[workIdx + 1];
+        curWorkId = nextWork.id;
         sfx?.playPaperRustle?.();
         emitRoute(true);
-        render({ focusSelector: '#v7-easel-next:not(:disabled), #v7-easel-prev' });
+        const targetArt = resolveArtUrl(getStudioLayoutMode(), true, nextWork);
+        if (targetArt !== artUrl) {
+          const im = new Image();
+          im.onload = im.onerror = () => { if (!signal?.aborted) render({ focusSelector: '#v7-easel-next, #v7-easel-prev, #v7-station-back' }); };
+          im.src = targetArt;
+        } else {
+          render({ focusSelector: '#v7-easel-next, #v7-easel-prev, #v7-station-back' });
+        }
       }
     }, { signal });
 
@@ -407,21 +514,15 @@ function mountStudioPortfolio(mountEl, { station, data, getLang, sfx, signal, in
     const artUrl = resolveArtUrl(layoutMode, false);
     const frameCls = frameClassForMode(layoutMode);
     const sceneModeCls = sceneModeClassFor(layoutMode);
-    const perPage = getSeriesPerPage(layoutMode);
+    const perPage = getGridPerPage(layoutMode);
     const totalPages = Math.max(1, Math.ceil(ser.works.length / perPage));
     curSeriesPage = Math.max(1, Math.min(curSeriesPage, totalPages));
 
     const startIdx = (curSeriesPage - 1) * perPage;
     const visibleWorks = ser.works.slice(startIdx, startIdx + perPage);
-
     const backLabel = isZh ? '返回作品匣' : 'Back to Portfolio Box';
-    const boxCrumb = isZh ? '← 作品匣' : '← Portfolio box';
-    const countText = isZh
-      ? `${ser.works.length} 幅`
-      : `${ser.works.length} ${ser.works.length === 1 ? 'work' : 'works'}`;
 
     const tilesHtml = visibleWorks.map((w) => {
-      // Contact sheet requests ONLY the smallest public size (~640px) for visible works on the current page
       const thumbSize = w.sizes[0];
       const thumbUrl = joinPictureUrl(worksData.baseUrl, thumbSize.path);
       const titleText = w.title ? (w.title[langKey] || '').trim() : '';
@@ -465,10 +566,6 @@ function mountStudioPortfolio(mountEl, { station, data, getLang, sfx, signal, in
           <div class="v7-portfolio-box-slots" aria-hidden="true">${compartmentHitsHtml}</div>
           <section class="v7-portfolio-sheet is-series-sheet" aria-labelledby="v7-portfolio-series-title">
             <header class="v7-portfolio-masthead">
-              <div class="v7-portfolio-kicker-row">
-                <button type="button" class="v7-portfolio-crumb-btn" id="v7-portfolio-to-box">${escapeHtml(boxCrumb)}</button>
-                <span class="v7-portfolio-count">${escapeHtml(countText)}</span>
-              </div>
               <h2 class="v7-portfolio-heading" id="v7-portfolio-series-title">${escapeHtml(ser.name[langKey])}</h2>
             </header>
 
@@ -476,23 +573,13 @@ function mountStudioPortfolio(mountEl, { station, data, getLang, sfx, signal, in
               ${tilesHtml}
             </div>
 
-            ${totalPages > 1 ? `
-              <footer class="v7-portfolio-foot">
-                ${renderInkTurnArrow(-1, 'v7-series-prev', isZh ? '上一页' : 'Previous page', curSeriesPage <= 1)}
-                <span class="v7-folio-num">${curSeriesPage} / ${totalPages}</span>
-                ${renderInkTurnArrow(1, 'v7-series-next', isZh ? '下一页' : 'Next page', curSeriesPage >= totalPages)}
-              </footer>
-            ` : ''}
+            ${renderPagerFoot(curSeriesPage, totalPages, 'v7-series-prev', 'v7-series-next', isZh)}
           </section>
         </div>
       </div>
     `;
 
     mountEl.querySelector('#v7-station-back')?.addEventListener('click', () => {
-      stepBackOneLevel();
-    }, { signal });
-
-    mountEl.querySelector('#v7-portfolio-to-box')?.addEventListener('click', () => {
       stepBackOneLevel();
     }, { signal });
 
@@ -513,20 +600,26 @@ function mountStudioPortfolio(mountEl, { station, data, getLang, sfx, signal, in
     mountEl.querySelectorAll('[data-work-id]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const wid = btn.dataset.workId;
-        if (!wid) return;
+        const wk = ser.works.find((x) => x.id === wid);
+        if (!wid || !wk) return;
         curWorkId = wid;
         sfx?.playPaperRustle?.();
         emitRoute(true);
-        // Preload easel backdrop before rendering so transition is crisp
-        const easelArt = resolveArtUrl(getStudioLayoutMode(), true);
-        const img = new Image();
-        img.onload = () => {
-          if (!signal?.aborted && curWorkId === wid) render({ focusSelector: '#v7-easel-next:not(:disabled), #v7-easel-prev:not(:disabled), #v7-easel-to-series' });
+        const easelArt = resolveArtUrl(getStudioLayoutMode(), true, wk);
+        const labelArt = station.labelArt || '/assets/lab/v7/art/easel-paper-label.webp';
+        let pending = 2;
+        const done = () => {
+          pending--;
+          if (pending <= 0 && !signal?.aborted && curWorkId === wid) {
+            render({ focusSelector: '#v7-easel-next, #v7-easel-prev, #v7-station-back' });
+          }
         };
-        img.onerror = () => {
-          if (!signal?.aborted && curWorkId === wid) render();
-        };
-        img.src = easelArt;
+        for (const u of [easelArt, labelArt]) {
+          const img = new Image();
+          img.onload = done;
+          img.onerror = done;
+          img.src = u;
+        }
       }, { signal });
     });
 
@@ -535,7 +628,7 @@ function mountStudioPortfolio(mountEl, { station, data, getLang, sfx, signal, in
         curSeriesPage--;
         sfx?.playPaperRustle?.();
         emitRoute(true);
-        render({ focusSelector: '#v7-series-prev:not(:disabled), #v7-series-next' });
+        render({ focusSelector: '#v7-series-prev, #v7-series-next, #v7-station-back' });
       }
     }, { signal });
 
@@ -544,7 +637,7 @@ function mountStudioPortfolio(mountEl, { station, data, getLang, sfx, signal, in
         curSeriesPage++;
         sfx?.playPaperRustle?.();
         emitRoute(true);
-        render({ focusSelector: '#v7-series-next:not(:disabled), #v7-series-prev' });
+        render({ focusSelector: '#v7-series-next, #v7-series-prev, #v7-station-back' });
       }
     }, { signal });
 
@@ -555,36 +648,39 @@ function mountStudioPortfolio(mountEl, { station, data, getLang, sfx, signal, in
     const artUrl = resolveArtUrl(layoutMode, false);
     const frameCls = frameClassForMode(layoutMode);
     const sceneModeCls = sceneModeClassFor(layoutMode);
-    const perPage = getBoxPerPage(layoutMode);
+    const perPage = getGridPerPage(layoutMode);
     const totalPages = Math.max(1, Math.ceil(seriesList.length / perPage));
     curBoxPage = Math.max(1, Math.min(curBoxPage, totalPages));
 
     const startIdx = (curBoxPage - 1) * perPage;
     const visibleSeries = seriesList.slice(startIdx, startIdx + perPage);
 
-    const totalWorks = worksData.totalWorks ?? seriesList.reduce((acc, s) => acc + s.works.length, 0);
-    const mastheadKicker = isZh ? '画室作品匣' : 'PORTFOLIO BOX';
-    const mastheadCount = isZh
-      ? `${seriesList.length} 个系列 · ${totalWorks} 幅`
-      : `${seriesList.length} ${seriesList.length === 1 ? 'series' : 'series'} · ${totalWorks} ${totalWorks === 1 ? 'work' : 'works'}`;
-
-    const rowsHtml = visibleSeries.map((s, idx) => {
-      const globalNum = String(startIdx + idx + 1).padStart(2, '0');
-      const yrSpan = formatSeriesYearSpan(s.works);
+    const cardsHtml = visibleSeries.map((s) => {
+      const leadWork = s.works[0];
+      const thumbSize = leadWork.sizes[0];
+      const thumbUrl = joinPictureUrl(worksData.baseUrl, thumbSize.path);
+      const leadAlt = leadWork.alt ? (leadWork.alt[langKey] || '') : s.name[langKey];
       const countLabel = isZh
         ? `${s.works.length} 幅`
         : `${s.works.length} ${s.works.length === 1 ? 'work' : 'works'}`;
-      const metaLabel = yrSpan ? `${yrSpan} · ${countLabel}` : countLabel;
 
       return `
-        <li class="v7-portfolio-series-li">
-          <button type="button" class="v7-portfolio-series-btn" data-series-id="${escapeHtml(s.id)}">
-            <span class="v7-portfolio-series-num">${escapeHtml(globalNum)}</span>
+        <button type="button" class="v7-portfolio-series-card" data-series-id="${escapeHtml(s.id)}">
+          <span class="v7-portfolio-thumb-well">
+            <img
+              class="v7-portfolio-thumb-img"
+              src="${escapeHtml(thumbUrl)}"
+              alt="${escapeHtml(leadAlt)}"
+              width="${thumbSize.w}"
+              height="${thumbSize.h}"
+              decoding="async"
+            >
+          </span>
+          <span class="v7-portfolio-series-caption">
             <span class="v7-portfolio-series-name">${escapeHtml(s.name[langKey])}</span>
-            <span class="v7-portfolio-series-dots" aria-hidden="true"></span>
-            <span class="v7-portfolio-series-meta">${escapeHtml(metaLabel)}</span>
-          </button>
-        </li>
+            <span class="v7-portfolio-series-count">${escapeHtml(countLabel)}</span>
+          </span>
+        </button>
       `;
     }).join('');
 
@@ -595,30 +691,19 @@ function mountStudioPortfolio(mountEl, { station, data, getLang, sfx, signal, in
       return `<button type="button" class="v7-portfolio-slot-hit" data-slot-series="${escapeHtml(targetSeries.id)}" tabindex="-1" aria-hidden="true"></button>`;
     }).join('');
 
+    const boxAria = isZh ? '作品系列' : 'Series';
+
     mountEl.innerHTML = `
       <div class="v7-object-scene v7-portfolio-scene${sceneModeCls}" data-station="works" data-works-mode="box">
         ${renderPaperCornerBack(station.returnLabel[langKey])}
         <div class="${frameCls} v7-portfolio-art-frame" style="background-image:url('${escapeHtml(artUrl)}')">
           <div class="v7-portfolio-box-slots" aria-hidden="true">${compartmentHitsHtml}</div>
-          <section class="v7-portfolio-sheet is-box-sheet" aria-labelledby="v7-portfolio-box-heading">
-            <header class="v7-portfolio-masthead">
-              <div class="v7-portfolio-kicker-row">
-                <h2 class="v7-portfolio-kicker" id="v7-portfolio-box-heading">${escapeHtml(mastheadKicker)}</h2>
-                <span class="v7-portfolio-count">${escapeHtml(mastheadCount)}</span>
-              </div>
-            </header>
+          <section class="v7-portfolio-sheet is-box-sheet" aria-label="${escapeHtml(boxAria)}">
+            <div class="v7-portfolio-grid is-series-print-grid" data-tile-count="${visibleSeries.length}">
+              ${cardsHtml}
+            </div>
 
-            <ol class="v7-portfolio-series-list">
-              ${rowsHtml}
-            </ol>
-
-            ${totalPages > 1 ? `
-              <footer class="v7-portfolio-foot">
-                ${renderInkTurnArrow(-1, 'v7-box-prev', isZh ? '上一页' : 'Previous page', curBoxPage <= 1)}
-                <span class="v7-folio-num">${curBoxPage} / ${totalPages}</span>
-                ${renderInkTurnArrow(1, 'v7-box-next', isZh ? '下一页' : 'Next page', curBoxPage >= totalPages)}
-              </footer>
-            ` : ''}
+            ${renderPagerFoot(curBoxPage, totalPages, 'v7-box-prev', 'v7-box-next', isZh)}
           </section>
         </div>
       </div>
@@ -633,7 +718,7 @@ function mountStudioPortfolio(mountEl, { station, data, getLang, sfx, signal, in
       curSeriesPage = 1;
       sfx?.playPaperRustle?.();
       emitRoute(true);
-      render({ focusSelector: '.v7-portfolio-work-tile, #v7-portfolio-to-box' });
+      render({ focusSelector: '.v7-portfolio-work-tile, #v7-station-back' });
     };
 
     mountEl.querySelectorAll('[data-series-id]').forEach((btn) => {
@@ -649,7 +734,7 @@ function mountStudioPortfolio(mountEl, { station, data, getLang, sfx, signal, in
         curBoxPage--;
         sfx?.playPaperRustle?.();
         emitRoute(true);
-        render({ focusSelector: '#v7-box-prev:not(:disabled), #v7-box-next' });
+        render({ focusSelector: '#v7-box-prev, #v7-box-next, #v7-station-back' });
       }
     }, { signal });
 
@@ -658,7 +743,7 @@ function mountStudioPortfolio(mountEl, { station, data, getLang, sfx, signal, in
         curBoxPage++;
         sfx?.playPaperRustle?.();
         emitRoute(true);
-        render({ focusSelector: '#v7-box-next:not(:disabled), #v7-box-prev' });
+        render({ focusSelector: '#v7-box-next, #v7-box-prev, #v7-station-back' });
       }
     }, { signal });
 
@@ -709,7 +794,8 @@ function mountStudioPortfolio(mountEl, { station, data, getLang, sfx, signal, in
 
   let lastLayoutMode = getStudioLayoutMode();
   let lastShort = isShortLandscape();
-  window.addEventListener('resize', () => {
+  const handleViewportChange = () => {
+    if (signal?.aborted) return;
     const nowMode = getStudioLayoutMode();
     const nowShort = isShortLandscape();
     if (nowMode !== lastLayoutMode || nowShort !== lastShort) {
@@ -719,7 +805,16 @@ function mountStudioPortfolio(mountEl, { station, data, getLang, sfx, signal, in
     } else if (curSeriesId && curWorkId) {
       layoutEaselElements();
     }
-  }, { signal });
+  };
+  window.addEventListener('resize', handleViewportChange, { signal });
+
+  if (typeof ResizeObserver === 'function') {
+    resizeObs = new ResizeObserver(() => {
+      handleViewportChange();
+    });
+    resizeObs.observe(mountEl);
+    signal?.addEventListener('abort', () => resizeObs?.disconnect(), { once: true });
+  }
 
   mountEl.addEventListener('v7:lang', () => render(), { signal });
   sfx?.playPaperRustle?.();
@@ -728,12 +823,16 @@ function mountStudioPortfolio(mountEl, { station, data, getLang, sfx, signal, in
   return {
     applyRoute(rt) {
       syncFromRoute(rt);
+      lastLayoutMode = getStudioLayoutMode();
+      lastShort = isShortLandscape();
       render();
     },
     handleBack() {
       return stepBackOneLevel();
     },
-    destroy() {},
+    destroy() {
+      resizeObs?.disconnect();
+    },
   };
 }
 
