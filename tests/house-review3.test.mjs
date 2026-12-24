@@ -1781,13 +1781,13 @@ test(
         if (vp.width === 1440) {
           const insp = await page.evaluate(() => document.querySelector('[data-canvas-book]')?.__v7BookInspection);
           assert.ok(insp);
-          const allLines = insp.pages.flatMap((p) => p.drawnLines);
+          const allLines = insp.pages.flatMap((p) => p.drawnLines.map((l) => ({ ...l, relIndent: l.xStart - p.padLeft })));
           const outerLi = allLines.find((l) => l.type === 'listItem' && l.depth === 0);
           const innerLi = allLines.find((l) => l.type === 'listItem' && l.depth === 1);
           assert.ok(outerLi && innerLi, `Missing outer/inner list items on canvas (${langKey})`);
           assert.ok(
-            innerLi.xStart - outerLi.xStart >= 15,
-            `Canvas inner list item must be indented one step (${innerLi.xStart} vs ${outerLi.xStart})`
+            innerLi.relIndent - outerLi.relIndent >= 15,
+            `Canvas inner list item must be indented one step (${innerLi.relIndent} vs ${outerLi.relIndent})`
           );
           assert.ok(
             allLines.some((l) => l.type === 'h3' && l.text.includes(langKey === 'zh' ? '五级小标题' : 'Level-five note heading')),
@@ -1804,29 +1804,33 @@ test(
           }, langKey === 'zh' ? '查阅全文' : 'Read full note');
           assert.equal(colophonHref, expectedNoteHref, `Canvas note colophon link mismatch for ${langKey}`);
         } else {
-          let sawNestedIndent = false;
+          let outerRel = null;
+          let innerRel = null;
           let sawH5 = false;
           let colophonHref = null;
           for (let step = 0; step < 15; step++) {
             const snap = await page.evaluate(() => {
               const body = document.getElementById('v7-note-measure-body');
+              const baseLeft = body.getBoundingClientRect().left;
               const outer = body.querySelector('.v7-ink-li:not(.is-nested)');
               const inner = body.querySelector('.v7-ink-li.is-nested');
               const h3 = body.querySelector('.v7-flow-h3');
               const col = body.querySelector('.v7-note-single-colophon a');
               return {
-                indentDiff: (outer && inner) ? (inner.getBoundingClientRect().left - outer.getBoundingClientRect().left) : null,
+                outerRel: outer ? outer.getBoundingClientRect().left - baseLeft : null,
+                innerRel: inner ? inner.getBoundingClientRect().left - baseLeft : null,
                 h3Text: h3 ? h3.textContent.trim() : '',
                 colHref: col ? col.getAttribute('href') : null,
               };
             });
-            if (snap.indentDiff !== null && snap.indentDiff >= 14) sawNestedIndent = true;
+            if (snap.outerRel !== null) outerRel = snap.outerRel;
+            if (snap.innerRel !== null) innerRel = snap.innerRel;
             if (snap.h3Text.includes(langKey === 'zh' ? '五级小标题' : 'Level-five note heading')) sawH5 = true;
             if (snap.colHref) colophonHref = snap.colHref;
             if ((await page.locator('#v7-note-next').count()) === 0) break;
             await page.click('#v7-note-next');
           }
-          assert.equal(sawNestedIndent, true, `Portrait note inner list item must be indented one step (${langKey})`);
+          assert.ok(outerRel !== null && innerRel !== null && innerRel - outerRel >= 14, `Portrait note inner list item must be indented one step (${langKey})`);
           assert.equal(sawH5, true, `Portrait note must render h5 heading (${langKey})`);
           assert.equal(colophonHref, expectedNoteHref, `Portrait note colophon link mismatch for ${langKey}`);
         }
@@ -1845,27 +1849,31 @@ test(
         assert.ok(artLinks[0].w >= 43.5 && artLinks[0].h >= 43.5 && artLinks[1].w >= 43.5 && artLinks[1].h >= 43.5);
         assert.ok(artLinks[0].right <= artLinks[1].left + 0.5);
 
-        let sawArtNested = false;
+        let artOuterRel = null;
+        let artInnerRel = null;
         const seenArtHeadings = [];
         const artAllText = [];
         for (let step = 0; step < 12; step++) {
           const snap = await page.evaluate(() => {
             const el = document.getElementById('v7-excerpt-prose');
+            const baseLeft = el.getBoundingClientRect().left;
             const outer = el.querySelector('.v7-ink-li:not(.is-nested)');
             const inner = el.querySelector('.v7-ink-li.is-nested');
             return {
-              indentDiff: (outer && inner) ? (inner.getBoundingClientRect().left - outer.getBoundingClientRect().left) : null,
+              outerRel: outer ? outer.getBoundingClientRect().left - baseLeft : null,
+              innerRel: inner ? inner.getBoundingClientRect().left - baseLeft : null,
               headings: [...el.querySelectorAll('.v7-flow-h3')].map((h) => h.textContent.trim()),
               text: el.textContent,
             };
           });
-          if (snap.indentDiff !== null && snap.indentDiff >= 14) sawArtNested = true;
+          if (snap.outerRel !== null) artOuterRel = snap.outerRel;
+          if (snap.innerRel !== null) artInnerRel = snap.innerRel;
           seenArtHeadings.push(...snap.headings);
           artAllText.push(snap.text);
           if ((await page.locator('#v7-art-leaf-next').count()) === 0) break;
           await page.click('#v7-art-leaf-next');
         }
-        assert.equal(sawArtNested, true, `Article nested list must be indented one step (${langKey} ${vp.width}x${vp.height})`);
+        assert.ok(artOuterRel !== null && artInnerRel !== null && artInnerRel - artOuterRel >= 14, `Article nested list must be indented one step (${langKey} ${vp.width}x${vp.height})`);
         assert.ok(seenArtHeadings.some((h) => h.includes(langKey === 'zh' ? '四级文章标题' : 'Level-four article heading')));
         assert.ok(seenArtHeadings.some((h) => h.includes(langKey === 'zh' ? '六级文章标题' : 'Level-six article heading')));
         assert.ok(artAllText.join(' ').includes('x₁ + x₂ = y₀'));
