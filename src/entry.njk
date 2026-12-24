@@ -6,8 +6,8 @@ pagination:
   alias: entry
 permalink: "{{ entry.url }}"
 eleventyComputed:
-  title: "{{ entry.title }}"
-  description: "{{ entry.summary }}"
+  title: "{{ entry.title | safe }}"
+  description: "{{ entry.summary | safe }}"
   section: "{{ entry.type }}"
   lang: "{{ entry.lang }}"
   pageClass: "reading-page{{ ' personal-essay' if entry.type == 'blog' and entry.category == 'personal' else '' }}"
