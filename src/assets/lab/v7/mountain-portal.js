@@ -6,10 +6,10 @@
 
 import { escapeHtml } from '../lab-common.js';
 
-const DESKTOP_CARD_COLS = [25.7, 34.0, 42.2];
-const DESKTOP_CARD_ROWS = [63.9, 71.1, 78.3];
-const PORTRAIT_CARD_COLS = [16.5, 40.0, 63.5];
-const PORTRAIT_CARD_ROWS = [67.6, 76.3, 85.0];
+const DESKTOP_CARD_COLS = [21.55, 32.48, 43.40];
+const DESKTOP_CARD_ROWS = [61.60, 70.20, 78.80];
+const PORTRAIT_CARD_COLS = [11.60, 38.15, 64.65];
+const PORTRAIT_CARD_ROWS = [45.65, 61.65, 77.65];
 
 export function mountMountainPortal(mountEl, { data, getLang, sfx, signal, onExit }) {
   let flippedBibId = null;
@@ -17,8 +17,8 @@ export function mountMountainPortal(mountEl, { data, getLang, sfx, signal, onExi
   function renderCardsHtml(isZh, isPortrait) {
     const cols = isPortrait ? PORTRAIT_CARD_COLS : DESKTOP_CARD_COLS;
     const rows = isPortrait ? PORTRAIT_CARD_ROWS : DESKTOP_CARD_ROWS;
-    const cardW = isPortrait ? 19.6 : 6.6;
-    const cardH = isPortrait ? 6.6 : 5.5;
+    const cardW = isPortrait ? 23.55 : 9.75;
+    const cardH = isPortrait ? 13.65 : 7.25;
 
     return data.races.slice(0, 9).map((r, idx) => {
       const col = idx % 3;

@@ -44,6 +44,18 @@ function renderPaperCornerBack(station, isZh) {
   `;
 }
 
+function renderInkTurnArrow(dir, id, srLabel) {
+  const d = dir < 0
+    ? 'M16.5 7H3.5M8 2.6L3.3 7 8 11.4'
+    : 'M3.5 7h13M12 2.6L16.7 7 12 11.4';
+  return `
+    <button type="button" class="v7-folio-turn-link v7-ink-arrow-btn" id="${escapeHtml(id)}" aria-label="${escapeHtml(srLabel)}">
+      <svg class="v7-ink-turn-svg" viewBox="0 0 20 14" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>
+      <span class="v7-sr-only">${escapeHtml(srLabel)}</span>
+    </button>
+  `;
+}
+
 function wireBackdropDismiss(mountEl, onExit, signal) {
   mountEl.querySelectorAll('.v7-object-scene, .v7-art-lock-frame').forEach((bgEl) => {
     bgEl.addEventListener('click', (e) => {
@@ -125,17 +137,13 @@ function mountBookshelf(mountEl, { station, data, getLang, sfx, signal, reducedM
                 </div>
 
                 <footer class="v7-album-turn-bar">
-                  ${mobilePageIdx > 0 ? `
-                    <button type="button" class="v7-folio-turn-link" id="v7-note-prev">
-                      ${isZh ? '上一页' : 'Previous'}
-                    </button>
-                  ` : '<span></span>'}
+                  ${mobilePageIdx > 0
+                    ? renderInkTurnArrow(-1, 'v7-note-prev', isZh ? '上一页' : 'Previous page')
+                    : '<span></span>'}
                   <span class="v7-album-folio">${mobilePageIdx + 1} / ${singlePages.length}</span>
-                  ${mobilePageIdx < singlePages.length - 1 ? `
-                    <button type="button" class="v7-folio-turn-link" id="v7-note-next">
-                      ${isZh ? '下一页' : 'Next page'}
-                    </button>
-                  ` : '<span></span>'}
+                  ${mobilePageIdx < singlePages.length - 1
+                    ? renderInkTurnArrow(1, 'v7-note-next', isZh ? '下一页' : 'Next page')
+                    : '<span></span>'}
                 </footer>
               </div>
             </article>
@@ -323,19 +331,19 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
     const authorsStr = item.authors[isZh ? 'zh' : 'en'] || '';
     const mastStr = topOpen ? `${item.journal[isZh ? 'zh' : 'en']} · ${item.year} · ${item.volume}` : '';
     const headerPenalty = isPortrait
-      ? Math.max(0, titleStr.length - (isZh ? 20 : 54)) * 2.1
-        + Math.max(0, authorsStr.length - 38) * 0.9
-        + Math.max(0, mastStr.length - 48) * 1.2
+      ? Math.max(0, titleStr.length - (isZh ? 24 : 58)) * 1.6
+        + Math.max(0, authorsStr.length - 44) * 0.8
+        + Math.max(0, mastStr.length - 54) * 0.9
       : 0;
     const firstBudget = isPortrait
-      ? Math.max(isZh ? 95 : 145, Math.round((isZh ? 218 : 308) - headerPenalty))
+      ? Math.max(isZh ? 110 : 210, Math.round((isZh ? 205 : 385) - headerPenalty))
       : (isZh ? 390 : 620);
     const nextBudget = isPortrait
-      ? (isZh ? 235 : 370)
+      ? (isZh ? 275 : 475)
       : (isZh ? 460 : 640);
-    const leaves = paginateFullSentences(fullText, firstBudget, nextBudget);
+    const leaves = fullText ? paginateFullSentences(fullText, firstBudget, nextBudget) : [''];
     if (leafIdx >= leaves.length) leafIdx = 0;
-    const displayProse = leaves[leafIdx] || leaves[0];
+    const displayProse = leaves[leafIdx] || '';
 
     const upperArtUrl = (isPortrait && station.artPortrait) ? station.artPortrait : station.art;
     const lowerArtUrl = (isPortrait && station.artAltPortrait)
@@ -346,32 +354,33 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
     const tabsHtml = list.slice(0, 5).map((p, idx) => {
       const fullLabel = (p.tabLabel || p.title)[isZh ? 'zh' : 'en'];
       const earWord = (p.earLabel || p.tabLabel || p.title)[isZh ? 'zh' : 'en'];
-      const code = (isZh && p.tabCodeZh) ? p.tabCodeZh : p.tabCode;
       const tabStyle = coords.tabs[idx] || coords.tabs[0];
       return `
         <button type="button" class="v7-painted-folder-tab${idx === folderIdx ? ' is-pulled' : ''}"
           style="${tabStyle}"
           data-folder="${idx}" aria-pressed="${idx === folderIdx ? 'true' : 'false'}"
-          aria-label="${escapeHtml(`${code} · ${fullLabel} — ${p.title[isZh ? 'zh' : 'en']}`)}">
+          aria-label="${escapeHtml(`${fullLabel} — ${p.title[isZh ? 'zh' : 'en']}`)}">
           <span class="v7-painted-folder-ink">${escapeHtml(earWord)}</span>
         </button>
       `;
     }).join('');
 
-    const itemCode = (isZh && item.tabCodeZh) ? item.tabCodeZh : item.tabCode;
     const offprintInnerHtml = `
-      <header class="v7-offprint-masthead">
-        <span>${topOpen
-          ? escapeHtml(`${item.journal[isZh ? 'zh' : 'en']} · ${item.year} · ${item.volume}`)
-          : (isZh ? '工作论文' : 'WORKING PAPER')}</span>
-        <span>${escapeHtml(itemCode)}</span>
-      </header>
+      <div class="v7-offprint-flow">
+        <span class="v7-offprint-taper-l" aria-hidden="true"></span>
+        <span class="v7-offprint-taper-r" aria-hidden="true"></span>
+        ${topOpen ? `
+          <header class="v7-offprint-masthead">
+            <span>${escapeHtml(`${item.journal[isZh ? 'zh' : 'en']} · ${item.year} · ${item.volume}`)}</span>
+          </header>
+        ` : ''}
 
-      ${leafIdx === 0 ? `
-        <h2 class="v7-offprint-title">${escapeHtml(item.title[isZh ? 'zh' : 'en'])}</h2>
-        <p class="v7-offprint-authors">${escapeHtml(item.authors[isZh ? 'zh' : 'en'])}</p>
-      ` : ''}
-      <p class="v7-offprint-prose">${escapeHtml(displayProse)}</p>
+        ${leafIdx === 0 ? `
+          <h2 class="v7-offprint-title">${escapeHtml(item.title[isZh ? 'zh' : 'en'])}</h2>
+          <p class="v7-offprint-authors">${escapeHtml(item.authors[isZh ? 'zh' : 'en'])}</p>
+        ` : ''}
+        ${displayProse ? `<p class="v7-offprint-prose">${escapeHtml(displayProse)}</p>` : ''}
+      </div>
 
       <footer class="v7-offprint-foot">
         <div class="v7-offprint-links">
@@ -383,10 +392,9 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
         </div>
         ${leaves.length > 1 ? `
           <div class="v7-folio-turn-pair">
+            ${leafIdx > 0 ? renderInkTurnArrow(-1, 'v7-offprint-prev', isZh ? '上一页' : 'Previous page') : ''}
             <span class="v7-folio-num">${leafIdx + 1} / ${leaves.length}</span>
-            <button type="button" class="v7-folio-turn-link" id="v7-offprint-flip">
-              ${leafIdx < leaves.length - 1 ? (isZh ? '翻页' : 'Turn leaf') : (isZh ? '首页' : 'First leaf')}
-            </button>
+            ${leafIdx < leaves.length - 1 ? renderInkTurnArrow(1, 'v7-offprint-next', isZh ? '下一页' : 'Next page') : ''}
           </div>
         ` : ''}
       </footer>
@@ -466,12 +474,54 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
       }, { signal });
     });
 
-    mountEl.querySelector('#v7-offprint-flip')?.addEventListener('click', () => {
-      leafIdx = (leafIdx + 1) % leaves.length;
-      sfx.playPageTurn();
-      render();
+    mountEl.querySelector('#v7-offprint-prev')?.addEventListener('click', () => {
+      if (leafIdx > 0) {
+        leafIdx--;
+        sfx.playPageTurn();
+        render();
+      }
+    }, { signal });
+
+    mountEl.querySelector('#v7-offprint-next')?.addEventListener('click', () => {
+      if (leafIdx < leaves.length - 1) {
+        leafIdx++;
+        sfx.playPageTurn();
+        render();
+      }
     }, { signal });
   }
+
+  window.addEventListener('keydown', (e) => {
+    const list = drawer === 'published' ? data.publishedPapers : data.workingPapers;
+    const item = list[folderIdx] || list[0];
+    const isZh = getLang() === 'zh';
+    const isPortrait = window.innerWidth <= 820;
+    const fullText = (drawer === 'published' ? item.abstract : item.note)?.[isZh ? 'zh' : 'en'] || '';
+    const titleStr = item.title[isZh ? 'zh' : 'en'] || '';
+    const authorsStr = item.authors[isZh ? 'zh' : 'en'] || '';
+    const mastStr = drawer === 'published' ? `${item.journal[isZh ? 'zh' : 'en']} · ${item.year} · ${item.volume}` : '';
+    const headerPenalty = isPortrait
+      ? Math.max(0, titleStr.length - (isZh ? 24 : 58)) * 1.6
+        + Math.max(0, authorsStr.length - 44) * 0.8
+        + Math.max(0, mastStr.length - 54) * 0.9
+      : 0;
+    const firstBudget = isPortrait
+      ? Math.max(isZh ? 110 : 180, Math.round((isZh ? 205 : 335) - headerPenalty))
+      : (isZh ? 390 : 620);
+    const nextBudget = isPortrait ? (isZh ? 275 : 430) : (isZh ? 460 : 640);
+    const leaves = fullText ? paginateFullSentences(fullText, firstBudget, nextBudget) : [''];
+    if (e.key === 'ArrowRight' && leafIdx < leaves.length - 1) {
+      e.preventDefault();
+      leafIdx++;
+      sfx.playPageTurn();
+      render();
+    } else if (e.key === 'ArrowLeft' && leafIdx > 0) {
+      e.preventDefault();
+      leafIdx--;
+      sfx.playPageTurn();
+      render();
+    }
+  }, { signal });
 
   mountEl.addEventListener('v7:lang', render, { signal });
   sfx.playDrawerSlide(true);
@@ -548,17 +598,13 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
 
           ${totalTocPages > 1 ? `
             <footer class="v7-stack-folio-foot">
-              ${tocPage > 0 ? `
-                <button type="button" class="v7-folio-turn-link" id="v7-toc-prev">
-                  ${isZh ? '上一页目录' : 'Previous sheet'}
-                </button>
-              ` : '<span></span>'}
+              ${tocPage > 0
+                ? renderInkTurnArrow(-1, 'v7-toc-prev', isZh ? '上一页目录' : 'Previous sheet')
+                : '<span></span>'}
               <span class="v7-folio-num">${tocPage + 1} / ${totalTocPages}</span>
-              ${tocPage < totalTocPages - 1 ? `
-                <button type="button" class="v7-folio-turn-link" id="v7-toc-next">
-                  ${isZh ? '下一页目录' : 'Next sheet'}
-                </button>
-              ` : '<span></span>'}
+              ${tocPage < totalTocPages - 1
+                ? renderInkTurnArrow(1, 'v7-toc-next', isZh ? '下一页目录' : 'Next sheet')
+                : '<span></span>'}
             </footer>
           ` : ''}
         </article>
@@ -587,17 +633,13 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
               ${isZh ? '阅读全文' : 'Read full article'}
             </a>
             <div class="v7-folio-turn-pair">
-              ${activeArticleIdx > 0 ? `
-                <button type="button" class="v7-folio-turn-link" id="v7-art-prev">
-                  ${isZh ? '上一篇' : 'Newer'}
-                </button>
-              ` : ''}
+              ${activeArticleIdx > 0
+                ? renderInkTurnArrow(-1, 'v7-art-prev', isZh ? '上一篇' : 'Previous article')
+                : ''}
               <span class="v7-folio-num">${activeArticleIdx + 1} / ${items.length}</span>
-              ${activeArticleIdx < items.length - 1 ? `
-                <button type="button" class="v7-folio-turn-link" id="v7-art-next">
-                  ${isZh ? '下一篇' : 'Older'}
-                </button>
-              ` : ''}
+              ${activeArticleIdx < items.length - 1
+                ? renderInkTurnArrow(1, 'v7-art-next', isZh ? '下一篇' : 'Next article')
+                : ''}
             </div>
           </footer>
         </article>
@@ -794,17 +836,13 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
             <div class="v7-album-leaf">
               ${renderAlbumBody(pg, isZh)}
               <footer class="v7-album-turn-bar">
-                ${cursor > 0 ? `
-                  <button type="button" class="v7-folio-turn-link" id="v7-alb-prev">
-                    ${isZh ? '上一页' : 'Previous'}
-                  </button>
-                ` : '<span></span>'}
+                ${cursor > 0
+                  ? renderInkTurnArrow(-1, 'v7-alb-prev', isZh ? '上一页' : 'Previous page')
+                  : '<span></span>'}
                 <span class="v7-album-folio">${cursor + 1} / ${mPages.length}</span>
-                ${cursor < mPages.length - 1 ? `
-                  <button type="button" class="v7-folio-turn-link" id="v7-alb-next">
-                    ${isZh ? '下一页' : 'Next page'}
-                  </button>
-                ` : '<span></span>'}
+                ${cursor < mPages.length - 1
+                  ? renderInkTurnArrow(1, 'v7-alb-next', isZh ? '下一页' : 'Next page')
+                  : '<span></span>'}
               </footer>
             </div>
           </article>
@@ -827,11 +865,9 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
                 <div class="v7-album-leaf">
                   ${renderAlbumBody(leftPg, isZh)}
                   <footer class="v7-album-leaf-foot is-spread-foot">
-                    ${cursor > 0 ? `
-                      <button type="button" class="v7-folio-turn-link" id="v7-alb-prev">
-                        ${isZh ? '上一页' : 'Previous'}
-                      </button>
-                    ` : '<span></span>'}
+                    ${cursor > 0
+                      ? renderInkTurnArrow(-1, 'v7-alb-prev', isZh ? '上一页' : 'Previous page')
+                      : '<span></span>'}
                     <span class="v7-album-folio">${cursor * 2 + 1} / ${rawPages.length}</span>
                     <span></span>
                   </footer>
@@ -843,11 +879,9 @@ function mountPersonalAlbum(mountEl, { station, data, getLang, sfx, signal, onEx
                   <footer class="v7-album-leaf-foot is-spread-foot">
                     <span></span>
                     <span class="v7-album-folio">${cursor * 2 + 2} / ${rawPages.length}</span>
-                    ${cursor < spreadCount - 1 ? `
-                      <button type="button" class="v7-folio-turn-link" id="v7-alb-next">
-                        ${isZh ? '下一页' : 'Next page'}
-                      </button>
-                    ` : '<span></span>'}
+                    ${cursor < spreadCount - 1
+                      ? renderInkTurnArrow(1, 'v7-alb-next', isZh ? '下一页' : 'Next page')
+                      : '<span></span>'}
                   </footer>
                 </div>
               </div>

@@ -189,17 +189,36 @@ function renderBookPageOffscreen(pageSpec, {
     g.fillText(folio, (pw - fw) * 0.5, ph - padBot + 4);
   }
 
-  // 7. Quiet letterpress ink turn word in outer bottom margin when turnable (zero triangle shapes!)
+  // 7. Quiet hand-inked sepia turn arrow in outer bottom margin when turnable (zero gesture words!)
   if (canTurn) {
-    const turnWord = side === 'right'
-      ? (isZh ? '翻页' : 'Next')
-      : (isZh ? '上页' : 'Prev');
-    g.font = `italic 600 ${folioSize}px "Newsreader", Georgia, "Songti SC", serif`;
-    g.fillStyle = '#654d3b';
-    const tw = g.measureText(turnWord).width;
-    const tx = side === 'right' ? (pw - padRight - tw) : padLeft;
-    const ty = ph - padBot + 4;
-    g.fillText(turnWord, tx, ty);
+    const arrowLen = compact ? 11 : 13;
+    const headLen = compact ? 3.4 : 4.0;
+    const ay = ph - padBot + 0.5;
+    g.save();
+    g.strokeStyle = '#563e2c';
+    g.lineWidth = 1.45;
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    g.beginPath();
+    if (side === 'right') {
+      const x1 = pw - padRight;
+      const x0 = x1 - arrowLen;
+      g.moveTo(x0, ay);
+      g.lineTo(x1, ay);
+      g.moveTo(x1 - headLen, ay - headLen * 0.82);
+      g.lineTo(x1, ay);
+      g.lineTo(x1 - headLen, ay + headLen * 0.82);
+    } else {
+      const x0 = padLeft;
+      const x1 = x0 + arrowLen;
+      g.moveTo(x1, ay);
+      g.lineTo(x0, ay);
+      g.moveTo(x0 + headLen, ay - headLen * 0.82);
+      g.lineTo(x0, ay);
+      g.lineTo(x0 + headLen, ay + headLen * 0.82);
+    }
+    g.stroke();
+    g.restore();
   }
 
   return { canvas: c, linkRect };
@@ -246,11 +265,11 @@ export function mountCanvasBookSpread(bookRoot, {
         <div class="v7-book-links-slot"></div>
         <span class="v7-sr-only v7-page-folio" data-folio-left></span>
         <span class="v7-sr-only v7-page-folio" data-folio-right></span>
-        <button type="button" class="v7-dogear-hit is-left" data-curl-dir="-1">
+        <button type="button" class="v7-dogear-hit is-left" data-curl-dir="-1" aria-label="${isZh ? '上一页' : 'Previous page'}">
           <span class="v7-sr-only">${isZh ? '上一页' : 'Previous page'}</span>
         </button>
-        <button type="button" class="v7-dogear-hit is-right" data-curl-dir="1">
-          <span class="v7-sr-only">${isZh ? '翻页' : 'Turn page'}</span>
+        <button type="button" class="v7-dogear-hit is-right" data-curl-dir="1" aria-label="${isZh ? '下一页' : 'Next page'}">
+          <span class="v7-sr-only">${isZh ? '下一页' : 'Next page'}</span>
         </button>
       </div>
     </div>

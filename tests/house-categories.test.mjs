@@ -213,11 +213,19 @@ test('canvas reading-note text wrapper obeys Chinese kinsoku rules (no line star
   }
 });
 
-test('every research paper abstract leaf ends strictly at a full sentence without mid-word truncation', async () => {
+test('every research paper abstract leaf ends strictly at a full sentence without mid-word truncation and zero unverified status codes', async () => {
   const house = await buildLabHouseV7({ root: ROOT });
+  const serialized = JSON.stringify(house);
+  assert.equal(serialized.includes('待刊'), false, 'House data must never contain 待刊');
+  assert.equal(serialized.includes('WP-0'), false, 'House data must never contain WP-0');
+  assert.equal(serialized.includes('hosted on Xiaoyuzhou'), false, 'English podcast must not repeat Xiaoyuzhou above Listen link');
+
   for (const paper of [...house.publishedPapers, ...house.workingPapers]) {
+    assert.equal(paper.tabCode, undefined, `${paper.id} must not carry tabCode`);
+    assert.equal(paper.tabCodeZh, undefined, `${paper.id} must not carry tabCodeZh`);
     for (const lang of ['en', 'zh']) {
       const full = (paper.abstract || paper.note)[lang];
+      if (!full || !full.trim()) continue;
       for (const budget of [200, 310, 390, 520]) {
         const leaves = paginateFullSentences(full, budget);
         assert.ok(leaves.length >= 1);

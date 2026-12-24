@@ -128,26 +128,26 @@ function buildNoteBookData(entry) {
       if (heading && joined) {
         sections.push({
           heading,
-          body: clipProseAtBoundary(joined, 340),
+          body: clipProseAtBoundary(joined, 185),
         });
       }
     }
   }
 
-  const introParas = extractParagraphsFromHtml(entry.html, 2, 300);
-  const introText = (entry.summary || introParas.join(' ')).trim();
+  const introParas = extractParagraphsFromHtml(entry.html, 2, 210);
+  const introText = clipProseAtBoundary((entry.summary || introParas.join(' ')).trim(), 210);
   const singlePages = [
     {
-      kicker: { en: `READING NOTE · ${entry.date}`, zh: `读书与拆解笔记 · ${entry.date}` },
+      kicker: { en: entry.date, zh: entry.date },
       heading: { en: entry.title, zh: entry.zh?.title || entry.title },
-      body: { en: introText, zh: entry.zh?.summary || introText },
+      body: { en: introText, zh: clipProseAtBoundary(entry.zh?.summary || introText, 210) },
       url: entry.url,
     },
   ];
 
   for (let i = 0; i < sections.length && singlePages.length < 6; i++) {
     singlePages.push({
-      kicker: { en: `SECTION 0${i + 1}`, zh: `笔记摘录 · 0${i + 1}` },
+      kicker: null,
       heading: { en: sections[i].heading, zh: sections[i].heading },
       body: { en: sections[i].body, zh: sections[i].body },
       url: i === sections.length - 1 || singlePages.length === 5 ? entry.url : null,
@@ -399,9 +399,8 @@ export default async function buildLabHouseV7(opts = {}) {
     'dual-governance': { en: 'Governance', zh: '学科二元治理' },
   };
 
-  const publishedPapers = rawPapers.published.map((p, idx) => ({
+  const publishedPapers = rawPapers.published.map((p) => ({
     id: p.id,
-    tabCode: `${p.year}-${String(idx + 1).padStart(2, '0')}`,
     tabLabel: publishedTabLabels[p.id] || { en: p.title.en, zh: p.title['zh-CN'] },
     earLabel: publishedEarLabels[p.id] || { en: p.title.en.slice(0, 12), zh: p.title['zh-CN'].slice(0, 6) },
     year: p.year,
@@ -417,10 +416,7 @@ export default async function buildLabHouseV7(opts = {}) {
     externalUrl: p.abstractURL || (p.doi ? `https://doi.org/${p.doi}` : null),
     abstract: p.abstract
       ? { en: p.abstract.en, zh: p.abstract['zh-CN'] }
-      : {
-          en: 'Published in Chinese Journal of Sociology (2025, Vol. 11(1), pp. 121–157; DOI: 10.1177/2057150X241306780). Surveys text representation, computational measurement, causal inference with text, and large language models in social science research.',
-          zh: '发表于 Chinese Journal of Sociology（2025 年第 11 卷第 1 期，第 121–157 页；DOI: 10.1177/2057150X241306780），系统梳理社会科学研究中的文本表征、计算测量、文本因果推断与大语言模型方法。',
-        },
+      : { en: '', zh: '' },
   }));
 
   const workingNotes = {
@@ -428,41 +424,35 @@ export default async function buildLabHouseV7(opts = {}) {
       url: '/research/#opinion-structures',
       repoUrl: 'https://github.com/houx15/opinion-structure-across-societies',
       note: {
-        en: 'Compares associations among nine policy opinions in surveys and social media across the US, Europe, and China using pairwise correlations, semantic similarity, and effective dimensionality.',
-        zh: '比较美国、欧洲与中国的问卷调查及社交媒体数据中九类政策意见之间的关联（两两相关、语义相似度与有效维度）。',
+        en: 'Compares associations among nine policy opinions in surveys and social media across the US, Europe, and China. Pairwise correlations, semantic similarity, and effective dimensionality.',
+        zh: '比较美国、欧洲与中国的调查及社交媒体数据中，九类政策意见之间的关联。方法包括两两相关、语义相似度与有效维度。',
       },
     },
     'friends-polarization': {
       url: '/research/#friends-polarization',
       repoUrl: null,
-      note: {
-        en: 'Working manuscript by Junming Huang, Yu Xie, and Yuxin Hou examining how scale-free network structure biases opinion perception and amplifies online polarization.',
-        zh: '黄俊铭、谢宇、侯煜欣合作的工作论文，探讨无标度网络结构如何造成意见感知偏差并放大在线极化。',
-      },
+      note: { en: '', zh: '' },
     },
     'gender-norms': {
       url: '/research/',
       repoUrl: null,
       note: {
-        en: 'Working manuscript by Jia Yu, Rachel Ngai, Ting Chen, and Yuxin Hou (authors in alphabetical order) on embedding gender norms.',
-        zh: '于佳、Rachel Ngai、陈婷、侯煜欣合作的工作论文（作者按姓氏字母排序）。',
+        en: 'Authors in alphabetical order.',
+        zh: '作者按字母顺序排列。',
       },
     },
     'gender-participation': {
       url: '/research/',
       repoUrl: null,
       note: {
-        en: 'Working manuscript by Yuxin Hou and Airan Liu examining circulation and expression across public affairs and celebrity culture on Weibo.',
-        zh: '侯煜欣、刘爱然合作的工作论文，考察微博公共事务与娱乐文化领域的信息传播与表达。',
+        en: 'In Chinese; English title translated for this website.',
+        zh: '',
       },
     },
     'ai-superpowers': {
       url: '/research/',
       repoUrl: null,
-      note: {
-        en: 'Collaborative working manuscript led by Yu Xie with coauthors at Princeton University and Peking University.',
-        zh: '谢宇领衔、普林斯顿大学与北京大学合作团队的工作论文。',
-      },
+      note: { en: '', zh: '' },
     },
   };
 
@@ -482,13 +472,10 @@ export default async function buildLabHouseV7(opts = {}) {
     'ai-superpowers': { en: 'US–China AI', zh: '中美AI竞争力' },
   };
 
-  const workingPapers = rawPapers.working.map((p, idx) => {
-    const extra = workingNotes[p.id] || { url: '/research/', repoUrl: null, note: { en: 'Working manuscript.', zh: '工作论文。' } };
-    const num = String(idx + 1).padStart(2, '0');
+  const workingPapers = rawPapers.working.map((p) => {
+    const extra = workingNotes[p.id] || { url: '/research/', repoUrl: null, note: { en: '', zh: '' } };
     return {
       id: p.id,
-      tabCode: `WP-${num}`,
-      tabCodeZh: `待刊 ${num}`,
       tabLabel: workingTabLabels[p.id] || { en: p.title.en, zh: p.title['zh-CN'] },
       earLabel: workingEarLabels[p.id] || { en: p.title.en.slice(0, 12), zh: p.title['zh-CN'].slice(0, 6) },
       title: { en: p.title.en, zh: p.title['zh-CN'] },
@@ -593,7 +580,7 @@ export default async function buildLabHouseV7(opts = {}) {
     podcastUrl: 'https://www.xiaoyuzhoufm.com/podcast/69c0cc5b52e635e0091de4fe',
     title: { en: '《涌现FM》 · Emergence FM', zh: '《涌现FM》' },
     sentence: {
-      en: 'Conversations on AI research, technology practice, and society, hosted on Xiaoyuzhou FM.',
+      en: 'Conversations on AI research, technology practice, and society.',
       zh: '围绕人工智能研究、技术实践与社会议题展开对话的播客节目。',
     },
     listenLabel: {

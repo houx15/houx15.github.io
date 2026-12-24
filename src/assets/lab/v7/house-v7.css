@@ -1036,9 +1036,24 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   gap: 8px;
   overflow: hidden;
   color: #28190f;
+}
+
+.v7-offprint-flow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.v7-offprint-taper-l,
+.v7-offprint-taper-r {
+  display: none;
 }
 
 .v7-offprint-masthead {
@@ -1443,11 +1458,33 @@
   border-bottom: 1px dotted rgba(82, 59, 42, 0.55);
 }
 
+.v7-folio-turn-link.v7-ink-arrow-btn {
+  border-bottom: none;
+  min-width: 32px;
+  min-height: 30px;
+  padding: 4px 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #4b3524;
+}
+
+.v7-ink-turn-svg {
+  width: 17px;
+  height: 12px;
+  display: block;
+}
+
 .v7-folio-turn-link:hover:not(:disabled),
 .v7-folio-turn-link:focus-visible:not(:disabled) {
   outline: none;
   color: #7b2613;
   border-bottom-color: #7b2613;
+}
+
+.v7-folio-turn-link.v7-ink-arrow-btn:hover:not(:disabled),
+.v7-folio-turn-link.v7-ink-arrow-btn:focus-visible:not(:disabled) {
+  border-bottom: none;
 }
 
 .v7-folio-turn-link:disabled {
@@ -2484,6 +2521,7 @@
   line-break: strict;
   word-break: normal;
   overflow-wrap: break-word;
+  text-wrap: balance;
 }
 
 .v7-podcast-card-foot {
@@ -3060,10 +3098,10 @@
 }
 
 .v7-painted-bell-hit.is-portrait-bell {
-  left: 61.4%;
-  top: 39.6%;
-  width: 5.8%;
-  height: 5.0%;
+  left: 61.2%;
+  top: 22.0%;
+  width: 6.5%;
+  height: 5.5%;
 }
 
 .v7-painted-bell-hit:hover,
@@ -3094,13 +3132,14 @@
   background: transparent;
   border: none;
   border-radius: 2px;
-  padding: 8px 3.5px 2px;
+  padding: 9.5px 3.5px 1px;
   box-sizing: border-box;
   cursor: pointer;
   text-align: left;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-start;
+  gap: 1px;
   color: #26170d;
   transition: background 180ms ease;
 }
@@ -3115,45 +3154,45 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 2px;
+  gap: 4px;
   width: 100%;
 }
 
 .v7-painted-card-date {
-  font: 700 7.4px/1 var(--lab-font-mono, monospace);
+  font: 700 8.5px/1 var(--lab-font-mono, monospace);
   letter-spacing: -0.02em;
   color: var(--v7-cinnabar);
   white-space: nowrap;
 }
 
 .v7-painted-card-dist {
-  font: 700 7.2px/1 var(--lab-font-mono, monospace);
-  letter-spacing: -0.03em;
+  font: 700 8.3px/1 var(--lab-font-mono, monospace);
+  letter-spacing: -0.025em;
   color: var(--v7-teal);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow: visible;
+  text-overflow: clip;
 }
 
 .v7-painted-card-title {
-  font: 700 8.5px/1.14 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  font: 700 14px/1.03 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  letter-spacing: -0.015em;
   color: #24160c;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  display: block;
+  overflow: visible;
   line-break: strict;
   word-break: normal;
-  overflow-wrap: break-word;
+  overflow-wrap: normal;
 }
 
 .v7-painted-card-disc {
-  font: 700 9.4px/1.15 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  font: 700 13.5px/1.16 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
   color: #6f2210;
+  margin-top: 8px;
 }
 
 .v7-painted-card-sub {
-  font: 600 8.2px/1.15 var(--lab-font-mono, monospace);
+  font: 600 9.5px/1.18 var(--lab-font-mono, monospace);
   color: #4b3624;
 }
 
@@ -3162,7 +3201,7 @@
   right: 4px;
   bottom: 2px;
   color: #154652;
-  font: italic 700 8.8px/1.1 var(--lab-font-serif, Georgia, "Songti SC", serif);
+  font: italic 700 11px/1.1 var(--lab-font-serif, Georgia, "Songti SC", serif);
   text-decoration: underline;
   text-underline-offset: 1.5px;
 }
@@ -3502,10 +3541,10 @@
   }
 
   .v7-painted-shelf-hotspots.is-portrait-shelf {
-    left: 6.5%;
-    top: 2.2%;
-    width: 87.0%;
-    height: 15.6%;
+    left: 22.0%;
+    top: 4.8%;
+    width: 56.2%;
+    height: 19.2%;
   }
 
   .v7-painted-ribbon-hit {
@@ -3514,13 +3553,13 @@
 
   .v7-note-single-mount {
     position: absolute;
-    left: 12.2%;
-    top: 22.8%;
-    width: 74.4%;
-    height: 70.2%;
+    left: 14.8%;
+    top: 36.8%;
+    width: 63.8%;
+    height: 47.8%;
     z-index: 8;
     background: transparent;
-    padding: 6px 6px 4px;
+    padding: 4px 4px 2px;
     border: none;
     box-shadow: none;
     display: flex;
@@ -3534,7 +3573,7 @@
     background: transparent;
     border: none;
     box-shadow: none;
-    padding: 4px 4px 2px;
+    padding: 2px 2px 2px;
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
@@ -3545,9 +3584,9 @@
   .v7-note-single-body {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
     min-height: 0;
-    overflow-y: auto;
+    overflow: hidden;
   }
 
   .v7-note-single-kicker {
@@ -3558,9 +3597,9 @@
 
   .v7-note-single-heading {
     margin: 0;
-    padding-bottom: 8px;
+    padding-bottom: 6px;
     border-bottom: 1px solid rgba(86, 58, 36, 0.30);
-    font: 700 19.5px/1.3 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+    font: 700 17.5px/1.26 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
     color: #23140b;
     line-break: strict;
     word-break: normal;
@@ -3569,7 +3608,7 @@
 
   .v7-note-single-prose {
     margin: 0;
-    font: 400 14.5px/1.62 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+    font: 400 13.8px/1.54 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
     color: #301f14;
     line-break: strict;
     word-break: normal;
@@ -3621,45 +3660,82 @@
   }
 
   .v7-stitched-offprint {
-    left: 12.2%;
-    top: 57.2%;
-    width: 75.6%;
-    height: 32.5%;
-    padding: 2px 4px;
-    gap: 3px;
+    left: 8.8%;
+    top: 58.2%;
+    width: 82.4%;
+    height: 30.8%;
+    padding: 3px 4px 2px;
+    gap: 2px;
+  }
+
+  .v7-offprint-flow {
+    display: block;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .v7-offprint-taper-l {
+    display: block;
+    float: left;
+    width: 24px;
+    height: 100%;
+    shape-outside: polygon(0 0, 100% 0, 0 100%);
+    pointer-events: none;
+  }
+
+  .v7-offprint-taper-r {
+    display: block;
+    float: right;
+    width: 24px;
+    height: 100%;
+    shape-outside: polygon(0 0, 100% 0, 100% 100%);
+    pointer-events: none;
   }
 
   .v7-offprint-masthead {
+    display: block;
+    overflow: hidden;
     padding-bottom: 3px;
+    margin-bottom: 3px;
     font-size: 9.2px;
   }
 
   .v7-offprint-title {
     font-size: 14.2px;
     line-height: 1.22;
-    margin: 1px 0;
+    margin: 2px 0 3px;
   }
 
   .v7-offprint-authors {
     font-size: 11.2px;
     line-height: 1.28;
+    margin: 0 0 3px;
   }
 
   .v7-offprint-prose {
-    font-size: 12.0px;
-    line-height: 1.46;
-    margin: 1px 0;
+    font-size: 12.1px;
+    line-height: 1.44;
+    margin: 2px 0;
   }
 
   .v7-offprint-foot {
-    padding-top: 4px;
+    padding: 3px 10px 0;
     gap: 6px;
+    flex-wrap: nowrap;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .v7-offprint-links {
+    flex-wrap: nowrap;
+    gap: 8px;
   }
 
   .v7-offprint-foot .v7-ink-link,
   .v7-offprint-foot .v7-folio-turn-link {
-    font-size: 11.8px;
-    min-height: 26px;
+    font-size: 11.6px;
+    min-height: 24px;
     padding: 2px 4px;
   }
 
@@ -4048,7 +4124,8 @@
 
   /* Mobile Mountain Door: unified vertical gouache painting (mountains-v7-portrait.webp) with pure ink on the 9 painted cards */
   .v7-painted-card-hit {
-    padding: 9px 3px 2px;
+    padding: 11px 1.5px 2px;
+    gap: 2px;
   }
 
   .v7-painted-card-meta {
@@ -4058,32 +4135,41 @@
   }
 
   .v7-painted-card-date {
-    font-size: 7.4px;
+    font-size: 8.6px;
     line-height: 1.05;
   }
 
   .v7-painted-card-dist {
-    font-size: 7.0px;
-    line-height: 1.05;
+    font-size: 8.5px;
+    line-height: 1.08;
     max-width: 100%;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
   }
 
   .v7-painted-card-title {
-    font-size: 8.1px;
+    font-size: 12px;
+    font-weight: 600;
     line-height: 1.13;
-    -webkit-line-clamp: 3;
+    letter-spacing: -0.025em;
+    display: block;
+    overflow: visible;
+    word-break: normal;
+    overflow-wrap: normal;
   }
 
   .v7-painted-card-disc {
-    font-size: 8.8px;
+    font-size: 11.5px;
+    margin-top: 6px;
   }
 
   .v7-painted-card-sub {
-    font-size: 7.8px;
+    font-size: 9px;
   }
 
   .v7-painted-card-link {
-    font-size: 8.2px;
+    font-size: 10px;
     right: 3px;
     bottom: 2px;
   }
