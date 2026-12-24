@@ -1,175 +1,275 @@
-// Portal A: Alpine Snowy Mountain Door -> Mt. Siguniang (Yaomei Peak) Vista & Trailhead Wooden Gear Rack — Round 2
-// Direct physical surfaces on the deck balustrade:
-// - Weathered pine corkboard with 9 thumbtacked Tyvek race tags (real dates, names, and distances)
-// - Carved dark-cedar trailhead plank sign for Caofeidian Triathlon & Timber-post brass bicycle bell
-// - Wood-framed dark-slate CrossFit chalkboard with dusty chalk workout items
+// Portal A: Alpine Snowy Mountain Door -> Mt. Siguniang (Yaomei Peak) Vista & Trailhead Balustrade
+// - Whole scene painted as one unified full-bleed gouache illustration (mountains-v7.webp in 16:9,
+//   mountains-v7-portrait.webp in 9:16), always locked to its exact native aspect ratio (zero stretching, zero white borders).
+// - Supports unlimited races (9 per corkboard page, paged with the house's sepia ink arrow) and full URL state.
 
 import { escapeHtml } from '../lab-common.js';
+import { renderNoOrphanTitleHtml } from './text-layout.js';
 
-export function mountMountainPortal(mountEl, { data, getLang, sfx, signal, onExit }) {
-  let activeSport = 'trail';
-  let flippedBibId = null;
-  const triRace = data.races.find((r) => r.isTriathlon);
+const DESKTOP_CARD_COLS = [21.55, 32.48, 43.40];
+// Positioned strictly below the bottom pixel of every painted brass thumbtack (pinBot = 62.83%, 71.30%, 79.89%)
+const DESKTOP_CARD_ROWS = [62.90, 71.38, 79.98];
+const PORTRAIT_CARD_COLS = [11.60, 38.15, 64.65];
+// Positioned strictly below the bottom pixel of every painted brass thumbtack (pinBot = 46.58%, 62.57%, 78.57%)
+const PORTRAIT_CARD_ROWS = [46.90, 62.90, 78.90];
+const CARDS_PER_BOARD = 9;
 
-  const slateTasks = [
-    { id: 't1', assigned: 'brain', en: 'Research framing & causal identification (Load 8)', zh: '定义核心研究问题与识别策略（负荷 8）' },
-    { id: 't2', assigned: 'ai', en: 'Routine CSV schema cleaning & scripts (Load 1)', zh: '常规数据表清洗与格式转换（负荷 1）' },
-    { id: 't3', assigned: 'brain', en: 'Writing your own first hunch before AI (Load 4)', zh: '打开 AI 前先写下自己的第一判断（负荷 4）' },
-    { id: 't4', assigned: 'ai', en: 'Rough-cut word-boundary timestamp scan (Load 2)', zh: '播客粗剪词级时间戳模式初筛（负荷 2）' },
-  ];
+function isPhonePortrait() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  return h >= 521 && (w / Math.max(1, h)) <= 0.72;
+}
 
-  const gearBays = [
-    { id: 'trail', box: 'left:11%;top:56%;width:17.5%;height:26%;', en: 'Trail Board', zh: '越野木挂板' },
-    { id: 'triathlon', box: 'left:29%;top:56%;width:14%;height:26%;', en: 'Triathlon Peg', zh: '铁三装备钩' },
-    { id: 'cycling', box: 'left:59%;top:56%;width:17%;height:26%;', en: 'Bike & Bell', zh: '单车与铜铃' },
-    { id: 'crossfit', box: 'left:76.5%;top:58%;width:14.5%;height:26%;', en: 'Chalk Slate', zh: '训练石板' },
-  ];
-
-  function render() {
-    const isZh = getLang() === 'zh';
-
-    let surfaceHtml = '';
-    if (activeSport === 'trail') {
-      surfaceHtml = `
-        <section class="v7-corkboard-surface" aria-label="${isZh ? '山野耐力赛软木挂板' : 'Trailhead race corkboard'}">
-          <div class="v7-bib-grid" role="group" aria-label="${isZh ? '九场耐力赛记录牌' : 'Nine endurance course tags'}">
-            ${data.races.map((r) => {
-              const isFlipped = flippedBibId === r.id;
-              return `
-                <button type="button" class="v7-bib-card${isFlipped ? ' is-flipped' : ''}"
-                  data-bib-id="${escapeHtml(r.id)}" aria-pressed="${isFlipped ? 'true' : 'false'}">
-                  <span class="v7-bib-inner">
-                    <span class="v7-bib-face v7-bib-front">
-                      <span class="v7-bib-date">${escapeHtml(r.date)}</span>
-                      <span class="v7-bib-name">${escapeHtml(r.name[isZh ? 'zh' : 'en'])}</span>
-                      <span class="v7-bib-dist">${escapeHtml(r.distance[isZh ? 'zh' : 'en'])}</span>
-                    </span>
-                    <span class="v7-bib-face v7-bib-back">
-                      <strong>${escapeHtml(r.discipline[isZh ? 'zh' : 'en'])}</strong>
-                      <span>${escapeHtml(`${r.date} · ${r.distance[isZh ? 'zh' : 'en']}`)}</span>
-                      ${r.url
-                        ? `<span class="v7-ink-link" data-ext-url="${escapeHtml(r.url)}">${isZh ? '赛事记录' : 'Course record'}</span>`
-                        : `<span style="color:var(--v7-ink-soft)">${escapeHtml(r.name[isZh ? 'zh' : 'en'].slice(0, 22))}</span>`}
-                    </span>
-                  </span>
-                </button>
-              `;
-            }).join('')}
-          </div>
-        </section>
-      `;
-    } else if (activeSport === 'triathlon') {
-      surfaceHtml = `
-        <section class="v7-cedar-trail-sign" aria-label="${isZh ? '标准距离铁人三项木牌' : 'Standard triathlon trailhead sign'}">
-          <h2>${escapeHtml(triRace ? `${triRace.date} · ${triRace.name[isZh ? 'zh' : 'en']}` : 'Standard Triathlon')}</h2>
-          <p>${isZh
-            ? '标准距离（51.5 km）：1.5 km 公开水域游泳 · 40 km 公路骑行 · 10 km 跑步。'
-            : 'Standard distance (51.5 km): 1.5 km open-water swim · 40 km road bike · 10 km run.'}</p>
-          ${triRace?.url ? `<div><a href="${escapeHtml(triRace.url)}" target="_blank" rel="noopener">${isZh ? '官方赛事记录' : 'Official race record'}</a></div>` : ''}
-        </section>
-      `;
-    } else if (activeSport === 'cycling') {
-      surfaceHtml = `
-        <section class="v7-cedar-trail-sign" aria-label="${isZh ? '骑行木桩与黄铜车铃' : 'Cycling post and brass bell'}">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-            <h2>${isZh ? '公路与山野骑行 · 木桩黄铜车铃' : 'Road & Mountain Cycling · Timber Post Bell'}</h2>
-            <button type="button" class="v7-brass-lever-btn" id="v7-ring-bell-btn">
-              ${isZh ? '拨响黄铜车铃' : 'Ring Brass Bell'}
-            </button>
-          </div>
-          <p>${isZh
-            ? '越野跑与铁三之外最日常的户外有氧方式——踏频、风声与山路坡度。'
-            : 'Cadence, mountain wind, and long climbs away from glowing screens.'}</p>
-        </section>
-      `;
-    } else {
-      surfaceHtml = `
-        <section class="v7-chalkboard-slate" aria-label="${isZh ? 'CrossFit 石板黑板' : 'CrossFit chalk slate'}">
-          <div class="v7-chalk-head">
-            <span>${isZh ? 'CROSSFIT 石板 × 2^(复杂 + 未知 + 重要)' : 'CHALK SLATE · 2^(Complex + Unknown + Important)'}</span>
-            <a href="/blog/protect-brain/">${isZh ? '阅读随笔' : 'Read essay'}</a>
-          </div>
-          <div class="v7-chalk-list">
-            ${slateTasks.map((t) => `
-              <button type="button" class="v7-chalk-item is-${t.assigned}" data-slate-id="${t.id}">
-                <span class="v7-chalk-pill">${t.assigned === 'brain' ? (isZh ? '练脑' : 'BRAIN') : 'AI'}</span>
-                <span>${escapeHtml(isZh ? t.zh : t.en)}</span>
-              </button>
-            `).join('')}
-          </div>
-        </section>
-      `;
+function focusFirstMatch(rootEl, selectors) {
+  const list = Array.isArray(selectors) ? selectors : [selectors];
+  for (const sel of list) {
+    if (!sel) continue;
+    const found = rootEl.querySelector(sel);
+    if (found) {
+      found.focus({ preventScroll: true });
+      return;
     }
+  }
+}
 
-    mountEl.innerHTML = `
-      <div class="v7-object-scene" data-portal="mountains" style="background-image:url('/assets/lab/v7/art/mountains-v7.webp')">
-        <button type="button" class="v7-paper-corner-back" id="v7-mountain-back" aria-keyshortcuts="Escape">
-          <svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6L7 11l6 5"/><path d="M8 11h8"/></svg>
-          <span class="v7-sr-only">${isZh ? '拉上木门返回工坊' : 'Close timber door'}</span>
-        </button>
+function renderInkTurnArrow(dir, id, srLabel) {
+  const d = dir < 0
+    ? 'M16.5 7H3.5M8 2.6L3.3 7 8 11.4'
+    : 'M3.5 7h13M12 2.6L16.7 7 12 11.4';
+  return `
+    <button type="button" class="v7-folio-turn-link v7-ink-arrow-btn" id="${escapeHtml(id)}" aria-label="${escapeHtml(srLabel)}">
+      <svg class="v7-ink-turn-svg" viewBox="0 0 20 14" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>
+      <span class="v7-sr-only">${escapeHtml(srLabel)}</span>
+    </button>
+  `;
+}
 
-        ${gearBays.map((g) => `
-          <button type="button" class="v7-mountain-gear-bay${activeSport === g.id ? ' is-selected' : ''}"
-            style="${g.box}" data-sport-pick="${g.id}" aria-pressed="${activeSport === g.id ? 'true' : 'false'}"
-            aria-label="${escapeHtml(isZh ? g.zh : g.en)}">
-            <span class="v7-gear-label-chip">${escapeHtml(isZh ? g.zh : g.en)}</span>
-          </button>
-        `).join('')}
+export function mountMountainPortal(mountEl, { data, getLang, sfx, signal, onExit, initialRoute, onRouteChange }) {
+  let flippedBibId = initialRoute?.raceId || null;
+  let boardPage = Math.max(0, (Number(initialRoute?.page) || 1) - 1);
 
-        ${surfaceHtml}
+  if (flippedBibId) {
+    const idx = (data.races || []).findIndex((r) => r.id === flippedBibId);
+    if (idx >= 0) boardPage = Math.floor(idx / CARDS_PER_BOARD);
+  }
+
+  function emitRoute(push = true) {
+    onRouteChange?.({
+      view: 'sport',
+      page: boardPage + 1,
+      raceId: flippedBibId || null,
+    }, { push });
+  }
+
+  function renderCardsHtml(isZh, isPortrait) {
+    const races = data.races || [];
+    const totalPages = Math.max(1, Math.ceil(races.length / CARDS_PER_BOARD));
+    if (boardPage >= totalPages) boardPage = totalPages - 1;
+    if (boardPage < 0) boardPage = 0;
+
+    const cols = isPortrait ? PORTRAIT_CARD_COLS : DESKTOP_CARD_COLS;
+    const rows = isPortrait ? PORTRAIT_CARD_ROWS : DESKTOP_CARD_ROWS;
+    const cardW = isPortrait ? 23.55 : 9.75;
+    const cardH = isPortrait ? 12.15 : 5.78;
+    const slice = races.slice(boardPage * CARDS_PER_BOARD, (boardPage + 1) * CARDS_PER_BOARD);
+
+    const cardsMarkup = slice.map((r, idx) => {
+      const col = idx % 3;
+      const row = Math.floor(idx / 3);
+      const isFlipped = flippedBibId === r.id;
+      const boxStyle = `left:${cols[col]}%;top:${rows[row]}%;width:${cardW}%;height:${cardH}%;`;
+      const distText = r.distance[isZh ? 'zh' : 'en'];
+      const nameText = r.name[isZh ? 'zh' : 'en'];
+      const discText = r.discipline[isZh ? 'zh' : 'en'];
+      const nameHtml = renderNoOrphanTitleHtml(nameText, escapeHtml);
+
+      return `
+        <div class="v7-bib-card${isFlipped ? ' is-flipped' : ''}" style="${boxStyle}">
+          ${!isFlipped ? `
+            <button type="button" class="v7-painted-card-hit"
+              data-bib-id="${escapeHtml(r.id)}"
+              aria-pressed="false">
+              <span class="v7-painted-card-meta">
+                <span class="v7-painted-card-date">${escapeHtml(r.date)}</span>
+                <span class="v7-painted-card-dist">${escapeHtml(distText)}</span>
+              </span>
+              <span class="v7-painted-card-title">${nameHtml}</span>
+            </button>
+          ` : r.url ? `
+            <a class="v7-painted-card-hit is-back-link"
+              href="${escapeHtml(r.url)}" target="_blank" rel="noopener"
+              data-bib-back="${escapeHtml(r.id)}"
+              aria-label="${escapeHtml(`${nameText} — ${discText} · ${isZh ? '赛事记录' : 'Course record'}`)}">
+              <span class="v7-painted-card-disc">${escapeHtml(discText)}</span>
+              <span class="v7-painted-card-link-label">${isZh ? '赛事记录' : 'Course record'}</span>
+            </a>
+          ` : `
+            <button type="button" class="v7-painted-card-hit is-back-plain"
+              data-bib-id="${escapeHtml(r.id)}"
+              aria-pressed="true">
+              <span class="v7-painted-card-disc">${escapeHtml(discText)}</span>
+            </button>
+          `}
+        </div>
+      `;
+    }).join('');
+
+    const pagerMarkup = totalPages > 1 ? `
+      <div class="v7-cork-board-pager${isPortrait ? ' is-portrait' : ''}">
+        ${boardPage > 0 ? renderInkTurnArrow(-1, 'v7-sport-prev', isZh ? '上一页赛事' : 'Previous race cards') : '<span></span>'}
+        <span class="v7-folio-num">${boardPage + 1} / ${totalPages}</span>
+        ${boardPage < totalPages - 1 ? renderInkTurnArrow(1, 'v7-sport-next', isZh ? '下一页赛事' : 'Next race cards') : '<span></span>'}
       </div>
-    `;
+    ` : '';
+
+    return { cardsMarkup, pagerMarkup, totalPages };
+  }
+
+  function render(focusSelectors = null) {
+    const isZh = getLang() === 'zh';
+    const isPortrait = isPhonePortrait();
+    const { cardsMarkup, pagerMarkup, totalPages } = renderCardsHtml(isZh, isPortrait);
+    const backLabel = isZh ? '拉上木门返回工坊' : 'Close timber door';
+    const bellLabel = isZh ? '黄铜车铃' : 'Brass bicycle bell';
+    const groupLabel = isZh ? '耐力赛记录牌' : 'Endurance course cards';
+
+    mountEl.innerHTML = isPortrait
+      ? `
+        <div class="v7-object-scene v7-mountain-scene is-portrait-art" data-portal="mountains">
+          <button type="button" class="v7-paper-corner-back" id="v7-mountain-back" aria-keyshortcuts="Escape">
+            <svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6L7 11l6 5"/><path d="M8 11h8"/></svg>
+            <span class="v7-sr-only">${escapeHtml(backLabel)}</span>
+          </button>
+
+          <div class="v7-portrait-lock-frame v7-mountain-portrait-frame"
+            style="background-image:url('/assets/lab/v7/art/mountains-v7-portrait.webp')">
+            <button type="button" class="v7-painted-bell-hit is-portrait-bell" id="v7-ring-bell-btn"
+              aria-label="${escapeHtml(bellLabel)}"></button>
+
+            <div class="v7-painted-cork-layer" role="group" aria-label="${escapeHtml(groupLabel)}">
+              ${cardsMarkup}
+              ${pagerMarkup}
+            </div>
+          </div>
+        </div>
+      `
+      : `
+        <div class="v7-object-scene v7-mountain-scene" data-portal="mountains">
+          <button type="button" class="v7-paper-corner-back" id="v7-mountain-back" aria-keyshortcuts="Escape">
+            <svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6L7 11l6 5"/><path d="M8 11h8"/></svg>
+            <span class="v7-sr-only">${escapeHtml(backLabel)}</span>
+          </button>
+
+          <div class="v7-art-lock-frame v7-mountain-art-frame"
+            style="background-image:url('/assets/lab/v7/art/mountains-v7.webp')">
+            <button type="button" class="v7-painted-bell-hit" id="v7-ring-bell-btn"
+              aria-label="${escapeHtml(bellLabel)}"></button>
+
+            <div class="v7-painted-cork-layer" role="group" aria-label="${escapeHtml(groupLabel)}">
+              ${cardsMarkup}
+              ${pagerMarkup}
+            </div>
+          </div>
+        </div>
+      `;
 
     mountEl.querySelector('#v7-mountain-back').addEventListener('click', () => onExit(), { signal });
-    mountEl.querySelector('.v7-object-scene').addEventListener('click', (e) => {
-      if (e.target === e.currentTarget) onExit();
-    }, { signal });
-
-    mountEl.querySelectorAll('[data-sport-pick]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const next = btn.dataset.sportPick;
-        if (next === 'cycling') sfx.playBikeBell();
-        else sfx.playSwitchSnap();
-        activeSport = next;
-        render();
+    mountEl.querySelectorAll('.v7-object-scene, .v7-art-lock-frame, .v7-portrait-lock-frame, .v7-painted-cork-layer').forEach((bg) => {
+      bg.addEventListener('click', (e) => {
+        if (e.target === bg) onExit();
       }, { signal });
     });
 
     mountEl.querySelectorAll('[data-bib-id]').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        const ext = e.target.closest('[data-ext-url]');
-        if (ext) {
-          window.open(ext.dataset.extUrl, '_blank', 'noopener');
-          return;
-        }
+      btn.addEventListener('click', () => {
         const id = btn.dataset.bibId;
         flippedBibId = flippedBibId === id ? null : id;
         sfx.playPageTurn();
-        render();
+        render([`[data-bib-id="${CSS.escape(id)}"]`, `[data-bib-back="${CSS.escape(id)}"]`]);
+        emitRoute(false);
       }, { signal });
     });
+
+    mountEl.querySelector('#v7-sport-prev')?.addEventListener('click', () => {
+      if (boardPage > 0) {
+        boardPage--;
+        flippedBibId = null;
+        sfx.playPageTurn();
+        render(['#v7-sport-prev', '#v7-sport-next']);
+        emitRoute(false);
+      }
+    }, { signal });
+
+    mountEl.querySelector('#v7-sport-next')?.addEventListener('click', () => {
+      if (boardPage < totalPages - 1) {
+        boardPage++;
+        flippedBibId = null;
+        sfx.playPageTurn();
+        render(['#v7-sport-next', '#v7-sport-prev']);
+        emitRoute(false);
+      }
+    }, { signal });
 
     mountEl.querySelector('#v7-ring-bell-btn')?.addEventListener('click', () => {
       sfx.playBikeBell();
     }, { signal });
 
-    mountEl.querySelectorAll('[data-slate-id]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const item = slateTasks.find((t) => t.id === btn.dataset.slateId);
-        if (item) {
-          item.assigned = item.assigned === 'brain' ? 'ai' : 'brain';
-          sfx.playFlipTile();
-          render();
+    const fitRaceCardTitles = () => {
+      const isUltraCompactLandscape = !isPortrait && window.innerWidth < 760 && window.innerHeight <= 520;
+      const minFs = isUltraCompactLandscape ? 11.5 : (isPortrait ? 12.0 : 14.0);
+      mountEl.querySelectorAll('.v7-bib-card:not(.is-flipped)').forEach((cardEl) => {
+        const hitEl = cardEl.querySelector('.v7-painted-card-hit');
+        const titleEl = cardEl.querySelector('.v7-painted-card-title');
+        if (!hitEl || !titleEl) return;
+        titleEl.style.fontSize = '';
+        let fs = parseFloat(window.getComputedStyle(titleEl).fontSize) || 14;
+        for (let step = 0; step < 12 && fs > minFs; step++) {
+          const cr = cardEl.getBoundingClientRect();
+          const tr = titleEl.getBoundingClientRect();
+          if (hitEl.scrollHeight <= hitEl.clientHeight && tr.bottom <= cr.bottom - 1.6) {
+            break;
+          }
+          fs = Math.max(minFs, Math.round((fs - 0.25) * 20) / 20);
+          titleEl.style.fontSize = `${fs}px`;
         }
-      }, { signal });
+      });
+    };
+    fitRaceCardTitles();
+    document.fonts?.ready?.then(() => {
+      if (!signal.aborted) fitRaceCardTitles();
     });
+
+    if (focusSelectors) {
+      focusFirstMatch(mountEl, focusSelectors);
+    }
   }
 
-  mountEl.addEventListener('v7:lang', render, { signal });
+  let lastIsPortrait = isPhonePortrait();
+  let lastSizeSig = `${window.innerWidth}x${window.innerHeight}`;
+  window.addEventListener('resize', () => {
+    const nowP = isPhonePortrait();
+    const nowSig = `${window.innerWidth}x${window.innerHeight}`;
+    if (nowP !== lastIsPortrait || nowSig !== lastSizeSig) {
+      lastIsPortrait = nowP;
+      lastSizeSig = nowSig;
+      render();
+    }
+  }, { signal });
+
+  mountEl.addEventListener('v7:lang', () => render(), { signal });
   render();
 
   return {
-    refreshLang: render,
+    refreshLang: () => render(),
+    applyRoute(rt) {
+      flippedBibId = rt?.raceId || null;
+      boardPage = Math.max(0, (Number(rt?.page) || 1) - 1);
+      if (flippedBibId) {
+        const idx = (data.races || []).findIndex((r) => r.id === flippedBibId);
+        if (idx >= 0) boardPage = Math.floor(idx / CARDS_PER_BOARD);
+      }
+      render();
+    },
     destroy() {},
   };
 }

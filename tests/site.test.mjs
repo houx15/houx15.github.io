@@ -32,7 +32,7 @@ test('empty site has all routes and no fabricated entries', async t => {
   const dir = await workspace(t); build(dir);
   assert.equal((await checkSite(path.join(dir, '_site'))).pages, 32);
   const $ = load(await fs.readFile(path.join(dir, '_site/index.html'), 'utf8'));
-  assert.equal($('.house-stage canvas#house-canvas').length,1);
+  assert.equal($('.v7-stage canvas#v7-canvas').length,1);
   assert.equal($('dialog').length,0);
   assert.equal($('#classic-view .home-introduction').length,1);
   assert.equal($('.home-research .publication-list>li').length,3);
@@ -310,7 +310,8 @@ test('papers are localized, abstracts collapsed, and private working abstracts s
  build(dir);
  const en=load(await fs.readFile(path.join(dir,'_site/research/index.html'),'utf8'));
  const zh=load(await fs.readFile(path.join(dir,'_site/zh/research/index.html'),'utf8'));
- assert.equal(en('.publication-list>li').length,10);
+ const papersData=JSON.parse(await fs.readFile(path.join(dir,'src/_data/papers.json'),'utf8'));
+ assert.equal(en('.publication-list>li').length,papersData.published.length+papersData.working.length);
  assert.match(en('#talent-policy .paper-title').text(),/Policy Diffusion/);
  assert.match(zh('#talent-policy .paper-title').text(),/人才强国/);
  assert.match(en('#talent-policy').text(),/in Chinese/);
@@ -415,7 +416,7 @@ test('homepage keeps Mind Imprint and CyberSiliconValley plus only two latest no
   const $=load(await fs.readFile(path.join(dir,'_site',route),'utf8'));
   assert.equal($('.home-update-grid>li').length,4);
   assert.deepEqual($('.home-update-link').toArray().map(el=>$(el).attr('href')),['/projects/mind-imprint/','/projects/cybersiliconvalley/','/notes/newest/','/blog/second/']);
-  assert.equal($('.house-stage canvas#house-canvas').length,1);assert.equal($('dialog').length,0);
+  assert.equal($('.v7-stage canvas#v7-canvas').length,1);assert.equal($('dialog').length,0);
  }
  for(const route of ['classic/index.html','zh/classic/index.html']){
   const $=load(await fs.readFile(path.join(dir,'_site',route),'utf8'));

@@ -2,9 +2,9 @@
 {% set isZh = true if ui.prefix else false %}
 {% set pageName = ui.name %}
 {% set homeTitle = '侯煜欣 · 计算社会学与 AI 产品构建' if isZh else 'Yuxin Hou · Computational Sociology & AI Builder' %}
-{% set homeDesc = '探索侯煜欣的手绘三维剖面小屋、计算社会学研究（北京大学博士生、普林斯顿大学访问研究合作者）、AI 产品与写作笔记，也可一键切换至简洁概览与简历。' if isZh else 'Explore Yuxin Hou’s interactive storybook house, computational social science research (Peking University PhD & Princeton VSRC), AI tools, and essays — or jump straight to the classic overview and CV.' %}
+{% set homeDesc = '探索侯煜欣的手绘书房、工坊与画室主页：文章稿叠、每日坚果、个人册页、学术论文、读书笔记、全部项目、播客、运动与足迹地球仪。' if isZh else 'Explore Yuxin Hou’s hand-painted house homepage — articles on the writing desk, Daily Nuts on the tea table, personal album, research papers, reading notes, projects, podcast, sport, and places.' %}
 {% set socialImg = site.url + '/assets/house-social.jpg' %}
-{% set socialAlt = '侯煜欣的手绘剖面小屋主页：书房、运动房与游乐房' if isZh else 'Yuxin Hou’s hand-illustrated 2.5D cutaway house homepage featuring the Study, Sports Room, and Fun Room' %}
+{% set socialAlt = '侯煜欣的手绘书房、工坊与画室主页' if isZh else 'Yuxin Hou’s hand-painted house homepage featuring the Study, Workshop, and Studio' %}
 <!doctype html>
 <html lang="{{ 'zh-CN' if isZh else 'en' }}" data-lab-lang="{{ 'zh' if isZh else 'en' }}" data-house-root="1">
 <head>
@@ -32,38 +32,39 @@
   <meta name="twitter:image" content="{{ socialImg }}">
   <meta name="twitter:image:alt" content="{{ socialAlt }}">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cellipse cx='32' cy='34' rx='26' ry='22' fill='%23fff' stroke='%23271d16' stroke-width='4'/%3E%3Ccircle cx='24' cy='33' r='3' fill='%23271d16'/%3E%3Ccircle cx='40' cy='33' r='3' fill='%23271d16'/%3E%3C/svg%3E">
-  <link rel="preload" href="/assets/lab/art/study-bg.webp" as="image" type="image/webp" fetchpriority="high">
-  <link rel="preload" href="/lab/catalog.json" as="fetch" crossorigin>
-  <link rel="preload" href="/lab/house-data.json" as="fetch" crossorigin>
-  <link rel="modulepreload" href="/assets/lab/house.js">
-  <link rel="modulepreload" href="/assets/lab/house-room-study.js">
+  <script>
+    (function () {
+      if (innerWidth < 360 || innerHeight < 360) {
+        document.documentElement.dataset.v7CompactText = '1';
+        return;
+      }
+      var h = (location.hash || '').replace(/^#/, '');
+      if (h === 'classic-view' || h === 'house-text-fallback') return;
+      var u = (!h || h === 'v7-stage')
+        ? (innerWidth <= 560 ? '/assets/lab/v7/art/floorplan-v7-portrait.webp' : '/assets/lab/v7/art/study-v7.webp')
+        : (h === 'plan' || h === 'floorplan')
+          ? (innerWidth < innerHeight ? '/assets/lab/v7/art/floorplan-v7-portrait.webp' : '/assets/lab/v7/art/floorplan-v7.webp')
+          : (h === 'study' ? '/assets/lab/v7/art/study-v7.webp' : (h === 'workshop' ? '/assets/lab/v7/art/workshop-v7.webp' : (h === 'studio' ? '/assets/lab/v7/art/studio-v7.webp' : '')));
+      if (u) {
+        var l = document.createElement('link');
+        l.rel = 'preload'; l.as = 'image'; l.type = 'image/webp'; l.setAttribute('fetchpriority', 'high'); l.href = u;
+        document.head.appendChild(l);
+      }
+    })();
+  </script>
+  <link rel="preload" href="/lab/house-v7-data.json" as="fetch" crossorigin>
+  <link rel="modulepreload" href="/assets/lab/v7/house-v7.js">
   <link rel="stylesheet" href="/assets/lab/lab-common.css">
-  <link rel="stylesheet" href="/assets/lab/house.css">
+  <link rel="stylesheet" href="/assets/lab/v7/house-v7.css">
 </head>
-<body class="lab-body house-body">
-  <a class="lab-skip" href="#classic-view" data-i18n-en="Skip 3D room to classic overview &amp; CV" data-i18n-zh="跳过 3D 房间，直达简洁主页与简历">{{ '跳过 3D 房间，直达简洁主页与简历' if isZh else 'Skip 3D room to classic overview & CV' }}</a>
-
-  <header class="lab-topbar" aria-label="{{ '视图与语言' if isZh else 'View and language' }}">
-    <div class="lab-topbar-inner">
-      <div class="lab-topbar-actions">
-        <a class="house-skip" href="#classic-view">
-          <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" class="house-skip-ico" aria-hidden="true"><rect x="2.8" y="2.4" width="12.4" height="13.2" rx="2"/><path d="M5.8 6.2h6.4M5.8 9.2h6.4M5.8 12.2h4.2"/></svg>
-          <span data-i18n-en="Classic view" data-i18n-zh="简洁视图">{{ '简洁视图' if isZh else 'Classic view' }}</span>
-        </a>
-        <a class="lab-lang-btn" id="language-switch" href="{{ '/' if isZh else '/zh/' }}" hreflang="{{ 'en' if isZh else 'zh-CN' }}" aria-label="EN / 中文 · Switch language between English and Chinese">
-          <span class="lang-pill-en">EN</span>
-          <span aria-hidden="true">/</span>
-          <span class="lang-pill-zh">中文</span>
-        </a>
-      </div>
-    </div>
-  </header>
+<body class="lab-body house-body house-v7-body">
+  <a class="lab-skip house-skip" href="#classic-view" data-i18n-en="Skip painted rooms to accessible overview &amp; CV" data-i18n-zh="跳过手绘房间，直达文字目录与简历">{{ '跳过手绘房间，直达文字目录与简历' if isZh else 'Skip painted rooms to accessible overview & CV' }}</a>
 
   <main id="main" tabindex="-1">
     {{ content | safe }}
   </main>
 
   <script type="module" src="/assets/lab/lab-common.js"></script>
-  <script type="module" src="/assets/lab/house.js"></script>
+  <script type="module" src="/assets/lab/v7/house-v7.js"></script>
 </body>
 </html>

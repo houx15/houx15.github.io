@@ -1,0 +1,58 @@
+[
+  {
+    "id": "pin-beijing",
+    "lat": 40.00,
+    "lon": 116.32,
+    "region": "china",
+    "kind": "campus",
+    "place": {
+      "en": "Beijing · Tsinghua & Peking University",
+      "zh-CN": "北京 · 清华大学与北京大学"
+    },
+    "period": "2015 — 2028",
+    "milestoneIds": ["tsinghua", "tsinghua-education", "pku"],
+    "url": null
+  },
+  {
+    "id": "pin-princeton",
+    "lat": 40.35,
+    "lon": -74.66,
+    "region": "global",
+    "kind": "campus",
+    "place": {
+      "en": "Princeton, New Jersey · USA",
+      "zh-CN": "美国新泽西 · 普林斯顿大学"
+    },
+    "period": "2026 — 2027",
+    "milestoneIds": ["princeton"],
+    "url": null
+  },
+  {
+    "id": "pin-oxford",
+    "lat": 51.75,
+    "lon": -1.25,
+    "region": "global",
+    "kind": "campus",
+    "place": {
+      "en": "Oxford · United Kingdom",
+      "zh-CN": "英国 · 牛津大学"
+    },
+    "period": "2016.07",
+    "milestoneIds": ["oxford-summer"],
+    "url": null
+  },
+  {
+    "id": "pin-zunyi",
+    "lat": 27.70,
+    "lon": 106.93,
+    "region": "china",
+    "kind": "community",
+    "place": {
+      "en": "Zunyi, Guizhou",
+      "zh-CN": "贵州遵义 · 乡村夏令营"
+    },
+    "period": "2016 — 2017",
+    "milestoneIds": ["summer-teaching"],
+    "url": null
+  }
+]

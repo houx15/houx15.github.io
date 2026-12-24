@@ -5,6 +5,7 @@
 // - Classic small-scale book letterpress typography in warm iron-gall sepia ink with synchronized accessible <a> & dog-ear buttons
 
 import { escapeHtml } from '../lab-common.js';
+import { computeBookPageMetrics, wrapTextLines } from './text-layout.js';
 
 function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
@@ -12,31 +13,6 @@ function clamp(v, lo, hi) {
 
 function lerp(a, b, t) {
   return a + (b - a) * t;
-}
-
-function wrapTextLines(ctx, text, maxWidth) {
-  if (!text) return [];
-  const paragraphs = String(text).split(/\n+/);
-  const lines = [];
-  for (const para of paragraphs) {
-    const tokens = para.match(/[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]|[^\s\u4e00-\u9fff]+|\s+/g) || [];
-    let cur = '';
-    for (const tok of tokens) {
-      if (/^\s+$/.test(tok)) {
-        if (cur && !cur.endsWith(' ')) cur += ' ';
-        continue;
-      }
-      const next = cur + tok;
-      if (cur && ctx.measureText(next).width > maxWidth) {
-        lines.push(cur.trimEnd());
-        cur = tok;
-      } else {
-        cur = next;
-      }
-    }
-    if (cur.trim()) lines.push(cur.trimEnd());
-  }
-  return lines;
 }
 
 function drawPaperTexture(g, w, h, side, { transparentBase = false, ruled = false } = {}) {
@@ -78,6 +54,265 @@ function drawPaperTexture(g, w, h, side, { transparentBase = false, ruled = fals
   }
 }
 
+export { computeBookPageMetrics };
+
+function paginateSingleNoteStream(ctx, pg, metrics, langKey) {
+  const rows = [];
+  const kicker = (pg?.kicker ? pg.kicker[langKey] : (pg?.date || '')).trim();
+  const heading = ((pg?.heading || pg?.title)?.[langKey] || '').trim();
+  const sub = (pg?.sub?.[langKey] || '').trim();
+  const body = (pg?.body?.[langKey] || '').trim();
+  const blocks = Array.isArray(pg?.blocks?.[langKey]) ? pg.blocks[langKey] : null;
+  const srcLinks = Array.isArray(pg?.sourceLinks?.[langKey]) ? pg.sourceLinks[langKey] : [];
+
+  if (kicker) {
+    ctx.font = metrics.kickerFont;
+    const kLines = wrapTextLines(ctx, kicker.toUpperCase(), metrics.textW);
+    kLines.forEach((kl, idx) => {
+      rows.push({
+        type: 'kicker',
+        text: kl,
+        advance: metrics.kickerLh,
+        afterGap: idx === kLines.length - 1 ? 6 : 0,
+        keepWithNext: true,
+      });
+    });
+  }
+
+  if (heading) {
+    ctx.font = metrics.titleFont;
+    const hLines = wrapTextLines(ctx, heading, metrics.textW);
+    hLines.forEach((hl) => {
+      rows.push({
+        type: 'heading',
+        text: hl,
+        advance: metrics.titleLh,
+        afterGap: 0,
+        keepWithNext: true,
+      });
+    });
+    rows.push({
+      type: 'rule',
+      text: '',
+      advance: 7,
+      afterGap: 5,
+      keepWithNext: true,
+    });
+  }
+
+  if (sub) {
+    ctx.font = metrics.subFont;
+    const sLines = wrapTextLines(ctx, sub, metrics.textW);
+    sLines.forEach((sl, idx) => {
+      rows.push({
+        type: 'sub',
+        text: sl,
+        advance: metrics.subLh,
+        afterGap: idx === sLines.length - 1 ? 4 : 0,
+        keepWithNext: false,
+      });
+    });
+  }
+
+  if (blocks && blocks.length > 0) {
+    blocks.forEach((blk, bIdx) => {
+      if (!blk) return;
+      if (blk.kind === 'h2' || blk.kind === 'h3') {
+        const isH2 = blk.kind === 'h2';
+        if (rows.length > 0 && rows[rows.length - 1].type !== 'rule') {
+          rows[rows.length - 1].afterGap = Math.max(
+            rows[rows.length - 1].afterGap || 0,
+            Math.round(metrics.bodySize * (isH2 ? 0.44 : 0.34))
+          );
+        }
+        ctx.font = isH2 ? metrics.h2Font : metrics.h3Font;
+        const lh = isH2 ? metrics.h2Lh : metrics.h3Lh;
+        const hLines = wrapTextLines(ctx, blk.text, metrics.textW);
+        hLines.forEach((hl, lIdx) => {
+          rows.push({
+            type: blk.kind,
+            text: hl,
+            advance: lh,
+            afterGap: lIdx === hLines.length - 1 ? Math.round(metrics.bodySize * 0.16) : 0,
+            keepWithNext: true,
+          });
+        });
+      } else if (blk.kind === 'ul' || blk.kind === 'ol') {
+        ctx.font = metrics.bodyFont;
+        const indent = metrics.listIndent;
+        const startNum = Number(blk.start) || 1;
+        const items = Array.isArray(blk.items) ? blk.items : [];
+        items.forEach((itemText, itemIdx) => {
+          const iLines = wrapTextLines(ctx, itemText, Math.max(60, metrics.textW - indent));
+          const marker = blk.kind === 'ol' ? `${startNum + itemIdx}.` : '•';
+          iLines.forEach((il, lIdx) => {
+            const isLastOfList = itemIdx === items.length - 1 && lIdx === iLines.length - 1;
+            const isLastOfItem = lIdx === iLines.length - 1;
+            rows.push({
+              type: 'listItem',
+              listKind: blk.kind,
+              marker: lIdx === 0 ? marker : '',
+              indent,
+              text: il,
+              advance: metrics.bodyLh,
+              afterGap: isLastOfList
+                ? Math.round(metrics.bodySize * 0.28)
+                : (isLastOfItem ? Math.round(metrics.bodySize * 0.08) : 0),
+              keepWithNext: false,
+            });
+          });
+        });
+      } else if (blk.kind === 'p' || blk.kind === 'blockquote') {
+        const isQuote = blk.kind === 'blockquote';
+        ctx.font = isQuote ? metrics.quoteFont : metrics.bodyFont;
+        const indent = isQuote ? Math.round(metrics.bodySize * 0.85) : 0;
+        const pLines = wrapTextLines(ctx, blk.text, Math.max(60, metrics.textW - indent));
+        pLines.forEach((bl, lIdx) => {
+          const isLastLine = lIdx === pLines.length - 1;
+          rows.push({
+            type: isQuote ? 'blockquote' : 'body',
+            indent,
+            text: bl,
+            advance: metrics.bodyLh,
+            afterGap: isLastLine && !(bIdx === 0 && srcLinks.length > 0)
+              ? Math.round(metrics.bodySize * 0.24)
+              : 0,
+            keepWithNext: false,
+          });
+        });
+      }
+      if (bIdx === 0 && srcLinks.length > 0) {
+        rows.push({
+          type: 'sourceLinks',
+          links: srcLinks,
+          advance: metrics.sourceLinksRowH,
+          afterGap: Math.round(metrics.bodySize * 0.28),
+          keepWithNext: false,
+        });
+      }
+    });
+  } else if (body) {
+    ctx.font = metrics.bodyFont;
+    const paras = body.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+    paras.forEach((para, pIdx) => {
+      const pLines = wrapTextLines(ctx, para, metrics.textW);
+      pLines.forEach((bl) => {
+        rows.push({
+          type: 'body',
+          text: bl,
+          advance: metrics.bodyLh,
+          afterGap: 0,
+          keepWithNext: false,
+        });
+      });
+      if (pIdx === 0 && srcLinks.length > 0) {
+        rows.push({
+          type: 'sourceLinks',
+          links: srcLinks,
+          advance: metrics.sourceLinksRowH,
+          afterGap: 4,
+          keepWithNext: false,
+        });
+      }
+    });
+  } else if (srcLinks.length > 0) {
+    rows.push({
+      type: 'sourceLinks',
+      links: srcLinks,
+      advance: metrics.sourceLinksRowH,
+      afterGap: 4,
+      keepWithNext: false,
+    });
+  }
+
+  if (rows.length === 0) {
+    return [{
+      headingText: heading,
+      rows: [],
+      url: pg?.url || null,
+    }];
+  }
+
+  const measureRowsEndY = (startIdx, endExclusive) => {
+    let y = metrics.padTop;
+    for (let i = startIdx; i < endExclusive; i++) {
+      y += rows[i].advance;
+      if (i < endExclusive - 1) y += rows[i].afterGap;
+    }
+    return y;
+  };
+
+  const pages = [];
+  let cursor = 0;
+  const hasUrl = Boolean(pg?.url);
+
+  while (cursor < rows.length) {
+    const remEndY = measureRowsEndY(cursor, rows.length);
+    const finalLimit = hasUrl ? metrics.maxBottomWithUrl : metrics.maxBottomNoUrl;
+    if (remEndY <= finalLimit + 0.5) {
+      pages.push({
+        headingText: heading,
+        rows: rows.slice(cursor),
+        url: pg?.url || null,
+      });
+      cursor = rows.length;
+      break;
+    }
+
+    let end = cursor;
+    let curY = metrics.padTop;
+    while (end < rows.length) {
+      const nextBaseline = curY + rows[end].advance;
+      if (end > cursor && nextBaseline > metrics.maxBottomNoUrl + 0.5) {
+        break;
+      }
+      curY = nextBaseline + rows[end].afterGap;
+      end++;
+      if (end === cursor + 1 && nextBaseline > metrics.maxBottomNoUrl + 0.5) {
+        break;
+      }
+    }
+
+    // If all remaining text rows fit in maxBottomNoUrl while the colophon link did not fit in maxBottomWithUrl,
+    // pull back one closing line so "查阅全文" never stands alone on an empty page without closing text above it.
+    if (end >= rows.length && hasUrl && end - cursor >= 2) {
+      let pullEnd = end - 1;
+      while (pullEnd > cursor + 1 && rows[pullEnd - 1].keepWithNext) {
+        pullEnd--;
+      }
+      if (!rows.slice(cursor, pullEnd).every((r) => r.keepWithNext)) {
+        end = pullEnd;
+      }
+    }
+
+    // Never strand a header/rule/subheading at the bottom of a page without at least one following content row
+    let trimmedEnd = end;
+    while (trimmedEnd > cursor + 1 && rows[trimmedEnd - 1].keepWithNext) {
+      trimmedEnd--;
+    }
+    if (!rows.slice(cursor, trimmedEnd).every((r) => r.keepWithNext)) {
+      end = trimmedEnd;
+    }
+
+    pages.push({
+      headingText: heading,
+      rows: rows.slice(cursor, end),
+      url: null,
+    });
+    cursor = end;
+
+    if (cursor >= rows.length && hasUrl) {
+      pages.push({
+        headingText: heading,
+        rows: [],
+        url: pg.url,
+      });
+    }
+  }
+
+  return pages;
+}
+
 function renderBookPageOffscreen(pageSpec, {
   pw,
   ph,
@@ -99,172 +334,289 @@ function renderBookPageOffscreen(pageSpec, {
 
   drawPaperTexture(g, pw, ph, side, { transparentBase, ruled });
 
-  // Generous book-printed margins (extra outer top inset when overlaid on perspective desk book)
-  const taperPad = perspectiveTaper ? pw * 0.085 : 0;
-  const padOuter = Math.round(pw * 0.115 + taperPad);
-  const padInner = Math.round(pw * 0.105);
-  const padLeft = side === 'left' ? padOuter : padInner;
-  const padRight = side === 'right' ? padOuter : padInner;
-  const padTop = Math.round(ph * (perspectiveTaper ? 0.115 : 0.095));
-  const padBot = Math.round(ph * (perspectiveTaper ? 0.125 : 0.095));
-  const textW = Math.max(80, pw - padLeft - padRight);
+  // Use the exact same shared metrics object used during pagination
+  const m = computeBookPageMetrics(pw, ph, side, perspectiveTaper);
+  let curY = m.padTop;
+  const linkRects = [];
+  const drawnLines = [];
 
-  const compact = pw < 210;
-  const kickerSize = compact ? 8.2 : 9.2;
-  const titleSize = compact ? 12.2 : 14.4;
-  const subSize = compact ? 10.2 : 11.4;
-  const bodySize = compact ? 10.4 : 12.0;
-  const folioSize = compact ? 9.2 : 10.2;
+  const rows = Array.isArray(pageSpec?.rows) ? pageSpec.rows : [];
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    if (row.type === 'kicker') {
+      g.font = m.kickerFont;
+      g.fillStyle = '#7b2916';
+      curY += row.advance;
+      g.fillText(row.text, m.padLeft, curY);
+      drawnLines.push({
+        type: 'kicker',
+        text: row.text,
+        width: g.measureText(row.text).width,
+        maxWidth: m.textW,
+        xStart: m.padLeft,
+        xEnd: m.padLeft + g.measureText(row.text).width,
+        pageWidth: pw,
+      });
+    } else if (row.type === 'heading') {
+      g.font = m.titleFont;
+      g.fillStyle = '#281a11';
+      curY += row.advance;
+      g.fillText(row.text, m.padLeft, curY);
+      drawnLines.push({
+        type: 'heading',
+        text: row.text,
+        width: g.measureText(row.text).width,
+        maxWidth: m.textW,
+        xStart: m.padLeft,
+        xEnd: m.padLeft + g.measureText(row.text).width,
+        pageWidth: pw,
+      });
+    } else if (row.type === 'rule') {
+      curY += row.advance;
+      g.strokeStyle = 'rgba(84, 56, 34, 0.34)';
+      g.lineWidth = 0.9;
+      g.beginPath();
+      g.moveTo(m.padLeft, curY);
+      g.lineTo(m.padLeft + Math.min(44, m.textW * 0.35), curY);
+      g.stroke();
+    } else if (row.type === 'sub') {
+      g.font = m.subFont;
+      g.fillStyle = '#5a4332';
+      curY += row.advance;
+      g.fillText(row.text, m.padLeft, curY);
+      drawnLines.push({
+        type: 'sub',
+        text: row.text,
+        width: g.measureText(row.text).width,
+        maxWidth: m.textW,
+        xStart: m.padLeft,
+        xEnd: m.padLeft + g.measureText(row.text).width,
+        pageWidth: pw,
+      });
+    } else if (row.type === 'h2' || row.type === 'h3') {
+      g.font = row.type === 'h2' ? m.h2Font : m.h3Font;
+      g.fillStyle = '#24160d';
+      curY += row.advance;
+      const w = g.measureText(row.text).width;
+      g.fillText(row.text, m.padLeft, curY);
+      drawnLines.push({
+        type: row.type,
+        text: row.text,
+        width: w,
+        maxWidth: m.textW,
+        xStart: m.padLeft,
+        xEnd: m.padLeft + w,
+        pageWidth: pw,
+      });
+    } else if (row.type === 'blockquote') {
+      g.font = m.quoteFont;
+      g.fillStyle = '#473222';
+      curY += row.advance;
+      const x0 = m.padLeft + (row.indent || 0);
+      g.save();
+      g.strokeStyle = 'rgba(104, 73, 47, 0.42)';
+      g.lineWidth = 1.4;
+      g.beginPath();
+      g.moveTo(m.padLeft + 2, curY - m.bodySize * 0.78);
+      g.lineTo(m.padLeft + 2, curY + m.bodySize * 0.22);
+      g.stroke();
+      g.restore();
+      const w = g.measureText(row.text).width;
+      g.fillText(row.text, x0, curY);
+      drawnLines.push({
+        type: 'blockquote',
+        text: row.text,
+        width: w,
+        maxWidth: m.textW - (row.indent || 0),
+        xStart: x0,
+        xEnd: x0 + w,
+        pageWidth: pw,
+      });
+    } else if (row.type === 'listItem') {
+      curY += row.advance;
+      const indent = row.indent || m.listIndent;
+      const x0 = m.padLeft + indent;
+      if (row.marker) {
+        if (row.listKind === 'ol') {
+          g.font = `600 ${m.bodySize}px "Newsreader", Georgia, "Songti SC", serif`;
+          g.fillStyle = '#5a3921';
+          g.fillText(row.marker, m.padLeft, curY);
+        } else {
+          const dotX = m.padLeft + m.dotRadius + 2;
+          const dotY = curY - m.bodySize * 0.34;
+          g.save();
+          g.fillStyle = '#4d2f1c';
+          g.beginPath();
+          g.arc(dotX, dotY, m.dotRadius, 0, Math.PI * 2);
+          g.fill();
+          g.fillStyle = 'rgba(123, 41, 22, 0.22)';
+          g.beginPath();
+          g.arc(dotX + 0.3, dotY + 0.3, m.dotRadius * 0.72, 0, Math.PI * 2);
+          g.fill();
+          g.restore();
+        }
+      }
+      g.font = m.bodyFont;
+      g.fillStyle = '#312015';
+      const w = g.measureText(row.text).width;
+      g.fillText(row.text, x0, curY);
+      drawnLines.push({
+        type: 'listItem',
+        listKind: row.listKind,
+        marker: row.marker || '',
+        hasDot: row.listKind === 'ul' && Boolean(row.marker),
+        text: row.listKind === 'ol' && row.marker ? `${row.marker} ${row.text}` : row.text,
+        rawText: row.text,
+        width: w,
+        maxWidth: m.textW - indent,
+        xStart: x0,
+        xEnd: x0 + w,
+        pageWidth: pw,
+      });
+    } else if (row.type === 'body') {
+      g.font = m.bodyFont;
+      g.fillStyle = '#312015';
+      curY += row.advance;
+      g.fillText(row.text, m.padLeft, curY);
+      drawnLines.push({
+        type: 'body',
+        text: row.text,
+        width: g.measureText(row.text).width,
+        maxWidth: m.textW,
+        xStart: m.padLeft,
+        xEnd: m.padLeft + g.measureText(row.text).width,
+        pageWidth: pw,
+      });
+    } else if (row.type === 'sourceLinks' && Array.isArray(row.links) && row.links.length > 0) {
+      curY += row.advance;
+      let runX = m.padLeft;
+      const lineLabels = [];
+      row.links.forEach((lk, lkIdx) => {
+        if (lkIdx > 0) {
+          g.font = m.bodyFont;
+          g.fillStyle = '#654d3b';
+          const sep = '·';
+          const sepW = g.measureText(sep).width;
+          g.fillText(sep, runX, curY);
+          runX += sepW + 12;
+        }
+        g.font = m.linkFont;
+        g.fillStyle = '#1b4a56';
+        const lw = g.measureText(lk.label).width;
+        g.fillText(lk.label, runX, curY);
+        g.strokeStyle = 'rgba(27, 74, 86, 0.48)';
+        g.lineWidth = 0.85;
+        g.beginPath();
+        g.moveTo(runX, curY + 2);
+        g.lineTo(runX + lw, curY + 2);
+        g.stroke();
 
-  let curY = padTop;
-
-  // 1. Small-caps letterpress running header
-  const kicker = (pageSpec?.kicker ? pageSpec.kicker[isZh ? 'zh' : 'en'] : (pageSpec?.date || '')).trim();
-  if (kicker) {
-    g.font = `700 ${kickerSize}px ui-monospace, "SFMono-Regular", Menlo, monospace`;
-    g.fillStyle = '#7b2916';
-    const kLines = wrapTextLines(g, kicker.toUpperCase(), textW).slice(0, 2);
-    for (const kl of kLines) {
-      curY += kickerSize * 1.15;
-      g.fillText(kl, padLeft, curY);
+        const hitW = Math.max(44, lw + 8);
+        const hitX = Math.max(0, runX - (hitW - lw) * 0.5);
+        linkRects.push({
+          url: lk.url,
+          label: lk.label,
+          external: /^https?:\/\//i.test(lk.url),
+          x: hitX,
+          y: Math.max(0, curY - 29),
+          w: hitW,
+          h: 44,
+        });
+        lineLabels.push(lk.label);
+        runX = Math.max(runX + lw + 12, hitX + hitW + 8);
+      });
+      const totalSpanW = Math.max(0, runX - 12 - m.padLeft);
+      drawnLines.push({
+        type: 'sourceLinks',
+        text: lineLabels.join(' · '),
+        width: Math.min(m.textW, totalSpanW),
+        maxWidth: m.textW,
+        xStart: m.padLeft,
+        xEnd: m.padLeft + Math.min(m.textW, totalSpanW),
+        pageWidth: pw,
+      });
     }
-    curY += 6;
+    if (i < rows.length - 1) {
+      curY += row.afterGap || 0;
+    }
   }
 
-  // 2. Classic book-scale chapter heading (never oversized web h2)
-  const heading = ((pageSpec?.heading || pageSpec?.title)?.[isZh ? 'zh' : 'en'] || '').trim();
-  if (heading) {
-    g.font = `700 ${titleSize}px "Newsreader", Georgia, "Songti SC", serif`;
-    g.fillStyle = '#281a11';
-    const hLines = wrapTextLines(g, heading, textW).slice(0, 3);
-    for (const hl of hLines) {
-      curY += titleSize * 1.26;
-      g.fillText(hl, padLeft, curY);
-    }
-    // Fine printer's rule ornament
-    curY += 7;
-    g.strokeStyle = 'rgba(84, 56, 34, 0.34)';
-    g.lineWidth = 0.9;
-    g.beginPath();
-    g.moveTo(padLeft, curY);
-    g.lineTo(padLeft + Math.min(44, textW * 0.35), curY);
-    g.stroke();
-    curY += 5;
-  }
+  const maxBodyBottom = pageSpec?.url ? m.maxBottomWithUrl : m.maxBottomNoUrl;
+  const freeLines = Math.max(0, (maxBodyBottom - curY) / m.bodyLh);
+  let colophonAirPx = null;
 
-  // 3. Italic deck / author subline
-  const sub = (pageSpec?.sub?.[isZh ? 'zh' : 'en'] || '').trim();
-  if (sub) {
-    g.font = `italic 500 ${subSize}px "Newsreader", Georgia, serif`;
-    g.fillStyle = '#5a4332';
-    const sLines = wrapTextLines(g, sub, textW).slice(0, 2);
-    for (const sl of sLines) {
-      curY += subSize * 1.34;
-      g.fillText(sl, padLeft, curY);
-    }
-    curY += 4;
-  }
-
-  // 4. Printed iron-gall body prose
-  const body = (pageSpec?.body?.[isZh ? 'zh' : 'en'] || '').trim();
-  const maxBodyBottom = ph - padBot - (pageSpec?.url ? 28 : 14);
-  if (body) {
-    g.font = `400 ${bodySize}px "Newsreader", Georgia, "Songti SC", serif`;
-    g.fillStyle = '#312015';
-    const bLines = wrapTextLines(g, body, textW);
-    const lh = bodySize * 1.54;
-    for (const bl of bLines) {
-      if (curY + lh > maxBodyBottom) break;
-      curY += lh;
-      g.fillText(bl, padLeft, curY);
-    }
-  }
-
-  // 5. Subtle printed colophon reference (backed by accessible DOM <a> when resting)
-  let linkRect = null;
+  // Printed colophon reference (backed by accessible DOM <a> >= 44x44px when resting, with >= 1 full line of air above it)
   if (pageSpec?.url) {
     const lbl = linkLabel || (isZh ? '查阅全文' : 'Read full note');
-    g.font = `italic 600 ${compact ? 10 : 11.2}px "Newsreader", Georgia, serif`;
+    g.font = m.linkFont;
     g.fillStyle = '#1b4a56';
-    const ly = Math.min(ph - padBot - 16, curY + 18);
-    const lw = Math.min(textW, g.measureText(lbl).width);
-    g.fillText(lbl, padLeft, ly);
+    const ly = Math.min(m.colophonBottomLimit, curY + m.colophonStep);
+    if (rows.length > 0) {
+      const lastTextBottomY = curY + m.bodySize * 0.24;
+      const colophonTopY = ly - m.linkFontSz * 0.82;
+      colophonAirPx = colophonTopY - lastTextBottomY;
+    }
+    const lw = Math.min(m.textW, g.measureText(lbl).width);
+    g.fillText(lbl, m.padLeft, ly);
     g.strokeStyle = 'rgba(27, 74, 86, 0.45)';
     g.lineWidth = 0.8;
     g.beginPath();
-    g.moveTo(padLeft, ly + 2);
-    g.lineTo(padLeft + lw, ly + 2);
+    g.moveTo(m.padLeft, ly + 2);
+    g.lineTo(m.padLeft + lw, ly + 2);
     g.stroke();
-    linkRect = {
+    linkRects.push({
       url: pageSpec.url,
       label: lbl.replace(/\s*→$/, ''),
-      x: padLeft - 4,
-      y: ly - 14,
-      w: lw + 10,
-      h: 22,
-    };
+      isColophon: true,
+      external: /^https?:\/\//i.test(pageSpec.url),
+      x: m.padLeft - 6,
+      y: Math.max(0, ly - 28),
+      w: Math.max(44, lw + 16),
+      h: 44,
+    });
   }
 
-  // 6. Centered italic book folio
+  // Centered italic book folio
   if (folio) {
-    g.font = `italic 500 ${folioSize}px "Newsreader", Georgia, serif`;
+    g.font = m.folioFont;
     g.fillStyle = '#654d3b';
     const fw = g.measureText(folio).width;
-    g.fillText(folio, (pw - fw) * 0.5, ph - padBot + 4);
+    g.fillText(folio, (pw - fw) * 0.5, ph - m.padBot + 10);
   }
 
-  // 7. Soft curled corner dog-ear hint on outer bottom corner when turnable
+  // Quiet hand-inked sepia turn arrow in outer bottom margin when turnable (zero gesture words!)
   if (canTurn) {
-    const cs = compact ? 15 : 19;
-    const cy = ph - padBot + 8;
+    const arrowLen = 13;
+    const headLen = 4.0;
+    const ay = ph - m.padBot + 6.5;
     g.save();
+    g.strokeStyle = '#563e2c';
+    g.lineWidth = 1.45;
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    g.beginPath();
     if (side === 'right') {
-      const cx = pw - padRight * 0.45;
-      g.fillStyle = 'rgba(43, 28, 16, 0.14)';
-      g.beginPath();
-      g.moveTo(cx, cy - cs);
-      g.lineTo(cx - cs * 1.05, cy);
-      g.lineTo(cx, cy);
-      g.closePath();
-      g.fill();
-
-      const cg = g.createLinearGradient(cx - cs, cy - cs, cx, cy);
-      cg.addColorStop(0, '#fbf4e2');
-      cg.addColorStop(0.55, '#e8d5b0');
-      cg.addColorStop(1, '#c8af82');
-      g.fillStyle = cg;
-      g.beginPath();
-      g.moveTo(cx, cy - cs);
-      g.quadraticCurveTo(cx - cs * 0.25, cy - cs * 0.25, cx - cs, cy);
-      g.lineTo(cx - cs * 0.12, cy - cs * 0.12);
-      g.closePath();
-      g.fill();
+      const x1 = pw - m.padRight;
+      const x0 = x1 - arrowLen;
+      g.moveTo(x0, ay);
+      g.lineTo(x1, ay);
+      g.moveTo(x1 - headLen, ay - headLen * 0.82);
+      g.lineTo(x1, ay);
+      g.lineTo(x1 - headLen, ay + headLen * 0.82);
     } else {
-      const cx = padLeft * 0.45;
-      g.fillStyle = 'rgba(43, 28, 16, 0.14)';
-      g.beginPath();
-      g.moveTo(cx, cy - cs);
-      g.lineTo(cx + cs * 1.05, cy);
-      g.lineTo(cx, cy);
-      g.closePath();
-      g.fill();
-
-      const cg = g.createLinearGradient(cx + cs, cy - cs, cx, cy);
-      cg.addColorStop(0, '#fbf4e2');
-      cg.addColorStop(0.55, '#e8d5b0');
-      cg.addColorStop(1, '#c8af82');
-      g.fillStyle = cg;
-      g.beginPath();
-      g.moveTo(cx, cy - cs);
-      g.quadraticCurveTo(cx + cs * 0.25, cy - cs * 0.25, cx + cs, cy);
-      g.lineTo(cx + cs * 0.12, cy - cs * 0.12);
-      g.closePath();
-      g.fill();
+      const x0 = m.padLeft;
+      const x1 = x0 + arrowLen;
+      g.moveTo(x1, ay);
+      g.lineTo(x0, ay);
+      g.moveTo(x0 + headLen, ay - headLen * 0.82);
+      g.lineTo(x0, ay);
+      g.lineTo(x0 + headLen, ay + headLen * 0.82);
     }
+    g.stroke();
     g.restore();
   }
 
-  return { canvas: c, linkRect };
+  return { canvas: c, linkRects, drawnLines, metrics: m, freeLines, colophonAirPx };
 }
 
 function buildBookClipPath(ctx, x0, y0, bw, bh, perspectiveTaper) {
@@ -308,11 +660,11 @@ export function mountCanvasBookSpread(bookRoot, {
         <div class="v7-book-links-slot"></div>
         <span class="v7-sr-only v7-page-folio" data-folio-left></span>
         <span class="v7-sr-only v7-page-folio" data-folio-right></span>
-        <button type="button" class="v7-dogear-hit is-left" data-curl-dir="-1">
+        <button type="button" class="v7-dogear-hit is-left" data-curl-dir="-1" aria-label="${isZh ? '上一页' : 'Previous page'}">
           <span class="v7-sr-only">${isZh ? '上一页' : 'Previous page'}</span>
         </button>
-        <button type="button" class="v7-dogear-hit is-right" data-curl-dir="1">
-          <span class="v7-sr-only">${isZh ? '翻页' : 'Turn page'}</span>
+        <button type="button" class="v7-dogear-hit is-right" data-curl-dir="1" aria-label="${isZh ? '下一页' : 'Next page'}">
+          <span class="v7-sr-only">${isZh ? '下一页' : 'Next page'}</span>
         </button>
       </div>
     </div>
@@ -360,58 +712,143 @@ export function mountCanvasBookSpread(bookRoot, {
     const pw = bw * 0.5;
     const ph = bh;
     if (!pageCache || pageCache.bw !== bw || pageCache.bh !== bh || pageCache.dpr !== dpr) {
-      const staticSpreads = spreads.map((sp, idx) => ({
+      const fmtFolio = (n) => (isZh ? `${n}` : `p. ${n}`);
+
+      // Single shared metrics function called by both pagination and offscreen drawing:
+      // textW, padTop, padBot, and every font size/line-height are identical between pagination and rendering!
+      const mCanvas = document.createElement('canvas');
+      const mg = mCanvas.getContext('2d');
+      const sharedMetrics = computeBookPageMetrics(pw, ph, 'left', perspectiveTaper);
+
+      const rawPages = [];
+      const langKey = isZh ? 'zh' : 'en';
+      for (const sp of spreads) {
+        for (const candidate of [sp.left, sp.right]) {
+          if (!candidate) continue;
+          const hasContent = Boolean(
+            (candidate.kicker?.[langKey] || candidate.date || '').trim()
+            || ((candidate.heading || candidate.title)?.[langKey] || '').trim()
+            || (candidate.sub?.[langKey] || '').trim()
+            || (Array.isArray(candidate.blocks?.[langKey]) && candidate.blocks[langKey].length > 0)
+            || (candidate.body?.[langKey] || '').trim()
+            || (Array.isArray(candidate.sourceLinks?.[langKey]) && candidate.sourceLinks[langKey].length > 0)
+            || candidate.url
+          );
+          if (hasContent) rawPages.push(candidate);
+        }
+      }
+
+      const reflowedPages = [];
+      for (const pg of rawPages) {
+        reflowedPages.push(...paginateSingleNoteStream(mg, pg, sharedMetrics, langKey));
+      }
+
+      const contentPageCount = reflowedPages.length;
+      if (reflowedPages.length % 2 === 1) {
+        reflowedPages.push({ headingText: '', rows: [], url: null, _isBlankEndpaper: true });
+      }
+      const effectiveSpreads = [];
+      for (let i = 0; i < reflowedPages.length; i += 2) {
+        effectiveSpreads.push({ left: reflowedPages[i], right: reflowedPages[i + 1] });
+      }
+
+      const staticSpreads = effectiveSpreads.map((sp, idx) => ({
         left: renderBookPageOffscreen(sp.left, {
-          pw, ph, dpr, side: 'left', folio: `p. ${idx * 2 + 1}`, isZh, linkLabel,
+          pw, ph, dpr, side: 'left', folio: sp.left?._isBlankEndpaper ? '' : fmtFolio(idx * 2 + 1), isZh, linkLabel,
           canTurn: idx > 0, transparentBase: transparentStatic, ruled, perspectiveTaper,
         }),
         right: renderBookPageOffscreen(sp.right, {
-          pw, ph, dpr, side: 'right', folio: `p. ${idx * 2 + 2}`, isZh, linkLabel,
-          canTurn: idx < spreads.length - 1, transparentBase: transparentStatic, ruled, perspectiveTaper,
+          pw, ph, dpr, side: 'right', folio: sp.right?._isBlankEndpaper ? '' : fmtFolio(idx * 2 + 2), isZh, linkLabel,
+          canTurn: idx < effectiveSpreads.length - 1, transparentBase: transparentStatic, ruled, perspectiveTaper,
         }),
       }));
-      const opaqueSpreads = spreads.map((sp, idx) => ({
+      const renderedLeaves = [];
+      staticSpreads.forEach((sp) => {
+        renderedLeaves.push(sp.left);
+        renderedLeaves.push(sp.right);
+      });
+      let maxNonFinalFree = 0;
+      for (let li = 0; li < contentPageCount - 1; li++) {
+        if (renderedLeaves[li].freeLines > maxNonFinalFree) {
+          maxNonFinalFree = renderedLeaves[li].freeLines;
+        }
+      }
+      stageEl.dataset.contentPages = String(contentPageCount);
+      stageEl.dataset.nonFinalMaxFreeLines = maxNonFinalFree.toFixed(2);
+      stageEl.__v7BookInspection = {
+        bw,
+        bh,
+        pw,
+        ph,
+        contentPageCount,
+        spreadCount: effectiveSpreads.length,
+        pages: renderedLeaves.slice(0, contentPageCount).map((leaf, pIdx) => ({
+          pageNumber: pIdx + 1,
+          side: pIdx % 2 === 0 ? 'left' : 'right',
+          textW: leaf.metrics.textW,
+          padLeft: leaf.metrics.padLeft,
+          padRight: leaf.metrics.padRight,
+          pageWidth: pw,
+          bodyLh: leaf.metrics.bodyLh,
+          colophonAirPx: leaf.colophonAirPx,
+          drawnLines: leaf.drawnLines,
+          links: leaf.linkRects,
+        })),
+      };
+      const opaqueSpreads = effectiveSpreads.map((sp, idx) => ({
         left: renderBookPageOffscreen(sp.left, {
-          pw, ph, dpr, side: 'left', folio: `p. ${idx * 2 + 1}`, isZh, linkLabel,
+          pw, ph, dpr, side: 'left', folio: sp.left?._isBlankEndpaper ? '' : fmtFolio(idx * 2 + 1), isZh, linkLabel,
           canTurn: false, transparentBase: false, ruled, perspectiveTaper,
         }),
         right: renderBookPageOffscreen(sp.right, {
-          pw, ph, dpr, side: 'right', folio: `p. ${idx * 2 + 2}`, isZh, linkLabel,
+          pw, ph, dpr, side: 'right', folio: sp.right?._isBlankEndpaper ? '' : fmtFolio(idx * 2 + 2), isZh, linkLabel,
           canTurn: false, transparentBase: false, ruled, perspectiveTaper,
         }),
       }));
-      pageCache = { bw, bh, pw, ph, dpr, staticSpreads, opaqueSpreads };
+      pageCache = { bw, bh, pw, ph, dpr, effectiveSpreads, staticSpreads, opaqueSpreads };
     }
     return pageCache;
   }
 
   function syncRestingDom() {
-    const k = clamp(getSpreadIdx(), 0, spreads.length - 1);
     const cache = ensureLayoutAndCache();
+    const eff = cache.effectiveSpreads;
+    const k = clamp(getSpreadIdx(), 0, eff.length - 1);
+    if (k !== getSpreadIdx()) setSpreadIdx(k);
     const cur = cache.staticSpreads[k];
-    const sp = spreads[k];
+    const sp = eff[k];
 
-    folioLeftEl.textContent = `p. ${k * 2 + 1}`;
-    folioRightEl.textContent = `p. ${k * 2 + 2}`;
-    btnPrev.disabled = k <= 0;
-    btnNext.disabled = k >= spreads.length - 1;
+    folioLeftEl.textContent = isZh ? `第 ${k * 2 + 1} 页` : `p. ${k * 2 + 1}`;
+    folioRightEl.textContent = isZh ? `第 ${k * 2 + 2} 页` : `p. ${k * 2 + 2}`;
+    const prevDisabled = k <= 0;
+    const nextDisabled = k >= eff.length - 1;
+    const activeEl = document.activeElement;
+    if (nextDisabled && activeEl === btnNext && !prevDisabled) {
+      btnPrev.disabled = false;
+      btnPrev.focus({ preventScroll: true });
+    } else if (prevDisabled && activeEl === btnPrev && !nextDisabled) {
+      btnNext.disabled = false;
+      btnNext.focus({ preventScroll: true });
+    }
+    btnPrev.disabled = prevDisabled;
+    btnNext.disabled = nextDisabled;
 
-    // Expose accessible sr-only headings/text + clickable positioned links
-    const lHead = ((sp.left?.heading || sp.left?.title)?.[isZh ? 'zh' : 'en'] || '').trim();
-    const rHead = ((sp.right?.heading || sp.right?.title)?.[isZh ? 'zh' : 'en'] || '').trim();
-    const lBody = (sp.left?.body?.[isZh ? 'zh' : 'en'] || '').trim();
-    const rBody = (sp.right?.body?.[isZh ? 'zh' : 'en'] || '').trim();
+    // Expose accessible sr-only headings/text + clickable positioned links (both sourceLinks and colophon link)
+    const lText = cur.left.drawnLines.map((l) => l.text).join(' ');
+    const rText = cur.right.drawnLines.map((l) => l.text).join(' ');
+    const lHead = sp.left?.headingText || (isZh ? '左页' : 'Left page');
+    const rHead = sp.right?.headingText || (isZh ? '右页' : 'Right page');
 
     const linkHtml = [];
-    if (cur.left.linkRect) {
-      const lr = cur.left.linkRect;
-      linkHtml.push(`<a class="v7-ink-link v7-canvas-book-link" href="${escapeHtml(lr.url)}" style="left:${lr.x.toFixed(1)}px;top:${lr.y.toFixed(1)}px;width:${lr.w.toFixed(1)}px;height:${lr.h.toFixed(1)}px" aria-label="${escapeHtml(`${lHead || 'Left page'}: ${lr.label}`)}"><span class="v7-sr-only">${escapeHtml(lr.label)}</span></a>`);
+    for (const lr of (cur.left.linkRects || [])) {
+      const extAttr = lr.external ? ' target="_blank" rel="noopener"' : '';
+      linkHtml.push(`<a class="v7-ink-link v7-canvas-book-link" href="${escapeHtml(lr.url)}"${extAttr} style="left:${lr.x.toFixed(1)}px;top:${lr.y.toFixed(1)}px;width:${lr.w.toFixed(1)}px;height:${lr.h.toFixed(1)}px" aria-label="${escapeHtml(`${lHead}: ${lr.label}`)}"><span class="v7-sr-only">${escapeHtml(lr.label)}</span></a>`);
     }
-    if (cur.right.linkRect) {
-      const rr = cur.right.linkRect;
-      linkHtml.push(`<a class="v7-ink-link v7-canvas-book-link" href="${escapeHtml(rr.url)}" style="left:${(cache.pw + rr.x).toFixed(1)}px;top:${rr.y.toFixed(1)}px;width:${rr.w.toFixed(1)}px;height:${rr.h.toFixed(1)}px" aria-label="${escapeHtml(`${rHead || 'Right page'}: ${rr.label}`)}"><span class="v7-sr-only">${escapeHtml(rr.label)}</span></a>`);
+    for (const rr of (cur.right.linkRects || [])) {
+      const extAttr = rr.external ? ' target="_blank" rel="noopener"' : '';
+      linkHtml.push(`<a class="v7-ink-link v7-canvas-book-link" href="${escapeHtml(rr.url)}"${extAttr} style="left:${(cache.pw + rr.x).toFixed(1)}px;top:${rr.y.toFixed(1)}px;width:${rr.w.toFixed(1)}px;height:${rr.h.toFixed(1)}px" aria-label="${escapeHtml(`${rHead}: ${rr.label}`)}"><span class="v7-sr-only">${escapeHtml(rr.label)}</span></a>`);
     }
-    linkHtml.push(`<div class="v7-sr-only">${escapeHtml(`${lHead} ${lBody} ${rHead} ${rBody}`)}</div>`);
+    linkHtml.push(`<div class="v7-sr-only">${escapeHtml(`${lText} ${rText}`.trim())}</div>`);
     linksSlot.innerHTML = linkHtml.join('');
   }
 
@@ -821,7 +1258,7 @@ export function mountCanvasBookSpread(bookRoot, {
     ctx.setTransform(cache.dpr, 0, 0, cache.dpr, 0, 0);
 
     if (!curlState) {
-      const k = clamp(getSpreadIdx(), 0, spreads.length - 1);
+      const k = clamp(getSpreadIdx(), 0, cache.effectiveSpreads.length - 1);
       const y0 = ARCH_PAD_TOP;
       ctx.clearRect(0, 0, cache.bw, cache.bh + ARCH_PAD_TOP + ARCH_PAD_BOT);
       ctx.save();
@@ -879,9 +1316,10 @@ export function mountCanvasBookSpread(bookRoot, {
 
   function animateTurn(dir, fromProgress = null) {
     if (busy) return;
+    const cache = ensureLayoutAndCache();
     const k = getSpreadIdx();
     const target = k + dir;
-    if (target < 0 || target >= spreads.length) return;
+    if (target < 0 || target >= cache.effectiveSpreads.length) return;
 
     if (reducedMotion) {
       sfx.playPageTurn();
@@ -955,11 +1393,12 @@ export function mountCanvasBookSpread(bookRoot, {
     const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
     const isTouch = e.pointerType === 'touch';
 
+    const maxSpread = ensureLayoutAndCache().effectiveSpreads.length - 1;
     let dir = 0;
     if (btn) {
       if (btn.disabled) return;
       dir = Number(btn.dataset.curlDir);
-    } else if (relX > (isTouch ? 0.52 : 0.68) && getSpreadIdx() < spreads.length - 1) {
+    } else if (relX > (isTouch ? 0.52 : 0.68) && getSpreadIdx() < maxSpread) {
       dir = 1;
     } else if (relX < (isTouch ? 0.48 : 0.32) && getSpreadIdx() > 0) {
       dir = -1;
@@ -985,7 +1424,7 @@ export function mountCanvasBookSpread(bookRoot, {
 
     const k = getSpreadIdx();
     const target = k + dragCtx.dir;
-    if (target < 0 || target >= spreads.length) {
+    if (target < 0 || target >= ensureLayoutAndCache().effectiveSpreads.length) {
       dragCtx = null;
       return;
     }

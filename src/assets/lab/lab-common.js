@@ -70,7 +70,7 @@ export function applyLabLang(lang, { syncUrl = false } = {}) {
   if (syncUrl && isHouseRootPage()) {
     const targetPath = normalized === 'zh' ? '/zh/' : '/';
     if (window.location.pathname !== targetPath) {
-      window.history.replaceState(null, '', targetPath + window.location.search + window.location.hash);
+      window.history.replaceState(window.history.state, '', targetPath + window.location.search + window.location.hash);
     }
     document.title = normalized === 'zh'
       ? '侯煜欣 · 计算社会学与 AI 产品构建'

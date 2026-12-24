@@ -1,13 +1,11 @@
-// Pre-Rendered Physical Paper-Fiber & Mechanical Foley Engine for Homepage v7 (/lab/house/)
+// Physical Paper-Fiber & Mechanical Foley Engine for the Category-Ordered House Homepage
 // Uses procedural acoustic waveguide & Poisson paper-fiber impulse buffers via Web Audio API (muted by default).
 
 export function createHouseV7Sfx() {
   let ctx = null;
   let pageTurnBuffer = null;
-  let newsprintBuffer = null;
   let pinkBuffer = null;
   let enabled = false;
-  let lastHoverAt = 0;
 
   function buildPaperTurnBuffer(c, durationSec = 0.36, crispness = 1.0) {
     const sr = c.sampleRate;
@@ -15,42 +13,31 @@ export function createHouseV7Sfx() {
     const buf = c.createBuffer(1, len, sr);
     const out = buf.getChannelData(0);
 
-    // Deterministic PRNG so paper texture sounds natural and consistent
-    let seed = crispness > 1.1 ? 918273 : 135791;
+    let seed = 135791;
     const rand = () => {
       seed = (seed * 1664525 + 1013904223) >>> 0;
       return (seed / 0xffffffff) * 2 - 1;
     };
 
-    // Three-phase physical paper leaf acoustic model:
-    // 1) 0..45ms fingertip lift & dry fiber catch (sparse Poisson micro-crackle)
-    // 2) 45..260ms bending cellulose sheet glide (resonator sweeping across sheet arc)
-    // 3) 260..360ms air-cushion settle & soft stack landing thump
     let lp1 = 0;
     let lp2 = 0;
     let bpState = 0;
     for (let i = 0; i < len; i++) {
       const t = i / sr;
       const u = i / len;
-
-      // Sparse cellulose fiber micro-impulses (non-Gaussian!)
       const r = rand();
       const fiberPop = Math.abs(r) > (0.965 - 0.03 * crispness) ? r * 0.85 : r * 0.12;
 
-      // Phase envelopes
       const catchEnv = Math.exp(-Math.pow((u - 0.07) / 0.045, 2)) * 0.7;
       const arcEnv = Math.sin(Math.PI * Math.min(1, Math.max(0, (u - 0.05) / 0.76))) ** 1.35;
       const landEnv = Math.exp(-Math.pow((u - 0.84) / 0.06, 2));
 
-      // Curvature-coupled lowpass/bandpass glide
       const alpha = (0.16 + 0.34 * Math.sin(u * Math.PI)) * crispness;
       lp1 += Math.min(0.85, alpha) * (fiberPop - lp1);
       lp2 += 0.08 * (lp1 - lp2);
       const friction = (lp1 - lp2) * (catchEnv + arcEnv * 0.95);
 
-      // Soft low-frequency paper stack landing cushion (~155 Hz damped pulse)
       bpState = bpState * 0.992 + Math.sin(2 * Math.PI * (165 - u * 45) * t) * landEnv * 0.012;
-
       out[i] = Math.max(-0.95, Math.min(0.95, (friction * 0.75 + bpState * 0.9) * 0.65));
     }
     return buf;
@@ -68,7 +55,6 @@ export function createHouseV7Sfx() {
     }
     if (ctx && !pageTurnBuffer) {
       pageTurnBuffer = buildPaperTurnBuffer(ctx, 0.36, 1.0);
-      newsprintBuffer = buildPaperTurnBuffer(ctx, 0.42, 1.28);
       const len = Math.floor(ctx.sampleRate * 0.5);
       pinkBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
       const d = pinkBuffer.getChannelData(0);
@@ -158,11 +144,6 @@ export function createHouseV7Sfx() {
       playBuffer(pageTurnBuffer, rate, 0.34);
     },
 
-    playNewsprintTurn() {
-      ensureCtx();
-      playBuffer(newsprintBuffer, 0.95 + Math.random() * 0.1, 0.36);
-    },
-
     playBookCover(open = true) {
       if (open) {
         playBuffer(pageTurnBuffer, 0.85, 0.2);
@@ -216,17 +197,6 @@ export function createHouseV7Sfx() {
       tone('sine', pitch, pitch * 0.72, 0.022, 0.025, 0);
     },
 
-    playLampChain() {
-      tone('triangle', 2200, 1400, 0.022, 0.04, 0);
-      tone('triangle', 1750, 1100, 0.026, 0.05, 0.045);
-    },
-
-    playSecretLatch() {
-      tone('triangle', 1320, 840, 0.035, 0.05, 0);
-      burstNoise(0.14, 380, 740, 2.0, 0.055, 0.03);
-      tone('sine', 1046.5, 1318.5, 0.18, 0.026, 0.12);
-    },
-
     playTapeClunk() {
       tone('triangle', 310, 120, 0.055, 0.085, 0);
       burstNoise(0.045, 1400, 700, 1.9, 0.055, 0);
@@ -237,41 +207,10 @@ export function createHouseV7Sfx() {
       tone('sine', 240, 130, 0.04, 0.06, 0.008);
     },
 
-    playCanvasPlace() {
-      burstNoise(0.12, 460, 820, 1.7, 0.055, 0);
-      tone('sine', 138, 74, 0.085, 0.075, 0.05);
-    },
-
     playBikeBell() {
       tone('sine', 1568, 1564, 0.52, 0.065, 0);
       tone('sine', 3136, 3120, 0.36, 0.032, 0.01);
       tone('sine', 1568, 1564, 0.48, 0.055, 0.09);
-    },
-
-    playFactoryDispatch() {
-      tone('triangle', 280, 135, 0.07, 0.08, 0);
-      burstNoise(0.34, 520, 1450, 1.1, 0.07, 0.04);
-      tone('sine', 1174.7, 1170, 0.42, 0.052, 0.32);
-    },
-
-    playFlipTile() {
-      burstNoise(0.032, 1600, 900, 2.2, 0.055, 0);
-      tone('triangle', 520, 230, 0.03, 0.045, 0.01);
-    },
-
-    playHoverBrush() {
-      if (!enabled) return;
-      const now = performance.now();
-      if (now - lastHoverAt < 150) return;
-      lastHoverAt = now;
-      burstNoise(0.055, 1180, 760, 2.4, 0.014, 0);
-      tone('sine', 640, 520, 0.042, 0.009, 0.004);
-    },
-
-    playPressSettle() {
-      if (!enabled) return;
-      tone('triangle', 420, 190, 0.028, 0.028, 0);
-      burstNoise(0.024, 920, 480, 2.2, 0.018, 0);
     },
   };
 }
