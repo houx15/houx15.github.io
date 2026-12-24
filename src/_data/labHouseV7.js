@@ -1246,112 +1246,103 @@ export default async function buildLabHouseV7(opts = {}) {
   const uiZh = locales[1];
 
   // -------------------------------------------------------------------------
-  // CATEGORY 1: ARTICLES (all published entries in content/blog & content/reports,
-  //             plus the Personal writing archive as the final line of the list)
-  //             -> The Writing Desk: one neat stack of cotton paper
+  // CATEGORY 1A: ARTICLES (all published entries in content/blog & content/reports
+  //              with category !== 'personal') -> The Writing Desk stack
+  // CATEGORY 1B: PERSONAL WRITING (all published entries with category === 'personal')
+  //              -> The Cord-Bound Personal Journal on the Study Window Bench
   // -------------------------------------------------------------------------
-  const articleEntries = publishedEntries
-    .filter((e) => e.type === 'blog' || e.type === 'reports')
-    .sort((a, b) => b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug))
-    .map((e) => {
-      const resEn = extractOpeningBlocksFromHtml(e.html, {
-        mode: 'article',
-        maxChars: 580,
-        fallbackSummary: e.summary || e.title,
-        extractNoteSourceLinks: true,
-        entryUrl: e.url,
-        title: e.title,
-        date: e.date,
-        langKey: 'en',
-      });
-      const resZh = e.zh
-        ? extractOpeningBlocksFromHtml(e.zh.html, {
-            mode: 'article',
-            maxChars: 580,
-            fallbackSummary: e.zh.summary || e.summary || e.zh.title,
-            extractNoteSourceLinks: true,
-            entryUrl: e.zh.url || e.url,
-            title: e.zh.title || e.title,
-            date: e.date,
-            langKey: 'zh',
-          })
-        : null;
-      const blocksEn = resEn.blocks;
-      const blocksZh = resZh && resZh.blocks.length > 0 ? resZh.blocks : blocksEn;
-      const openingEn = flattenBlocksToStrings(blocksEn);
-      const openingZh = flattenBlocksToStrings(blocksZh);
-      const linksEn = resEn.sourceLinks;
-      const linksZh = resZh ? (resZh.sourceLinks.length > 0 ? resZh.sourceLinks : linksEn) : linksEn;
-      const leadEn = Boolean(resEn.sourceLinksLead);
-      const leadZh = resZh && resZh.sourceLinks.length > 0 ? Boolean(resZh.sourceLinksLead) : leadEn;
-      return {
-        id: `${e.type}-${e.slug}`,
-        slug: e.slug,
-        type: e.type,
-        date: e.date,
-        year: e.date.slice(0, 4),
-        monthDay: e.date.slice(5).replace('-', '·'),
-        lang: e.lang || 'en',
-        category: e.category || (e.type === 'reports' ? 'notes' : 'ideas'),
-        title: {
-          en: e.title,
-          zh: e.zh?.title || e.title,
-        },
-        summary: {
-          en: e.summary || '',
-          zh: e.zh?.summary || e.summary || '',
-        },
-        openingBlocks: {
-          en: blocksEn,
-          zh: blocksZh,
-        },
-        opening: {
-          en: openingEn,
-          zh: openingZh,
-        },
-        ...(linksEn.length > 0 || linksZh.length > 0 ? {
-          sourceLinks: { en: linksEn, zh: linksZh },
-          ...(leadEn || leadZh ? { sourceLinksLead: { en: leadEn, zh: leadZh } } : {}),
-        } : {}),
-        url: {
-          en: e.url,
-          zh: e.zh?.url || e.url,
-        },
-        readingTime: e.readingTime,
-      };
+  const mapWritingEntryToSheetItem = (e) => {
+    const resEn = extractOpeningBlocksFromHtml(e.html, {
+      mode: 'article',
+      maxChars: 580,
+      fallbackSummary: e.summary || e.title,
+      extractNoteSourceLinks: true,
+      entryUrl: e.url,
+      title: e.title,
+      date: e.date,
+      langKey: 'en',
     });
-
-  const personalWritingRow = {
-    id: 'archive-personal-writing',
-    slug: 'personal-writing',
-    type: 'collection',
-    date: '',
-    year: '',
-    monthDay: '',
-    lang: 'en',
-    category: 'personal',
-    title: {
-      en: 'Personal writing',
-      zh: '个人随笔',
-    },
-    summary: { en: '', zh: '' },
-    openingBlocks: { en: [], zh: [] },
-    opening: { en: [], zh: [] },
-    url: { en: '/writing/personal/', zh: '/zh/writing/personal/' },
-    directUrl: { en: '/writing/personal/', zh: '/zh/writing/personal/' },
-    readingTime: 0,
+    const resZh = e.zh
+      ? extractOpeningBlocksFromHtml(e.zh.html, {
+          mode: 'article',
+          maxChars: 580,
+          fallbackSummary: e.zh.summary || e.summary || e.zh.title,
+          extractNoteSourceLinks: true,
+          entryUrl: e.zh.url || e.url,
+          title: e.zh.title || e.title,
+          date: e.date,
+          langKey: 'zh',
+        })
+      : null;
+    const blocksEn = resEn.blocks;
+    const blocksZh = resZh && resZh.blocks.length > 0 ? resZh.blocks : blocksEn;
+    const openingEn = flattenBlocksToStrings(blocksEn);
+    const openingZh = flattenBlocksToStrings(blocksZh);
+    const linksEn = resEn.sourceLinks;
+    const linksZh = resZh ? (resZh.sourceLinks.length > 0 ? resZh.sourceLinks : linksEn) : linksEn;
+    const leadEn = Boolean(resEn.sourceLinksLead);
+    const leadZh = resZh && resZh.sourceLinks.length > 0 ? Boolean(resZh.sourceLinksLead) : leadEn;
+    return {
+      id: `${e.type}-${e.slug}`,
+      slug: e.slug,
+      type: e.type,
+      date: e.date,
+      year: e.date.slice(0, 4),
+      monthDay: e.date.slice(5).replace('-', '·'),
+      lang: e.lang || 'en',
+      category: e.category || (e.type === 'reports' ? 'notes' : 'ideas'),
+      title: {
+        en: e.title,
+        zh: e.zh?.title || e.title,
+      },
+      summary: {
+        en: e.summary || '',
+        zh: e.zh?.summary || e.summary || '',
+      },
+      openingBlocks: {
+        en: blocksEn,
+        zh: blocksZh,
+      },
+      opening: {
+        en: openingEn,
+        zh: openingZh,
+      },
+      ...(linksEn.length > 0 || linksZh.length > 0 ? {
+        sourceLinks: { en: linksEn, zh: linksZh },
+        ...(leadEn || leadZh ? { sourceLinksLead: { en: leadEn, zh: leadZh } } : {}),
+      } : {}),
+      url: {
+        en: e.url,
+        zh: e.zh?.url || e.url,
+      },
+      readingTime: e.readingTime,
+    };
   };
 
-  const articleItems = [...articleEntries, personalWritingRow];
+  const groupItemsByYear = (list) => {
+    const yearMap = new Map();
+    for (const item of list) {
+      if (!yearMap.has(item.year)) yearMap.set(item.year, []);
+      yearMap.get(item.year).push(item);
+    }
+    return [...yearMap.entries()]
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([year, items]) => ({ year, items }));
+  };
 
-  const articleYearMap = new Map();
-  for (const art of articleEntries) {
-    if (!articleYearMap.has(art.year)) articleYearMap.set(art.year, []);
-    articleYearMap.get(art.year).push(art);
-  }
-  const articleGroups = [...articleYearMap.entries()]
-    .sort((a, b) => b[0].localeCompare(a[0]))
-    .map(([year, items]) => ({ year, items }));
+  const sortedWritingEntries = publishedEntries
+    .filter((e) => e.type === 'blog' || e.type === 'reports')
+    .sort((a, b) => b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug));
+
+  const articleItems = sortedWritingEntries
+    .filter((e) => e.category !== 'personal')
+    .map(mapWritingEntryToSheetItem);
+  const articleGroups = groupItemsByYear(articleItems);
+
+  const personalJournalItems = sortedWritingEntries
+    .filter((e) => e.category === 'personal')
+    .map(mapWritingEntryToSheetItem);
+  const personalJournalGroups = groupItemsByYear(personalJournalItems);
 
   // -------------------------------------------------------------------------
   // CATEGORY 2: NEWS -> The Newspaper on the Tea Table (direct link to Daily Nuts /today)
@@ -2045,10 +2036,10 @@ export default async function buildLabHouseV7(opts = {}) {
       id: 'study',
       name: { en: 'The Study', zh: '书房' },
       shortTab: { en: 'Study', zh: '书房' },
-      defaultMobileScrollFrac: 0.648,
+      defaultMobileScrollFrac: 0.684,
       subtitle: {
-        en: 'Reading notes on the shelf, research papers in the oak cabinet, Daily Nuts on the tea table, articles and personal badge on the desk',
-        zh: '书架读书笔记、橡木柜学术论文、茶几每日坚果报纸、书桌文章稿叠与个人工牌',
+        en: 'Reading notes on the shelf, research papers in the oak cabinet, Daily Nuts on the tea table, articles and personal badge on the desk, and personal journal on the window bench',
+        zh: '书架读书笔记、橡木柜学术论文、茶几每日坚果报纸、书桌文章稿叠与个人工牌、窗边随笔本',
       },
       art: '/assets/lab/v7/art/study-v7.webp',
       grid: { col: 0, row: 0 },
@@ -2216,10 +2207,23 @@ export default async function buildLabHouseV7(opts = {}) {
       art: '/assets/lab/v7/art/station-badge.webp',
       artSquare: '/assets/lab/v7/art/station-badge-square.webp',
       artPortrait: '/assets/lab/v7/art/station-badge-portrait.webp',
-      box: { x: 0.638, y: 0.578, w: 0.088, h: 0.105 },
-      plate: { x: 0.678, y: 0.646, angle: 6.0, compact: true, material: 'brass', text: { en: 'About Me', zh: '关于我' } },
+      box: { x: 0.638, y: 0.578, w: 0.082, h: 0.105 },
+      plate: { x: 0.676, y: 0.646, angle: 6.0, compact: true, material: 'brass', text: { en: 'About Me', zh: '关于我' } },
       shortTitle: { en: 'About Me', zh: '关于我' },
       title: { en: 'Desk Badge · About Me', zh: '书桌工牌 · 关于我' },
+      returnLabel: { en: 'Back to Study', zh: '返回书房' },
+    },
+    {
+      id: 'study-journal',
+      category: 'personal-writing',
+      room: 'study',
+      art: '/assets/lab/v7/art/station-journal.webp',
+      artSquare: '/assets/lab/v7/art/station-journal-square.webp',
+      artPortrait: '/assets/lab/v7/art/station-journal-portrait.webp',
+      box: { x: 0.722, y: 0.620, w: 0.066, h: 0.072 },
+      plate: { x: 0.758, y: 0.712, angle: -3.5, compact: true, material: 'brass', text: { en: 'Personal writing', zh: '随笔' } },
+      shortTitle: { en: 'Personal writing', zh: '随笔' },
+      title: { en: 'Window-Bench Journal · Personal Writing', zh: '窗边随笔本 · 个人随笔' },
       returnLabel: { en: 'Back to Study', zh: '返回书房' },
     },
     {
@@ -2259,6 +2263,11 @@ export default async function buildLabHouseV7(opts = {}) {
       total: articleItems.length,
       groups: articleGroups,
       items: articleItems,
+    },
+    personalJournal: {
+      total: personalJournalItems.length,
+      groups: personalJournalGroups,
+      items: personalJournalItems,
     },
     personalBadge,
     publishedPapers,

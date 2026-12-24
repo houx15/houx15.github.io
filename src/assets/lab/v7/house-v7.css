@@ -1589,6 +1589,124 @@ html[data-v7-compact-text="1"] .house-skip,
 }
 
 /* ==========================================================================
+   3B. STUDY WINDOW BENCH -> CORD-BOUND PERSONAL WRITING JOURNAL (#journal)
+   - Desktop 16:9 (station-journal.webp): blank ivory laid page [25.5%..74.2%, 20.5%..81.6%]
+   - Square 3:4 (station-journal-square.webp): blank ivory laid page [20.6%..78.8%, 24.0%..82.4%]
+   - Portrait 9:16 (station-journal-portrait.webp): blank ivory laid page [19.6%..81.2%, 28.4%..79.8%]
+   - Uses Instrument Serif & Spectral (personal-writing.css faces) in warm sepia-charcoal ink.
+   ========================================================================== */
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("/assets/personal-type/instrument-serif.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Spectral;
+  src: url("/assets/personal-type/spectral.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Spectral;
+  src: url("/assets/personal-type/spectral-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+.v7-journal-scene {
+  background-color: #5b3f25;
+}
+
+.v7-journal-scene .v7-journal-sheet {
+  left: 29.0%;
+  top: 22.8%;
+  width: 43.6%;
+  height: 56.6%;
+  padding: 6px 12px 6px 14px;
+  color: #26231e;
+}
+
+.v7-journal-scene .v7-toc-line-btn {
+  font-family: "Instrument Serif", Georgia, "Songti SC", "Noto Serif CJK SC", serif;
+  font-weight: 400;
+  font-size: clamp(18px, 1.46vw, 27px);
+  line-height: 1.24;
+  letter-spacing: -0.01em;
+}
+
+.v7-journal-scene .v7-excerpt-title {
+  font-family: "Instrument Serif", Georgia, "Songti SC", "Noto Serif CJK SC", serif;
+  font-weight: 400;
+  font-size: clamp(23px, 2.25vw, 36px);
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+}
+
+.v7-journal-scene .v7-excerpt-prose p,
+.v7-journal-scene .v7-excerpt-prose .v7-ink-li {
+  font-family: Spectral, Georgia, "Songti SC", "Noto Serif CJK SC", serif;
+  font-size: clamp(14.8px, 1.12vw, 20.5px);
+  line-height: 1.62;
+  color: #2b2720;
+}
+
+.v7-journal-scene .v7-excerpt-full-link {
+  font-family: Spectral, Georgia, "Songti SC", serif;
+  color: #744b36;
+}
+
+.v7-journal-scene.is-square-art .v7-journal-sheet {
+  left: 24.0%;
+  top: 26.2%;
+  width: 53.0%;
+  height: 53.8%;
+  padding: 6px 12px 6px 14px;
+}
+
+.v7-journal-scene.is-square-art .v7-toc-line-btn {
+  font-size: 21px;
+  line-height: 1.28;
+}
+
+.v7-journal-scene.is-square-art .v7-excerpt-title {
+  font-size: 28px;
+}
+
+.v7-journal-scene.is-square-art .v7-excerpt-prose p,
+.v7-journal-scene.is-square-art .v7-excerpt-prose .v7-ink-li {
+  font-size: 17px;
+  line-height: 1.64;
+}
+
+.v7-journal-scene.is-portrait-art .v7-journal-sheet {
+  left: 23.4%;
+  top: 30.6%;
+  width: 56.2%;
+  height: 47.2%;
+  padding: 4px 8px;
+}
+
+.v7-journal-scene.is-portrait-art .v7-toc-line-btn {
+  font-size: 17.5px;
+  line-height: 1.22;
+}
+
+.v7-journal-scene.is-portrait-art .v7-excerpt-title {
+  font-size: 22px;
+  line-height: 1.14;
+}
+
+.v7-journal-scene.is-portrait-art .v7-excerpt-prose p,
+.v7-journal-scene.is-portrait-art .v7-excerpt-prose .v7-ink-li {
+  font-size: 14.4px;
+  line-height: 1.54;
+}
+
+/* ==========================================================================
    4. DESK CREDENTIAL BADGE WITH LANYARD -> ABOUT ME
    - Desktop 16:9 (station-badge.webp): cream card inner leather [37.72%..62.13%, 30.69%..86.51%]
    - Square 3:4 (station-badge-square.webp): cream card inner leather [25.58%..73.50%, 32.99%..83.85%]
@@ -3127,8 +3245,9 @@ html[data-v7-compact-text="1"] .house-skip,
     left: 8px;
   }
 
-  /* 1. Articles Stack (16:9 proportional zoom onto the paper stack) */
-  .v7-articles-art-frame {
+  /* 1. Articles Stack & Personal Journal (16:9 proportional zoom onto the paper stack / open journal) */
+  .v7-articles-art-frame,
+  .v7-journal-art-frame {
     width: max(100vw, calc(144dvh * 16 / 9));
     height: max(calc(100vw * 9 / 16), 144dvh);
     left: 50.0%;

@@ -118,6 +118,8 @@ export function mountStudyOrWorkshopStation(mountEl, opts) {
     ctrl = mountPapersCabinet(mountEl, opts);
   } else if (station.id === 'study-desk-articles') {
     ctrl = mountArticlesStack(mountEl, opts);
+  } else if (station.id === 'study-journal') {
+    ctrl = mountArticlesStack(mountEl, { ...opts, isJournal: true });
   } else if (station.id === 'study-badge' || station.id === 'study-album') {
     ctrl = mountPersonalBadge(mountEl, opts);
   } else if (station.id === 'workshop-computer') {
@@ -1016,8 +1018,9 @@ function mountPapersCabinet(mountEl, { station, data, getLang, sfx, signal, onEx
 //    - Escape and the round top-left button inside an article go back ONE step to the TOC list (not out of desk).
 //    - Clicking "Read full article" records #desk?line=<slug> in history so Browser Back returns to that exact line!
 // ---------------------------------------------------------------------------
-function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onExit, initialRoute, onRouteChange, onStepBackSubView }) {
-  const items = data.articlesStack?.items || [];
+function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onExit, initialRoute, onRouteChange, onStepBackSubView, isJournal = false }) {
+  const items = isJournal ? (data.personalJournal?.items || []) : (data.articlesStack?.items || []);
+  const viewName = isJournal ? 'journal' : 'desk';
   let activeArticleIdx = -1;
   let tocPage = Math.max(0, (Number(initialRoute?.page) || 1) - 1);
   let excerptLeafIdx = Math.max(0, (Number(initialRoute?.leaf) || 1) - 1);
@@ -1037,13 +1040,13 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
   function emitRoute(push = true) {
     if (activeArticleIdx >= 0 && items[activeArticleIdx]) {
       onRouteChange?.({
-        view: 'desk',
+        view: viewName,
         slug: items[activeArticleIdx].slug,
         leaf: excerptLeafIdx + 1,
       }, { push });
     } else {
       onRouteChange?.({
-        view: 'desk',
+        view: viewName,
         slug: null,
         page: tocPage + 1,
         lineSlug: null,
@@ -1056,7 +1059,7 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
     const prevSlug = items[activeArticleIdx]?.slug || null;
     if (onStepBackSubView) {
       const handledByHistory = onStepBackSubView({
-        view: 'desk',
+        view: viewName,
         slug: null,
         lineSlug: prevSlug,
       });
@@ -1125,22 +1128,27 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
         : station.art;
     const inExcerpt = activeArticleIdx >= 0 && activeArticleIdx < items.length;
     const backBtnLabel = inExcerpt
-      ? (isZh ? '返回文章目录' : 'Back to Table of Contents')
+      ? (isJournal
+          ? (isZh ? '返回随笔目录' : 'Back to Personal Writing')
+          : (isZh ? '返回文章目录' : 'Back to Table of Contents'))
       : station.returnLabel[langKey];
 
+    const frameBase = isJournal ? 'v7-journal' : 'v7-articles';
     const frameClass = layoutMode === 'portrait'
-      ? 'v7-portrait-lock-frame v7-articles-portrait-frame'
+      ? `v7-portrait-lock-frame ${frameBase}-portrait-frame`
       : layoutMode === 'square'
-        ? 'v7-square-lock-frame v7-articles-square-frame'
-        : 'v7-art-lock-frame v7-articles-art-frame';
+        ? `v7-square-lock-frame ${frameBase}-square-frame`
+        : `v7-art-lock-frame ${frameBase}-art-frame`;
     const sceneModeClass = layoutMode === 'portrait'
       ? ' is-portrait-art'
       : layoutMode === 'square'
         ? ' is-square-art'
         : '';
+    const extraSceneCls = isJournal ? ' v7-journal-scene' : '';
+    const extraSheetCls = isJournal ? ' v7-journal-sheet' : '';
 
     const wrapScene = (innerSheetHtml) => `
-      <div class="v7-object-scene v7-articles-desk-scene${sceneModeClass}" data-station="desk">
+      <div class="v7-object-scene v7-articles-desk-scene${extraSceneCls}${sceneModeClass}" data-station="${viewName}">
         ${renderPaperCornerBack(backBtnLabel)}
         <div class="${frameClass}" style="background-image:url('${escapeHtml(artUrl)}')">
           ${innerSheetHtml}
@@ -1150,11 +1158,17 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
 
     if (!inExcerpt) {
       const pieceCount = items.filter((x) => !x.directUrl).length;
-      const countText = isZh ? `${pieceCount} 篇` : `${pieceCount} pieces`;
+      const countText = isZh ? `${pieceCount} 篇` : `${pieceCount} ${pieceCount === 1 ? 'essay' : (isJournal ? 'essays' : 'pieces')}`;
+      const tocAria = isJournal
+        ? (isZh ? '个人随笔目录' : 'Personal Writing Contents')
+        : (isZh ? '文章目录' : 'Articles Table of Contents');
+      const runningTitle = isJournal
+        ? (isZh ? '随笔目录' : 'PERSONAL WRITING')
+        : (isZh ? '文稿总目' : 'TABLE OF CONTENTS');
       mountEl.innerHTML = wrapScene(`
-        <article class="v7-articles-sheet is-toc" aria-label="${isZh ? '文章与随笔目录' : 'Articles Table of Contents'}">
+        <article class="v7-articles-sheet${extraSheetCls} is-toc" aria-label="${tocAria}">
           <header class="v7-stack-folio-head">
-            <span class="v7-stack-running-title">${isZh ? '文稿总目' : 'TABLE OF CONTENTS'}</span>
+            <span class="v7-stack-running-title">${runningTitle}</span>
             <span class="v7-stack-folio-count">${escapeHtml(countText)}</span>
           </header>
           <div class="v7-toc-groups" id="v7-toc-groups"></div>
@@ -1230,8 +1244,12 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
       );
       const fullUrl = art.url[langKey];
 
+      const readFullLabel = isJournal
+        ? (isZh ? '阅读全文' : 'Read full essay')
+        : (isZh ? '阅读全文' : 'Read full article');
+
       mountEl.innerHTML = wrapScene(`
-        <article class="v7-articles-sheet is-excerpt" aria-label="${escapeHtml(art.title[langKey])}">
+        <article class="v7-articles-sheet${extraSheetCls} is-excerpt" aria-label="${escapeHtml(art.title[langKey])}">
           <header class="v7-stack-folio-head">
             <button type="button" class="v7-folio-turn-link" id="v7-back-to-toc">
               ${isZh ? '目录' : 'Contents'}
@@ -1244,7 +1262,7 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
 
           <footer class="v7-stack-folio-foot">
             <a class="v7-excerpt-full-link" id="v7-read-full-article" href="${escapeHtml(fullUrl)}">
-              ${isZh ? '阅读全文' : 'Read full article'}
+              ${readFullLabel}
             </a>
             <div class="v7-folio-turn-pair" id="v7-excerpt-turn-pair">
               ${renderInkTurnArrow(-1, 'v7-art-probe-prev', 'prev')}
@@ -1325,21 +1343,21 @@ function mountArticlesStack(mountEl, { station, data, getLang, sfx, signal, onEx
           window.history.replaceState(
             window.history.state,
             '',
-            `${window.location.pathname}${window.location.search}#desk?line=${encodeURIComponent(slug)}`
+            `${window.location.pathname}${window.location.search}#${viewName}?line=${encodeURIComponent(slug)}`
           );
         }
       }, { signal });
     });
 
-    // Clicking "Read full article": replace current history entry with #desk?line=<slug>
-    // so Browser Back from the full article page returns directly to that same line of the contents list!
+    // Clicking "Read full article / essay": replace current history entry with #<view>?line=<slug>
+    // so Browser Back from the full page returns directly to that same line of the contents list!
     mountEl.querySelector('#v7-read-full-article')?.addEventListener('click', () => {
       const art = items[activeArticleIdx];
       if (art?.slug) {
         window.history.replaceState(
           window.history.state,
           '',
-          `${window.location.pathname}${window.location.search}#desk?line=${encodeURIComponent(art.slug)}`
+          `${window.location.pathname}${window.location.search}#${viewName}?line=${encodeURIComponent(art.slug)}`
         );
       }
     }, { signal });

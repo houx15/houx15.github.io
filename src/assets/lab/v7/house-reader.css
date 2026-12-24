@@ -66,7 +66,7 @@ body.house-desk-reader {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Fixed Painted Study Writing Desk Surface Behind the Manuscript Sheet */
+/* Fixed Painted Object Surface Behind the Manuscript Sheet (driven by Table of Kinds) */
 .house-desk-backdrop {
   position: fixed;
   inset: 0;
@@ -74,7 +74,7 @@ body.house-desk-reader {
   pointer-events: none;
   background:
     radial-gradient(ellipse at 50% 45%, rgba(28, 17, 8, 0.08) 0%, rgba(22, 13, 6, 0.44) 100%),
-    url('/assets/lab/v7/art/station-articles-desk.webp') center center / cover no-repeat;
+    var(--hr-backdrop-desktop, url('/assets/lab/v7/art/station-articles-desk.webp')) center center / cover no-repeat;
   transition: filter 240ms ease;
 }
 
@@ -82,7 +82,7 @@ body.house-desk-reader {
   .house-desk-backdrop {
     background:
       radial-gradient(ellipse at 50% 45%, rgba(28, 17, 8, 0.12) 0%, rgba(22, 13, 6, 0.48) 100%),
-      url('/assets/lab/v7/art/station-articles-desk-portrait.webp') center center / cover no-repeat;
+      var(--hr-backdrop-portrait, var(--hr-backdrop-desktop, url('/assets/lab/v7/art/station-articles-desk-portrait.webp'))) center center / cover no-repeat;
   }
 }
 
@@ -195,6 +195,15 @@ body.house-desk-reader main#main {
   justify-content: center;
   align-items: start;
   gap: 28px;
+}
+
+.house-desk-layout.is-no-toc {
+  grid-template-columns: minmax(0, 796px);
+}
+
+body.house-desk-reader .toc {
+  margin: 0;
+  padding: 18px 18px 20px;
 }
 
 /* Left Margin Contents Slip (Desktop >= 1160px) */
@@ -374,9 +383,33 @@ html[data-house-lamp="dark"] .house-toc-list a[aria-current="location"] {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 16px;
+  gap: 6px 0;
   font-size: 0.875rem;
   color: var(--hr-ink-faint);
+}
+
+.house-article-byline > * + *::before {
+  content: "·";
+  margin: 0 10px;
+  color: var(--hr-ink-faint);
+}
+
+.house-author-link.site-name {
+  font: inherit;
+  font-weight: 500;
+  letter-spacing: normal;
+  color: inherit;
+  text-decoration: none;
+}
+
+.house-author-link.site-name:hover {
+  color: var(--hr-accent);
+  text-decoration: underline;
+}
+
+body.house-desk-reader .back-link {
+  margin-bottom: 0;
+  font-size: inherit;
 }
 
 .house-meta-bar {
@@ -487,18 +520,37 @@ body.house-desk-reader .article-translation {
 }
 
 body.house-desk-reader .translation-actions button {
-  border-color: var(--hr-rule-strong);
+  padding: 7px 14px;
+  min-height: 38px;
+  border: 1px solid var(--hr-rule-strong);
+  border-radius: 3px;
   color: var(--hr-ink);
   background: var(--hr-paper-plate);
   font-family: var(--hr-font-serif);
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+body.house-desk-reader .translation-actions button:hover {
+  border-color: var(--hr-accent);
+  color: var(--hr-accent);
 }
 
 /* Long-Form Prose Styling */
 body.house-desk-reader .prose {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
   font-family: var(--hr-font-serif);
   font-size: 1.125rem;
   line-height: 1.84;
   color: var(--hr-ink);
+}
+
+body.house-desk-reader .prose hr {
+  border: 0;
+  border-top: 1px solid var(--hr-rule-strong);
+  margin: 28px 0;
 }
 
 body.house-desk-reader .prose p {
@@ -748,9 +800,11 @@ body.house-desk-reader .prose a.footnote-backref {
 }
 
 /* Bottom Manuscript Colophon (Way into the House & Archive) */
-.house-manuscript-colophon {
-  margin-top: 48px;
-  padding-top: 20px;
+.house-manuscript-colophon,
+body.house-desk-reader .house-manuscript-colophon.site-footer {
+  width: 100%;
+  margin: 48px 0 0;
+  padding: 20px 0 0;
   border-top: 1px solid var(--hr-rule-strong);
   display: flex;
   flex-wrap: wrap;
@@ -783,7 +837,8 @@ body.house-desk-reader .prose a.footnote-backref {
   text-underline-offset: 3px;
 }
 
-.house-colophon-meta {
+.house-colophon-meta,
+.house-colophon-copy {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -792,15 +847,331 @@ body.house-desk-reader .prose a.footnote-backref {
   color: var(--hr-ink-faint);
 }
 
-/* AI Companion Dialog Harmony in Light & Dark Lamp States */
+/* ==========================================================================
+   Personal Writing Journal Kind (data-house-kind="journal")
+   - Preserves personal-writing.css faces (Instrument Serif & Spectral) and laid ivory paper
+     by the sunlit window bench, with dark-lamp evening harmony.
+   ========================================================================== */
+body.house-desk-reader[data-house-kind="journal"] {
+  --hr-paper: #f8f5ee;
+  --hr-paper-deep: #efe8d8;
+  --hr-paper-plate: #fcfaf4;
+  --hr-paper-code: #ebe3d0;
+  --hr-ink: #262b26;
+  --hr-ink-soft: #59554b;
+  --hr-ink-faint: #756f62;
+  --hr-accent: #744b36;
+  --hr-accent-teal: #2a585c;
+  background-color: #4f3721;
+  font-family: Spectral, Georgia, "Songti SC", "Noto Serif CJK SC", serif;
+}
+
+html[data-house-lamp="dark"] body.house-desk-reader[data-house-kind="journal"] {
+  --hr-paper: #231e18;
+  --hr-paper-deep: #1b1712;
+  --hr-paper-plate: #2b241d;
+  --hr-paper-code: #302820;
+  --hr-ink: #ece4d5;
+  --hr-ink-soft: #c5b69f;
+  --hr-ink-faint: #9f907a;
+  --hr-accent: #df9f64;
+  --hr-accent-teal: #8bc3cc;
+}
+
+body.house-desk-reader[data-house-kind="journal"] .house-desk-layout.is-no-toc {
+  grid-template-columns: minmax(0, 736px);
+}
+
+body.house-desk-reader[data-house-kind="journal"] .house-article-header h1 {
+  font-family: "Instrument Serif", Georgia, "Songti SC", "Noto Serif CJK SC", serif;
+  font-weight: 400;
+  font-size: clamp(2.35rem, 5.2vw, 3.85rem);
+  line-height: 1.08;
+  letter-spacing: -0.015em;
+  max-width: 18ch;
+  text-wrap: balance;
+}
+
+body.house-desk-reader[data-house-kind="journal"] .house-article-summary {
+  font-family: Spectral, Georgia, "Songti SC", "Noto Serif CJK SC", serif;
+  font-style: italic;
+  font-size: clamp(1.0625rem, 1.5vw, 1.25rem);
+  line-height: 1.52;
+  max-width: 46ch;
+}
+
+body.house-desk-reader[data-house-kind="journal"] .prose {
+  font-family: Spectral, Georgia, "Songti SC", "Noto Serif CJK SC", serif;
+  font-size: 1.15625rem;
+  line-height: 1.72;
+  font-variant-ligatures: common-ligatures;
+}
+
+body.house-desk-reader[data-house-kind="journal"] .prose h2,
+body.house-desk-reader[data-house-kind="journal"] .prose h3 {
+  font-family: "Instrument Serif", Georgia, "Songti SC", "Noto Serif CJK SC", serif;
+  font-weight: 400;
+  letter-spacing: -0.012em;
+}
+
+body.house-desk-reader[data-house-kind="journal"] .house-article-byline.article-meta > * + *::before {
+  margin-right: 0.55rem;
+}
+
+body.house-desk-reader[data-house-kind="journal"] .house-meta-bar .article-tags {
+  gap: 6px 16px;
+}
+
+body.house-desk-reader[data-house-kind="journal"] .house-meta-bar .article-tags a {
+  background: none;
+  border: 0;
+  padding: 2px 0;
+  font-family: Spectral, Georgia, "Songti SC", "Noto Serif CJK SC", serif;
+  font-style: italic;
+  font-size: 0.90625rem;
+  color: var(--hr-ink-soft);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+}
+
+body.house-desk-reader[data-house-kind="journal"] .prose p:has(br) {
+  margin-bottom: 1.6em;
+}
+
+/* Embedded Chart & Empirical Paper Harmony (#ai-paper) in Light & Dark Lamp */
+html[data-house-lamp="dark"] body.house-desk-reader #ai-paper {
+  --ink: var(--hr-ink);
+  --muted: var(--hr-ink-soft);
+  --paper: transparent;
+  color: var(--hr-ink);
+}
+
+html[data-house-lamp="dark"] body.house-desk-reader #ai-paper .panel {
+  background: var(--hr-paper-plate);
+  border-color: var(--hr-rule-strong);
+}
+
+html[data-house-lamp="dark"] body.house-desk-reader #ai-paper .readout,
+html[data-house-lamp="dark"] body.house-desk-reader #ai-paper .time {
+  background: var(--hr-paper-code);
+  color: var(--hr-ink);
+}
+
+html[data-house-lamp="dark"] body.house-desk-reader #ai-paper .gap {
+  background: rgba(229, 154, 84, 0.14);
+  color: var(--hr-ink);
+}
+
+html[data-house-lamp="dark"] body.house-desk-reader #ai-paper .caption,
+html[data-house-lamp="dark"] body.house-desk-reader #ai-paper .eyebrow {
+  color: var(--hr-ink-soft);
+}
+
+html[data-house-lamp="dark"] body.house-desk-reader #ai-paper svg text {
+  fill: var(--hr-ink-soft);
+}
+
+html[data-house-lamp="dark"] body.house-desk-reader #ai-paper svg line[stroke="#dce2dd"] {
+  stroke: rgba(226, 198, 158, 0.16);
+}
+
+/* ==========================================================================
+   AI Companion as a Desk Note Pad (Same Cotton Paper, Ink & Brass — Zero App Window)
+   - Light & dark lamp harmony (dark when lamp is dark)
+   - On >= 1280px (1440 & 2560), sits beside the manuscript sheet and covers zero text;
+     on 1280..1839px, the sheet shifts left smoothly to make room on the desk.
+   - On < 1280px / phone, rises cleanly from below as a note pad sheet.
+   ========================================================================== */
 body.house-desk-reader .comic-dialog {
-  color-scheme: light;
-  z-index: 50;
+  --comic-paper: var(--hr-paper);
+  color-scheme: inherit;
+  z-index: 45;
+  inset: 76px 16px auto auto;
+  width: min(368px, calc(100vw - 24px));
+  height: min(690px, calc(100dvh - 96px));
+  border-radius: 3px;
+  border: 1px solid var(--hr-rule-strong);
+  background: linear-gradient(180deg, var(--hr-paper) 0%, var(--hr-paper-deep) 100%);
+  color: var(--hr-ink);
+  box-shadow: var(--hr-slip-shadow);
+  font-family: var(--hr-font-serif);
+}
+
+body.house-desk-reader .comic-panel-bar {
+  height: 42px;
+  border-bottom: 1px solid var(--hr-rule);
+  background: transparent;
+}
+
+body.house-desk-reader .comic-panel-handle {
+  color: var(--hr-ink-soft);
+  font: 700 0.78125rem/1.2 var(--hr-font-mono);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+body.house-desk-reader .comic-panel-bar .comic-close {
+  color: var(--hr-ink-soft);
+}
+
+body.house-desk-reader .comic-panel-bar .comic-close:hover {
+  color: var(--hr-accent);
+}
+
+body.house-desk-reader .comic-dialog .comic-room {
+  background: transparent;
+  color: var(--hr-ink);
+  font-family: var(--hr-font-serif);
+}
+
+body.house-desk-reader .comic-hello {
+  font-family: var(--hr-font-serif);
+  color: var(--hr-ink);
+}
+
+body.house-desk-reader .comic-invitation,
+body.house-desk-reader .comic-reading-position,
+body.house-desk-reader .comic-session-note,
+body.house-desk-reader .comic-status,
+body.house-desk-reader .comic-progress {
+  color: var(--hr-ink-soft);
+}
+
+body.house-desk-reader .comic-dice-action {
+  border: 1px solid var(--hr-rule-strong);
+  border-radius: 3px;
+  background: var(--hr-paper-plate);
+  color: var(--hr-ink);
+  box-shadow: none;
+  font-family: var(--hr-font-serif);
+}
+
+body.house-desk-reader .comic-dice-action:hover {
+  border-color: var(--hr-accent);
+  color: var(--hr-accent);
+  background: var(--hr-paper-code);
+}
+
+body.house-desk-reader .comic-choices button {
+  border: 1px solid var(--hr-rule);
+  border-radius: 3px;
+  background: var(--hr-paper-plate);
+  color: var(--hr-ink-soft);
+  font-family: var(--hr-font-serif);
+}
+
+body.house-desk-reader .comic-choices button:hover {
+  border-color: var(--hr-accent);
+  color: var(--hr-ink);
+  background: var(--hr-paper-code);
+}
+
+body.house-desk-reader .comic-reading-actions button,
+body.house-desk-reader .comic-reset {
+  color: var(--hr-accent);
+  font-family: var(--hr-font-serif);
+}
+
+body.house-desk-reader .comic-composer {
+  border: 1px solid var(--hr-rule-strong);
+  border-radius: 3px;
+  background: var(--hr-paper-plate);
+}
+
+body.house-desk-reader .comic-composer::before {
+  display: none;
+}
+
+body.house-desk-reader .comic-composer textarea {
+  color: var(--hr-ink);
+  font-family: var(--hr-font-serif);
+}
+
+body.house-desk-reader .comic-composer textarea::placeholder {
+  color: var(--hr-ink-faint);
+}
+
+body.house-desk-reader .comic-composer button {
+  color: var(--hr-accent);
+}
+
+body.house-desk-reader .comic-visitor {
+  border-color: var(--hr-rule-strong);
+  border-radius: 3px;
+  background: var(--hr-paper-code);
+  color: var(--hr-ink);
+}
+
+body.house-desk-reader .comic-story-card,
+body.house-desk-reader .comic-concept-flow {
+  border: 1px solid var(--hr-rule-strong);
+  border-radius: 3px;
+  background: var(--hr-paper-plate);
+  box-shadow: none;
+}
+
+body.house-desk-reader .comic-reading-map blockquote,
+body.house-desk-reader .comic-concept-quote {
+  color: var(--hr-ink-soft);
+  border-color: var(--hr-rule-strong);
+}
+
+body.house-desk-reader .comic-room .comic-jump {
+  border: 1px solid var(--hr-rule-strong);
+  border-radius: 3px;
+  background: var(--hr-paper-plate);
+  color: var(--hr-ink);
+}
+
+@media (min-width: 1280px) and (max-width: 1899px) {
+  body.house-desk-reader.house-companion-open main#main {
+    width: calc(100% - 32px);
+    margin: 0;
+    padding-left: 16px;
+    padding-right: 396px;
+  }
+
+  body.house-desk-reader.house-companion-open .house-desk-layout {
+    grid-template-columns: 204px minmax(0, 760px);
+    gap: 20px;
+  }
+
+  body.house-desk-reader.house-companion-open .house-desk-layout.is-no-toc {
+    grid-template-columns: minmax(0, 760px);
+  }
+
+  body.house-desk-reader.house-companion-open .house-desk-manuscript {
+    padding: 42px 48px 54px;
+  }
+}
+
+@media (min-width: 1900px) {
+  body.house-desk-reader .comic-dialog {
+    inset: 76px 32px auto auto;
+    width: 400px;
+  }
+
+  body.house-desk-reader.house-companion-open main#main {
+    width: min(1160px, calc(100% - 480px));
+    margin-left: max(32px, calc((100% - 1600px) / 2));
+    margin-right: auto;
+  }
+}
+
+@media (max-width: 1279px) {
+  body.house-desk-reader .comic-dialog {
+    inset: auto 12px 12px auto;
+    width: min(420px, calc(100vw - 24px));
+    height: min(580px, 72dvh);
+  }
 }
 
 @media (max-width: 600px) {
   body.house-desk-reader .comic-dialog {
-    inset: auto 8px 12px auto;
+    inset: auto 8px 10px auto;
+    width: calc(100vw - 16px);
+    height: min(540px, 70dvh);
   }
 }
 
@@ -833,7 +1204,8 @@ body.house-desk-reader .comic-dialog {
     position: absolute;
   }
 
-  .house-desk-layout {
+  .house-desk-layout,
+  .house-desk-layout.is-no-toc {
     grid-template-columns: minmax(0, 780px);
   }
 

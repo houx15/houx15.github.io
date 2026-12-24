@@ -1274,7 +1274,10 @@ test('Block-equality test: shown blocks equal the unbroken first N blocks of the
   }
 
   const publishedPosts = entries.filter((e) => e.type === 'blog' || e.type === 'reports');
-  const shownPosts = house.articlesStack.items.filter((a) => !a.directUrl);
+  const shownPosts = [
+    ...house.articlesStack.items.filter((a) => !a.directUrl),
+    ...(house.personalJournal?.items || []).filter((a) => !a.directUrl),
+  ];
   assert.equal(shownPosts.length, publishedPosts.length);
   for (const art of shownPosts) {
     const entry = publishedPosts.find((e) => e.slug === art.slug && e.type === art.type);

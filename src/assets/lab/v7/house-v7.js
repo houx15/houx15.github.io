@@ -98,6 +98,7 @@ function getDoorLeafSprite(roomImg, door) {
 // ---------------------------------------------------------------------------
 const VIEW_TO_STATION = {
   desk: 'study-desk-articles',
+  journal: 'study-journal',
   badge: 'study-badge',
   album: 'study-badge',
   papers: 'study-papers-cabinet',
@@ -108,6 +109,7 @@ const VIEW_TO_STATION = {
 
 const STATION_TO_VIEW = {
   'study-desk-articles': 'desk',
+  'study-journal': 'journal',
   'study-badge': 'badge',
   'study-papers-cabinet': 'papers',
   'study-bookshelf': 'notes',
@@ -146,16 +148,18 @@ function parseRouteHash(rawHash) {
   if (head === 'study' || head === 'workshop' || head === 'studio') {
     return { kind: 'room', room: head };
   }
-  if (head === 'desk') {
+  if (head === 'desk' || head === 'journal') {
+    const viewName = head === 'journal' ? 'journal' : 'desk';
+    const stId = VIEW_TO_STATION[viewName];
     const lineSlug = params.get('line') || null;
     if (segs[1] === 'p' && segs[2]) {
-      return { kind: 'station', view: 'desk', stationId: VIEW_TO_STATION.desk, page: Number(segs[2]) || 1, lineSlug };
+      return { kind: 'station', view: viewName, stationId: stId, page: Number(segs[2]) || 1, lineSlug };
     }
     if (segs[1]) {
       const leaf = (segs[2] === 'p' && segs[3]) ? (Number(segs[3]) || 1) : 1;
-      return { kind: 'station', view: 'desk', stationId: VIEW_TO_STATION.desk, slug: segs[1], leaf };
+      return { kind: 'station', view: viewName, stationId: stId, slug: segs[1], leaf };
     }
-    return { kind: 'station', view: 'desk', stationId: VIEW_TO_STATION.desk, page: 1, lineSlug };
+    return { kind: 'station', view: viewName, stationId: stId, page: 1, lineSlug };
   }
   if (head === 'badge' || head === 'about' || head === 'album') {
     const pPos = segs.indexOf('p');
@@ -218,12 +222,12 @@ function formatRouteHash(rt) {
   const view = rt.view || STATION_TO_VIEW[rt.stationId] || (rt.portalId === 'mountains' ? 'sport' : 'places');
   const enc = (s) => encodeURIComponent(String(s));
 
-  if (view === 'desk') {
+  if (view === 'desk' || view === 'journal') {
     if (rt.slug) {
-      return (rt.leaf && rt.leaf > 1) ? `#desk/${enc(rt.slug)}/p/${rt.leaf}` : `#desk/${enc(rt.slug)}`;
+      return (rt.leaf && rt.leaf > 1) ? `#${view}/${enc(rt.slug)}/p/${rt.leaf}` : `#${view}/${enc(rt.slug)}`;
     }
-    if (rt.lineSlug) return `#desk?line=${enc(rt.lineSlug)}`;
-    return (rt.page && rt.page > 1) ? `#desk/p/${rt.page}` : '#desk';
+    if (rt.lineSlug) return `#${view}?line=${enc(rt.lineSlug)}`;
+    return (rt.page && rt.page > 1) ? `#${view}/p/${rt.page}` : `#${view}`;
   }
   if (view === 'badge' || view === 'album') {
     if (rt.flipped) {
@@ -1423,7 +1427,11 @@ async function initHouseV7() {
   }
 
   function handleSubViewBackViaHistory(targetTocRoute) {
-    if (navIdx > 0 && /^#desk(\/p\/\d+|\?line=.*)?$/.test(navStack[navIdx - 1] || '')) {
+    const expectedView = targetTocRoute?.view === 'journal' ? 'journal' : 'desk';
+    const re = expectedView === 'journal'
+      ? /^#journal(\/p\/\d+|\?line=.*)?$/
+      : /^#desk(\/p\/\d+|\?line=.*)?$/;
+    if (navIdx > 0 && re.test(navStack[navIdx - 1] || '')) {
       pendingSubViewBackTarget = targetTocRoute;
       window.history.back();
       return true;
@@ -1649,6 +1657,8 @@ async function initHouseV7() {
     }
   }
 
+  const personalJournalSlugSet = new Set((data.personalJournal?.items || []).map((it) => it.slug));
+
   let lastAppliedHash = null;
   function applyLocationRoute({ isInitial = false, force = false } = {}) {
     syncLanguageSwitchHash();
@@ -1666,10 +1676,27 @@ async function initHouseV7() {
       return;
     }
     lastAppliedHash = curHash;
-    const parsed = parseRouteHash(curHash);
+    let parsed = parseRouteHash(curHash);
     if (parsed.kind === 'directory') return;
 
-    if (pendingSubViewBackTarget && parsed.kind === 'station' && parsed.view === 'desk' && !parsed.slug) {
+    // Legacy #desk?line=<personal-slug> or #desk/<personal-slug> links open the personal journal at that essay
+    if (parsed.kind === 'station' && parsed.view === 'desk') {
+      const candidateSlug = parsed.slug || parsed.lineSlug || null;
+      if (candidateSlug && personalJournalSlugSet.has(candidateSlug)) {
+        parsed = {
+          kind: 'station',
+          view: 'journal',
+          stationId: VIEW_TO_STATION.journal,
+          slug: candidateSlug,
+          leaf: parsed.leaf || 1,
+        };
+        const redirectedHash = formatRouteHash(parsed);
+        lastAppliedHash = redirectedHash;
+        window.history.replaceState(window.history.state, '', getCanonicalLocalePath() + window.location.search + redirectedHash);
+      }
+    }
+
+    if (pendingSubViewBackTarget && parsed.kind === 'station' && (parsed.view === 'desk' || parsed.view === 'journal') && !parsed.slug) {
       parsed.lineSlug = parsed.lineSlug || pendingSubViewBackTarget.lineSlug || null;
     }
     pendingSubViewBackTarget = null;

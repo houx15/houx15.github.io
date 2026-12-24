@@ -1,6 +1,7 @@
 {% set ui = locales[1] if lang == 'zh-CN' or (page.url | isChinese) else locales[0] %}
 {% set pageName = entry.author if article and entry.author else ui.name %}
-{% set isHouseDeskReader = true if (houseDeskReader or (article and entry and entry.houseDeskReader)) else false %}
+{% set readerCfg = entry.readerConfig if (article and entry and entry.readerConfig) else houseReader.resolvePageReaderConfig({ pageUrl: page.url, article: article, entry: entry, section: section, pageClass: pageClass, personalWriting: personalWriting }) %}
+{% set isHouseDeskReader = true if readerCfg else false %}
 <!doctype html>
 <html lang="{{ lang or ui.lang }}">
 <head>
@@ -25,17 +26,17 @@
   <script>try{var p=new URLSearchParams(location.search),l=p.get('lamp'),s=localStorage.getItem('houx15-house-lamp');if(l==='1'||l==='dark'||(!l&&(s==='dark'||(!s&&matchMedia('(prefers-color-scheme:dark)').matches))))document.documentElement.dataset.houseLamp='dark';}catch(e){}</script>
   {% endif %}
 </head>
-<body class="{{ pageClass }}{% if isHouseDeskReader %} house-desk-reader{% endif %}"{% if isHouseDeskReader %} data-entry-slug="{{ entry.slug }}"{% endif %}>
+<body class="{{ pageClass }}{% if isHouseDeskReader %} house-desk-reader{% endif %}"{% if isHouseDeskReader %} data-house-kind="{{ readerCfg.kind }}" data-object-hash="{{ readerCfg.backHash }}" data-house-hash="{{ readerCfg.houseHash }}" data-has-locale-pair="{{ 'true' if readerCfg.hasLocalePair else 'false' }}"{% if entry and entry.slug %} data-entry-slug="{{ entry.slug }}"{% endif %} style="--hr-backdrop-desktop:url('{{ readerCfg.art }}');--hr-backdrop-portrait:url('{{ readerCfg.artPortrait }}');"{% endif %}>
   {% if isHouseDeskReader %}
   <a class="skip-link" href="#main" data-i18n-en="Skip to content" data-i18n-zh="跳转到正文">{{ ui.skip }}</a>
   <div class="house-desk-backdrop" aria-hidden="true"></div>
   <div class="house-desk-hud-left">
     <a class="house-brass-medallion" id="house-back-desk" href="{{ ui.prefix }}/" data-desk-link
-      aria-label="{{ '返回书房书桌' if ui.prefix else 'Back to Study Writing Desk' }}"
-      data-aria-en="Back to Study Writing Desk"
-      data-aria-zh="返回书房书桌">
+      aria-label="{{ readerCfg.backAria.zh if ui.prefix else readerCfg.backAria.en }}"
+      data-aria-en="{{ readerCfg.backAria.en }}"
+      data-aria-zh="{{ readerCfg.backAria.zh }}">
       <svg viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6L7 11l6 5"/><path d="M8 11h8"/></svg>
-      <span class="sr-only" data-i18n-en="Back to Study Writing Desk" data-i18n-zh="返回书房书桌">{{ '返回书房书桌' if ui.prefix else 'Back to Study Writing Desk' }}</span>
+      <span class="sr-only" data-i18n-en="{{ readerCfg.backAria.en }}" data-i18n-zh="{{ readerCfg.backAria.zh }}">{{ readerCfg.backAria.zh if ui.prefix else readerCfg.backAria.en }}</span>
     </a>
   </div>
   <div class="house-desk-hud-right">

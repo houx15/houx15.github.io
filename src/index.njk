@@ -201,6 +201,13 @@ eleventyComputed:
       {% endfor %}
     </ul>
 
+    <h3 data-i18n-en="Personal Writing (Window-Bench Journal)" data-i18n-zh="个人随笔（窗边随笔本）">{{ '个人随笔（窗边随笔本）' if isZh else 'Personal Writing (Window-Bench Journal)' }}</h3>
+    <ul>
+      {% for ess in labHouseV7.personalJournal.items %}
+      <li>{% if ess.date %}<time datetime="{{ ess.date }}">{{ ess.date }}</time> · {% endif %}<a href="{{ ess.url.zh if isZh else ess.url.en }}" data-href-en="{{ ess.url.en }}" data-href-zh="{{ ess.url.zh }}" data-i18n-en="{{ ess.title.en }}" data-i18n-zh="{{ ess.title.zh }}">{{ ess.title.zh if isZh else ess.title.en }}</a></li>
+      {% endfor %}
+    </ul>
+
     <h3 data-i18n-en="News (Tea-Table Newspaper)" data-i18n-zh="新闻日报（书房茶几）">{{ '新闻日报（书房茶几）' if isZh else 'News (Tea-Table Newspaper)' }}</h3>
     <p><a href="{{ labHouseV7.dailyNutsUrl }}" target="_blank" rel="noopener noreferrer">DAILY NUTS · 每日坚果</a></p>
 

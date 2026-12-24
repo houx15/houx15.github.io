@@ -21,11 +21,16 @@ article: true
 {% set articleTags %}
 {% if listing == 'writing' or entry.tags.length %}<ul class="article-tags" aria-label="{{ '主题' if ui.prefix else 'Topics' }}">{% if listing == 'writing' %}<li><a href="{{ ui.prefix }}/writing/?type={{ writingCategory }}">{% if writingCategory == 'ideas' %}{{ '想法' if ui.prefix else 'Ideas' }}{% elif writingCategory == 'findings' %}{{ '发现' if ui.prefix else 'Findings' }}{% else %}{{ '笔记' if ui.prefix else 'Notes' }}{% endif %}</a></li>{% endif %}{% for tag in entry.tags %}<li><a href="{{ ui.prefix }}/{{ listing }}/?tag={{ tag | urlencode }}">{{ tag }}</a></li>{% endfor %}</ul>{% endif %}
 {% endset %}
-{% set isHouseDeskReader = true if entry.houseDeskReader else false %}
+{% set readerCfg = entry.readerConfig %}
+{% set isHouseDeskReader = true if readerCfg else false %}
 {% if isHouseDeskReader %}
-<div class="house-desk-layout">
+{% set listingHrefEn = '/' + listing + '/' %}
+{% set listingHrefZh = '/zh/' + listing + '/' %}
+{% set listingEn = 'Personal writing' if personalWriting else (locales[0].projects if entry.type == 'projects' else locales[0].writing) %}
+{% set listingZh = '个人随笔' if personalWriting else (locales[1].projects if entry.type == 'projects' else locales[1].writing) %}
+<div class="house-desk-layout{% if entry.headings.length <= 1 %} is-no-toc{% endif %}">
   {% if entry.headings.length > 1 %}
-  <aside class="house-desk-toc-rail" aria-label="{{ '目录' if ui.prefix else 'Contents' }}" data-aria-en="Contents" data-aria-zh="目录">
+  <aside class="house-desk-toc-rail toc" aria-label="{{ '目录' if ui.prefix else 'Contents' }}" data-aria-en="Contents" data-aria-zh="目录">
     <div class="house-toc-rail-head">
       <span class="house-toc-rail-title" data-i18n-en="Contents" data-i18n-zh="目录">{{ '目录' if ui.prefix else 'Contents' }}</span>
     </div>
@@ -42,41 +47,47 @@ article: true
   <article class="house-desk-manuscript">
     <div class="house-folio-bar">
       <nav class="house-folio-crumbs" aria-label="{{ '位置导航' if ui.prefix else 'Breadcrumb' }}" data-aria-en="Breadcrumb" data-aria-zh="位置导航">
-        <a class="house-folio-crumb" href="{{ ui.prefix }}/" data-desk-link data-i18n-en="Study Writing Desk" data-i18n-zh="书房书桌">{{ '书房书桌' if ui.prefix else 'Study Writing Desk' }}</a>
+        <a class="house-folio-crumb" href="{{ ui.prefix }}/" data-desk-link data-i18n-en="{{ readerCfg.objectLabel.en }}" data-i18n-zh="{{ readerCfg.objectLabel.zh }}">{{ readerCfg.objectLabel.zh if ui.prefix else readerCfg.objectLabel.en }}</a>
         <span class="house-folio-sep" aria-hidden="true">·</span>
-        <a class="house-folio-crumb" href="{{ ui.prefix }}/writing/" data-writing-link data-i18n-en="All Writing" data-i18n-zh="全部文章">{{ '全部文章' if ui.prefix else 'All Writing' }}</a>
+        <a class="house-folio-crumb back-link" href="{{ ui.prefix }}/{{ listing }}/" data-listing-link data-href-en="{{ listingHrefEn }}" data-href-zh="{{ listingHrefZh }}" data-i18n-en="{{ listingEn }}" data-i18n-zh="{{ listingZh }}">{{ listingLabel }}</a>
       </nav>
     </div>
 
     <header class="house-article-header">
       <h1>{{ entry.title }}</h1>
       {% if entry.summary %}<p class="house-article-summary">{{ entry.summary }}</p>{% endif %}
-      <div class="house-article-byline">
-        <span>{{ entry.author or ui.name }}</span>
-        <span aria-hidden="true">·</span>
+      <div class="house-article-byline article-meta">
+        <span><a class="house-author-link site-name" href="{{ ui.prefix }}/" data-house-root-link>{{ entry.author or ui.name }}</a></span>
+        {% if entry.dateKind == 'authored' %}<span data-i18n-en="Written" data-i18n-zh="写于">{{ '写于' if ui.prefix else 'Written' }}</span>{% elif entry.dateKind == 'project-origin' %}<span data-i18n-en="Project started" data-i18n-zh="项目始于">{{ '项目始于' if ui.prefix else 'Project started' }}</span>{% endif %}
         <time datetime="{{ entry.date }}" data-i18n-en="{{ entry.date | dateLabel('en') }}" data-i18n-zh="{{ entry.date | dateLabel('zh-CN') }}">{{ entry.date | dateLabel(ui.lang) }}</time>
-        <span aria-hidden="true">·</span>
         <span data-i18n-en="{{ entry.readingTime }} {{ locales[0].minRead }}" data-i18n-zh="{{ entry.readingTime }} {{ locales[1].minRead }}">{{ entry.readingTime }} {{ ui.minRead }}</span>
+        {% if entry.status %}<span class="project-status" data-i18n-en="{{ 'Completed' if entry.status == '已完成' else 'Concept' }}" data-i18n-zh="{{ entry.status }}">{% if ui.prefix %}{{ entry.status }}{% elif entry.status == '已完成' %}Completed{% else %}Concept{% endif %}</span>{% endif %}
+        {% if entry.draft %}<span class="draft-label">{{ ui.draft }}</span>{% endif %}
         {% if entry.updated and entry.updated != entry.date %}
-        <span aria-hidden="true">·</span>
         <span data-i18n-en="{{ locales[0].updated }} {{ entry.updated | dateLabel('en') }}" data-i18n-zh="{{ locales[1].updated }} {{ entry.updated | dateLabel('zh-CN') }}">{{ ui.updated }} {{ entry.updated | dateLabel(ui.lang) }}</span>
         {% endif %}
       </div>
+      {% if (listing == 'writing' and not personalWriting) or entry.tags.length or entry.links.length %}
       <div class="house-meta-bar">
+        {% if (listing == 'writing' and not personalWriting) or entry.tags.length %}
         <ul class="article-tags" aria-label="{{ '主题' if ui.prefix else 'Topics' }}" data-aria-en="Topics" data-aria-zh="主题">
+          {% if listing == 'writing' and not personalWriting %}
           <li><a href="{{ ui.prefix }}/writing/?type={{ writingCategory }}" data-tag-href-en="/writing/?type={{ writingCategory }}" data-tag-href-zh="/zh/writing/?type={{ writingCategory }}" data-i18n-en="{{ 'Ideas' if writingCategory == 'ideas' else ('Findings' if writingCategory == 'findings' else 'Notes') }}" data-i18n-zh="{{ '想法' if writingCategory == 'ideas' else ('发现' if writingCategory == 'findings' else '笔记') }}">{% if writingCategory == 'ideas' %}{{ '想法' if ui.prefix else 'Ideas' }}{% elif writingCategory == 'findings' %}{{ '发现' if ui.prefix else 'Findings' }}{% else %}{{ '笔记' if ui.prefix else 'Notes' }}{% endif %}</a></li>
+          {% endif %}
           {% for tag in entry.tags %}
           <li><a href="{{ ui.prefix }}/{{ listing }}/?tag={{ tag | urlencode }}" data-tag-href-en="/{{ listing }}/?tag={{ tag | urlencode }}" data-tag-href-zh="/zh/{{ listing }}/?tag={{ tag | urlencode }}">{{ tag }}</a></li>
           {% endfor %}
         </ul>
+        {% endif %}
         {% if entry.links.length %}
-        <ul class="house-source-links">
+        <ul class="house-source-links project-links">
           {% for link in entry.links %}
-          <li><a href="{{ link.url }}" target="_blank" rel="noopener">{{ link.label }}</a></li>
+          <li><a href="{{ link.url }}"{% if link.url.startsWith('http') %} target="_blank" rel="noopener"{% endif %}>{{ link.label }}</a></li>
           {% endfor %}
         </ul>
         {% endif %}
       </div>
+      {% endif %}
     </header>
 
     <section class="article-translation" data-article-translation data-document-id="{{ entry.type }}/{{ entry.slug }}/{{ entry.lang }}" data-source-language="{{ entry.lang }}" data-ui-language="{{ ui.lang }}" aria-label="{{ '文章翻译' if ui.prefix else 'Article translation' }}" hidden>
@@ -102,17 +113,17 @@ article: true
     {% endif %}
 
     <div class="prose" lang="{{ entry.lang }}">{{ entry.html | safe }}</div>
+    {% if entry.relatedReport %}<p class="related-reading"><a href="{{ ui.prefix }}{{ entry.relatedReport }}" data-href-en="{{ entry.relatedReport }}" data-href-zh="/zh{{ entry.relatedReport }}" data-i18n-en="{{ locales[0].relatedNote }}" data-i18n-zh="{{ locales[1].relatedNote }}">{{ ui.relatedNote }}</a></p>{% endif %}
+    {% if entry.assistantTopic %}<p class="related-reading"><a href="{{ ui.prefix }}/chat/#topic={{ entry.assistantTopic }}" data-href-en="/chat/#topic={{ entry.assistantTopic }}" data-href-zh="/zh/chat/#topic={{ entry.assistantTopic }}" data-i18n-en="{{ locales[0].askProject }}" data-i18n-zh="{{ locales[1].askProject }}">{{ ui.askProject }}</a></p>{% endif %}
 
-    <footer class="house-manuscript-colophon">
+    <footer class="house-manuscript-colophon site-footer">
       <nav class="house-colophon-nav" aria-label="{{ '文末导航' if ui.prefix else 'Article footer navigation' }}" data-aria-en="Article footer navigation" data-aria-zh="文末导航">
-        <a href="{{ ui.prefix }}/" data-desk-link data-i18n-en="Return to Study Writing Desk" data-i18n-zh="返回书房书桌">{{ '返回书房书桌' if ui.prefix else 'Return to Study Writing Desk' }}</a>
+        <a href="{{ ui.prefix }}/" data-desk-link data-i18n-en="{{ readerCfg.returnLabel.en }}" data-i18n-zh="{{ readerCfg.returnLabel.zh }}">{{ readerCfg.returnLabel.zh if ui.prefix else readerCfg.returnLabel.en }}</a>
         <a href="{{ ui.prefix }}/" data-house-link data-i18n-en="Enter the House" data-i18n-zh="进入手绘小屋">{{ '进入手绘小屋' if ui.prefix else 'Enter the House' }}</a>
-        <a href="{{ ui.prefix }}/writing/" data-writing-link data-i18n-en="All Writing" data-i18n-zh="全部文章">{{ '全部文章' if ui.prefix else 'All Writing' }}</a>
+        <a href="{{ ui.prefix }}/{{ listing }}/" data-listing-link data-href-en="{{ listingHrefEn }}" data-href-zh="{{ listingHrefZh }}" data-i18n-en="{{ listingEn }}" data-i18n-zh="{{ listingZh }}">{{ listingLabel }}</a>
+        <a class="privacy-link" href="{{ ui.prefix }}/privacy/" data-privacy-open data-href-en="/privacy/" data-href-zh="/zh/privacy/" data-i18n-en="Privacy policy" data-i18n-zh="隐私条款">{{ '隐私条款' if ui.prefix else 'Privacy policy' }}</a>
       </nav>
-      <div class="house-colophon-meta">
-        <span>© {{ year }} {{ entry.author or ui.name }}</span>
-        <a class="privacy-link" href="{{ ui.prefix }}/privacy/" data-privacy-open data-i18n-en="Privacy policy" data-i18n-zh="隐私条款">{{ '隐私条款' if ui.prefix else 'Privacy policy' }}</a>
-      </div>
+      <span class="house-colophon-copy">© {{ year }} {{ entry.author or ui.name }}</span>
     </footer>
   </article>
 </div>

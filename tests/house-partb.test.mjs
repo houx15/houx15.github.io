@@ -79,11 +79,10 @@ async function buildIsolatedSite(t, mutateFn = null) {
 test('Part B data checks: Desk Badge front/back & preserved press links, Personal writing in TOC, imputation reading list, Dalian link, picture-only article fallback, and SITE_DRAFTS=1', async (t) => {
   const house = await buildLabHouseV7({ root: ROOT });
 
-  // 1. Personal writing as the final line of the contents list
-  const lastRow = house.articlesStack.items.at(-1);
-  assert.equal(lastRow?.slug, 'personal-writing');
-  assert.equal(lastRow?.directUrl?.en, '/writing/personal/');
-  assert.equal(lastRow?.directUrl?.zh, '/zh/writing/personal/');
+  // 1. Personal writing separated into its own Window-Bench Journal object (no longer a trailing row of articlesStack)
+  assert.equal(house.articlesStack.items.some((x) => x.slug === 'personal-writing' || x.category === 'personal'), false);
+  assert.ok(house.personalJournal.items.length >= 2);
+  assert.ok(house.stations.some((s) => s.id === 'study-journal'));
 
   // 2. Desk Badge front & back + all 5 press links preserved in directoryLinks (and on /about/)
   assert.equal(house.personalBadge.portrait, '/assets/portrait.jpg');

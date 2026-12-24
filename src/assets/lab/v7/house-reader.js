@@ -25,6 +25,9 @@ function resolveInitialUiLang() {
   const params = new URLSearchParams(window.location.search);
   const qLang = params.get('ui');
   if (qLang === 'en' || qLang === 'zh') return qLang;
+  if (document.body?.dataset?.hasLocalePair === 'true') {
+    return window.location.pathname.startsWith('/zh/') ? 'zh' : 'en';
+  }
   const saved = readStored(LANG_STORAGE_KEY);
   if (saved === 'en' || saved === 'zh') return saved;
   try {
@@ -35,7 +38,7 @@ function resolveInitialUiLang() {
       }
     }
   } catch {}
-  return document.documentElement.lang === 'zh-CN' ? 'zh' : 'en';
+  return (window.location.pathname.startsWith('/zh/') || document.documentElement.lang === 'zh-CN') ? 'zh' : 'en';
 }
 
 function resolveInitialLampState() {
@@ -52,6 +55,21 @@ function resolveInitialLampState() {
 function initHouseDeskReader() {
   const root = document.documentElement;
   const slug = document.body?.dataset?.entrySlug || '';
+  const objectHash = document.body?.dataset?.objectHash || (slug ? `#desk?line=${encodeURIComponent(slug)}` : '#desk');
+  const houseHash = document.body?.dataset?.houseHash || '#study';
+  const hasLocalePair = document.body?.dataset?.hasLocalePair === 'true';
+
+  // Sync body.house-companion-open whenever the non-modal desk note-pad companion opens or closes
+  const companionDialog = document.getElementById('companion-dialog');
+  if (companionDialog) {
+    const syncCompanionClass = () => {
+      document.body.classList.toggle('house-companion-open', Boolean(companionDialog.open));
+    };
+    syncCompanionClass();
+    const obs = new MutationObserver(syncCompanionClass);
+    obs.observe(companionDialog, { attributes: true, attributeFilter: ['open'] });
+    companionDialog.addEventListener('close', syncCompanionClass);
+  }
 
   // Pair standalone "查看图 X 原图" paragraphs cleanly under their preceding <figure>
   document.querySelectorAll('.prose figure + p').forEach((p) => {
@@ -91,8 +109,8 @@ function initHouseDeskReader() {
     root.dataset.houseUiLang = uiLang;
     const isZh = uiLang === 'zh';
     const prefix = isZh ? '/zh' : '';
-    const deskHref = slug ? `${prefix}/#desk?line=${encodeURIComponent(slug)}` : `${prefix}/#desk`;
-    const studyHref = `${prefix}/#study`;
+    const deskHref = `${prefix}/${objectHash}`;
+    const studyHref = `${prefix}/${houseHash}`;
     const writingHref = `${prefix}/writing/`;
 
     document.querySelectorAll('[data-i18n-en][data-i18n-zh]').forEach((el) => {
@@ -107,14 +125,20 @@ function initHouseDeskReader() {
     document.querySelectorAll('[data-house-link]').forEach((a) => {
       a.setAttribute('href', studyHref);
     });
+    document.querySelectorAll('[data-house-root-link]').forEach((a) => {
+      a.setAttribute('href', `${prefix}/`);
+    });
     document.querySelectorAll('[data-writing-link]').forEach((a) => {
       a.setAttribute('href', writingHref);
+    });
+    document.querySelectorAll('[data-href-en][data-href-zh]').forEach((a) => {
+      a.setAttribute('href', isZh ? a.dataset.hrefZh : a.dataset.hrefEn);
     });
     document.querySelectorAll('[data-tag-href-en][data-tag-href-zh]').forEach((a) => {
       a.setAttribute('href', isZh ? a.dataset.tagHrefZh : a.dataset.tagHrefEn);
     });
 
-    if (langBtn) {
+    if (langBtn && !hasLocalePair) {
       langBtn.textContent = isZh ? 'EN' : '中';
       langBtn.setAttribute('lang', isZh ? 'en' : 'zh-CN');
       langBtn.setAttribute('hreflang', isZh ? 'en' : 'zh-CN');
@@ -129,9 +153,13 @@ function initHouseDeskReader() {
   applyUiLang(uiLang);
 
   langBtn?.addEventListener('click', (e) => {
-    e.preventDefault();
     const next = uiLang === 'zh' ? 'en' : 'zh';
     writeStored(LANG_STORAGE_KEY, next);
+    if (hasLocalePair) {
+      // Pages with their own English and Chinese version navigate directly to the other version
+      return;
+    }
+    e.preventDefault();
     applyUiLang(next);
   });
 

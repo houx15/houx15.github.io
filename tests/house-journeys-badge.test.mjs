@@ -1197,8 +1197,8 @@ test('Repair 3: AI companion opens from a still brass desk button with full arti
     return {
       hasFloatingLauncher: Boolean(document.querySelector('.companion-launcher')),
       hasReadingProgress: Boolean(document.querySelector('.reading-progress')),
-      hasOldHeader: Boolean(document.querySelector('.site-header')),
-      hasOldFooter: Boolean(document.querySelector('.site-footer')),
+      hasOldHeader: Boolean(document.querySelector('body > header.site-header')),
+      hasOldFooter: Boolean(document.querySelector('body > footer.site-footer')),
       inHudRight: Boolean(btn?.closest('.house-desk-hud-right')),
       isBrassMedallion: Boolean(btn?.classList.contains('house-brass-medallion')),
       hasDumplingInBtn: Boolean(btn?.querySelector('.dumpling')),
@@ -1434,4 +1434,177 @@ test('Repair 4 & Also: dark-lamp print is dark on white, rem text follows 200% b
       await cardCtx.close();
     }
   }
+});
+
+test('Personal writing journal & desk note-pad companion: category-driven split, 2-and-20-essay pagination, legacy #desk redirect, journal essay reader, and side-by-side companion note pad', { timeout: 120000 }, async (t) => {
+  const http = await import('node:http');
+  const { chromium } = await import('playwright');
+
+  const labMod = await import('../src/_data/labHouseV7.js');
+  const labData = await labMod.default();
+  assert.equal(labData.articlesStack.items.some((it) => it.category === 'personal' || it.id === 'personal-writing'), false, 'articlesStack must hold zero personal essays and no personal-writing row');
+  assert.deepEqual(
+    labData.personalJournal.items.map((it) => it.slug).sort(),
+    ['this-is-how-i-learn-about-time', 'to-garden-this-world-from-a-wasteland'],
+    'personalJournal must hold the personal-category essays'
+  );
+  // Category-only rule check with synthetic new personal essay
+  const withNewPersonal = await labMod.default({
+    extraEntries: [
+      {
+        type: 'blog',
+        slug: 'synthetic-new-essay',
+        url: '/blog/synthetic-new-essay/',
+        title: 'A New Morning Essay',
+        summary: 'Category-only routing check.',
+        category: 'personal',
+        date: '2026-12-01',
+        lang: 'en',
+        readingTime: 4,
+        html: '<p>Quiet morning light on the bench.</p>',
+        text: 'Quiet morning light on the bench.',
+      },
+    ],
+  });
+  assert.equal(withNewPersonal.personalJournal.items.some((it) => it.slug === 'synthetic-new-essay'), true, 'New category: personal essay must route automatically to personalJournal');
+  assert.equal(withNewPersonal.articlesStack.items.some((it) => it.slug === 'synthetic-new-essay'), false, 'New category: personal essay must stay out of articlesStack');
+
+  const siteDir = await getBuiltSiteDir();
+  const MIME = {
+    '.html': 'text/html; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.js': 'application/javascript; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.webp': 'image/webp',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.svg': 'image/svg+xml',
+    '.woff2': 'font/woff2',
+  };
+  const srv = http.createServer(async (req, res) => {
+    try {
+      const u = new URL(req.url, 'http://127.0.0.1');
+      let rel = decodeURIComponent(u.pathname);
+      if (rel.endsWith('/')) rel += 'index.html';
+      const fp = path.resolve(siteDir, '.' + rel);
+      if (!fp.startsWith(siteDir)) { res.writeHead(403).end(); return; }
+      const buf = await fs.readFile(fp);
+      res.writeHead(200, { 'content-type': MIME[path.extname(fp).toLowerCase()] || 'application/octet-stream' });
+      res.end(buf);
+    } catch {
+      res.writeHead(404).end('Not found');
+    }
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const port = srv.address().port;
+  t.after(() => srv.close());
+
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  t.after(() => ctx.close());
+
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  // 1. Legacy #desk?line=this-is-how-i-learn-about-time opens #journal at that essay
+  await page.goto(`http://127.0.0.1:${port}/#desk?line=this-is-how-i-learn-about-time`, { waitUntil: 'networkidle' });
+  await page.waitForSelector('.v7-journal-sheet.is-excerpt');
+  const legacyState = await page.evaluate(() => ({
+    hash: location.hash,
+    title: document.querySelector('#v7-excerpt-title')?.textContent?.replace(/\s+/g, ' ').trim(),
+  }));
+  assert.match(legacyState.hash, /^#journal/);
+  assert.equal(legacyState.title, 'This Is How I Learn About Time');
+
+  // 2. #journal TOC looks right with 2 essays AND with 20 essays (live pagination, zero overflow)
+  await page.goto(`http://127.0.0.1:${port}/#journal`, { waitUntil: 'networkidle' });
+  await page.waitForSelector('.v7-journal-sheet.is-toc .v7-toc-line-btn');
+  const twoCount = await page.locator('.v7-journal-sheet.is-toc .v7-toc-line-btn').count();
+  assert.equal(twoCount, 2);
+
+  // Inject 20 essays into /lab/house-v7-data.json in a dedicated page to verify 20-essay pagination
+  const twentyPage = await ctx.newPage();
+  try {
+    const rawHouseJson = await fs.readFile(path.join(siteDir, 'lab/house-v7-data.json'), 'utf8');
+    await twentyPage.route(`http://127.0.0.1:${port}/lab/house-v7-data.json`, async (route) => {
+      const parsed = JSON.parse(rawHouseJson);
+      const seed = parsed.personalJournal.items[0];
+      parsed.personalJournal.items = Array.from({ length: 20 }, (_, i) => ({
+        ...seed,
+        id: `essay-${i + 1}`,
+        slug: `essay-${i + 1}`,
+        title: {
+          en: `Window-Bench Journal Entry ${i + 1}: Notes on Time and Light`,
+          zh: `窗边随笔第 ${i + 1} 篇：关于时间与光线的手记`,
+        },
+        year: i < 10 ? '2026' : '2025',
+        date: `${i < 10 ? '2026' : '2025'}-${String((i % 12) + 1).padStart(2, '0')}-15`,
+        monthDay: `${String((i % 12) + 1).padStart(2, '0')}-15`,
+      }));
+      parsed.personalJournal.total = 20;
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(parsed) });
+    });
+    await twentyPage.goto(`http://127.0.0.1:${port}/#journal`, { waitUntil: 'networkidle' });
+    await twentyPage.waitForSelector('.v7-journal-sheet.is-toc .v7-toc-line-btn');
+    const twentyCheck = await twentyPage.evaluate(() => {
+      const sheet = document.querySelector('.v7-journal-sheet.is-toc');
+      const lines = [...sheet.querySelectorAll('.v7-toc-line-btn')];
+      const pager = sheet.querySelector('#v7-toc-foot .v7-folio-num')?.textContent?.trim() || '';
+      const sheetRect = sheet.getBoundingClientRect();
+      const allInside = lines.every((el) => {
+        const r = el.getBoundingClientRect();
+        return r.bottom <= sheetRect.bottom + 1 && r.top >= sheetRect.top - 1;
+      });
+      return { page1Count: lines.length, pager, allInside };
+    });
+    assert.ok(twentyCheck.page1Count >= 4 && twentyCheck.page1Count < 20, `20 essays must paginate cleanly across multiple journal pages (got ${twentyCheck.page1Count} on page 1)`);
+    assert.match(twentyCheck.pager, /^1 \/ [2-9]/, `20 essays must show page indicator 1 / N, got "${twentyCheck.pager}"`);
+    assert.equal(twentyCheck.allInside, true, 'Every TOC row on page 1 of 20 essays must fit inside the painted journal page');
+  } finally {
+    await twentyPage.close();
+  }
+
+  // 3. Full personal essay reads in the journal's own pages by the window with Instrument Serif & Spectral, and Back leads to #journal?line=...
+  await page.goto(`http://127.0.0.1:${port}/blog/this-is-how-i-learn-about-time/`, { waitUntil: 'networkidle' });
+  const essayReader = await page.evaluate(() => ({
+    kind: document.body.dataset.houseKind,
+    backHref: document.getElementById('house-back-desk')?.getAttribute('href'),
+    crumbHref: document.querySelector('.house-folio-crumb[data-desk-link]')?.getAttribute('href'),
+    backdropStyle: document.body.getAttribute('style') || '',
+    h1Font: getComputedStyle(document.querySelector('.house-article-header h1')).fontFamily,
+    proseFont: getComputedStyle(document.querySelector('.prose')).fontFamily,
+  }));
+  assert.equal(essayReader.kind, 'journal');
+  assert.equal(essayReader.backHref, '/#journal?line=this-is-how-i-learn-about-time');
+  assert.equal(essayReader.crumbHref, '/#journal?line=this-is-how-i-learn-about-time');
+  assert.match(essayReader.backdropStyle, /station-journal\.webp/);
+  assert.match(essayReader.h1Font, /Instrument Serif/);
+  assert.match(essayReader.proseFont, /Spectral/);
+
+  // 4. Desk note-pad AI companion lies beside the sheet on 1440 & 2560 covering zero text, and turns dark paper with the lamp out
+  for (const vp of [{ width: 1440, height: 900 }, { width: 2560, height: 1300 }]) {
+    await page.setViewportSize(vp);
+    await page.goto(`http://127.0.0.1:${port}/blog/review-hub/?lamp=dark`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('#house-companion-btn:not([hidden])');
+    await page.click('#house-companion-btn');
+    await page.waitForSelector('#companion-dialog[open]');
+    const layout = await page.evaluate(() => {
+      const sheet = document.querySelector('.house-desk-manuscript').getBoundingClientRect();
+      const pad = document.getElementById('companion-dialog').getBoundingClientRect();
+      const bg = getComputedStyle(document.getElementById('companion-dialog')).backgroundImage + ' ' + getComputedStyle(document.getElementById('companion-dialog')).backgroundColor;
+      const inkRgb = (getComputedStyle(document.getElementById('companion-dialog')).color.match(/\d+/g) || []).slice(0, 3).map(Number);
+      return { sheetRight: sheet.right, padLeft: pad.left, padRight: pad.right, vw: window.innerWidth, bg, inkRgb };
+    });
+    assert.ok(
+      layout.padLeft >= layout.sheetRight - 2,
+      `At ${vp.width}x${vp.height}, companion note pad (left=${layout.padLeft.toFixed(1)}) must sit beside manuscript sheet (right=${layout.sheetRight.toFixed(1)}) without covering text`
+    );
+    assert.ok(layout.padRight <= layout.vw, `Companion note pad must fit inside ${vp.width} viewport`);
+    assert.ok(Math.min(...layout.inkRgb) >= 180, `In dark lamp mode, companion note pad must use warm light ink on dark paper, got rgb(${layout.inkRgb.join(',')})`);
+  }
+
+  assert.deepEqual(errors, []);
 });

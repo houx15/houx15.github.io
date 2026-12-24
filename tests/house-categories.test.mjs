@@ -35,22 +35,30 @@ test('every published article, note, paper, and project belongs to exactly one c
   }
 
   // Build URL/ID sets per category object to verify 1-to-1 partition and zero cross-object duplication
-  const expectedArticles = entries.filter((e) => e.type === 'blog' || e.type === 'reports');
+  const expectedArticles = entries.filter((e) => (e.type === 'blog' || e.type === 'reports') && e.category !== 'personal');
+  const expectedPersonal = entries.filter((e) => (e.type === 'blog' || e.type === 'reports') && e.category === 'personal');
   const expectedNotes = entries.filter((e) => e.type === 'notes');
   const expectedProjects = entries.filter((e) => e.type === 'projects');
 
-  // 1. Articles -> Writing Desk stack (all published blog + reports newest first, followed by Personal writing archive as final row)
-  const articleRows = house.articlesStack.items.filter((a) => !a.directUrl);
-  const lastTocRow = house.articlesStack.items.at(-1);
-  assert.equal(lastTocRow?.slug, 'personal-writing', 'Personal writing must be the last line of the contents list');
-  assert.equal(lastTocRow?.directUrl?.en, '/writing/personal/');
-  assert.equal(lastTocRow?.directUrl?.zh, '/zh/writing/personal/');
+  // 1A. Articles -> Writing Desk stack (all published non-personal blog + reports newest first; zero personal essays or personal-writing row)
+  const articleRows = house.articlesStack.items;
+  assert.equal(articleRows.some((a) => a.slug === 'personal-writing'), false, 'Personal writing archive link no longer lives in articlesStack');
+  assert.equal(articleRows.some((a) => a.category === 'personal'), false, 'Personal essays must live in personalJournal, not articlesStack');
 
   assert.equal(articleRows.length, expectedArticles.length);
   const articleUrls = articleRows.map((a) => a.url.en);
   assert.equal(new Set(articleUrls).size, expectedArticles.length, 'No duplicate articles in stack');
   for (const e of expectedArticles) {
     assert.ok(articleUrls.includes(e.url), `Missing article ${e.url} in writing desk stack`);
+  }
+
+  // 1B. Personal writing -> Window-Bench Journal (strictly category === 'personal', newest first)
+  const journalRows = house.personalJournal.items;
+  assert.equal(journalRows.length, expectedPersonal.length);
+  const personalUrls = journalRows.map((a) => a.url.en);
+  assert.equal(new Set(personalUrls).size, expectedPersonal.length, 'No duplicate essays in personal journal');
+  for (const e of expectedPersonal) {
+    assert.ok(personalUrls.includes(e.url), `Missing personal essay ${e.url} in personal journal`);
   }
   // Verify descending date order on TOC
   for (let i = 1; i < articleRows.length; i++) {
@@ -91,6 +99,7 @@ test('every published article, note, paper, and project belongs to exactly one c
   // 5. Cross-category disjointness: no URL or slug appears in two different category objects
   const bucketUrlSets = [
     ['articles', new Set(articleUrls)],
+    ['personal-journal', new Set(personalUrls)],
     ['notes', new Set(noteUrls)],
     ['projects', new Set(projectUrls)],
     ['news', new Set([house.dailyNutsUrl])],
@@ -172,14 +181,14 @@ test('adding a made-up article to content/blog adds one TOC line and zero scene 
 
 test('every article opening preserves author verse line breaks and never stops mid-word', async () => {
   const house = await buildLabHouseV7({ root: ROOT });
-  const poem = house.articlesStack.items.find((a) => a.slug === 'this-is-how-i-learn-about-time');
-  assert.ok(poem, 'Poem article must exist in articlesStack');
+  const poem = house.personalJournal.items.find((a) => a.slug === 'this-is-how-i-learn-about-time');
+  assert.ok(poem, 'Poem personal essay must exist in personalJournal');
   assert.ok(
     poem.opening.en[0].includes('then I write\nWrite in a way'),
     'Poem opening must preserve author <br> verse line breaks'
   );
 
-  for (const art of house.articlesStack.items) {
+  for (const art of [...house.articlesStack.items, ...house.personalJournal.items]) {
     if (art.directUrl) continue;
     for (const lang of ['en', 'zh']) {
       const paras = art.opening[lang];
