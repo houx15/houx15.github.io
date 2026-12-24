@@ -6,6 +6,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { chromium } from 'playwright';
 import buildLabHouseV7 from '../src/_data/labHouseV7.js';
+import { ensureBuiltSiteDir } from '../lib/picture-pipeline.mjs';
 
 const ROOT = path.resolve('.');
 const MIME = {
@@ -73,11 +74,7 @@ test(
       'Knoweia must keep only GitHub in externalLinks'
     );
 
-    execFileSync(process.execPath, [path.join(ROOT, 'node_modules/@11ty/eleventy/cmd.cjs')], {
-      cwd: ROOT,
-      stdio: 'pipe',
-    });
-    const siteDir = path.join(ROOT, '_site');
+    const siteDir = await ensureBuiltSiteDir(ROOT);
 
     // 1. Search EVERY file in built _site for knoweia.com and race.leiut.cn (and text files for 待刊 / WP-0): strictly zero hits!
     const allFiles = await walkAllSiteFiles(siteDir);

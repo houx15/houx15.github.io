@@ -12,6 +12,7 @@ import { markdown } from '../lib/markdown.mjs';
 import buildLabHouseV7 from '../src/_data/labHouseV7.js';
 const { blockAnnouncesUnshownContent } = buildLabHouseV7;
 import { computeBookPageMetrics } from '../src/assets/lab/v7/text-layout.js';
+import { ensureBuiltSiteDir } from '../lib/picture-pipeline.mjs';
 
 const ROOT = path.resolve('.');
 const MIME = {
@@ -29,13 +30,7 @@ const MIME = {
 let builtSiteDirPromise = null;
 function ensureInPlaceSiteBuild() {
   if (!builtSiteDirPromise) {
-    builtSiteDirPromise = Promise.resolve().then(() => {
-      execFileSync(process.execPath, [path.join(ROOT, 'node_modules/@11ty/eleventy/cmd.cjs')], {
-        cwd: ROOT,
-        stdio: 'pipe',
-      });
-      return path.join(ROOT, '_site');
-    });
+    builtSiteDirPromise = ensureBuiltSiteDir(ROOT);
   }
   return builtSiteDirPromise;
 }

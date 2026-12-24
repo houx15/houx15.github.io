@@ -5,19 +5,14 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import buildLabHouseV7 from '../src/_data/labHouseV7.js';
 import { CHINA_PROVINCE_RINGS } from '../src/assets/lab/v7/china-provinces-geo.js';
+import { ensureBuiltSiteDir } from '../lib/picture-pipeline.mjs';
 
 const ROOT = path.resolve('.');
 
 let sharedBuiltSitePromise = null;
 function getBuiltSiteDir() {
   if (!sharedBuiltSitePromise) {
-    sharedBuiltSitePromise = (async () => {
-      execFileSync(process.execPath, [path.join(ROOT, 'node_modules/@11ty/eleventy/cmd.cjs')], {
-        cwd: ROOT,
-        stdio: 'pipe',
-      });
-      return path.join(ROOT, '_site');
-    })();
+    sharedBuiltSitePromise = ensureBuiltSiteDir(ROOT);
   }
   return sharedBuiltSitePromise;
 }
