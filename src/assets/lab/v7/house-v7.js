@@ -293,10 +293,35 @@ async function initHouseV7() {
   const langSwitchEl = document.getElementById('language-switch');
   const soundBtn = document.getElementById('v7-sound-btn');
   const soundLabel = document.getElementById('v7-sound-label');
+  const lampBtn = document.getElementById('house-lamp-btn');
   const roomPanLeftBtn = document.getElementById('v7-room-pan-left');
   const roomPanRightBtn = document.getElementById('v7-room-pan-right');
   const enterHouseBtn = document.getElementById('v7-enter-house-btn');
   if (!stageEl || !canvas || !hotspotLayer || !closeupStage || !closeupMount) return;
+
+  const LAMP_STORAGE_KEY = 'houx15-house-lamp';
+  function resolveHouseLampState() {
+    const params = new URLSearchParams(window.location.search);
+    const qLamp = params.get('lamp');
+    if (qLamp === '1' || qLamp === 'dark') return true;
+    if (qLamp === '0' || qLamp === 'light') return false;
+    try {
+      return window.localStorage.getItem(LAMP_STORAGE_KEY) === 'dark';
+    } catch {
+      return false;
+    }
+  }
+
+  let isDarkLamp = resolveHouseLampState();
+  if (lampBtn) lampBtn.hidden = false;
+  function applyHouseLamp(dark) {
+    isDarkLamp = Boolean(dark);
+    document.documentElement.dataset.houseLamp = isDarkLamp ? 'dark' : 'light';
+    if (lampBtn) {
+      lampBtn.setAttribute('aria-pressed', isDarkLamp ? 'true' : 'false');
+    }
+  }
+  applyHouseLamp(isDarkLamp);
 
   let compactTextOverride = false;
   function getCanonicalLocalePath() {
@@ -1765,8 +1790,15 @@ async function initHouseV7() {
 
   // WebKit / Safari bfcache restoration after navigating to a full article and pressing Back!
   window.addEventListener('pageshow', (e) => {
+    applyHouseLamp(resolveHouseLampState());
     if (e.persisted) {
       applyLocationRoute({ isInitial: false, force: true });
+    }
+  });
+
+  window.addEventListener('storage', (e) => {
+    if (!e.key || e.key === LAMP_STORAGE_KEY) {
+      applyHouseLamp(resolveHouseLampState());
     }
   });
 
@@ -2049,6 +2081,14 @@ async function initHouseV7() {
   soundBtn?.addEventListener('click', () => {
     sfx.setEnabled(!sfx.isEnabled());
     syncSoundButton();
+  });
+
+  lampBtn?.addEventListener('click', () => {
+    sfx.playSwitchSnap();
+    applyHouseLamp(!isDarkLamp);
+    try {
+      window.localStorage.setItem(LAMP_STORAGE_KEY, isDarkLamp ? 'dark' : 'light');
+    } catch {}
   });
 
   window.addEventListener('keydown', (e) => {

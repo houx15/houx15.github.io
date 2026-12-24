@@ -7,6 +7,7 @@
   <meta name="description" content="{{ description }}">
   <meta name="robots" content="noindex, nofollow">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cellipse cx='32' cy='34' rx='26' ry='22' fill='%23fff' stroke='%23271d16' stroke-width='4'/%3E%3Ccircle cx='24' cy='33' r='3' fill='%23271d16'/%3E%3Ccircle cx='40' cy='33' r='3' fill='%23271d16'/%3E%3C/svg%3E">
+  {% if activeProto == 'house' %}<script>try{var p=new URLSearchParams(location.search),l=p.get('lamp'),s=localStorage.getItem('houx15-house-lamp');document.documentElement.dataset.houseLamp=(l==='1'||l==='dark'||(!l&&s==='dark'))?'dark':'light';}catch(e){document.documentElement.dataset.houseLamp='light';}</script>{% endif %}
   <link rel="stylesheet" href="/assets/lab/lab-common.css">
   {% if protoCss %}<link rel="stylesheet" href="{{ protoCss }}">{% endif %}
 </head>

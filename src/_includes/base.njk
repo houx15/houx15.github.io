@@ -24,7 +24,7 @@
   {% if article %}<link rel="stylesheet" href="/assets/katex/katex.min.css">{% endif %}
   {% if isHouseDeskReader %}
   <link rel="stylesheet" href="/assets/lab/v7/house-reader.css?v={{ houseReader.version }}">
-  <script>try{var p=new URLSearchParams(location.search),l=p.get('lamp'),s=localStorage.getItem('houx15-house-lamp');if(l==='1'||l==='dark'||(!l&&(s==='dark'||(!s&&matchMedia('(prefers-color-scheme:dark)').matches))))document.documentElement.dataset.houseLamp='dark';}catch(e){}</script>
+  <script>try{var p=new URLSearchParams(location.search),l=p.get('lamp'),s=localStorage.getItem('houx15-house-lamp');document.documentElement.dataset.houseLamp=(l==='1'||l==='dark'||(!l&&s==='dark'))?'dark':'light';}catch(e){document.documentElement.dataset.houseLamp='light';}</script>
   {% endif %}
 </head>
 <body class="{{ pageClass }}{% if isHouseDeskReader %} house-desk-reader{% endif %}"{% if isHouseDeskReader %} data-house-kind="{{ readerCfg.kind }}" data-object-hash="{{ readerCfg.backHash }}" data-house-hash="{{ readerCfg.houseHash }}" data-has-locale-pair="{{ 'true' if readerCfg.hasLocalePair else 'false' }}"{% if entry and entry.slug %} data-entry-slug="{{ entry.slug }}"{% endif %} style="--hr-backdrop-desktop:url('{{ readerCfg.art }}');--hr-backdrop-portrait:url('{{ readerCfg.artPortrait }}');"{% endif %}>

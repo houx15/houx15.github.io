@@ -2007,3 +2007,140 @@ test('Part D: All site pages resolve through Table of Kinds with single-object c
 
   assert.deepEqual(errors, []);
 });
+
+test('Same lamp across house and pages: dark system with nothing stored stays day (house -> page -> back), and lamp turned down holds everywhere', async (t) => {
+  const http = await import('node:http');
+  const { chromium } = await import('playwright');
+  const siteDir = await getBuiltSiteDir();
+  const MIME = {
+    '.html': 'text/html; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.js': 'application/javascript; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.webp': 'image/webp',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.svg': 'image/svg+xml',
+    '.woff2': 'font/woff2',
+  };
+  const srv = http.createServer(async (req, res) => {
+    try {
+      const u = new URL(req.url, 'http://127.0.0.1');
+      let rel = decodeURIComponent(u.pathname);
+      if (rel.endsWith('/')) rel += 'index.html';
+      const fp = path.resolve(siteDir, '.' + rel);
+      if (!fp.startsWith(siteDir)) { res.writeHead(403).end(); return; }
+      const buf = await fs.readFile(fp);
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(fp)] || 'application/octet-stream' }).end(buf);
+    } catch {
+      res.writeHead(404).end('Not found');
+    }
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const port = srv.address().port;
+  t.after(() => srv.close());
+
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+
+  // 1. Dark system (prefers-color-scheme: dark), nothing stored: house -> page -> back stays day everywhere
+  const ctx = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    colorScheme: 'dark',
+    reducedMotion: 'reduce',
+  });
+  t.after(() => ctx.close());
+
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
+  await page.waitForSelector('#v7-hotspot-layer [data-hotspot-id="study-desk-articles"]');
+  assert.equal(await page.evaluate(() => window.matchMedia('(prefers-color-scheme: dark)').matches), true);
+  assert.equal(await page.evaluate(() => localStorage.getItem('houx15-house-lamp')), null);
+  assert.equal(await page.getAttribute('html', 'data-house-lamp'), 'light', 'House must open by day when nothing is stored, even on a dark-mode system');
+  assert.equal(await page.locator('#house-lamp-btn').isVisible(), true, 'House lamp button must be visible when JS is active');
+  assert.equal(await page.getAttribute('#house-lamp-btn', 'aria-pressed'), 'false');
+
+  // Open Writing Desk stack -> select first article -> open full article page
+  await page.click('[data-hotspot-id="study-desk-articles"]');
+  await page.waitForSelector('.v7-toc-line-btn');
+  await page.locator('.v7-toc-line-btn').first().click();
+  await page.waitForSelector('.v7-excerpt-full-link');
+  await Promise.all([
+    page.waitForURL((u) => u.pathname !== '/'),
+    page.click('.v7-excerpt-full-link'),
+  ]);
+  await page.waitForSelector('#house-lamp-btn');
+  assert.equal(await page.getAttribute('html', 'data-house-lamp'), 'light', 'Page opened from house with nothing stored on dark system must open by day');
+  assert.equal(await page.getAttribute('#house-lamp-btn', 'aria-pressed'), 'false');
+
+  // Return to the house via the back medallion (#desk?line=<slug> shows the stack TOC)
+  await Promise.all([
+    page.waitForURL((u) => u.pathname === '/'),
+    page.click('#house-back-desk'),
+  ]);
+  await page.waitForSelector('.v7-toc-line-btn');
+  assert.equal(await page.getAttribute('html', 'data-house-lamp'), 'light', 'Returning to house with nothing stored must remain by day');
+  assert.equal(await page.getAttribute('#house-lamp-btn', 'aria-pressed'), 'false');
+
+  // 2. Turn the lamp down in the house -> house -> page -> back stays dark everywhere
+  await page.click('#house-lamp-btn');
+  assert.equal(await page.evaluate(() => localStorage.getItem('houx15-house-lamp')), 'dark');
+  assert.equal(await page.getAttribute('html', 'data-house-lamp'), 'dark', 'Turning lamp down in house sets dark lamp');
+  assert.equal(await page.getAttribute('#house-lamp-btn', 'aria-pressed'), 'true');
+  const houseDarkFilter = await page.evaluate(() => ({
+    canvasFilter: getComputedStyle(document.getElementById('v7-canvas')).filter,
+    frameFilter: getComputedStyle(document.querySelector('#v7-closeup-mount .v7-object-scene > :not(.v7-paper-corner-back)')).filter,
+    backBtnFilter: getComputedStyle(document.getElementById('v7-station-back')).filter,
+  }));
+  assert.notEqual(houseDarkFilter.canvasFilter, 'none', 'House room canvas must dim under evening lamp');
+  assert.notEqual(houseDarkFilter.frameFilter, 'none', 'House closeup frame must dim under evening lamp');
+  assert.equal(houseDarkFilter.backBtnFilter, 'none', 'Top-left brass back medallion must remain crisp and unfiltered');
+
+  await page.locator('.v7-toc-line-btn').first().click();
+  await page.waitForSelector('.v7-excerpt-full-link');
+  await Promise.all([
+    page.waitForURL((u) => u.pathname !== '/'),
+    page.click('.v7-excerpt-full-link'),
+  ]);
+  await page.waitForSelector('#house-lamp-btn');
+  assert.equal(await page.getAttribute('html', 'data-house-lamp'), 'dark', 'Page must open under evening lamp when lamp was turned down');
+  assert.equal(await page.getAttribute('#house-lamp-btn', 'aria-pressed'), 'true');
+
+  await Promise.all([
+    page.waitForURL((u) => u.pathname === '/'),
+    page.click('#house-back-desk'),
+  ]);
+  await page.waitForSelector('.v7-toc-line-btn');
+  assert.equal(await page.getAttribute('html', 'data-house-lamp'), 'dark', 'Returning to house keeps evening lamp on');
+  assert.equal(await page.getAttribute('#house-lamp-btn', 'aria-pressed'), 'true');
+
+  // Also verify turning the lamp back up on a page carries back to the house (both via back link and browser Back)
+  await page.locator('.v7-toc-line-btn').first().click();
+  await page.waitForSelector('.v7-excerpt-full-link');
+  await Promise.all([
+    page.waitForURL((u) => u.pathname !== '/'),
+    page.click('.v7-excerpt-full-link'),
+  ]);
+  await page.waitForSelector('#house-lamp-btn');
+  await page.click('#house-lamp-btn');
+  assert.equal(await page.getAttribute('html', 'data-house-lamp'), 'light');
+  await page.goBack({ waitUntil: 'load' });
+  await page.waitForSelector('#house-lamp-btn');
+  assert.equal(await page.getAttribute('html', 'data-house-lamp'), 'light', 'Turning lamp up on page restores day in the house on Back');
+  assert.equal(await page.getAttribute('#house-lamp-btn', 'aria-pressed'), 'false');
+
+  // 3. Without JavaScript, house lamp button stays hidden
+  const noJsCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, javaScriptEnabled: false });
+  try {
+    const noJsPage = await noJsCtx.newPage();
+    await noJsPage.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'domcontentloaded' });
+    assert.equal(await noJsPage.locator('#house-lamp-btn').isVisible(), false, 'House lamp button must stay hidden without JS');
+  } finally {
+    await noJsCtx.close();
+  }
+
+  assert.deepEqual(errors, []);
+});

@@ -6,6 +6,7 @@
    - Accessible >= 44x44px touch targets without overlaps and high-contrast :focus-visible marks everywhere. */
 
 :root {
+  color-scheme: light;
   --v7-parchment: #efe4ce;
   --v7-paper: #faf3e3;
   --v7-paper-warm: #f4e8cf;
@@ -17,6 +18,13 @@
   --v7-brass-bright: #e6be6c;
   --v7-teal: #245b67;
   --v7-cinnabar: #7f2713;
+}
+
+html[data-house-lamp="dark"] {
+  color-scheme: light;
+  --v7-parchment: #d8cab0;
+  --v7-paper: #ddd0b6;
+  --v7-paper-warm: #d2c1a1;
 }
 
 .house-v7-body {
@@ -226,6 +234,37 @@ html[data-v7-compact-text="1"] .house-skip,
   filter: blur(4.2px) brightness(0.86) saturate(0.95);
 }
 
+html[data-house-lamp="dark"] #v7-canvas {
+  filter: brightness(0.76) saturate(0.92) sepia(0.15);
+}
+
+html[data-house-lamp="dark"] .v7-stage.is-focusing-object #v7-canvas {
+  filter: blur(4.2px) brightness(0.46) saturate(0.88) sepia(0.18);
+}
+
+html[data-house-lamp="dark"] .v7-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  background: radial-gradient(ellipse 74% 76% at 52% 46%, rgba(255, 204, 120, 0.11) 0%, rgba(12, 7, 3, 0.34) 100%);
+}
+
+html[data-house-lamp="dark"] .v7-object-scene > :not(.v7-paper-corner-back),
+html[data-house-lamp="dark"] .v7-galaxy-shell > .v7-globe-hud {
+  filter: brightness(0.85) saturate(0.96) sepia(0.12);
+}
+
+html[data-house-lamp="dark"] .v7-closeup-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 18;
+  pointer-events: none;
+  background: radial-gradient(ellipse 74% 76% at 50% 48%, rgba(255, 204, 120, 0.08) 0%, rgba(12, 7, 3, 0.30) 100%);
+}
+
 /* Diegetic HUD Corner Medallions (Floor Plan, Language, Sound — all >= 44x44px) */
 .v7-diegetic-hud {
   position: absolute;
@@ -310,7 +349,8 @@ html[data-v7-compact-text="1"] .house-skip,
 }
 
 #v7-map-token[aria-pressed="true"],
-#v7-sound-btn[aria-pressed="true"] {
+#v7-sound-btn[aria-pressed="true"],
+#house-lamp-btn[aria-pressed="true"] {
   background:
     radial-gradient(circle at 35% 30%, #fff7d8 0%, #f0c975 52%, #bd862f 100%);
   box-shadow:
@@ -330,6 +370,8 @@ html[data-v7-compact-text="1"] .house-skip,
 .v7-stage.is-focusing-object #v7-map-token,
 .v7-stage.is-focusing-object .v7-room-pan-btn {
   opacity: 0;
+  visibility: hidden;
+  transition: none;
   pointer-events: none;
 }
 
