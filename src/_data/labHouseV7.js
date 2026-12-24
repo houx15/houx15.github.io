@@ -1226,12 +1226,16 @@ buildLabHouseV7.splitBlockTextIntoWholeSentences = splitBlockTextIntoWholeSenten
 export default async function buildLabHouseV7(opts = {}) {
   const root = opts.root || process.cwd();
   const includeDrafts = opts.drafts ?? (process.env.SITE_DRAFTS === '1');
-  const [sportsRaw, placesRaw, papersRaw, portfolioRaw, siteRaw, loadedEntries] = await Promise.all([
+  const pictureWorksPath = process.env.PICTURE_WORKS_MANIFEST
+    ? path.resolve(process.env.PICTURE_WORKS_MANIFEST)
+    : path.join(root, 'src/_data/pictureWorks.json');
+  const [sportsRaw, placesRaw, papersRaw, portfolioRaw, siteRaw, pictureWorksRaw, loadedEntries] = await Promise.all([
     fs.readFile(path.join(root, 'src/_data/sports.json'), 'utf8'),
     opts.places ? Promise.resolve(null) : fs.readFile(path.join(root, 'src/_data/places.json'), 'utf8').catch(() => '[]'),
     fs.readFile(path.join(root, 'src/_data/papers.json'), 'utf8'),
     fs.readFile(path.join(root, 'src/_data/portfolio.json'), 'utf8'),
     fs.readFile(path.join(root, 'src/_data/site.json'), 'utf8'),
+    opts.pictureWorks ? Promise.resolve(null) : fs.readFile(pictureWorksPath, 'utf8').catch(() => '{"baseUrl":"","series":[]}'),
     opts.entries ? Promise.resolve(opts.entries) : loadContent(root, { drafts: includeDrafts }),
   ]);
   const publishedEntries = opts.extraEntries ? [...loadedEntries, ...opts.extraEntries] : loadedEntries;
@@ -1239,7 +1243,8 @@ export default async function buildLabHouseV7(opts = {}) {
   const rawSports = JSON.parse(sportsRaw);
   const rawPlaces = opts.places ? structuredClone(opts.places) : JSON.parse(placesRaw);
   const rawPapers = JSON.parse(papersRaw);
-  validateHouseData({ rawPapers, rawSports, rawPlaces });
+  const rawPictureWorks = opts.pictureWorks ? structuredClone(opts.pictureWorks) : JSON.parse(pictureWorksRaw);
+  validateHouseData({ rawPapers, rawSports, rawPlaces, rawPictureWorks });
   const rawPortfolio = JSON.parse(portfolioRaw);
   const site = JSON.parse(siteRaw);
   const uiEn = locales[0];
@@ -2027,6 +2032,47 @@ export default async function buildLabHouseV7(opts = {}) {
   }));
 
   // -------------------------------------------------------------------------
+  // CATEGORY: PICTURE WORKS (Studio Portfolio Box & Easel)
+  // Empty state: when series.length === 0, studio-portfolio is omitted so the
+  // painted wooden portfolio box remains a quiet room object without a plate.
+  // -------------------------------------------------------------------------
+  const normalizeOptionalBilingual = (val) => {
+    if (val === null || val === undefined || val === '') return null;
+    if (typeof val === 'string') {
+      const t = val.trim();
+      return t ? { en: t, zh: t } : null;
+    }
+    const en = String(val.en ?? val['zh-CN'] ?? val.zh ?? '').trim();
+    const zh = String(val['zh-CN'] ?? val.zh ?? val.en ?? '').trim();
+    return (en || zh) ? { en: en || zh, zh: zh || en } : null;
+  };
+
+  const pictureBaseUrl = String(rawPictureWorks?.baseUrl || '').trim().replace(/\/+$/, '');
+  const normalizedPictureSeries = (rawPictureWorks?.series || []).map((s) => ({
+    id: s.id.trim(),
+    name: normalizeOptionalBilingual(s.name) || { en: s.id.trim(), zh: s.id.trim() },
+    works: s.works.map((w) => ({
+      id: w.id.trim(),
+      width: w.width,
+      height: w.height,
+      title: normalizeOptionalBilingual(w.title),
+      year: (w.year !== null && w.year !== undefined && String(w.year).trim() !== '') ? String(w.year).trim() : null,
+      note: normalizeOptionalBilingual(w.note),
+      alt: normalizeOptionalBilingual(w.alt) || { en: w.id.trim(), zh: w.id.trim() },
+      sizes: [...w.sizes]
+        .map((sz) => ({ w: sz.w, h: sz.h, path: sz.path.trim().replace(/^\/+/, '') }))
+        .sort((a, b) => Math.max(a.w, a.h) - Math.max(b.w, b.h)),
+    })),
+  }));
+  const pictureWorks = {
+    baseUrl: pictureBaseUrl,
+    totalSeries: normalizedPictureSeries.length,
+    totalWorks: normalizedPictureSeries.reduce((sum, s) => sum + s.works.length, 0),
+    series: normalizedPictureSeries,
+  };
+  const hasPictureWorks = pictureWorks.series.length > 0;
+
+  // -------------------------------------------------------------------------
   // ROOMS & STATIONS (3 Active Wings; AI Factory Doors Stay Closed as Scenery)
   // -------------------------------------------------------------------------
   const dailyNutsUrl = 'https://dailynuts.houyx15.workers.dev/today';
@@ -2112,10 +2158,15 @@ export default async function buildLabHouseV7(opts = {}) {
       name: { en: 'Studio & Podcast', zh: '画室与播客角' },
       shortTab: { en: 'Studio', zh: '画室' },
       defaultMobileScrollFrac: 0.622,
-      subtitle: {
-        en: 'Emergence FM on the open-reel tape deck and places on the globe beyond the starlight door',
-        zh: '开盘录音台上的《涌现FM》播客，以及星盘木门外的足迹地球仪',
-      },
+      subtitle: hasPictureWorks
+        ? {
+            en: 'Picture works in the portfolio box and on the easel, Emergence FM on the open-reel tape deck, and places on the globe beyond the starlight door',
+            zh: '画匣与画架上的图片作品、开盘录音台上的《涌现FM》播客，以及星盘木门外的足迹地球仪',
+          }
+        : {
+            en: 'Emergence FM on the open-reel tape deck and places on the globe beyond the starlight door',
+            zh: '开盘录音台上的《涌现FM》播客，以及星盘木门外的足迹地球仪',
+          },
       art: '/assets/lab/v7/art/studio-v7.webp',
       grid: { col: 0, row: 1 },
       floorplanBox: { x: 0.15, y: 0.50, w: 0.36, h: 0.44 },
@@ -2238,6 +2289,24 @@ export default async function buildLabHouseV7(opts = {}) {
       title: { en: 'Workshop Computer · Projects', zh: '工坊电脑 · 全部项目' },
       returnLabel: { en: 'Back to Workshop', zh: '返回工坊' },
     },
+    ...(hasPictureWorks
+      ? [{
+          id: 'studio-portfolio',
+          category: 'works',
+          room: 'studio',
+          art: '/assets/lab/v7/art/station-portfolio.webp',
+          artSquare: '/assets/lab/v7/art/station-portfolio-square.webp',
+          artPortrait: '/assets/lab/v7/art/station-portfolio-portrait.webp',
+          artAlt: '/assets/lab/v7/art/station-easel.webp',
+          artAltSquare: '/assets/lab/v7/art/station-easel-square.webp',
+          artAltPortrait: '/assets/lab/v7/art/station-easel-portrait.webp',
+          box: { x: 0.326, y: 0.562, w: 0.130, h: 0.212 },
+          plate: { x: 0.413, y: 0.754, skewY: -0.235, compact: true, material: 'brass', text: { en: 'Works', zh: '作品' } },
+          shortTitle: { en: 'Works', zh: '作品' },
+          title: { en: 'Portfolio Box · Picture Works', zh: '画室画匣 · 图片作品' },
+          returnLabel: { en: 'Back to Studio', zh: '返回画室' },
+        }]
+      : []),
     {
       id: 'studio-podcast',
       category: 'podcast',
@@ -2279,6 +2348,7 @@ export default async function buildLabHouseV7(opts = {}) {
       items: projectItems,
     },
     podcastDeck,
+    pictureWorks,
     races,
     globeNow: resolvedNow,
     chinaWashProvinces,
