@@ -132,6 +132,7 @@ test(
       { id: 'open-papers-cabinet', enter: async (p) => { await p.evaluate(() => window.__v7Debug.openStation('study-papers-cabinet')); await p.waitForSelector('#v7-papers-offprint'); } },
       { id: 'open-bookshelf-note', enter: async (p) => { await p.evaluate(() => window.__v7Debug.openStation('study-bookshelf')); await p.waitForSelector('#v7-active-book'); } },
       { id: 'open-projects-computer', enter: async (p) => { await p.evaluate(() => window.__v7Debug.openStation('workshop-computer')); await p.waitForSelector('.v7-crt-screen-bezel'); } },
+      { id: 'open-wishes-sleigh', enter: async (p) => { await p.evaluate(() => window.__v7Debug.openStation('workshop-wishes')); await p.waitForSelector('.v7-wishes-sheet'); } },
       { id: 'open-podcast-deck', enter: async (p) => { await p.evaluate(() => window.__v7Debug.openStation('studio-podcast')); await p.waitForSelector('.v7-podcast-card-ink'); } },
       { id: 'open-sport-mountains', enter: async (p) => { await p.evaluate(() => window.__v7Debug.openPortal('mountains')); await p.waitForSelector('[data-portal="mountains"]'); } },
       { id: 'open-places-globe', enter: async (p) => { await p.evaluate(() => window.__v7Debug.openPortal('galaxy')); await p.waitForSelector('[data-portal="galaxy"]'); } },

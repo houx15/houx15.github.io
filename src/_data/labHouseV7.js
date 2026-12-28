@@ -5,6 +5,7 @@ import { loadContent } from '../../lib/content.mjs';
 import { resolvePaperEarLabel, validateHouseData } from '../../lib/validate-house-data.mjs';
 import { milestones, consultingSummary } from '../assets/biography.js';
 import { locales } from '../assets/ui.js';
+import { buildWishesGameData } from '../../lib/wishes-game.mjs';
 import {
   computeBookPageMetrics,
   paginateSingleNoteStream,
@@ -1209,7 +1210,7 @@ function buildNoteBookData(entry) {
 function classifyProjectGroup(entry) {
   const slug = entry.slug;
   if (['zrobot', 'supernono', 'podcast-cutter-skills'].includes(slug)) return 'voice-hardware';
-  if (['mind-imprint', 'knoweia', 'epub-reader-tauri', 'edadreams', 'career-pal', 'cybersiliconvalley'].includes(slug)) return 'learning-apps';
+  if (['10001-wishes', 'mind-imprint', 'knoweia', 'epub-reader-tauri', 'edadreams', 'career-pal', 'cybersiliconvalley'].includes(slug)) return 'learning-apps';
   if (['superpaper', 'lit-flow', 'writeright'].includes(slug)) return 'research-writing';
   return 'agent-systems';
 }
@@ -1612,12 +1613,17 @@ export default async function buildLabHouseV7(opts = {}) {
     { id: 'voice-hardware', label: { en: 'Voice, Media & Hardware', zh: '语音、播客与硬件' }, shortLabel: { en: 'Voice & HW', zh: '语音与硬件' }, compactLabel: { en: 'Hardware', zh: '硬件' } },
   ];
 
+  const wishesGame = buildWishesGameData();
+
   const projectItems = publishedEntries
     .filter((e) => e.type === 'projects')
     .sort((a, b) => b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug))
     .map((e) => {
       const grp = classifyProjectGroup(e);
-      const extLinks = Array.isArray(e.links) ? e.links : [];
+      const isWishes = e.slug === wishesGame.slug;
+      const extLinks = isWishes
+        ? [{ label: wishesGame.playLabel.en, url: wishesGame.urls.en, urlZh: wishesGame.urls.zh }, ...(Array.isArray(e.links) ? e.links : [])]
+        : (Array.isArray(e.links) ? e.links : []);
       return {
         id: e.slug,
         slug: e.slug,
@@ -1625,19 +1631,37 @@ export default async function buildLabHouseV7(opts = {}) {
         group: grp,
         date: e.date,
         featured: Boolean(e.featured),
-        name: {
-          en: e.title,
-          zh: e.zh?.title || e.title,
-        },
-        summary: {
-          en: e.summary || '',
-          zh: e.zh?.summary || e.summary || '',
-        },
+        name: isWishes
+          ? {
+              en: wishesGame.langMark.en
+                ? `${wishesGame.title.en} (${wishesGame.langMark.en})`
+                : wishesGame.title.en,
+              zh: wishesGame.title.zh,
+            }
+          : {
+              en: e.title,
+              zh: e.zh?.title || e.title,
+            },
+        summary: isWishes
+          ? {
+              en: wishesGame.sentence.en,
+              zh: wishesGame.sentence.zh,
+            }
+          : {
+              en: e.summary || '',
+              zh: e.zh?.summary || e.summary || '',
+            },
         url: e.url,
         urlZh: e.zh?.url || e.url,
-        externalLinks: extLinks.map((l) => ({ label: l.label, url: l.url })),
+        externalLinks: extLinks.map((l) => ({
+          label: l.label,
+          url: l.url,
+          ...(l.urlZh ? { urlZh: l.urlZh } : {}),
+        })),
       };
     });
+
+  const hasWishesGame = projectItems.some((p) => p.slug === wishesGame.slug);
 
   const projectGroups = projectGroupMeta
     .map((g) => ({
@@ -2120,10 +2144,15 @@ export default async function buildLabHouseV7(opts = {}) {
       name: { en: 'Workshop', zh: '工坊' },
       shortTab: { en: 'Workshop', zh: '工坊' },
       defaultMobileScrollFrac: 0.606,
-      subtitle: {
-        en: 'Projects on the vintage computer and outdoor sports beyond the mountain door',
-        zh: '老式电脑中的全部项目，以及雪山木门外的户外运动记录',
-      },
+      subtitle: hasWishesGame
+        ? {
+            en: `Projects on the vintage computer, ${wishesGame.title.en} on the wooden toy sleigh, and outdoor sports beyond the mountain door`,
+            zh: '老式电脑中的全部项目、木雪橇上的《10001个愿望》，以及雪山木门外的户外运动记录',
+          }
+        : {
+            en: 'Projects on the vintage computer and outdoor sports beyond the mountain door',
+            zh: '老式电脑中的全部项目，以及雪山木门外的户外运动记录',
+          },
       art: '/assets/lab/v7/art/workshop-v7.webp',
       grid: { col: 1, row: 0 },
       floorplanBox: { x: 0.53, y: 0.14, w: 0.37, h: 0.40 },
@@ -2289,6 +2318,20 @@ export default async function buildLabHouseV7(opts = {}) {
       title: { en: 'Workshop Computer · Projects', zh: '工坊电脑 · 全部项目' },
       returnLabel: { en: 'Back to Workshop', zh: '返回工坊' },
     },
+    ...(hasWishesGame
+      ? [{
+          id: 'workshop-wishes',
+          category: 'wishes',
+          room: 'workshop',
+          art: '/assets/lab/v7/art/station-wishes.webp',
+          artPortrait: '/assets/lab/v7/art/station-wishes-portrait.webp',
+          box: { x: 0.664, y: 0.604, w: 0.138, h: 0.230 },
+          plate: { x: 0.714, y: 0.774, angle: 9.2, compact: true, material: 'brass', text: { en: wishesGame.title.en, zh: wishesGame.title.zh } },
+          shortTitle: { en: wishesGame.title.en, zh: wishesGame.title.zh },
+          title: { en: `Wooden Toy Sleigh · ${wishesGame.title.en}`, zh: '木雪橇 ·《10001个愿望》' },
+          returnLabel: { en: 'Back to Workshop', zh: '返回工坊' },
+        }]
+      : []),
     ...(hasPictureWorks
       ? [{
           id: 'studio-portfolio',
@@ -2349,6 +2392,7 @@ export default async function buildLabHouseV7(opts = {}) {
       groups: projectGroups,
       items: projectItems,
     },
+    ...(hasWishesGame ? { wishesGame } : {}),
     podcastDeck,
     pictureWorks,
     races,

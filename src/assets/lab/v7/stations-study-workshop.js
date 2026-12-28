@@ -124,6 +124,8 @@ export function mountStudyOrWorkshopStation(mountEl, opts) {
     ctrl = mountPersonalBadge(mountEl, opts);
   } else if (station.id === 'workshop-computer') {
     ctrl = mountProjectsComputer(mountEl, opts);
+  } else if (station.id === 'workshop-wishes') {
+    ctrl = mountWishesSleigh(mountEl, opts);
   }
 
   return {
@@ -1843,6 +1845,7 @@ function localizeProjectLinkLabel(rawLabel, isZh, compact = false) {
   const clean = String(rawLabel || '').trim();
   if (isZh) {
     const key = clean.toLowerCase();
+    if (key === 'play') return '开始玩';
     if (key === 'source code' || key === 'code' || key === 'repository') return compact ? '源码' : '源代码';
     if (key === 'live demo' || key === 'demo' || key === 'try online') return compact ? '体验' : '在线体验';
     if (key === 'website' || key === 'official site' || key === 'homepage') return compact ? '主页' : '项目主页';
@@ -1942,7 +1945,7 @@ function mountProjectsComputer(mountEl, { station, data, getLang, sfx, signal, o
       <div class="v7-os-links" id="v7-os-links">
         <a href="${escapeHtml(isZh ? selected.urlZh : selected.url)}">${isZh ? (isCompactCrt ? '详情' : '项目详述') : (isCompactCrt ? 'Page' : 'Project Page')}</a>
         ${(selected.externalLinks || []).map((lk) => `
-          <a href="${escapeHtml(lk.url)}" target="_blank" rel="noopener">${escapeHtml(localizeProjectLinkLabel(lk.label, isZh, isCompactCrt))}</a>
+          <a href="${escapeHtml((isZh && lk.urlZh) ? lk.urlZh : lk.url)}" target="_blank" rel="noopener">${escapeHtml(localizeProjectLinkLabel(lk.label, isZh, isCompactCrt))}</a>
         `).join('')}
       </div>
     ` : '';
@@ -2196,4 +2199,87 @@ function mountProjectsComputer(mountEl, { station, data, getLang, sfx, signal, o
       render(null, true);
     },
   };
+}
+
+// ---------------------------------------------------------------------------
+// 6. WORKSHOP · WOODEN TOY SLEIGH -> 《10001个愿望》 / 10,001 Wishes (#wishes)
+//    Opens in the room directly on the painted cream rag-paper sheet beside the sleigh:
+//    one flight picture over the lit tea hills, name (+ small "in Chinese" mark in EN),
+//    one sentence, and the way in (开始玩 / Play).
+// ---------------------------------------------------------------------------
+function mountWishesSleigh(mountEl, { station, data, getLang, sfx, signal, onExit }) {
+  const wishes = data.wishesGame;
+
+  function isPhonePortrait() {
+    const w = window.innerWidth || 1440;
+    const h = window.innerHeight || 900;
+    return h >= 521 && (w / Math.max(1, h)) <= 0.72;
+  }
+
+  function render() {
+    if (!wishes) return;
+    const isZh = getLang() === 'zh';
+    const langKey = isZh ? 'zh' : 'en';
+    const isPortrait = isPhonePortrait();
+    const artUrl = (isPortrait && station.artPortrait) ? station.artPortrait : station.art;
+    const titleText = wishes.title[langKey];
+    const langMark = !isZh && wishes.langMark?.en ? wishes.langMark.en : '';
+    const sentenceText = wishes.sentence[langKey];
+    const playText = wishes.playLabel[langKey];
+    const playUrl = wishes.urls?.[langKey] || wishes.url;
+
+    const sheetHtml = `
+      <article class="v7-wishes-sheet" aria-label="${escapeHtml(titleText)}">
+        <figure class="v7-wishes-photo-mat">
+          <img class="v7-wishes-photo-img" src="${escapeHtml(wishes.picture)}"
+            alt="${escapeHtml(wishes.pictureAlt[langKey])}" width="1280" height="720" decoding="async">
+        </figure>
+        <div class="v7-wishes-copy">
+          <div class="v7-wishes-head">
+            <h2 class="v7-wishes-title">${escapeHtml(titleText)}</h2>
+            ${langMark ? `<span class="v7-wishes-lang-mark">${escapeHtml(langMark)}</span>` : ''}
+          </div>
+          <p class="v7-wishes-sentence">${escapeHtml(sentenceText)}</p>
+          <div class="v7-wishes-foot">
+            <a class="v7-ink-link v7-wishes-play-link" href="${escapeHtml(playUrl)}" target="_blank" rel="noopener">${escapeHtml(playText)}</a>
+          </div>
+        </div>
+      </article>
+    `;
+
+    mountEl.innerHTML = isPortrait
+      ? `
+        <div class="v7-object-scene v7-wishes-scene is-portrait-art" data-station="wishes">
+          ${renderPaperCornerBack(station.returnLabel[langKey])}
+          <div class="v7-portrait-lock-frame v7-wishes-portrait-frame" style="background-image:url('${escapeHtml(artUrl)}')">
+            ${sheetHtml}
+          </div>
+        </div>
+      `
+      : `
+        <div class="v7-object-scene v7-wishes-scene" data-station="wishes">
+          ${renderPaperCornerBack(station.returnLabel[langKey])}
+          <div class="v7-art-lock-frame v7-wishes-art-frame" style="background-image:url('${escapeHtml(artUrl)}')">
+            ${sheetHtml}
+          </div>
+        </div>
+      `;
+
+    mountEl.querySelector('#v7-station-back').addEventListener('click', () => onExit(), { signal });
+    wireBackdropDismiss(mountEl, onExit, signal);
+  }
+
+  let lastPortrait = isPhonePortrait();
+  window.addEventListener('resize', () => {
+    const nowP = isPhonePortrait();
+    if (nowP !== lastPortrait) {
+      lastPortrait = nowP;
+      render();
+    }
+  }, { signal });
+
+  mountEl.addEventListener('v7:lang', render, { signal });
+  sfx.playPageTurn(1.02);
+  render();
+  return {};
 }
