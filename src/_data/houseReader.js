@@ -13,7 +13,7 @@ const houseReaderVersion = createHash('sha256')
 
 export function classifyProjectGroup(slug) {
   if (['zrobot', 'supernono', 'podcast-cutter-skills'].includes(slug)) return 'voice-hardware';
-  if (['mind-imprint', 'knoweia', 'epub-reader-tauri', 'edadreams', 'career-pal', 'cybersiliconvalley'].includes(slug)) return 'learning-apps';
+  if (['10001-wishes', 'mind-imprint', 'knoweia', 'epub-reader-tauri', 'edadreams', 'career-pal', 'cybersiliconvalley'].includes(slug)) return 'learning-apps';
   if (['superpaper', 'lit-flow', 'writeright'].includes(slug)) return 'research-writing';
   return 'agent-systems';
 }

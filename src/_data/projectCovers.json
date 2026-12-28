@@ -1,4 +1,8 @@
 {
+  "10001-wishes": {
+    "url": "/assets/lab/v7/art/wishes-tea-flight.webp",
+    "screen": true
+  },
   "mind-imprint": {
     "url": "/assets/project-covers/mind-imprint.svg",
     "screen": false

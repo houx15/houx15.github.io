@@ -104,6 +104,7 @@ const VIEW_TO_STATION = {
   papers: 'study-papers-cabinet',
   notes: 'study-bookshelf',
   projects: 'workshop-computer',
+  wishes: 'workshop-wishes',
   works: 'studio-portfolio',
   podcast: 'studio-podcast',
 };
@@ -115,6 +116,7 @@ const STATION_TO_VIEW = {
   'study-papers-cabinet': 'papers',
   'study-bookshelf': 'notes',
   'workshop-computer': 'projects',
+  'workshop-wishes': 'wishes',
   'studio-portfolio': 'works',
   'studio-podcast': 'podcast',
 };
@@ -194,6 +196,9 @@ function parseRouteHash(rawHash) {
       groupId: segs[1] || null,
       slug: segs[2] || null,
     };
+  }
+  if (head === 'wishes' || head === 'game') {
+    return { kind: 'station', view: 'wishes', stationId: VIEW_TO_STATION.wishes };
   }
   if (head === 'works') {
     if (segs[1] === 'p' && segs[2]) {
@@ -283,6 +288,7 @@ function formatRouteHash(rt) {
     if (rt.groupId) return `#projects/${enc(rt.groupId)}`;
     return '#projects';
   }
+  if (view === 'wishes') return '#wishes';
   if (view === 'works') {
     if (rt.seriesId && rt.workId) return `#works/${enc(rt.seriesId)}/${enc(rt.workId)}`;
     if (rt.seriesId) {
@@ -710,6 +716,9 @@ async function initHouseV7() {
       raw.push(leftEnd);
       if (initLeft - leftEnd > visFrac * 0.92) {
         raw.push(clamp((leftEnd + initLeft) * 0.5, 0, maxLeft));
+      }
+      if (visFrac < 0.30 && stationsById.has('workshop-wishes')) {
+        raw.push(clamp(0.605, 0, maxLeft));
       }
       raw.push(clamp(Math.max(initLeft, 0.964 - visFrac), 0, maxLeft));
     } else if (roomId === 'studio') {
@@ -1536,6 +1545,9 @@ async function initHouseV7() {
     const preloads = [preloadImageAsset(wantAltFirst ? altArt : primaryArt)];
     if (station.id === 'studio-portfolio' && initialRoute?.workId && station.labelArt) {
       preloads.push(preloadImageAsset(station.labelArt));
+    }
+    if (station.id === 'workshop-wishes' && data.wishesGame?.picture) {
+      preloads.push(preloadImageAsset(data.wishesGame.picture));
     }
     const modPromise = (station.room === 'study' || station.room === 'workshop')
       ? import('./stations-study-workshop.js')

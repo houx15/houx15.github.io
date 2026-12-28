@@ -242,6 +242,16 @@ eleventyComputed:
       {% endfor %}
     </ul>
 
+    {% if labHouseV7.wishesGame %}
+    <h3 data-i18n-en="{{ labHouseV7.wishesGame.title.en }} (Workshop Toy Sleigh)" data-i18n-zh="10001个愿望（工坊木雪橇）">{{ '10001个愿望（工坊木雪橇）' if isZh else (labHouseV7.wishesGame.title.en + ' (Workshop Toy Sleigh)') }}</h3>
+    <p class="v7-dir-wishes-entry">
+      <strong data-i18n-en="{{ labHouseV7.wishesGame.title.en }}" data-i18n-zh="{{ labHouseV7.wishesGame.title.zh }}">{{ labHouseV7.wishesGame.title.zh if isZh else labHouseV7.wishesGame.title.en }}</strong>
+      {% if labHouseV7.wishesGame.langMark.en %}<small class="v7-wishes-lang-mark" data-i18n-en="{{ labHouseV7.wishesGame.langMark.en }}" data-i18n-zh="">{{ '' if isZh else labHouseV7.wishesGame.langMark.en }}</small>{% endif %}
+      — <span data-i18n-en="{{ labHouseV7.wishesGame.sentence.en }}" data-i18n-zh="{{ labHouseV7.wishesGame.sentence.zh }}">{{ labHouseV7.wishesGame.sentence.zh if isZh else labHouseV7.wishesGame.sentence.en }}</span>
+      · <a href="{{ labHouseV7.wishesGame.urls.zh if isZh else labHouseV7.wishesGame.urls.en }}" data-href-en="{{ labHouseV7.wishesGame.urls.en }}" data-href-zh="{{ labHouseV7.wishesGame.urls.zh }}" target="_blank" rel="noopener" data-i18n-en="{{ labHouseV7.wishesGame.playLabel.en }}" data-i18n-zh="{{ labHouseV7.wishesGame.playLabel.zh }}">{{ labHouseV7.wishesGame.playLabel.zh if isZh else labHouseV7.wishesGame.playLabel.en }}</a>
+    </p>
+    {% endif %}
+
     {% if labHouseV7.pictureWorks and labHouseV7.pictureWorks.series.length > 0 %}
     <h3 data-i18n-en="Picture Works (Studio Portfolio Box)" data-i18n-zh="图片作品（画室画匣）">{{ '图片作品（画室画匣）' if isZh else 'Picture Works (Studio Portfolio Box)' }}</h3>
     <ul>
