@@ -242,14 +242,17 @@ eleventyComputed:
       {% endfor %}
     </ul>
 
-    {% if labHouseV7.wishesGame %}
-    <h3 data-i18n-en="{{ labHouseV7.wishesGame.title.en }} (Workshop Toy Sleigh)" data-i18n-zh="10001个愿望（工坊木雪橇）">{{ '10001个愿望（工坊木雪橇）' if isZh else (labHouseV7.wishesGame.title.en + ' (Workshop Toy Sleigh)') }}</h3>
-    <p class="v7-dir-wishes-entry">
-      <strong data-i18n-en="{{ labHouseV7.wishesGame.title.en }}" data-i18n-zh="{{ labHouseV7.wishesGame.title.zh }}">{{ labHouseV7.wishesGame.title.zh if isZh else labHouseV7.wishesGame.title.en }}</strong>
-      {% if labHouseV7.wishesGame.langMark.en %}<small class="v7-wishes-lang-mark" data-i18n-en="{{ labHouseV7.wishesGame.langMark.en }}" data-i18n-zh="">{{ '' if isZh else labHouseV7.wishesGame.langMark.en }}</small>{% endif %}
-      — <span data-i18n-en="{{ labHouseV7.wishesGame.sentence.en }}" data-i18n-zh="{{ labHouseV7.wishesGame.sentence.zh }}">{{ labHouseV7.wishesGame.sentence.zh if isZh else labHouseV7.wishesGame.sentence.en }}</span>
-      · <a href="{{ labHouseV7.wishesGame.urls.zh if isZh else labHouseV7.wishesGame.urls.en }}" data-href-en="{{ labHouseV7.wishesGame.urls.en }}" data-href-zh="{{ labHouseV7.wishesGame.urls.zh }}" target="_blank" rel="noopener" data-i18n-en="{{ labHouseV7.wishesGame.playLabel.en }}" data-i18n-zh="{{ labHouseV7.wishesGame.playLabel.zh }}">{{ labHouseV7.wishesGame.playLabel.zh if isZh else labHouseV7.wishesGame.playLabel.en }}</a>
-    </p>
+    {% if labHouseV7.games and labHouseV7.games.length > 0 %}
+    <h3 data-i18n-en="Games" data-i18n-zh="游戏">{{ '游戏' if isZh else 'Games' }}</h3>
+    <ul class="v7-dir-games-list">
+      {% for gm in labHouseV7.games %}
+      <li class="v7-dir-game-entry">
+        <strong data-i18n-en="{{ gm.title.en }}" data-i18n-zh="{{ gm.title.zh }}">{{ gm.title.zh if isZh else gm.title.en }}</strong>
+        — <span data-i18n-en="{{ gm.line.en }}" data-i18n-zh="{{ gm.line.zh }}">{{ gm.line.zh if isZh else gm.line.en }}</span>
+        · <a href="{{ gm.url }}" target="_blank" rel="noopener" data-i18n-en="{{ gm.playLabel.en }}" data-i18n-zh="{{ gm.playLabel.zh }}">{{ gm.playLabel.zh if isZh else gm.playLabel.en }}</a>
+      </li>
+      {% endfor %}
+    </ul>
     {% endif %}
 
     {% if labHouseV7.pictureWorks and labHouseV7.pictureWorks.series.length > 0 %}

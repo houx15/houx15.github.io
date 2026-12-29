@@ -5,7 +5,7 @@ import { loadContent } from '../../lib/content.mjs';
 import { resolvePaperEarLabel, validateHouseData } from '../../lib/validate-house-data.mjs';
 import { milestones, consultingSummary } from '../assets/biography.js';
 import { locales } from '../assets/ui.js';
-import { buildWishesGameData } from '../../lib/wishes-game.mjs';
+import { GAMES_RACK_SLOT_COUNT, buildGamesList } from '../../lib/games.mjs';
 import {
   computeBookPageMetrics,
   paginateSingleNoteStream,
@@ -1613,16 +1613,18 @@ export default async function buildLabHouseV7(opts = {}) {
     { id: 'voice-hardware', label: { en: 'Voice, Media & Hardware', zh: '语音、播客与硬件' }, shortLabel: { en: 'Voice & HW', zh: '语音与硬件' }, compactLabel: { en: 'Hardware', zh: '硬件' } },
   ];
 
-  const wishesGame = buildWishesGameData();
+  const games = buildGamesList();
+  const gamesBySlug = new Map(games.map((g) => [g.slug, g]));
+  const hasGames = games.length > 0;
 
   const projectItems = publishedEntries
     .filter((e) => e.type === 'projects')
     .sort((a, b) => b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug))
     .map((e) => {
       const grp = classifyProjectGroup(e);
-      const isWishes = e.slug === wishesGame.slug;
-      const extLinks = isWishes
-        ? [{ label: wishesGame.playLabel.en, url: wishesGame.urls.en, urlZh: wishesGame.urls.zh }, ...(Array.isArray(e.links) ? e.links : [])]
+      const matchedGame = gamesBySlug.get(e.slug) || null;
+      const extLinks = matchedGame
+        ? [{ label: matchedGame.playLabel.en, url: matchedGame.url }, ...(Array.isArray(e.links) ? e.links : [])]
         : (Array.isArray(e.links) ? e.links : []);
       return {
         id: e.slug,
@@ -1631,21 +1633,19 @@ export default async function buildLabHouseV7(opts = {}) {
         group: grp,
         date: e.date,
         featured: Boolean(e.featured),
-        name: isWishes
+        name: matchedGame
           ? {
-              en: wishesGame.langMark.en
-                ? `${wishesGame.title.en} (${wishesGame.langMark.en})`
-                : wishesGame.title.en,
-              zh: wishesGame.title.zh,
+              en: matchedGame.title.en,
+              zh: matchedGame.title.zh,
             }
           : {
               en: e.title,
               zh: e.zh?.title || e.title,
             },
-        summary: isWishes
+        summary: matchedGame
           ? {
-              en: wishesGame.sentence.en,
-              zh: wishesGame.sentence.zh,
+              en: matchedGame.line.en,
+              zh: matchedGame.line.zh,
             }
           : {
               en: e.summary || '',
@@ -1660,8 +1660,6 @@ export default async function buildLabHouseV7(opts = {}) {
         })),
       };
     });
-
-  const hasWishesGame = projectItems.some((p) => p.slug === wishesGame.slug);
 
   const projectGroups = projectGroupMeta
     .map((g) => ({
@@ -2144,10 +2142,10 @@ export default async function buildLabHouseV7(opts = {}) {
       name: { en: 'Workshop', zh: '工坊' },
       shortTab: { en: 'Workshop', zh: '工坊' },
       defaultMobileScrollFrac: 0.606,
-      subtitle: hasWishesGame
+      subtitle: hasGames
         ? {
-            en: `Projects on the vintage computer, ${wishesGame.title.en} on the wooden toy sleigh, and outdoor sports beyond the mountain door`,
-            zh: '老式电脑中的全部项目、木雪橇上的《10001个愿望》，以及雪山木门外的户外运动记录',
+            en: 'Projects on the vintage computer, games on the handheld console, and outdoor sports beyond the mountain door',
+            zh: '老式电脑中的全部项目、掌机与卡带架上的游戏，以及雪山木门外的户外运动记录',
           }
         : {
             en: 'Projects on the vintage computer and outdoor sports beyond the mountain door',
@@ -2318,17 +2316,22 @@ export default async function buildLabHouseV7(opts = {}) {
       title: { en: 'Workshop Computer · Projects', zh: '工坊电脑 · 全部项目' },
       returnLabel: { en: 'Back to Workshop', zh: '返回工坊' },
     },
-    ...(hasWishesGame
+    ...(hasGames
       ? [{
-          id: 'workshop-wishes',
-          category: 'wishes',
+          id: 'workshop-games',
+          category: 'games',
           room: 'workshop',
-          art: '/assets/lab/v7/art/station-wishes.webp',
-          artPortrait: '/assets/lab/v7/art/station-wishes-portrait.webp',
-          box: { x: 0.664, y: 0.604, w: 0.138, h: 0.230 },
-          plate: { x: 0.714, y: 0.774, angle: 9.2, compact: true, material: 'brass', text: { en: wishesGame.title.en, zh: wishesGame.title.zh } },
-          shortTitle: { en: wishesGame.title.en, zh: wishesGame.title.zh },
-          title: { en: `Wooden Toy Sleigh · ${wishesGame.title.en}`, zh: '木雪橇 ·《10001个愿望》' },
+          art: '/assets/lab/v7/art/station-games.webp',
+          artLit: '/assets/lab/v7/art/station-games-lit.webp',
+          artSquare: '/assets/lab/v7/art/station-games-square.webp',
+          artSquareLit: '/assets/lab/v7/art/station-games-square-lit.webp',
+          artPortrait: '/assets/lab/v7/art/station-games-portrait.webp',
+          artPortraitLit: '/assets/lab/v7/art/station-games-portrait-lit.webp',
+          cartridgeArt: '/assets/lab/v7/art/games-cartridge.webp',
+          box: { x: 0.654, y: 0.618, w: 0.148, h: 0.228 },
+          plate: { x: 0.710, y: 0.776, angle: 9.0, material: 'brass', text: { en: 'Games', zh: '游戏' } },
+          shortTitle: { en: 'Games', zh: '游戏' },
+          title: { en: 'Games Corner · Handheld Console & Cartridges', zh: '游戏角 · 掌机与游戏卡带' },
           returnLabel: { en: 'Back to Workshop', zh: '返回工坊' },
         }]
       : []),
@@ -2392,7 +2395,8 @@ export default async function buildLabHouseV7(opts = {}) {
       groups: projectGroups,
       items: projectItems,
     },
-    ...(hasWishesGame ? { wishesGame } : {}),
+    games,
+    gamesRackSlots: GAMES_RACK_SLOT_COUNT,
     podcastDeck,
     pictureWorks,
     races,

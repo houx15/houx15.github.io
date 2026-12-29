@@ -104,7 +104,8 @@ const VIEW_TO_STATION = {
   papers: 'study-papers-cabinet',
   notes: 'study-bookshelf',
   projects: 'workshop-computer',
-  wishes: 'workshop-wishes',
+  games: 'workshop-games',
+  wishes: 'workshop-games',
   works: 'studio-portfolio',
   podcast: 'studio-podcast',
 };
@@ -116,7 +117,7 @@ const STATION_TO_VIEW = {
   'study-papers-cabinet': 'papers',
   'study-bookshelf': 'notes',
   'workshop-computer': 'projects',
-  'workshop-wishes': 'wishes',
+  'workshop-games': 'games',
   'studio-portfolio': 'works',
   'studio-podcast': 'podcast',
 };
@@ -197,8 +198,14 @@ function parseRouteHash(rawHash) {
       slug: segs[2] || null,
     };
   }
-  if (head === 'wishes' || head === 'game') {
-    return { kind: 'station', view: 'wishes', stationId: VIEW_TO_STATION.wishes };
+  if (head === 'games' || head === 'wishes' || head === 'game') {
+    return {
+      kind: 'station',
+      view: 'games',
+      stationId: VIEW_TO_STATION.games,
+      slug: segs[1] || null,
+      legacyAlias: head !== 'games',
+    };
   }
   if (head === 'works') {
     if (segs[1] === 'p' && segs[2]) {
@@ -288,7 +295,9 @@ function formatRouteHash(rt) {
     if (rt.groupId) return `#projects/${enc(rt.groupId)}`;
     return '#projects';
   }
-  if (view === 'wishes') return '#wishes';
+  if (view === 'games' || view === 'wishes') {
+    return rt.slug ? `#games/${enc(rt.slug)}` : '#games';
+  }
   if (view === 'works') {
     if (rt.seriesId && rt.workId) return `#works/${enc(rt.seriesId)}/${enc(rt.workId)}`;
     if (rt.seriesId) {
@@ -717,7 +726,7 @@ async function initHouseV7() {
       if (initLeft - leftEnd > visFrac * 0.92) {
         raw.push(clamp((leftEnd + initLeft) * 0.5, 0, maxLeft));
       }
-      if (visFrac < 0.30 && stationsById.has('workshop-wishes')) {
+      if (visFrac < 0.30 && stationsById.has('workshop-games')) {
         raw.push(clamp(0.605, 0, maxLeft));
       }
       raw.push(clamp(Math.max(initLeft, 0.964 - visFrac), 0, maxLeft));
@@ -1477,10 +1486,14 @@ async function initHouseV7() {
   }
 
   function handleSubViewBackViaHistory(targetTocRoute) {
-    const expectedView = targetTocRoute?.view === 'journal' ? 'journal' : 'desk';
-    const re = expectedView === 'journal'
-      ? /^#journal(\/p\/\d+|\?line=.*)?$/
-      : /^#desk(\/p\/\d+|\?line=.*)?$/;
+    const expectedView = targetTocRoute?.view === 'games'
+      ? 'games'
+      : (targetTocRoute?.view === 'journal' ? 'journal' : 'desk');
+    const re = expectedView === 'games'
+      ? /^#games$/
+      : expectedView === 'journal'
+        ? /^#journal(\/p\/\d+|\?line=.*)?$/
+        : /^#desk(\/p\/\d+|\?line=.*)?$/;
     if (navIdx > 0 && re.test(navStack[navIdx - 1] || '')) {
       pendingSubViewBackTarget = targetTocRoute;
       window.history.back();
@@ -1546,8 +1559,21 @@ async function initHouseV7() {
     if (station.id === 'studio-portfolio' && initialRoute?.workId && station.labelArt) {
       preloads.push(preloadImageAsset(station.labelArt));
     }
-    if (station.id === 'workshop-wishes' && data.wishesGame?.picture) {
-      preloads.push(preloadImageAsset(data.wishesGame.picture));
+    if (station.id === 'workshop-games') {
+      const litArt = (isPhonePort && station.artPortraitLit)
+        ? station.artPortraitLit
+        : (isSquareWin && station.artSquareLit)
+          ? station.artSquareLit
+          : station.artLit;
+      if (litArt) preloads.push(preloadImageAsset(litArt));
+      if (station.cartridgeArt) preloads.push(preloadImageAsset(station.cartridgeArt));
+      const langKey = getLabLang() === 'zh' ? 'zh' : 'en';
+      for (const gm of (data.games || [])) {
+        if (gm.labelArt?.[langKey]) preloads.push(preloadImageAsset(gm.labelArt[langKey]));
+        if (initialRoute?.slug === gm.slug && gm.screenArt) {
+          preloads.push(preloadImageAsset(gm.screenArt));
+        }
+      }
     }
     const modPromise = (station.room === 'study' || station.room === 'workshop')
       ? import('./stations-study-workshop.js')
@@ -1589,7 +1615,11 @@ async function initHouseV7() {
     }
 
     if (!initialRoute?.lineSlug) {
-      closeupMount.querySelector('button:not(#v7-station-back), [href], input, [tabindex="0"], #v7-station-back')?.focus({ preventScroll: true });
+      const targetFocus = station.id === 'workshop-games'
+        ? (closeupMount.querySelector(initialRoute?.slug ? '#v7-games-play-link' : '.v7-games-cartridge-btn')
+            || closeupMount.querySelector('#v7-station-back'))
+        : closeupMount.querySelector('button:not(#v7-station-back), [href], input, [tabindex="0"], #v7-station-back');
+      targetFocus?.focus({ preventScroll: true });
     }
   }
 
@@ -1750,7 +1780,13 @@ async function initHouseV7() {
       parsed = { kind: 'room', room: parsed.view === 'works' ? 'studio' : 'study' };
     }
 
-    // Legacy #desk?line=<personal-slug> or #desk/<personal-slug> links open the personal journal at that essay
+    // Legacy #wishes / #game links still work and open the Games corner under canonical #games
+    if (parsed.kind === 'station' && parsed.view === 'games' && parsed.legacyAlias) {
+      const canonicalHash = formatRouteHash(parsed);
+      lastAppliedHash = canonicalHash;
+      window.history.replaceState(window.history.state, '', getCanonicalLocalePath() + window.location.search + canonicalHash);
+      syncLanguageSwitchHash();
+    }
     if (parsed.kind === 'station' && parsed.view === 'desk') {
       const candidateSlug = parsed.slug || parsed.lineSlug || null;
       if (candidateSlug && personalJournalSlugSet.has(candidateSlug)) {

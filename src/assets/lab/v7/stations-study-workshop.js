@@ -124,8 +124,8 @@ export function mountStudyOrWorkshopStation(mountEl, opts) {
     ctrl = mountPersonalBadge(mountEl, opts);
   } else if (station.id === 'workshop-computer') {
     ctrl = mountProjectsComputer(mountEl, opts);
-  } else if (station.id === 'workshop-wishes') {
-    ctrl = mountWishesSleigh(mountEl, opts);
+  } else if (station.id === 'workshop-games') {
+    ctrl = mountGamesCorner(mountEl, opts);
   }
 
   return {
@@ -2202,84 +2202,458 @@ function mountProjectsComputer(mountEl, { station, data, getLang, sfx, signal, o
 }
 
 // ---------------------------------------------------------------------------
-// 6. WORKSHOP · WOODEN TOY SLEIGH -> 《10001个愿望》 / 10,001 Wishes (#wishes)
-//    Opens in the room directly on the painted cream rag-paper sheet beside the sleigh:
-//    one flight picture over the lit tea hills, name (+ small "in Chinese" mark in EN),
-//    one sentence, and the way in (开始玩 / Play).
+// 6. WORKSHOP · GAMES CORNER -> HANDHELD CONSOLE & CARTRIDGE RACK (#games, #wishes alias)
+//    - 100% hand-painted console, wooden rack, physical cartridges, wooden slot lips, and lit screen.
+//    - Choosing a cartridge moves it once out of its wooden rack slot and down into the console's top slot;
+//      the painted screen lights up with the game's picture, title, one-line description, and Play / 开始玩.
+//    - Choosing the inserted cartridge again, Back, or Escape takes it back out to the rack.
+//    - Zero idle animations or rAF loops; instant end state under prefers-reduced-motion: reduce.
 // ---------------------------------------------------------------------------
-function mountWishesSleigh(mountEl, { station, data, getLang, sfx, signal, onExit }) {
-  const wishes = data.wishesGame;
+const GAMES_LAYOUT_METRICS = {
+  desktop: {
+    frameW: 1344,
+    frameH: 756,
+    screen: { left: 24.11, top: 40.74, width: 25.67, height: 33.73 },
+    inserted: { left: 33.26, top: 31.08, width: 7.59, height: 17.59 },
+    liftPct: 7.2,
+    poiseTopPct: 19.2,
+    slots: [
+      { left: 66.07, top: 43.52, width: 7.59, height: 17.59, tier: 'back' },
+      { left: 75.15, top: 43.52, width: 7.59, height: 17.59, tier: 'back' },
+      { left: 67.41, top: 62.04, width: 7.59, height: 17.59, tier: 'front' },
+      { left: 76.86, top: 62.04, width: 7.59, height: 17.59, tier: 'front' },
+    ],
+    lips: [
+      { src: '/assets/lab/v7/art/games-lip-desk-back.webp', left: 66.00, top: 58.07, width: 18.01, height: 5.69, cls: 'is-rack-back' },
+      { src: '/assets/lab/v7/art/games-lip-desk-front.webp', left: 67.04, top: 76.46, width: 19.12, height: 8.07, cls: 'is-rack-front' },
+      { src: '/assets/lab/v7/art/games-lip-desk-slot.webp', left: 28.35, top: 36.51, width: 17.49, height: 3.84, cls: 'is-console-slot' },
+    ],
+  },
+  square: {
+    frameW: 864,
+    frameH: 1152,
+    screen: { left: 24.88, top: 50.78, width: 49.54, height: 34.29 },
+    inserted: { left: 43.98, top: 43.49, width: 12.04, height: 11.72 },
+    liftPct: 4.8,
+    poiseTopPct: 35.4,
+    slots: [
+      { left: 20.83, top: 10.07, width: 12.04, height: 11.72, tier: 'back' },
+      { left: 36.23, top: 10.07, width: 12.04, height: 11.72, tier: 'back' },
+      { left: 51.74, top: 10.07, width: 12.04, height: 11.72, tier: 'back' },
+      { left: 67.13, top: 10.07, width: 12.04, height: 11.72, tier: 'back' },
+    ],
+    lips: [
+      { src: '/assets/lab/v7/art/games-lip-sq-shelf.webp', left: 19.33, top: 20.57, width: 61.34, height: 4.77, cls: 'is-rack-back' },
+      { src: '/assets/lab/v7/art/games-lip-sq-slot.webp', left: 32.64, top: 47.14, width: 34.14, height: 2.86, cls: 'is-console-slot' },
+    ],
+  },
+  portrait: {
+    frameW: 756,
+    frameH: 1344,
+    screen: { left: 27.65, top: 61.46, width: 43.78, height: 27.01 },
+    inserted: { left: 43.39, top: 56.10, width: 13.23, height: 9.67 },
+    liftPct: 4.2,
+    poiseTopPct: 49.4,
+    slots: [
+      { left: 18.78, top: 9.52, width: 13.23, height: 9.67, tier: 'back' },
+      { left: 35.19, top: 9.52, width: 13.23, height: 9.67, tier: 'back' },
+      { left: 51.59, top: 9.52, width: 13.23, height: 9.67, tier: 'back' },
+      { left: 67.99, top: 9.52, width: 13.23, height: 9.67, tier: 'back' },
+    ],
+    lips: [
+      { src: '/assets/lab/v7/art/games-lip-port-shelf.webp', left: 17.46, top: 18.23, width: 64.95, height: 4.17, cls: 'is-rack-back' },
+      { src: '/assets/lab/v7/art/games-lip-port-slot.webp', left: 34.52, top: 59.08, width: 30.16, height: 1.93, cls: 'is-console-slot' },
+    ],
+  },
+};
 
-  function isPhonePortrait() {
-    const w = window.innerWidth || 1440;
-    const h = window.innerHeight || 900;
-    return h >= 521 && (w / Math.max(1, h)) <= 0.72;
+function mountGamesCorner(mountEl, { station, data, getLang, sfx, signal, onExit, initialRoute, onRouteChange, onStepBackSubView }) {
+  const maxSlots = Math.min(4, Number(data.gamesRackSlots) || 4);
+  const games = (Array.isArray(data.games) ? data.games : []).slice(0, maxSlots);
+  const gamesBySlug = new Map(games.map((g) => [g.slug, g]));
+  let activeSlug = (initialRoute?.slug && gamesBySlug.has(initialRoute.slug)) ? initialRoute.slug : null;
+  let runningAnims = [];
+  let animToken = 0;
+
+  function isReducedMotion() {
+    return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   }
 
-  function render() {
-    if (!wishes) return;
+  function cancelRunningAnims() {
+    animToken++;
+    for (const a of runningAnims) {
+      try { a.cancel(); } catch {}
+    }
+    runningAnims = [];
+  }
+
+  function emitRoute(push = true) {
+    onRouteChange?.({
+      view: 'games',
+      slug: activeSlug,
+    }, { push });
+  }
+
+  function pctBoxStyle(box) {
+    return `left:${box.left}%;top:${box.top}%;width:${box.width}%;height:${box.height}%;`;
+  }
+
+  function render(focusSelectors = null) {
+    cancelRunningAnims();
     const isZh = getLang() === 'zh';
     const langKey = isZh ? 'zh' : 'en';
-    const isPortrait = isPhonePortrait();
-    const artUrl = (isPortrait && station.artPortrait) ? station.artPortrait : station.art;
-    const titleText = wishes.title[langKey];
-    const langMark = !isZh && wishes.langMark?.en ? wishes.langMark.en : '';
-    const sentenceText = wishes.sentence[langKey];
-    const playText = wishes.playLabel[langKey];
-    const playUrl = wishes.urls?.[langKey] || wishes.url;
+    const layoutMode = getStationLayoutMode();
+    const M = GAMES_LAYOUT_METRICS[layoutMode] || GAMES_LAYOUT_METRICS.desktop;
 
-    const sheetHtml = `
-      <article class="v7-wishes-sheet" aria-label="${escapeHtml(titleText)}">
-        <figure class="v7-wishes-photo-mat">
-          <img class="v7-wishes-photo-img" src="${escapeHtml(wishes.picture)}"
-            alt="${escapeHtml(wishes.pictureAlt[langKey])}" width="1280" height="720" decoding="async">
+    const baseArt = layoutMode === 'portrait'
+      ? (station.artPortrait || station.art)
+      : layoutMode === 'square'
+        ? (station.artSquare || station.art)
+        : station.art;
+    const litArt = layoutMode === 'portrait'
+      ? (station.artPortraitLit || station.artLit)
+      : layoutMode === 'square'
+        ? (station.artSquareLit || station.artLit)
+        : station.artLit;
+    const cartShellArt = station.cartridgeArt || '/assets/lab/v7/art/games-cartridge.webp';
+
+    const frameClass = layoutMode === 'portrait'
+      ? 'v7-portrait-lock-frame v7-games-portrait-frame'
+      : layoutMode === 'square'
+        ? 'v7-square-lock-frame v7-games-square-frame'
+        : 'v7-art-lock-frame v7-games-art-frame';
+    const modeClass = layoutMode === 'portrait'
+      ? ' is-portrait-art'
+      : layoutMode === 'square'
+        ? ' is-square-art'
+        : '';
+
+    const activeGame = activeSlug ? (gamesBySlug.get(activeSlug) || null) : null;
+    const isLit = Boolean(activeGame);
+    const backBtnLabel = isLit
+      ? (isZh ? `取出《${activeGame.title.zh}》卡带` : `Take out ${activeGame.title.en} cartridge`)
+      : station.returnLabel[langKey];
+
+    const cartridgesHtml = games.map((gm, idx) => {
+      const slotBox = M.slots[idx] || M.slots[0];
+      const isInserted = activeGame?.slug === gm.slug;
+      const posBox = isInserted ? M.inserted : slotBox;
+      const tierCls = slotBox.tier === 'front' ? ' is-rack-front-tier' : ' is-rack-back-tier';
+      const stateCls = isInserted ? ' is-inserted' : '';
+      const labelSrc = (typeof gm.labelArt === 'string') ? gm.labelArt : (gm.labelArt?.[langKey] || gm.labelArt?.en || '');
+      const ariaLabel = isInserted
+        ? (isZh ? `取出《${gm.title.zh}》卡带` : `Take out ${gm.title.en} cartridge`)
+        : gm.title[langKey];
+      return `
+        <button type="button"
+          class="v7-games-cartridge-btn${tierCls}${stateCls}"
+          data-game-slug="${escapeHtml(gm.slug)}"
+          data-slot-idx="${idx}"
+          aria-pressed="${isInserted ? 'true' : 'false'}"
+          aria-label="${escapeHtml(ariaLabel)}"
+          style="${pctBoxStyle(posBox)}">
+          <span class="v7-games-cart-visual" aria-hidden="true">
+            <img class="v7-games-cart-label" src="${escapeHtml(labelSrc)}" alt="" decoding="async">
+            <img class="v7-games-cart-shell" src="${escapeHtml(cartShellArt)}" alt="" decoding="async">
+          </span>
+        </button>
+      `;
+    }).join('');
+
+    const lipsHtml = M.lips.map((lip) => `
+      <img class="v7-games-wood-lip ${lip.cls}" src="${escapeHtml(lip.src)}"
+        alt="" aria-hidden="true" decoding="async" style="${pctBoxStyle(lip)}">
+    `).join('');
+
+    const screenGame = activeGame || games[0] || null;
+    const screenHtml = screenGame ? `
+      <article class="v7-games-screen-stage${isLit ? ' is-lit' : ''}" id="v7-games-screen-stage"
+        aria-label="${escapeHtml(screenGame.title[langKey])}"
+        style="${pctBoxStyle(M.screen)}"${isLit ? '' : ' hidden'}>
+        <figure class="v7-games-screen-mat">
+          <img class="v7-games-screen-img" src="${escapeHtml(screenGame.screenArt)}"
+            alt="${escapeHtml(screenGame.screenAlt[langKey])}" width="1280" height="720" decoding="async">
         </figure>
-        <div class="v7-wishes-copy">
-          <div class="v7-wishes-head">
-            <h2 class="v7-wishes-title">${escapeHtml(titleText)}</h2>
-            ${langMark ? `<span class="v7-wishes-lang-mark">${escapeHtml(langMark)}</span>` : ''}
-          </div>
-          <p class="v7-wishes-sentence">${escapeHtml(sentenceText)}</p>
-          <div class="v7-wishes-foot">
-            <a class="v7-ink-link v7-wishes-play-link" href="${escapeHtml(playUrl)}" target="_blank" rel="noopener">${escapeHtml(playText)}</a>
+        <div class="v7-games-screen-copy">
+          <h2 class="v7-games-screen-title">${escapeHtml(screenGame.title[langKey])}</h2>
+          <p class="v7-games-screen-line">${escapeHtml(screenGame.line[langKey])}</p>
+          <div class="v7-games-screen-foot">
+            <a class="v7-ink-link v7-games-play-link" id="v7-games-play-link"
+              href="${escapeHtml(screenGame.url)}" target="_blank" rel="noopener">${escapeHtml(screenGame.playLabel[langKey])}</a>
           </div>
         </div>
       </article>
+    ` : '';
+
+    mountEl.innerHTML = `
+      <div class="v7-object-scene v7-games-scene${modeClass}${isLit ? ' is-console-lit' : ''}" data-station="games">
+        ${renderPaperCornerBack(backBtnLabel)}
+        <div class="${frameClass}" id="v7-games-lock-frame" style="background-image:url('${escapeHtml(baseArt)}')">
+          <div class="v7-games-lit-layer${isLit ? ' is-lit' : ''}" id="v7-games-lit-layer"
+            aria-hidden="true" style="background-image:url('${escapeHtml(litArt)}')"></div>
+          ${cartridgesHtml}
+          ${lipsHtml}
+          ${screenHtml}
+        </div>
+      </div>
     `;
 
-    mountEl.innerHTML = isPortrait
-      ? `
-        <div class="v7-object-scene v7-wishes-scene is-portrait-art" data-station="wishes">
-          ${renderPaperCornerBack(station.returnLabel[langKey])}
-          <div class="v7-portrait-lock-frame v7-wishes-portrait-frame" style="background-image:url('${escapeHtml(artUrl)}')">
-            ${sheetHtml}
-          </div>
-        </div>
-      `
-      : `
-        <div class="v7-object-scene v7-wishes-scene" data-station="wishes">
-          ${renderPaperCornerBack(station.returnLabel[langKey])}
-          <div class="v7-art-lock-frame v7-wishes-art-frame" style="background-image:url('${escapeHtml(artUrl)}')">
-            ${sheetHtml}
-          </div>
-        </div>
-      `;
+    mountEl.querySelector('#v7-station-back')?.addEventListener('click', () => {
+      if (activeSlug) {
+        stepOutCartridgeViaUi();
+      } else {
+        onExit();
+      }
+    }, { signal });
 
-    mountEl.querySelector('#v7-station-back').addEventListener('click', () => onExit(), { signal });
     wireBackdropDismiss(mountEl, onExit, signal);
+
+    mountEl.querySelectorAll('.v7-games-cartridge-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const slug = btn.dataset.gameSlug;
+        if (!slug || !gamesBySlug.has(slug)) return;
+        if (activeSlug === slug) {
+          stepOutCartridgeViaUi();
+        } else {
+          insertCartridge(slug, { pushRoute: true });
+        }
+      }, { signal });
+    });
+
+    if (focusSelectors) {
+      focusFirstMatch(mountEl, focusSelectors);
+    }
   }
 
-  let lastPortrait = isPhonePortrait();
+  function populateScreenContent(gm) {
+    const isZh = getLang() === 'zh';
+    const langKey = isZh ? 'zh' : 'en';
+    const stage = mountEl.querySelector('#v7-games-screen-stage');
+    if (!stage || !gm) return stage;
+    stage.setAttribute('aria-label', gm.title[langKey]);
+    const img = stage.querySelector('.v7-games-screen-img');
+    if (img) {
+      img.src = gm.screenArt;
+      img.alt = gm.screenAlt[langKey];
+    }
+    const tEl = stage.querySelector('.v7-games-screen-title');
+    if (tEl) tEl.textContent = gm.title[langKey];
+    const lEl = stage.querySelector('.v7-games-screen-line');
+    if (lEl) lEl.textContent = gm.line[langKey];
+    const aEl = stage.querySelector('#v7-games-play-link');
+    if (aEl) {
+      aEl.href = gm.url;
+      aEl.textContent = gm.playLabel[langKey];
+    }
+    return stage;
+  }
+
+  function insertCartridge(slug, { pushRoute = true } = {}) {
+    const gm = gamesBySlug.get(slug);
+    if (!gm) return;
+    const prevSlug = activeSlug;
+    activeSlug = slug;
+    if (pushRoute) emitRoute(true);
+
+    if (isReducedMotion() || prevSlug) {
+      sfx.playSwitchSnap?.();
+      render(['#v7-games-play-link']);
+      return;
+    }
+
+    const layoutMode = getStationLayoutMode();
+    const M = GAMES_LAYOUT_METRICS[layoutMode] || GAMES_LAYOUT_METRICS.desktop;
+    const frameEl = mountEl.querySelector('#v7-games-lock-frame');
+    const btn = mountEl.querySelector(`.v7-games-cartridge-btn[data-game-slug="${CSS.escape(slug)}"]`);
+    const visualEl = btn?.querySelector('.v7-games-cart-visual');
+    const litEl = mountEl.querySelector('#v7-games-lit-layer');
+    const stageEl = populateScreenContent(gm);
+    if (!frameEl || !btn || !visualEl || !litEl || !stageEl) {
+      render(['#v7-games-play-link']);
+      return;
+    }
+
+    cancelRunningAnims();
+    const token = animToken;
+    const idx = Number(btn.dataset.slotIdx) || 0;
+    const slotBox = M.slots[idx] || M.slots[0];
+    const fw = frameEl.clientWidth || M.frameW;
+    const fh = frameEl.clientHeight || M.frameH;
+
+    const dx = ((M.inserted.left - slotBox.left) / 100) * fw;
+    const dy = ((M.inserted.top - slotBox.top) / 100) * fh;
+    const liftY = -((M.liftPct / 100) * fh);
+    const poiseY = ((M.poiseTopPct - slotBox.top) / 100) * fh;
+
+    btn.classList.add('is-animating');
+    stageEl.hidden = false;
+    stageEl.style.opacity = '0';
+    litEl.style.opacity = '0';
+
+    const dur = 640;
+    const moveAnim = btn.animate([
+      { transform: 'translate(0px, 0px)', offset: 0, easing: 'cubic-bezier(0.22, 0.85, 0.36, 1)' },
+      { transform: `translate(0px, ${liftY.toFixed(1)}px)`, offset: 0.26, easing: 'cubic-bezier(0.42, 0, 0.24, 1)' },
+      { transform: `translate(${dx.toFixed(1)}px, ${poiseY.toFixed(1)}px)`, offset: 0.68, easing: 'cubic-bezier(0.22, 0.9, 0.3, 1)' },
+      { transform: `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`, offset: 1 },
+    ], { duration: dur, fill: 'forwards' });
+
+    const clipAnim = visualEl.animate([
+      { clipPath: 'inset(0% 0% 0% 0%)', offset: 0 },
+      { clipPath: 'inset(0% 0% 0% 0%)', offset: 0.68, easing: 'cubic-bezier(0.22, 0.9, 0.3, 1)' },
+      { clipPath: 'inset(0% 0% 66% 0%)', offset: 1 },
+    ], { duration: dur, fill: 'forwards' });
+
+    const litAnim = litEl.animate([
+      { opacity: 0, offset: 0 },
+      { opacity: 0, offset: 0.74 },
+      { opacity: 1, offset: 1 },
+    ], { duration: dur, fill: 'forwards' });
+
+    const screenAnim = stageEl.animate([
+      { opacity: 0, offset: 0 },
+      { opacity: 0, offset: 0.78 },
+      { opacity: 1, offset: 1 },
+    ], { duration: dur, fill: 'forwards' });
+
+    runningAnims = [moveAnim, clipAnim, litAnim, screenAnim];
+    sfx.playSwitchSnap?.();
+
+    moveAnim.onfinish = () => {
+      if (token !== animToken || signal?.aborted) return;
+      render(['#v7-games-play-link']);
+    };
+  }
+
+  function ejectCartridge({ pushRoute = true } = {}) {
+    if (!activeSlug) return false;
+    const prevSlug = activeSlug;
+    activeSlug = null;
+    if (pushRoute) emitRoute(true);
+
+    const focusSel = [`.v7-games-cartridge-btn[data-game-slug="${CSS.escape(prevSlug)}"]`];
+    if (isReducedMotion()) {
+      sfx.playSwitchSnap?.();
+      render(focusSel);
+      return true;
+    }
+
+    const layoutMode = getStationLayoutMode();
+    const M = GAMES_LAYOUT_METRICS[layoutMode] || GAMES_LAYOUT_METRICS.desktop;
+    const frameEl = mountEl.querySelector('#v7-games-lock-frame');
+    const btn = mountEl.querySelector(`.v7-games-cartridge-btn[data-game-slug="${CSS.escape(prevSlug)}"]`);
+    const visualEl = btn?.querySelector('.v7-games-cart-visual');
+    const litEl = mountEl.querySelector('#v7-games-lit-layer');
+    const stageEl = mountEl.querySelector('#v7-games-screen-stage');
+    if (!frameEl || !btn || !visualEl || !litEl) {
+      render(focusSel);
+      return true;
+    }
+
+    cancelRunningAnims();
+    const token = animToken;
+    const idx = Number(btn.dataset.slotIdx) || 0;
+    const slotBox = M.slots[idx] || M.slots[0];
+    const fw = frameEl.clientWidth || M.frameW;
+    const fh = frameEl.clientHeight || M.frameH;
+
+    // Button is currently positioned at M.inserted; translate back to slotBox!
+    const dx = ((slotBox.left - M.inserted.left) / 100) * fw;
+    const dy = ((slotBox.top - M.inserted.top) / 100) * fh;
+    const poiseFromInsY = ((M.poiseTopPct - M.inserted.top) / 100) * fh;
+    const liftAtRackY = dy - ((M.liftPct / 100) * fh);
+
+    btn.classList.remove('is-inserted');
+    btn.classList.add('is-animating');
+    if (stageEl) stageEl.hidden = true;
+    litEl.classList.remove('is-lit');
+    litEl.style.opacity = '0';
+
+    const dur = 480;
+    const moveAnim = btn.animate([
+      { transform: 'translate(0px, 0px)', offset: 0, easing: 'cubic-bezier(0.22, 0.85, 0.36, 1)' },
+      { transform: `translate(0px, ${poiseFromInsY.toFixed(1)}px)`, offset: 0.28, easing: 'cubic-bezier(0.42, 0, 0.24, 1)' },
+      { transform: `translate(${dx.toFixed(1)}px, ${liftAtRackY.toFixed(1)}px)`, offset: 0.74, easing: 'cubic-bezier(0.22, 0.9, 0.3, 1)' },
+      { transform: `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`, offset: 1 },
+    ], { duration: dur, fill: 'forwards' });
+
+    const clipAnim = visualEl.animate([
+      { clipPath: 'inset(0% 0% 66% 0%)', offset: 0, easing: 'cubic-bezier(0.22, 0.85, 0.36, 1)' },
+      { clipPath: 'inset(0% 0% 0% 0%)', offset: 0.28 },
+      { clipPath: 'inset(0% 0% 0% 0%)', offset: 1 },
+    ], { duration: dur, fill: 'forwards' });
+
+    runningAnims = [moveAnim, clipAnim];
+    sfx.playSwitchSnap?.();
+
+    moveAnim.onfinish = () => {
+      if (token !== animToken || signal?.aborted) return;
+      render(focusSel);
+    };
+    return true;
+  }
+
+  function stepOutCartridgeViaUi() {
+    if (!activeSlug) return false;
+    if (onStepBackSubView) {
+      const handledByHistory = onStepBackSubView({ view: 'games', slug: null });
+      if (handledByHistory) return true;
+    }
+    return ejectCartridge({ pushRoute: true });
+  }
+
+  let lastLayoutMode = getStationLayoutMode();
   window.addEventListener('resize', () => {
-    const nowP = isPhonePortrait();
-    if (nowP !== lastPortrait) {
-      lastPortrait = nowP;
+    const nowMode = getStationLayoutMode();
+    if (nowMode !== lastLayoutMode) {
+      lastLayoutMode = nowMode;
       render();
     }
   }, { signal });
 
-  mountEl.addEventListener('v7:lang', render, { signal });
+  mountEl.addEventListener('v7:lang', () => {
+    const activeId = document.activeElement?.id;
+    const activeCartSlug = document.activeElement?.dataset?.gameSlug;
+    const focusRestore = activeId === 'v7-games-play-link'
+      ? ['#v7-games-play-link']
+      : activeCartSlug
+        ? [`.v7-games-cartridge-btn[data-game-slug="${CSS.escape(activeCartSlug)}"]`]
+        : null;
+    render(focusRestore);
+  }, { signal });
+
+  // Warm screenArt images quietly right after mount so first insertion never waits on network
+  for (const gm of games) {
+    if (gm.screenArt) {
+      const pre = new Image();
+      pre.src = gm.screenArt;
+    }
+  }
+
   sfx.playPageTurn(1.02);
   render();
-  return {};
+
+  return {
+    applyRoute(rt) {
+      const nextSlug = (rt?.slug && gamesBySlug.has(rt.slug)) ? rt.slug : null;
+      if (nextSlug === activeSlug) return;
+      if (nextSlug && !activeSlug) {
+        insertCartridge(nextSlug, { pushRoute: false });
+      } else if (!nextSlug && activeSlug) {
+        ejectCartridge({ pushRoute: false });
+      } else {
+        activeSlug = nextSlug;
+        render(activeSlug ? ['#v7-games-play-link'] : null);
+      }
+    },
+    handleBack() {
+      if (activeSlug) {
+        return stepOutCartridgeViaUi();
+      }
+      return false;
+    },
+    destroy() {
+      cancelRunningAnims();
+    },
+  };
 }
