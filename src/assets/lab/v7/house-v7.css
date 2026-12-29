@@ -4013,6 +4013,18 @@ html[data-v7-compact-text="1"] .house-skip,
   background-color: #4f351e;
 }
 
+/* Native 1344:564 (2.383:1) wide desktop canvas covers up to 2560x1080 without a single stretched border pixel */
+.v7-games-scene .v7-games-art-frame {
+  width: max(100%, calc(100dvh * 1344 / 564));
+  height: max(100%, calc(100vw * 564 / 1344));
+}
+
+/* Native 756:1480 portrait canvas keeps shelf, grips, and flanking skirting board whole on 390x844 */
+.v7-games-scene .v7-games-portrait-frame {
+  width: max(100%, calc(100dvh * 756 / 1480));
+  height: max(100%, calc(100vw * 1480 / 756));
+}
+
 .v7-games-lit-layer {
   position: absolute;
   inset: 0;
@@ -4133,13 +4145,14 @@ html[data-v7-compact-text="1"] .house-skip,
 .v7-games-screen-stage {
   position: absolute;
   z-index: 12;
-  padding: clamp(8px, 1.1dvh, 14px) clamp(10px, 1.1vw, 18px);
   box-sizing: border-box;
+  border-radius: 6px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: clamp(4px, 0.7dvh, 9px);
-  color: #23140b;
+  justify-content: flex-end;
+  color: #fbf4e1;
+  background: #071b1c;
+  box-shadow: inset 0 1px 6px rgba(0, 0, 0, 0.45);
   overflow: hidden;
   opacity: 0;
 }
@@ -4148,49 +4161,55 @@ html[data-v7-compact-text="1"] .house-skip,
   opacity: 1;
 }
 
-.v7-games-screen-mat {
-  margin: 0;
-  flex: 1 1 auto;
-  min-height: 0;
-  max-height: 52%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
+.v7-games-screen-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 46% 18%;
+  display: block;
+  pointer-events: none;
+  user-select: none;
 }
 
-.v7-games-screen-img {
-  display: block;
-  max-width: 100%;
-  max-height: 100%;
-  width: auto;
-  height: auto;
-  aspect-ratio: 16 / 9;
-  object-fit: contain;
-  background: #fdf7e8;
-  padding: 2px;
+.v7-games-screen-overlay {
+  position: relative;
+  z-index: 2;
+  width: 100%;
   box-sizing: border-box;
-  border: 1px solid rgba(76, 51, 30, 0.36);
+  padding: clamp(14px, 2.2dvh, 24px) clamp(11px, 1.15vw, 18px) clamp(9px, 1.25dvh, 14px);
+  background: linear-gradient(
+    180deg,
+    rgba(5, 19, 20, 0) 0%,
+    rgba(5, 19, 20, 0.56) 28%,
+    rgba(5, 18, 19, 0.85) 68%,
+    rgba(4, 14, 15, 0.93) 100%
+  );
+  display: flex;
+  flex-direction: column;
+  gap: clamp(6px, 0.85dvh, 10px);
 }
 
 .v7-games-screen-copy {
-  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  gap: clamp(2px, 0.45dvh, 5px);
+  gap: clamp(2px, 0.35dvh, 4px);
 }
 
 .v7-games-screen-title {
   margin: 0;
-  font: 700 clamp(15px, 1.25vw, 21px)/1.18 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
-  color: #211309;
+  font: 700 clamp(15px, 1.18vw, 20px)/1.16 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  color: #fbf4e1;
+  text-shadow: 0 1px 3px rgba(2, 9, 9, 0.85);
   line-break: strict;
 }
 
 .v7-games-screen-line {
   margin: 0;
-  font: 400 clamp(12.2px, 0.92vw, 15.2px)/1.38 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
-  color: #2e1d12;
+  font: 400 clamp(11.8px, 0.86vw, 14.2px)/1.32 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  color: #eee3ca;
+  text-shadow: 0 1px 2px rgba(2, 9, 9, 0.82);
   line-break: strict;
   overflow-wrap: break-word;
 }
@@ -4199,90 +4218,111 @@ html[data-v7-compact-text="1"] .house-skip,
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  margin-top: -2px;
 }
 
-.v7-games-play-link {
-  min-height: 36px;
-  font: italic 700 clamp(13.8px, 1.04vw, 17.5px)/1.15 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
-  color: #154652;
-  text-underline-offset: 3px;
-  transition: none;
+/* Tactile button in the warm cream-and-walnut hand of this console (>= 44px high, >= 13:1 contrast) */
+.v7-games-play-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 96px;
+  padding: 0 18px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  border: 1.5px solid #241409;
+  background: linear-gradient(180deg, #fcf4e1 0%, #e9d6b1 100%);
+  color: #211208;
+  font: 700 clamp(13.8px, 1vw, 15.8px)/1 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  text-decoration: none;
+  letter-spacing: 0.01em;
+  box-shadow:
+    0 2.5px 0 #3a2111,
+    0 5px 12px rgba(2, 10, 10, 0.52),
+    inset 0 1px 0 rgba(255, 253, 244, 0.92);
+  cursor: pointer;
+}
+
+.v7-games-play-btn:hover {
+  background: linear-gradient(180deg, #fff9ec 0%, #f1dfb9 100%);
+  color: #6d200f;
+}
+
+.v7-games-play-btn:active {
+  transform: translateY(1px);
+  box-shadow:
+    0 1.5px 0 #3a2111,
+    0 3px 8px rgba(2, 10, 10, 0.46),
+    inset 0 1px 0 rgba(255, 253, 244, 0.85);
+}
+
+.v7-games-play-btn:focus-visible {
+  outline: 2.5px solid #ffe79e;
+  outline-offset: 2px;
+  box-shadow:
+    0 0 0 4.5px rgba(7, 20, 20, 0.94),
+    0 2.5px 0 #3a2111;
 }
 
 /* Square / Half-screen 3:4 (720x900) */
-.v7-games-scene.is-square-art .v7-games-screen-stage {
-  padding: 12px 15px 10px;
-  justify-content: flex-start;
-  gap: 8px;
-}
-
-.v7-games-scene.is-square-art .v7-games-screen-mat {
-  flex: 0 1 auto;
-  max-height: 50%;
+.v7-games-scene.is-square-art .v7-games-screen-overlay {
+  padding: 12px 12px 9px;
+  gap: 6px;
 }
 
 .v7-games-scene.is-square-art .v7-games-screen-title {
-  font-size: clamp(17px, 2.5vw, 21px);
-}
-
-.v7-games-scene.is-square-art .v7-games-screen-line {
-  font-size: clamp(13.2px, 1.9vw, 15.2px);
-  line-height: 1.42;
-}
-
-.v7-games-scene.is-square-art .v7-games-play-link {
-  min-height: 40px;
   font-size: 15.5px;
 }
 
-/* Portrait phone 9:16 (390x844) */
-.v7-games-scene.is-portrait-art .v7-games-screen-stage {
-  padding: 8px 10px 7px;
-  justify-content: flex-start;
+.v7-games-scene.is-square-art .v7-games-screen-line {
+  font-size: 12px;
+  line-height: 1.28;
+}
+
+.v7-games-scene.is-square-art .v7-games-play-btn {
+  min-height: 44px;
+  font-size: 14px;
+  padding: 0 16px;
+}
+
+/* Portrait phone (390x844) */
+.v7-games-scene.is-portrait-art .v7-games-screen-overlay {
+  padding: 12px 9px 8px;
   gap: 5px;
 }
 
-.v7-games-scene.is-portrait-art .v7-games-screen-mat {
-  flex: 0 1 auto;
-  max-height: 41%;
-}
-
 .v7-games-scene.is-portrait-art .v7-games-screen-copy {
-  gap: 3px;
+  gap: 2px;
 }
 
 .v7-games-scene.is-portrait-art .v7-games-screen-title {
-  font-size: clamp(14.5px, 3.9vw, 17px);
+  font-size: 14px;
+  line-height: 1.15;
 }
 
 .v7-games-scene.is-portrait-art .v7-games-screen-line {
-  font-size: clamp(11.6px, 3.05vw, 13px);
-  line-height: 1.32;
+  font-size: 11px;
+  line-height: 1.24;
 }
 
-.v7-games-scene.is-portrait-art .v7-games-play-link {
-  min-height: 32px;
-  font-size: 13.8px;
+.v7-games-scene.is-portrait-art .v7-games-play-btn {
+  min-height: 44px;
+  min-width: 88px;
+  padding: 0 14px;
+  font-size: 13.5px;
 }
 
 /* Sideways phone (e.g. 844x390) */
 @media (max-height: 520px) and (orientation: landscape) {
   .v7-games-scene .v7-games-art-frame {
-    width: max(112vw, calc(100dvh * 16 / 9));
-    height: max(100%, calc(112vw * 9 / 16));
-    top: 47%;
+    height: 134dvh;
+    width: calc(134dvh * 1344 / 564);
+    top: 44.5%;
   }
 
-  .v7-games-screen-stage {
-    padding: 5px 8px 4px;
-    justify-content: flex-start;
-    gap: 3px;
-  }
-
-  .v7-games-screen-mat {
-    flex: 0 1 auto;
-    max-height: 40%;
+  .v7-games-screen-overlay {
+    padding: 8px 8px 6px;
+    gap: 4px;
   }
 
   .v7-games-screen-copy {
@@ -4290,18 +4330,20 @@ html[data-v7-compact-text="1"] .house-skip,
   }
 
   .v7-games-screen-title {
-    font-size: 13.2px;
-    line-height: 1.15;
+    font-size: 13px;
+    line-height: 1.12;
   }
 
   .v7-games-screen-line {
-    font-size: 10.8px;
-    line-height: 1.24;
+    font-size: 10.5px;
+    line-height: 1.2;
   }
 
-  .v7-games-play-link {
-    min-height: 26px;
-    font-size: 12.6px;
+  .v7-games-play-btn {
+    min-height: 44px;
+    min-width: 82px;
+    padding: 0 13px;
+    font-size: 13px;
   }
 }
 

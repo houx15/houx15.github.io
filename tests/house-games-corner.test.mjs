@@ -252,6 +252,8 @@ test('interactive Games corner (#games & #wishes alias) handles cartridge insert
   t.after(() => browser.close());
 
   for (const vp of [
+    { width: 2560, height: 1080 },
+    { width: 1920, height: 1080 },
     { width: 1440, height: 900 },
     { width: 1024, height: 768 },
     { width: 720, height: 900 },
@@ -319,6 +321,8 @@ test('interactive Games corner (#games & #wishes alias) handles cartridge insert
       const img = document.querySelector('.v7-games-screen-img');
       const cart = document.querySelector('.v7-games-cartridge-btn');
       const sr = stage.getBoundingClientRect();
+      const ir = img.getBoundingClientRect();
+      const lr = link.getBoundingClientRect();
       return {
         focusedOnPlay: document.activeElement === link,
         title: stage.querySelector('.v7-games-screen-title')?.textContent?.trim(),
@@ -326,6 +330,9 @@ test('interactive Games corner (#games & #wishes alias) handles cartridge insert
         playText: link?.textContent?.trim(),
         href: link?.getAttribute('href'),
         target: link?.getAttribute('target'),
+        playHeight: lr.height,
+        playWidth: lr.width,
+        edgeToEdgeImg: Math.abs(ir.width - sr.width) <= 2 && Math.abs(ir.height - sr.height) <= 2,
         cartInserted: cart?.classList.contains('is-inserted'),
         cartPressed: cart?.getAttribute('aria-pressed'),
         cartAria: cart?.getAttribute('aria-label'),
@@ -340,6 +347,8 @@ test('interactive Games corner (#games & #wishes alias) handles cartridge insert
     assert.equal(litEn.playText, 'Play');
     assert.equal(litEn.href, WISHES_GAME_URL);
     assert.equal(litEn.target, '_blank');
+    assert.ok(litEn.playHeight >= 44 && litEn.playWidth >= 44, `Play button must be >= 44px high at ${vp.width}x${vp.height} (got ${litEn.playWidth}x${litEn.playHeight})`);
+    assert.equal(litEn.edgeToEdgeImg, true, `Game picture must fill screen edge to edge at ${vp.width}x${vp.height}`);
     assert.equal(litEn.cartInserted, true);
     assert.equal(litEn.cartPressed, 'true');
     assert.equal(litEn.cartAria, 'Take out 10,001 Wishes cartridge');

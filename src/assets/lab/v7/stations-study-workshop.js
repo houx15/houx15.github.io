@@ -2212,57 +2212,57 @@ function mountProjectsComputer(mountEl, { station, data, getLang, sfx, signal, o
 const GAMES_LAYOUT_METRICS = {
   desktop: {
     frameW: 1344,
-    frameH: 756,
-    screen: { left: 24.11, top: 40.74, width: 25.67, height: 33.73 },
-    inserted: { left: 33.26, top: 31.08, width: 7.59, height: 17.59 },
-    liftPct: 7.2,
-    poiseTopPct: 19.2,
+    frameH: 564,
+    screen: { left: 31.55, top: 39.18, width: 18.23, height: 30.67 },
+    inserted: { left: 38.39, top: 29.26, width: 5.06, height: 15.07 },
+    liftPct: 7.4,
+    poiseTopPct: 17.5,
     slots: [
-      { left: 66.07, top: 43.52, width: 7.59, height: 17.59, tier: 'back' },
-      { left: 75.15, top: 43.52, width: 7.59, height: 17.59, tier: 'back' },
-      { left: 67.41, top: 62.04, width: 7.59, height: 17.59, tier: 'front' },
-      { left: 76.86, top: 62.04, width: 7.59, height: 17.59, tier: 'front' },
+      { left: 61.38, top: 41.49, width: 5.06, height: 15.07, tier: 'back' },
+      { left: 67.41, top: 41.49, width: 5.06, height: 15.07, tier: 'back' },
+      { left: 62.35, top: 58.51, width: 5.06, height: 15.07, tier: 'front' },
+      { left: 68.60, top: 58.51, width: 5.06, height: 15.07, tier: 'front' },
     ],
     lips: [
-      { src: '/assets/lab/v7/art/games-lip-desk-back.webp', left: 66.00, top: 58.07, width: 18.01, height: 5.69, cls: 'is-rack-back' },
-      { src: '/assets/lab/v7/art/games-lip-desk-front.webp', left: 67.04, top: 76.46, width: 19.12, height: 8.07, cls: 'is-rack-front' },
-      { src: '/assets/lab/v7/art/games-lip-desk-slot.webp', left: 28.13, top: 36.38, width: 17.71, height: 2.91, cls: 'is-console-slot' },
+      { src: '/assets/lab/v7/art/games-lip-desk-back.webp', left: 60.71, top: 54.96, width: 12.80, height: 5.85, cls: 'is-rack-back' },
+      { src: '/assets/lab/v7/art/games-lip-desk-front.webp', left: 61.31, top: 71.99, width: 13.54, height: 8.33, cls: 'is-rack-front' },
+      { src: '/assets/lab/v7/art/games-lip-desk-slot.webp', left: 37.65, top: 33.87, width: 6.55, height: 2.84, cls: 'is-console-slot' },
     ],
   },
   square: {
     frameW: 864,
     frameH: 1152,
-    screen: { left: 24.88, top: 50.78, width: 49.54, height: 34.29 },
-    inserted: { left: 43.98, top: 43.49, width: 12.04, height: 11.72 },
+    screen: { left: 30.44, top: 63.45, width: 38.08, height: 20.49 },
+    inserted: { left: 43.29, top: 56.16, width: 13.08, height: 12.24 },
     liftPct: 4.8,
-    poiseTopPct: 35.4,
+    poiseTopPct: 45.8,
     slots: [
-      { left: 20.83, top: 10.07, width: 12.04, height: 11.72, tier: 'back' },
-      { left: 36.23, top: 10.07, width: 12.04, height: 11.72, tier: 'back' },
-      { left: 51.74, top: 10.07, width: 12.04, height: 11.72, tier: 'back' },
-      { left: 67.13, top: 10.07, width: 12.04, height: 11.72, tier: 'back' },
+      { left: 19.68, top: 9.20, width: 13.08, height: 12.24, tier: 'back' },
+      { left: 35.42, top: 9.20, width: 13.08, height: 12.24, tier: 'back' },
+      { left: 51.27, top: 9.20, width: 13.08, height: 12.24, tier: 'back' },
+      { left: 67.01, top: 9.20, width: 13.08, height: 12.24, tier: 'back' },
     ],
     lips: [
-      { src: '/assets/lab/v7/art/games-lip-sq-shelf.webp', left: 19.33, top: 20.57, width: 61.34, height: 4.77, cls: 'is-rack-back' },
-      { src: '/assets/lab/v7/art/games-lip-sq-slot.webp', left: 32.64, top: 47.14, width: 34.14, height: 2.43, cls: 'is-console-slot' },
+      { src: '/assets/lab/v7/art/games-lip-sq-shelf.webp', left: 18.98, top: 20.40, width: 61.81, height: 4.77, cls: 'is-rack-back' },
+      { src: '/assets/lab/v7/art/games-lip-sq-slot.webp', left: 41.90, top: 59.98, width: 15.74, height: 2.00, cls: 'is-console-slot' },
     ],
   },
   portrait: {
     frameW: 756,
-    frameH: 1344,
-    screen: { left: 27.65, top: 61.46, width: 43.78, height: 27.01 },
-    inserted: { left: 43.39, top: 56.10, width: 13.23, height: 9.67 },
+    frameH: 1480,
+    screen: { left: 26.98, top: 51.35, width: 45.50, height: 23.11 },
+    inserted: { left: 42.46, top: 45.47, width: 15.08, height: 9.59 },
     liftPct: 4.2,
-    poiseTopPct: 49.4,
+    poiseTopPct: 37.8,
     slots: [
-      { left: 18.78, top: 14.73, width: 13.23, height: 9.67, tier: 'back' },
-      { left: 35.19, top: 14.73, width: 13.23, height: 9.67, tier: 'back' },
-      { left: 51.59, top: 14.73, width: 13.23, height: 9.67, tier: 'back' },
-      { left: 67.99, top: 14.73, width: 13.23, height: 9.67, tier: 'back' },
+      { left: 15.21, top: 19.73, width: 15.08, height: 9.59, tier: 'back' },
+      { left: 33.20, top: 19.73, width: 15.08, height: 9.59, tier: 'back' },
+      { left: 51.59, top: 19.73, width: 15.08, height: 9.59, tier: 'back' },
+      { left: 69.58, top: 19.73, width: 15.08, height: 9.59, tier: 'back' },
     ],
     lips: [
-      { src: '/assets/lab/v7/art/games-lip-port-shelf.webp', left: 17.46, top: 23.44, width: 64.95, height: 4.17, cls: 'is-rack-back' },
-      { src: '/assets/lab/v7/art/games-lip-port-slot.webp', left: 34.52, top: 59.08, width: 30.16, height: 1.64, cls: 'is-console-slot' },
+      { src: '/assets/lab/v7/art/games-lip-port-shelf.webp', left: 14.42, top: 28.51, width: 71.03, height: 3.78, cls: 'is-rack-back' },
+      { src: '/assets/lab/v7/art/games-lip-port-slot.webp', left: 41.01, top: 48.45, width: 17.99, height: 1.62, cls: 'is-console-slot' },
     ],
   },
 };
@@ -2370,15 +2370,15 @@ function mountGamesCorner(mountEl, { station, data, getLang, sfx, signal, onExit
       <article class="v7-games-screen-stage${isLit ? ' is-lit' : ''}" id="v7-games-screen-stage"
         aria-label="${escapeHtml(screenGame.title[langKey])}"
         style="${pctBoxStyle(M.screen)}"${isLit ? '' : ' hidden'}>
-        <figure class="v7-games-screen-mat">
-          <img class="v7-games-screen-img" src="${escapeHtml(screenGame.screenArt)}"
-            alt="${escapeHtml(screenGame.screenAlt[langKey])}" width="1280" height="720" decoding="async">
-        </figure>
-        <div class="v7-games-screen-copy">
-          <h2 class="v7-games-screen-title">${escapeHtml(screenGame.title[langKey])}</h2>
-          <p class="v7-games-screen-line">${escapeHtml(screenGame.line[langKey])}</p>
+        <img class="v7-games-screen-img" src="${escapeHtml(screenGame.screenArt)}"
+          alt="${escapeHtml(screenGame.screenAlt[langKey])}" width="1280" height="720" decoding="async">
+        <div class="v7-games-screen-overlay">
+          <div class="v7-games-screen-copy">
+            <h2 class="v7-games-screen-title">${escapeHtml(screenGame.title[langKey])}</h2>
+            <p class="v7-games-screen-line">${escapeHtml(screenGame.line[langKey])}</p>
+          </div>
           <div class="v7-games-screen-foot">
-            <a class="v7-ink-link v7-games-play-link" id="v7-games-play-link"
+            <a class="v7-games-play-btn" id="v7-games-play-link"
               href="${escapeHtml(screenGame.url)}" target="_blank" rel="noopener">${escapeHtml(screenGame.playLabel[langKey])}</a>
           </div>
         </div>
