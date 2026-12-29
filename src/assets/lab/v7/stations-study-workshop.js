@@ -2226,7 +2226,7 @@ const GAMES_LAYOUT_METRICS = {
     lips: [
       { src: '/assets/lab/v7/art/games-lip-desk-back.webp', left: 66.00, top: 58.07, width: 18.01, height: 5.69, cls: 'is-rack-back' },
       { src: '/assets/lab/v7/art/games-lip-desk-front.webp', left: 67.04, top: 76.46, width: 19.12, height: 8.07, cls: 'is-rack-front' },
-      { src: '/assets/lab/v7/art/games-lip-desk-slot.webp', left: 28.35, top: 36.51, width: 17.49, height: 3.84, cls: 'is-console-slot' },
+      { src: '/assets/lab/v7/art/games-lip-desk-slot.webp', left: 28.13, top: 36.38, width: 17.71, height: 2.91, cls: 'is-console-slot' },
     ],
   },
   square: {
@@ -2244,7 +2244,7 @@ const GAMES_LAYOUT_METRICS = {
     ],
     lips: [
       { src: '/assets/lab/v7/art/games-lip-sq-shelf.webp', left: 19.33, top: 20.57, width: 61.34, height: 4.77, cls: 'is-rack-back' },
-      { src: '/assets/lab/v7/art/games-lip-sq-slot.webp', left: 32.64, top: 47.14, width: 34.14, height: 2.86, cls: 'is-console-slot' },
+      { src: '/assets/lab/v7/art/games-lip-sq-slot.webp', left: 32.64, top: 47.14, width: 34.14, height: 2.43, cls: 'is-console-slot' },
     ],
   },
   portrait: {
@@ -2255,14 +2255,14 @@ const GAMES_LAYOUT_METRICS = {
     liftPct: 4.2,
     poiseTopPct: 49.4,
     slots: [
-      { left: 18.78, top: 9.52, width: 13.23, height: 9.67, tier: 'back' },
-      { left: 35.19, top: 9.52, width: 13.23, height: 9.67, tier: 'back' },
-      { left: 51.59, top: 9.52, width: 13.23, height: 9.67, tier: 'back' },
-      { left: 67.99, top: 9.52, width: 13.23, height: 9.67, tier: 'back' },
+      { left: 18.78, top: 14.73, width: 13.23, height: 9.67, tier: 'back' },
+      { left: 35.19, top: 14.73, width: 13.23, height: 9.67, tier: 'back' },
+      { left: 51.59, top: 14.73, width: 13.23, height: 9.67, tier: 'back' },
+      { left: 67.99, top: 14.73, width: 13.23, height: 9.67, tier: 'back' },
     ],
     lips: [
-      { src: '/assets/lab/v7/art/games-lip-port-shelf.webp', left: 17.46, top: 18.23, width: 64.95, height: 4.17, cls: 'is-rack-back' },
-      { src: '/assets/lab/v7/art/games-lip-port-slot.webp', left: 34.52, top: 59.08, width: 30.16, height: 1.93, cls: 'is-console-slot' },
+      { src: '/assets/lab/v7/art/games-lip-port-shelf.webp', left: 17.46, top: 23.44, width: 64.95, height: 4.17, cls: 'is-rack-back' },
+      { src: '/assets/lab/v7/art/games-lip-port-slot.webp', left: 34.52, top: 59.08, width: 30.16, height: 1.64, cls: 'is-console-slot' },
     ],
   },
 };

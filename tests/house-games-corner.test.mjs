@@ -370,7 +370,10 @@ test('interactive Games corner (#games & #wishes alias) handles cartridge insert
 
     // Escape takes cartridge out back to rack (#games) and focuses cartridge
     await page.keyboard.press('Escape');
-    await page.waitForFunction(() => window.location.hash === '#games');
+    await page.waitForFunction(() => (
+      window.location.hash === '#games' &&
+      document.querySelector('#v7-games-screen-stage')?.hidden === true
+    ));
     const afterEject = await page.evaluate(() => ({
       screenHidden: document.querySelector('#v7-games-screen-stage')?.hidden,
       focusedSlug: document.activeElement?.getAttribute('data-game-slug'),

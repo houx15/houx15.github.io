@@ -29,7 +29,7 @@ eleventyComputed:
 </aside></section>
 <section class="home-research" aria-labelledby="recent-research"><div class="home-section-heading"><h2 id="recent-research">{{ '近期研究' if ui.prefix else 'Recent research' }}</h2><a href="{{ ui.prefix }}/research/">{{ '全部研究' if ui.prefix else 'All research' }} ↗</a></div>{% from 'papers.njk' import paperList %}{{ paperList(papers.published.slice(0,3),ui,false,{},false,true) }}</section>
 {% if games and games.length > 0 %}
-<section class="home-games" aria-labelledby="home-games-heading"><div class="home-section-heading"><h2 id="home-games-heading">{{ '游戏' if ui.prefix else 'Games' }}</h2><a href="{{ ui.prefix }}/#games">{{ '在工坊打开' if ui.prefix else 'Open in Workshop' }} ↗</a></div>
+<section class="home-games" aria-labelledby="home-games-heading"><div class="home-section-heading"><h2 id="home-games-heading">{{ '游戏' if ui.prefix else 'Games' }}</h2></div>
 <ul class="home-update-grid">
 {% for gm in games %}{% set gmEntry = entries | projectBySlug(gm.slug) %}<li><article class="home-update-link home-game-card"><img src="{{ gm.screenArt }}" alt="{{ gm.screenAlt.zh if ui.prefix else gm.screenAlt.en }}" width="1280" height="720" loading="lazy"><div class="home-update-wishes-copy"><p class="home-update-kind">{{ '游戏' if ui.prefix else 'Game' }}</p><h3>{% if gmEntry %}<a href="{{ gmEntry.zh.url if (ui.prefix and gmEntry.zh) else gmEntry.url }}">{{ gm.title.zh if ui.prefix else gm.title.en }}</a>{% else %}{{ gm.title.zh if ui.prefix else gm.title.en }}{% endif %}</h3><p>{{ gm.line.zh if ui.prefix else gm.line.en }}</p><p class="home-update-wishes-links"><a href="{{ gm.url }}" target="_blank" rel="noopener">{{ gm.playLabel.zh if ui.prefix else gm.playLabel.en }} ↗</a></p></div></article></li>{% endfor %}
 </ul></section>
