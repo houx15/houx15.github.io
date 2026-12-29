@@ -537,7 +537,7 @@ html[data-v7-compact-text="1"] .house-skip,
 .v7-canvas-book-link:focus-visible,
 .v7-dogear-hit:focus-visible,
 .v7-podcast-card-link:focus-visible,
-.v7-wishes-play-link:focus-visible,
+.v7-games-play-link:focus-visible,
 .v7-portfolio-series-card:focus-visible,
 .v7-portfolio-work-tile:focus-visible,
 .v7-painted-card-hit:focus-visible,
@@ -4006,185 +4006,344 @@ html[data-v7-compact-text="1"] .house-skip,
 }
 
 /* ==========================================================================
-   6B. WORKSHOP WOODEN TOY SLEIGH -> 《10001个愿望》 / 10,001 WISHES (#wishes)
-   - Inked directly onto the painted deckle-edged cream rag-paper board beside the sleigh.
+   6B. WORKSHOP GAMES CORNER -> HANDHELD CONSOLE & CARTRIDGE RACK (#games)
+   - 100% painted console, wooden rack, physical cartridges, wooden lips, and lit screen.
    ========================================================================== */
-.v7-wishes-scene {
+.v7-games-scene {
   background-color: #4f351e;
 }
 
-.v7-wishes-sheet {
+/* Native 1344:564 (2.383:1) wide desktop canvas covers up to 2560x1080 without a single stretched border pixel */
+.v7-games-scene .v7-games-art-frame {
+  width: max(100%, calc(100dvh * 1344 / 564));
+  height: max(100%, calc(100vw * 564 / 1344));
+}
+
+/* Native 756:1480 portrait canvas keeps shelf, grips, and flanking skirting board whole on 390x844 */
+.v7-games-scene .v7-games-portrait-frame {
+  width: max(100%, calc(100dvh * 756 / 1480));
+  height: max(100%, calc(100vw * 1480 / 756));
+}
+
+.v7-games-lit-layer {
   position: absolute;
-  left: 47.4%;
-  top: 18.0%;
-  width: 41.0%;
-  height: 55.6%;
-  z-index: 6;
-  padding: clamp(8px, 1.1dvh, 18px) clamp(12px, 1.15vw, 22px);
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: clamp(6px, 1.0dvh, 14px);
-  color: #24150c;
-  overflow: hidden;
+  inset: 0;
+  z-index: 2;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  opacity: 0;
+  pointer-events: none;
 }
 
-.v7-wishes-photo-mat {
+.v7-games-lit-layer.is-lit {
+  opacity: 1;
+}
+
+.v7-games-cartridge-btn {
+  position: absolute;
   margin: 0;
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-}
-
-.v7-wishes-photo-img {
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  min-width: 44px;
+  min-height: 44px;
+  box-sizing: border-box;
   display: block;
-  max-width: 100%;
-  max-height: 100%;
-  width: auto;
-  height: auto;
-  aspect-ratio: 16 / 9;
-  object-fit: contain;
-  background: #fbf5e6;
-  padding: clamp(3px, 0.36vw, 6px);
-  box-sizing: border-box;
-  border: 1px solid rgba(76, 51, 30, 0.36);
-  box-shadow: 0 3px 9px rgba(24, 14, 6, 0.16);
 }
 
-.v7-wishes-copy {
-  flex: 0 0 auto;
+.v7-games-cartridge-btn.is-rack-back-tier {
+  z-index: 4;
+}
+
+.v7-games-cartridge-btn.is-rack-front-tier {
+  z-index: 6;
+}
+
+.v7-games-cartridge-btn.is-inserted {
+  z-index: 9;
+}
+
+.v7-games-cartridge-btn.is-animating {
+  z-index: 10;
+  pointer-events: none;
+}
+
+.v7-games-cart-visual {
+  position: absolute;
+  inset: 0;
+  display: block;
+  pointer-events: none;
+}
+
+.v7-games-cartridge-btn.is-inserted .v7-games-cart-visual {
+  clip-path: inset(0% 0% 66% 0%);
+}
+
+.v7-games-cart-label {
+  position: absolute;
+  left: 13.26%;
+  top: 29.81%;
+  width: 73.48%;
+  height: 56.81%;
+  object-fit: cover;
+  display: block;
+}
+
+.v7-games-cart-shell {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  display: block;
+}
+
+.v7-games-cartridge-btn:focus-visible {
+  outline: none;
+}
+
+.v7-games-cartridge-btn:not(.is-inserted):focus-visible .v7-games-cart-visual {
+  outline: 2.5px solid #ffe8a3;
+  outline-offset: 2px;
+  border-radius: 5px;
+  box-shadow: 0 0 0 4.5px rgba(46, 22, 10, 0.88);
+}
+
+.v7-games-cartridge-btn.is-inserted:focus-visible::after {
+  content: "";
+  position: absolute;
+  left: -3px;
+  right: -3px;
+  top: -3px;
+  height: 37%;
+  border: 2.5px solid #ffe8a3;
+  border-radius: 5px;
+  box-shadow: 0 0 0 2px rgba(46, 22, 10, 0.9);
+  pointer-events: none;
+}
+
+.v7-games-wood-lip {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+  user-select: none;
+}
+
+.v7-games-wood-lip.is-rack-back {
+  z-index: 5;
+}
+
+.v7-games-wood-lip.is-rack-front {
+  z-index: 7;
+}
+
+.v7-games-wood-lip.is-console-slot {
+  z-index: 11;
+}
+
+.v7-games-screen-stage {
+  position: absolute;
+  z-index: 12;
+  box-sizing: border-box;
+  border-radius: 6px;
   display: flex;
   flex-direction: column;
-  gap: clamp(4px, 0.65dvh, 8px);
+  justify-content: flex-end;
+  color: #fbf4e1;
+  background: #071b1c;
+  box-shadow: inset 0 1px 6px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  opacity: 0;
 }
 
-.v7-wishes-head {
+.v7-games-screen-stage.is-lit {
+  opacity: 1;
+}
+
+.v7-games-screen-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 46% 18%;
+  display: block;
+  pointer-events: none;
+  user-select: none;
+}
+
+.v7-games-screen-overlay {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  box-sizing: border-box;
+  padding: clamp(14px, 2.2dvh, 24px) clamp(11px, 1.15vw, 18px) clamp(9px, 1.25dvh, 14px);
+  background: linear-gradient(
+    180deg,
+    rgba(5, 19, 20, 0) 0%,
+    rgba(5, 19, 20, 0.56) 28%,
+    rgba(5, 18, 19, 0.85) 68%,
+    rgba(4, 14, 15, 0.93) 100%
+  );
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px 10px;
+  flex-direction: column;
+  gap: clamp(6px, 0.85dvh, 10px);
 }
 
-.v7-wishes-title {
+.v7-games-screen-copy {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(2px, 0.35dvh, 4px);
+}
+
+.v7-games-screen-title {
   margin: 0;
-  font: 700 clamp(18px, 1.52vw, 27px)/1.2 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
-  color: #211309;
+  font: 700 clamp(15px, 1.18vw, 20px)/1.16 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  color: #fbf4e1;
+  text-shadow: 0 1px 3px rgba(2, 9, 9, 0.85);
   line-break: strict;
 }
 
-.v7-wishes-lang-mark {
-  display: inline-block;
-  padding: 1px 6px;
-  border: 1px solid rgba(92, 66, 40, 0.38);
-  border-radius: 2px;
-  font: italic 500 clamp(11.5px, 0.88vw, 13.5px)/1.2 var(--lab-font-serif, "Newsreader", Georgia, serif);
-  color: #5c4636;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-}
-
-.v7-wishes-lang-mark:empty {
-  display: none;
-}
-
-.v7-wishes-sentence {
+.v7-games-screen-line {
   margin: 0;
-  font: 400 clamp(14px, 1.06vw, 18.5px)/1.48 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
-  color: #2e1d12;
+  font: 400 clamp(11.8px, 0.86vw, 14.2px)/1.32 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  color: #eee3ca;
+  text-shadow: 0 1px 2px rgba(2, 9, 9, 0.82);
   line-break: strict;
   overflow-wrap: break-word;
 }
 
-.v7-wishes-foot {
+.v7-games-screen-foot {
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  margin-top: -2px;
 }
 
-.v7-wishes-play-link {
-  font: italic 700 clamp(15px, 1.15vw, 20px)/1.2 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
-  color: #154652;
-  text-underline-offset: 3px;
+/* Tactile button in the warm cream-and-walnut hand of this console (>= 44px high, >= 13:1 contrast) */
+.v7-games-play-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 96px;
+  padding: 0 18px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  border: 1.5px solid #241409;
+  background: linear-gradient(180deg, #fcf4e1 0%, #e9d6b1 100%);
+  color: #211208;
+  font: 700 clamp(13.8px, 1vw, 15.8px)/1 var(--lab-font-serif, "Newsreader", Georgia, "Songti SC", serif);
+  text-decoration: none;
+  letter-spacing: 0.01em;
+  box-shadow:
+    0 2.5px 0 #3a2111,
+    0 5px 12px rgba(2, 10, 10, 0.52),
+    inset 0 1px 0 rgba(255, 253, 244, 0.92);
+  cursor: pointer;
 }
 
-@media (max-aspect-ratio: 1.48/1) and (min-aspect-ratio: 0.7201/1) and (min-height: 521px) {
-  .v7-wishes-scene .v7-wishes-art-frame {
-    transform: translate(-58%, -50%);
-  }
+.v7-games-play-btn:hover {
+  background: linear-gradient(180deg, #fff9ec 0%, #f1dfb9 100%);
+  color: #6d200f;
 }
 
-.v7-wishes-scene.is-portrait-art .v7-portrait-lock-frame {
-  top: calc(50% + 14px);
+.v7-games-play-btn:active {
+  transform: translateY(1px);
+  box-shadow:
+    0 1.5px 0 #3a2111,
+    0 3px 8px rgba(2, 10, 10, 0.46),
+    inset 0 1px 0 rgba(255, 253, 244, 0.85);
 }
 
-.v7-wishes-scene.is-portrait-art .v7-wishes-sheet {
-  left: 13.2%;
-  top: 34.6%;
-  width: 73.2%;
-  height: 54.8%;
-  padding: 10px 12px 8px;
-  justify-content: flex-start;
-  gap: 10px;
+.v7-games-play-btn:focus-visible {
+  outline: 2.5px solid #ffe79e;
+  outline-offset: 2px;
+  box-shadow:
+    0 0 0 4.5px rgba(7, 20, 20, 0.94),
+    0 2.5px 0 #3a2111;
 }
 
-.v7-wishes-scene.is-portrait-art .v7-wishes-photo-mat {
-  flex: 0 1 auto;
-  max-height: 48%;
+/* Square / Half-screen 3:4 (720x900) */
+.v7-games-scene.is-square-art .v7-games-screen-overlay {
+  padding: 12px 12px 9px;
+  gap: 6px;
 }
 
-.v7-wishes-scene.is-portrait-art .v7-wishes-title {
-  font-size: clamp(18.5px, 4.9vw, 22px);
+.v7-games-scene.is-square-art .v7-games-screen-title {
+  font-size: 15.5px;
 }
 
-.v7-wishes-scene.is-portrait-art .v7-wishes-lang-mark {
+.v7-games-scene.is-square-art .v7-games-screen-line {
   font-size: 12px;
+  line-height: 1.28;
 }
 
-.v7-wishes-scene.is-portrait-art .v7-wishes-sentence {
-  font-size: clamp(14.2px, 3.8vw, 16px);
-  line-height: 1.52;
+.v7-games-scene.is-square-art .v7-games-play-btn {
+  min-height: 44px;
+  font-size: 14px;
+  padding: 0 16px;
 }
 
-.v7-wishes-scene.is-portrait-art .v7-wishes-play-link {
-  font-size: 16px;
+/* Portrait phone (390x844) */
+.v7-games-scene.is-portrait-art .v7-games-screen-overlay {
+  padding: 12px 9px 8px;
+  gap: 5px;
 }
 
+.v7-games-scene.is-portrait-art .v7-games-screen-copy {
+  gap: 2px;
+}
+
+.v7-games-scene.is-portrait-art .v7-games-screen-title {
+  font-size: 14px;
+  line-height: 1.15;
+}
+
+.v7-games-scene.is-portrait-art .v7-games-screen-line {
+  font-size: 11px;
+  line-height: 1.24;
+}
+
+.v7-games-scene.is-portrait-art .v7-games-play-btn {
+  min-height: 44px;
+  min-width: 88px;
+  padding: 0 14px;
+  font-size: 13.5px;
+}
+
+/* Sideways phone (e.g. 844x390) */
 @media (max-height: 520px) and (orientation: landscape) {
-  .v7-wishes-sheet {
-    padding: 5px 8px 4px;
+  .v7-games-scene .v7-games-art-frame {
+    height: 134dvh;
+    width: calc(134dvh * 1344 / 564);
+    top: 44.5%;
+  }
+
+  .v7-games-screen-overlay {
+    padding: 8px 8px 6px;
     gap: 4px;
   }
 
-  .v7-wishes-photo-mat {
-    max-height: 46%;
+  .v7-games-screen-copy {
+    gap: 1.5px;
   }
 
-  .v7-wishes-copy {
-    gap: 2px;
-  }
-
-  .v7-wishes-title {
-    font-size: 15px;
-  }
-
-  .v7-wishes-lang-mark {
-    font-size: 11px;
-    padding: 0 4px;
-  }
-
-  .v7-wishes-sentence {
+  .v7-games-screen-title {
     font-size: 13px;
-    line-height: 1.3;
+    line-height: 1.12;
   }
 
-  .v7-wishes-play-link {
-    min-height: 36px;
-    font-size: 14px;
+  .v7-games-screen-line {
+    font-size: 10.5px;
+    line-height: 1.2;
+  }
+
+  .v7-games-play-btn {
+    min-height: 44px;
+    min-width: 82px;
+    padding: 0 13px;
+    font-size: 13px;
   }
 }
 
@@ -4195,7 +4354,8 @@ html[data-v7-compact-text="1"] .house-skip,
   .v7-closeup-stage,
   .v7-papers-lower-layer,
   .v7-postcard-inner,
-  .v7-object-scene {
+  .v7-object-scene,
+  .v7-games-scene * {
     transition: none !important;
     animation: none !important;
   }

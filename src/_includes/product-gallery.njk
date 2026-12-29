@@ -1,4 +1,4 @@
-{% macro productCard(item, cover, ui, heading='h2') %}
+{% macro productCard(item, cover, ui, heading='h2', gamesList=[]) %}
 <li class="product-tile" data-entry-tags="{{ (item.tags or []) | join('|') }}">
   <article>
     <a class="product-main-link" href="{{ item.url }}">
@@ -11,6 +11,7 @@
         <p>{{ item.pitch or item.summary }}</p>
       </div>
     </a>
+    {% for gm in (gamesList or []) %}{% if gm.slug == item.slug %}<p class="product-play-row"><a href="{{ gm.url }}" target="_blank" rel="noopener">{{ gm.playLabel.zh if ui.prefix else gm.playLabel.en }} ↗</a></p>{% endif %}{% endfor %}
     {% if item.tags.length %}<ul class="article-tags product-tags" aria-label="{{ '主题' if ui.prefix else 'Topics' }}">{% for tag in item.tags %}<li><a href="{{ ui.prefix }}/projects/?tag={{ tag | urlencode }}" data-tag="{{ tag }}">{{ tag }}</a></li>{% endfor %}</ul>{% endif %}
   </article>
 </li>
