@@ -2351,3 +2351,57 @@ test(
     await page.close();
   }
 );
+
+test('Study dog controls, tidying, reading history and reduced motion', { timeout: 90000 }, async t => {
+  const { server, port } = await serveDir(await ensureInPlaceSiteBuild());
+  t.after(() => server.close());
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1440, height: 790 } });
+  const root = 'http://127.0.0.1:' + port;
+  await page.goto(root + '/#study');
+  const dog = page.locator('[data-study="dog"]');
+  await dog.waitFor();
+  const books = page.locator('[data-study="books"]');
+  const papers = page.locator('[data-study="papers"]');
+  await books.waitFor();
+  await papers.waitFor();
+  await books.focus();
+  await page.keyboard.press('Enter');
+  await page.waitForURL(/#notes$/);
+  assert.equal(await dog.count(), 0);
+  await page.goBack();
+  await dog.waitFor();
+  assert.equal(await books.isVisible(), false);
+  await page.goForward();
+  await page.waitForURL(/#notes$/);
+  await page.goBack();
+  await papers.click();
+  await page.waitForURL(/#papers/);
+  assert.equal(await dog.count(), 0);
+  await page.goBack();
+  await dog.waitFor();
+  assert.equal(await papers.isVisible(), false);
+  await page.reload();
+  await dog.waitFor();
+  assert.equal(await books.isVisible(), false);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(root + '/zh/#study');
+  await page.waitForSelector('[data-pose="sleep"]');
+  for (const [width, height] of [[390, 664], [844, 390], [960, 990], [1440, 790]]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    for (const key of ['dog', 'food', 'water']) {
+      const el = page.locator('[data-study="' + key + '"]');
+      const rect = await el.boundingBox();
+      assert.ok(rect.width >= 44 && rect.height >= 44, key + ' target at ' + width);
+      assert.ok(await el.getAttribute('aria-label'));
+    }
+  }
+  assert.equal(await books.isVisible(), false);
+  await page.locator('[data-study="food"]').click();
+  assert.equal(await dog.getAttribute('data-pose'), 'sleep');
+  await page.locator('[data-hotspot-id="study-journal"]').click();
+  await page.waitForURL(/#journal/);
+  assert.equal(await dog.count(), 0);
+});
