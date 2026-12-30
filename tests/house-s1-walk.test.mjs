@@ -234,7 +234,7 @@ test(
           await page.waitForFunction(() => window.__v7Debug.getState().room === 'workshop');
 
           // On tablet/half-screen (vp.width > 560), verify a working door is visible; on phone (vp.width <= 560),
-          // verify the main object (workshop-computer) and its nameplate stand whole, slightly right of center!
+          // verify the main object (workshop-computer) stands whole, slightly right of center!
           if (vp.width > 560) {
             const initialWorkshopDoorVisible = await page.evaluate(([vw]) => {
               const doors = [...document.querySelectorAll('.v7-hotspot.is-door')];
@@ -250,23 +250,20 @@ test(
               `${eng.name} ${vp.width}x${vp.height}: Workshop initial view must visibly show a working door`
             );
           } else {
-            await page.waitForFunction(() => (window.__v7PlateMetrics || []).some((p) => p.label === 'Projects' || p.label === '项目'));
+            await page.waitForFunction(() => window.__v7PlateMetrics?.length === 2);
             const compFraming = await page.evaluate(([vw]) => {
               const comp = document.querySelector('[data-hotspot-id="workshop-computer"]')?.getBoundingClientRect();
-              const canvasLeft = document.querySelector('#v7-canvas').getBoundingClientRect().left;
               const pm = (window.__v7PlateMetrics || []).find((p) => p.label === 'Projects' || p.label === '项目');
-              const plateLeft = pm ? canvasLeft + pm.cx - pm.plateInnerW * 0.5 : -1;
-              const plateRight = pm ? canvasLeft + pm.cx + pm.plateInnerW * 0.5 : 9999;
               return comp ? {
                 left: comp.left,
                 right: comp.right,
                 center: (comp.left + comp.right) * 0.5,
-                plateWhole: plateLeft >= 4 && plateRight <= vw - 4,
+                unlabelled: !pm,
               } : null;
             }, [vp.width]);
             assert.ok(
-              compFraming && compFraming.left >= 8 && compFraming.right <= vp.width - 8 && compFraming.center > vp.width * 0.5 && compFraming.plateWhole,
-              `${eng.name} ${vp.width}x${vp.height}: Workshop computer & plate must stand whole, slightly right of middle (got ${JSON.stringify(compFraming)})`
+              compFraming && compFraming.left >= 8 && compFraming.right <= vp.width - 8 && compFraming.center > vp.width * 0.5 && compFraming.unlabelled,
+              `${eng.name} ${vp.width}x${vp.height}: Workshop computer must stand whole, slightly right of middle (got ${JSON.stringify(compFraming)})`
             );
           }
 
@@ -297,23 +294,20 @@ test(
               `${eng.name} ${vp.width}x${vp.height}: Studio initial view must visibly show a working door`
             );
           } else {
-            await page.waitForFunction(() => (window.__v7PlateMetrics || []).some((p) => p.label === 'Podcast' || p.label === '播客'));
+            await page.waitForFunction(() => window.__v7PlateMetrics?.length === 2);
             const podFraming = await page.evaluate(([vw]) => {
               const pod = document.querySelector('[data-hotspot-id="studio-podcast"]')?.getBoundingClientRect();
-              const canvasLeft = document.querySelector('#v7-canvas').getBoundingClientRect().left;
               const pm = (window.__v7PlateMetrics || []).find((p) => p.label === 'Podcast' || p.label === '播客');
-              const plateLeft = pm ? canvasLeft + pm.cx - pm.plateInnerW * 0.5 : -1;
-              const plateRight = pm ? canvasLeft + pm.cx + pm.plateInnerW * 0.5 : 9999;
               return pod ? {
                 left: pod.left,
                 right: pod.right,
                 center: (pod.left + pod.right) * 0.5,
-                plateWhole: plateLeft >= 4 && plateRight <= vw - 4,
+                unlabelled: !pm,
               } : null;
             }, [vp.width]);
             assert.ok(
-              podFraming && podFraming.left >= 8 && podFraming.right <= vp.width - 8 && podFraming.center > vp.width * 0.5 && podFraming.plateWhole,
-              `${eng.name} ${vp.width}x${vp.height}: Studio recorder & plate must stand whole, slightly right of middle (got ${JSON.stringify(podFraming)})`
+              podFraming && podFraming.left >= 8 && podFraming.right <= vp.width - 8 && podFraming.center > vp.width * 0.5 && podFraming.unlabelled,
+              `${eng.name} ${vp.width}x${vp.height}: Studio recorder must stand whole, slightly right of middle (got ${JSON.stringify(podFraming)})`
             );
           }
 

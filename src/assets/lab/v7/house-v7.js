@@ -1,13 +1,13 @@
 // Homepage Spatial World Engine (v7/v8)
-// - Complete Painting Stillness (Rule A): zero parallax, zero hover lift/scale/tilt, zero door ajar hover,
-//   zero arrival pulse or zoom drift, zero glowing pulse dots, zero idle rAF ticks.
-// - Strict 1-to-1 Category Objects (Rule B): each category object carries a physical in-room name.
+// - Still paintings with local hover light and one separately animated Study dog.
+// - Door signs and floor plan names stay visible. Objects keep accessible names.
 // - Universal Sideways Scroll (S1-3): whenever the 16:9 painting at viewport height is wider than the window,
 //   native sideways scroll + mouse-wheel / drag / keyboard panning is active so all doors are always reachable.
 // - Full Browser History & URL Addresses (S1-1): every room, floorplan, and opened view/item/page has its own
 //   #hash address; Back closes what was opened last, Forward reopens it, Reload & shared links restore it.
 
 import { escapeHtml, getLabLang } from '../lab-common.js';
+import { createStudyDog } from './study-dog.js';
 import { createHouseV7Sfx } from './sfx.js';
 
 const IMG_W = 1280;
@@ -539,7 +539,9 @@ async function initHouseV7() {
     const dw = IMG_W * scale;
     const dh = IMG_H * scale;
     const dx = (cw - dw) * 0.5;
-    const dy = (ch - dh) * 0.5;
+    // Keep a strip of floor in very wide Study windows.
+    const dy = state.mode === 'room' && state.room === 'study'
+      ? Math.min((ch - dh) * .5, ch - dh * .916) : (ch - dh) * .5;
     return { dx, dy, dw, dh, scale };
   }
 
@@ -563,6 +565,8 @@ async function initHouseV7() {
     roomHasCustomPan: false,
     roomAnchorCenterFrac: null,
   };
+
+  const studyDog = createStudyDog(hotspotLayer, state, sfx, openStation, getLabLang);
 
   // In-session navigation stack so UI Back/Escape pops browser history cleanly when possible
   // without ever throwing a direct-link visitor out of their tab!
@@ -670,7 +674,7 @@ async function initHouseV7() {
       else if (state.room === 'studio') leftFrac = 0.942 - visFrac;
     } else {
       // B2 Portrait phones (390x844, 390x664, 360x740, 360x640):
-      // Main object & its nameplate stand whole (a little right of the middle), while the adjacent object
+      // Main object stands whole (a little right of the middle), while the adjacent object
       // on the left (Study: oak filing cabinet; Workshop: end of workbench; Studio: plant / canvases) is cut by the left edge!
       if (state.room === 'study') {
         leftFrac = clamp(0.465, 0, 1 - visFrac);
@@ -808,6 +812,7 @@ async function initHouseV7() {
     const { scrollable, trackW } = computeTrackLayout(vpW, vpH);
     if (!scrollable || trackW <= vpW + 2) return;
     const maxScroll = Math.max(0, trackW - vpW);
+    yieldRoomView();
     const curPx = activePanTargetPx !== null ? activePanTargetPx : scrollViewport.scrollLeft;
     const stops = getRoomPanStops(state.room, vpW, trackW);
     let targetPx = null;
@@ -854,6 +859,16 @@ async function initHouseV7() {
   }
 
   let defaultScrollRaf = 0;
+
+  // The first layout may need a second frame after entering from the plan.
+  // A visitor's pan or focus move takes precedence over that pending write.
+  function yieldRoomView() {
+    if (defaultScrollRaf) {
+      cancelAnimationFrame(defaultScrollRaf);
+      defaultScrollRaf = 0;
+    }
+    studyDog.yieldView();
+  }
 
   function applyScrollForCurrentView(vpW, vpH, trackW, scrollable, { resetCustomPan = false } = {}) {
     if (resetCustomPan) {
@@ -1437,10 +1452,6 @@ async function initHouseV7() {
 
     const room = roomsById.get(state.room);
     if (!room) return;
-    const roomStations = data.stations.filter((s) => s.room === state.room);
-    for (const s of roomStations) {
-      if (s.plate) drawSinglePhysicalPlate(s.plate, dr, isZh, visRange);
-    }
     for (const d of room.doors) {
       if (d.plate && (!state.doorSwing || state.doorSwing.door.id !== d.id)) {
         drawSinglePhysicalPlate(d.plate, dr, isZh, visRange);
@@ -1883,6 +1894,7 @@ async function initHouseV7() {
     const isFloorplan = state.mode === 'floorplan';
     const { scrollable, trackW, trackH } = computeTrackLayout(vpW, vpH);
 
+    if (state.mode !== 'room' || state.room !== 'study') studyDog.stop();
     if (sceneTrack !== stageEl) {
       sceneTrack.style.width = `${trackW}px`;
       sceneTrack.style.height = `${trackH}px`;
@@ -2020,8 +2032,9 @@ async function initHouseV7() {
         if (kind !== 'link') {
           el.addEventListener('click', () => {
             if (state.doorSwing) return;
-            if (kind === 'station') openStation(id, { pushHistory: true });
-            else if (found) activateDoor(found.item);
+            if (kind === 'station') {
+              if (!studyDog.tidy(id)) openStation(id, { pushHistory: true });
+            } else if (found) activateDoor(found.item);
           });
         }
       });
@@ -2073,12 +2086,14 @@ async function initHouseV7() {
   scrollViewport?.addEventListener('wheel', (e) => {
     if (state.mode !== 'room' && state.mode !== 'floorplan') return;
     if (scrollViewport.scrollWidth <= scrollViewport.clientWidth + 2) return;
+    yieldRoomView();
     if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && e.deltaX === 0) {
       scrollViewport.scrollLeft += e.deltaY;
       e.preventDefault();
     }
   }, { passive: false });
 
+  scrollViewport?.addEventListener('touchmove', yieldRoomView, { passive: true });
   let panStart = null;
   scrollViewport?.addEventListener('pointerdown', (e) => {
     if (state.mode !== 'room' && state.mode !== 'floorplan') return;
@@ -2091,6 +2106,7 @@ async function initHouseV7() {
     if (!panStart || e.pointerId !== panStart.id) return;
     const dx = e.clientX - panStart.x;
     if (Math.abs(dx) > 4) {
+      yieldRoomView();
       scrollViewport.scrollLeft = panStart.sl - dx;
     }
   });
@@ -2114,6 +2130,7 @@ async function initHouseV7() {
     stepBackToRoom: () => stepBackToRoom({ viaUi: true }),
     setScrollLeft: (px) => {
       if (scrollViewport) {
+        yieldRoomView();
         scrollViewport.scrollLeft = px;
         const { vpW, vpH } = getViewportSize();
         const { scrollable, trackW } = computeTrackLayout(vpW, vpH);
@@ -2175,6 +2192,7 @@ async function initHouseV7() {
       return;
     }
     if (inField || state.mode === 'station' || state.mode === 'portal') return;
+    if (['Tab', 'ArrowLeft', 'ArrowRight'].includes(e.key)) yieldRoomView();
     if (e.key === 'ArrowLeft' && scrollViewport && scrollViewport.scrollWidth > scrollViewport.clientWidth + 2) {
       e.preventDefault();
       scrollViewport.scrollLeft -= 160;
@@ -2255,6 +2273,7 @@ async function initHouseV7() {
       const rec = ensureRoomArt(state.room, true);
       if (rec?.ready) {
         ctx.drawImage(rec.img, dr.dx, dr.dy, dr.dw, dr.dh);
+        if (state.room === 'study') studyDog.sync(dr, trackH, rec.img);
       }
       if (rec?.ready || rec?.failed) {
         drawPhysicalRoomPlates(dr, false);

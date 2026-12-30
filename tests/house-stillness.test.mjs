@@ -44,8 +44,8 @@ function serveDir(rootDir) {
 }
 
 test(
-  'every room and open object stands pixel-by-pixel still across 3 far pointer corners and 10s without input',
-  { timeout: 120000 },
+  'every room (Study with reduced motion) and open object stands pixel-by-pixel still across 3 far pointer corners and 10s without input',
+  { timeout: 240000 },
   async (t) => {
     // Build a clean isolated _site if needed
     const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'house-stillness-'));
@@ -148,7 +148,7 @@ test(
     ];
 
     async function verifyOneState(st) {
-      const ctx = await browser.newContext({ viewport: VP, deviceScaleFactor: DPR });
+      const ctx = await browser.newContext({ viewport: VP, deviceScaleFactor: DPR, reducedMotion: st.id === 'room-study' ? 'reduce' : 'no-preference' });
       try {
         const page = await ctx.newPage();
         await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
@@ -187,8 +187,8 @@ test(
       }
     }
 
-    // Run in batches of 4 parallel tabs (~32s wall-clock for all 12 genuine 10-second stillness checks!)
-    const CONCURRENCY = 4;
+    // Run at most two tabs at a time
+    const CONCURRENCY = 2;
     for (let i = 0; i < STATES.length; i += CONCURRENCY) {
       await Promise.all(STATES.slice(i, i + CONCURRENCY).map((st) => verifyOneState(st)));
     }
