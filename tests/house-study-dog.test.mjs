@@ -58,9 +58,9 @@ test('Meals queue once in press order, scratching interrupts and resumes, and se
   r.scratch();
   advance(r, floor, 1.8);
   assert.equal(r.dog.pose, 'scratch');
-  advance(r, floor, 7);
+  advance(r, floor, 8);
   assert.deepEqual([...r.meals], ['water']);
-  advance(r, floor, 6);
+  advance(r, floor, 8);
   assert.equal(r.meals.size, 0);
   advance(r, floor, 18);
   assert.ok(r.fallen.has('books'));
@@ -150,4 +150,32 @@ test('A pivot holds its floor anchor and a portrait nap keeps the entire dog in 
   assert.ok(napFrames >= 48 * 60);
   for (const id of [8, 9, 10, 11, 12, 13, 100]) assert.ok(cells.has(id), String(id));
   assert.deepEqual([...r.fallen.keys()], ['papers']);
+});
+
+test('A scratch pauses the meal without refilling it or replaying a bite or lap', () => {
+  const floor = layoutFloor(810, 1);
+  for (const key of ['food', 'water']) {
+    const r = createRoutine();
+    const sounds = [], levels = [2];
+    r.fill(key);
+    let scratched = false;
+    for (let i = 0; i < 1200 && r.meals.size; i++) {
+      r.advance(1 / 60, floor, cue => {
+        if (cue === key) sounds.push(drawing(r.dog));
+      });
+      const level = r.portions.get(key) ?? 0;
+      if (level !== levels.at(-1)) {
+        assert.equal(r.dog.pose, key);
+        assert.equal(drawing(r.dog), key === 'food' ? 59 : level ? 63 : 65);
+        levels.push(level);
+      }
+      if (level === 1 && !scratched) {
+        r.scratch();
+        scratched = true;
+      }
+    }
+    assert.deepEqual(levels, [2, 1, 0]);
+    assert.deepEqual(sounds, key === 'food' ? [57, 59, 58, 59] : [63, 65, 63, 65, 63, 63, 65]);
+    assert.equal(r.meals.size, 0);
+  }
 });

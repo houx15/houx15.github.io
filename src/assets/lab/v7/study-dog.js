@@ -1,4 +1,4 @@
-import { drawSamoyed, drawBowl, drawSpill, drawing, settle, stride } from './samoyed.js';
+import { drawSamoyed, drawBowl, drawSpill, drawing, mealStep, settle, stride } from './samoyed.js';
 
 // Coordinates on the study painting, expressed at 1440 by 810.
 export const mishaps = {
@@ -31,6 +31,8 @@ function plan(left, right, fixed = false) {
 export function createRoutine() {
   const dog = { x: 764, y: 706, face: -1, phase: 0, pose: 'look', time: 0, duration: 1.2, clock: 0 };
   const meals = new Set();
+  const portions = new Map();
+  let approach, leaving, resumeAt = 0;
   const fallen = new Map();
   let routine = [['look', 1.2], ...plan(0, 1440)];
   let index = 0;
@@ -54,6 +56,7 @@ export function createRoutine() {
   }
 
   function fill(bowl) {
+    if (!meals.has(bowl)) portions.set(bowl, 2);
     meals.add(bowl);
   }
 
@@ -83,6 +86,7 @@ export function createRoutine() {
     const meal = meals.values().next().value;
     if (petting) {
       petting = false;
+      if (dog.pose === meal) resumeAt = Math.max(resumeAt, dog.time);
       const frames = settle(drawing(dog));
       dog.away = false;
       if (['down', 'sleep', 'rise', 'shake', 'sit'].includes(dog.pose)) {
@@ -114,9 +118,30 @@ export function createRoutine() {
     if (meal || moving(pose)) {
       const water = meal === 'water';
       let x = meal ? floor[meal][0] + (water ? 56 : -56) : value;
-      let y = Math.min(floor.bottom, meal ? floor[meal][1] + (water ? 2 : -2) : target);
+      let y = Math.min(floor.bottom, meal ? floor[meal][1] - (water ? 10 : 5) : target);
+      const direction = water ? -1 : 1;
+      // Approach from the outside. If coming from across the bowls, turn
+      // beyond the dish so the last few steps already face the opening.
+      if (meal && approach?.key !== meal) {
+        const offset = (dog.x - x) * direction;
+        approach = { key: meal, pass: offset > 1 || (offset >= -1 && dog.face !== direction) };
+      }
+      if (meal && approach.pass) {
+        const beyond = x - direction * 58;
+        if (Math.abs(dog.x - beyond) <= 1) approach.pass = false;
+        else {
+          x = beyond;
+          y = 683;
+        }
+      }
+      // Back clear of the dish before turning towards the next destination.
+      if (leaving && ((x - dog.x) * dog.face >= 0 || Math.abs(dog.x - leaving.x) >= 48)) leaving = null;
+      if (leaving) {
+        x = leaving.x - dog.face * 48;
+        y = dog.y;
+      }
       // Take the low aisle around the chair and keep the whole puppy below the journal.
-      if (dog.x > 934 && y < 696 && x < 916) {
+      if (!leaving && dog.x > 934 && y < 696 && x < 916) {
         x = 912;
         y = 728;
       } else if (x > 934 && dog.y < 682 && dog.x < 900) {
@@ -130,31 +155,40 @@ export function createRoutine() {
         return;
       }
       if (distance > .01) {
-        if (Math.abs(dx) > 1 && !facing(Math.sign(dx))) return;
+        if (!leaving && Math.abs(dx) > 1 && !facing(Math.sign(dx))) return;
         if (away && !dog.away) {
           change('orient', .24, true, [13, 100]);
           return;
         }
-        const gait = meal ? 'trot' : pose;
+        const gait = leaving ? 'walk' : meal ? 'trot' : pose;
         if (dog.pose !== gait) change(gait);
         speed = Math.min(speed + 400 * dt, gait === 'walk' ? 84 : 136, Math.sqrt(700 * distance));
         const travel = Math.min(distance, dt * speed);
         dog.x += dx * travel / distance;
         dog.y += dy * travel / distance;
-        dog.phase = (dog.phase + travel / (dog.away ? 47.2 : stride)) % 1;
+        dog.phase = (dog.phase + (leaving ? 1 - travel / stride : travel / (dog.away ? 47.2 : stride))) % 1;
         const foot = Math.floor(dog.phase * 2);
         if (foot !== lastSound) sound('paw');
         lastSound = foot;
         return;
       }
       if (meal) {
-        if (!facing(water ? -1 : 1)) return;
-        if (dog.pose !== meal) change(meal, 3.15);
-        const lap = Math.floor(dog.time * (water ? 3.65 : 2.4));
-        if (dog.time > .35 && dog.time < 2.75 && lap !== lastSound) sound(meal);
-        lastSound = lap;
+        if (dog.pose !== meal) change(meal, mealStep(meal, Infinity)[0]);
+        // After a scratch, lower the head again, then continue the same bite.
+        if (resumeAt && dog.time >= .5) {
+          dog.time = Math.max(dog.time, resumeAt);
+          lastSound = mealStep(meal, dog.time)[0];
+          resumeAt = 0;
+        }
+        const [end, , audible, level] = mealStep(meal, dog.time);
+        if (audible && lastSound !== end) sound(meal);
+        lastSound = end;
+        if (level !== undefined) portions.set(meal, Math.min(level, portions.get(meal)));
         if (dog.time >= dog.duration) {
           meals.delete(meal);
+          portions.delete(meal);
+          approach = null;
+          leaving = { x: dog.x };
           change('stand', 0, null, [drawing(dog)]);
         }
         return;
@@ -180,11 +214,11 @@ export function createRoutine() {
     }
     next();
   }
-  return { dog, meals, fallen, advance, scratch, fill, watch };
+  return { dog, meals, portions, fallen, advance, scratch, fill, watch };
 }
 
 export function layoutFloor(bottom, scale) {
-  const y = Math.max(688, Math.min(690, bottom - 44 / scale));
+  const y = 687;
   return { bottom: Math.min(750, bottom - 22 / scale), food: [1012, y], water: [1012 + Math.max(58, 46 / scale), y + 12] };
 }
 
@@ -248,7 +282,7 @@ function frameStudy(x, preferred, span) {
 }
 
 export function createStudyDog(layer, state, sfx, open, lang) {
-  const { dog, meals, fallen, advance, scratch, fill, watch } = createRoutine();
+  const { dog, meals, portions, fallen, advance, scratch, fill, watch } = createRoutine();
   const sheet = new Image();
   const mask = new Path2D(upholstery);
   const chairMask = new Path2D(chair);
@@ -282,7 +316,7 @@ export function createStudyDog(layer, state, sfx, open, lang) {
         callPuppy();
         fill(bowl);
       } else if (meals.has(bowl)) meals.delete(bowl);
-      else meals.add(bowl);
+      else fill(bowl);
       render();
     });
   }
@@ -330,19 +364,22 @@ export function createStudyDog(layer, state, sfx, open, lang) {
 
   function render() {
     if (!ready || !pet.isConnected) return;
+    const id = state.reducedMotion ? 74 : drawing(dog);
     for (const key of ['food', 'water']) {
       const el = buttons[key], full = meals.has(key);
+      const level = full ? portions.get(key) : 0;
       const [x, y] = floor[key];
-      // Paws stay behind both bowls. Only a lowered feeding muzzle
-      // crosses the rim, including when a scratch interrupts a meal.
+      const dipping = key === 'food' ? id >= 56 && id <= 59 : id >= 62 && id <= 65;
+      const muzzle = dipping ? { id, face: dog.face, x: dog.x - x, y: dog.y - y } : null;
       el.style.zIndex = 2;
-      const cache = [x, y, scale, full, dr.dy, dr.dx, dog.pose === key && !state.reducedMotion].join('/');
+      const cache = [x, y, scale, full, level, dr.dy, dr.dx, muzzle?.id, muzzle?.x, muzzle?.y].join('/');
       if (el.dataset.paint === cache) continue;
       el.dataset.paint = cache;
-      const g = place(el, x, y - 9, 80, 52);
+      const g = place(el, x, y, 80, 52);
       el.setAttribute('aria-pressed', String(full));
+      el.dataset.level = level;
       g.translate(40, 26);
-      drawBowl(g, sheet, key === 'water', full, dog.pose === key && !state.reducedMotion);
+      drawBowl(g, sheet, key === 'water', level, muzzle);
     }
     gap.hidden = !fallen.has('books');
     if (!gap.hidden) {
@@ -386,7 +423,6 @@ export function createStudyDog(layer, state, sfx, open, lang) {
     }
     const x = resting ? 814 : dog.x;
     const y = Math.min(resting ? 740 : dog.y, floor.bottom);
-    const id = resting ? 74 : drawing(dog);
     const face = id === 13 && dog.pose !== 'turn' ? -dog.face : dog.face;
     const key = [id, face, x, y, scale, dr.dx, dr.dy, resting, dog.pose].join('/');
     if (pet.dataset.paint === key) return;
@@ -395,14 +431,6 @@ export function createStudyDog(layer, state, sfx, open, lang) {
     g.save();
     g.translate(93, 118);
     drawSamoyed(g, sheet, id, face);
-    if (!resting && (dog.pose === 'food' || dog.pose === 'water')) {
-      const [bx, by] = floor[dog.pose];
-      g.save();
-      g.globalCompositeOperation = 'destination-over';
-      g.translate(bx - x, by - y);
-      drawBowl(g, sheet, dog.pose === 'water', true);
-      g.restore();
-    }
     g.translate(-x, -y);
     g.globalCompositeOperation = 'destination-out';
     g.fill(mask);
