@@ -210,8 +210,9 @@ export function createStudyDog(layer, state, sfx, open, lang) {
     for (const key of ['food', 'water']) {
       const el = buttons[key], full = meals.has(key);
       const [x, y] = floor[key];
-      // Keep the food bowl in front of the dog on the way to water.
-      el.style.zIndex = key === 'food' && dog.x > 780 ? 2 : 0;
+      // Paws stay behind both bowls. Only a lowered feeding muzzle
+      // crosses the rim, including when a scratch interrupts a meal.
+      el.style.zIndex = dog.pose === key ? 0 : 2;
       const cache = [x, y, scale, full, dr.dy].join('/');
       if (el.dataset.paint === cache) continue;
       el.dataset.paint = cache;
