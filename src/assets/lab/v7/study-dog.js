@@ -6,6 +6,9 @@ export const mishaps = {
   papers: { station: 'study-papers-cabinet', origin: [676, 541], floor: [611, 642], width: 86 },
 };
 
+const foodX = 1012, foodY = 687;
+const bowlLane = foodY - 12;
+const clearance = 82; // 53 px of stride, 26 px of bowl and a small margin.
 const moving = pose => pose === 'walk' || pose === 'trot';
 const nap = [['sit', 13], ['down', 1.1], ['sleep', 49], ['rise', 1], ['shake', 1.45]];
 function plan(left, right, fixed = false) {
@@ -41,7 +44,10 @@ export function createRoutine() {
 
   function watch(left, right, fixed = false) {
     if (view && view.fixed === fixed && Math.abs(view.left - left) < 2 && Math.abs(view.right - right) < 2) return;
-    if (!view && !dog.clock) dog.x = Math.min(right - 136, Math.max(left + 146, dog.x));
+    if (!view && !dog.clock) {
+      dog.x = Math.min(right - 136, Math.max(left + 146, dog.x));
+      if (dog.x >= foodX - clearance) dog.y = bowlLane;
+    }
     view = { left, right, fixed, follow: dog.clock + (dog.clock ? .65 : 1.2) };
   }
 
@@ -117,7 +123,8 @@ export function createRoutine() {
     };
     if (meal || moving(pose)) {
       const water = meal === 'water';
-      let x = meal ? floor[meal][0] + (water ? 56 : -56) : value;
+      const destination = meal ? floor[meal][0] + (water ? 56 : -56) : value;
+      let x = destination;
       let y = Math.min(floor.bottom, meal ? floor[meal][1] - (water ? 10 : 5) : target);
       const direction = water ? -1 : 1;
       // Approach from the outside. If coming from across the bowls, turn
@@ -141,15 +148,37 @@ export function createRoutine() {
         y = dog.y;
       }
       // Take the low aisle around the chair and keep the whole puppy below the journal.
-      if (!leaving && dog.x > 934 && y < 696 && x < 916) {
+      if (!leaving && dog.x > 916 && y < 682 && x < 916) {
         x = 912;
         y = 728;
-      } else if (x > 934 && dog.y < 682 && dog.x < 900) {
+      } else if (x > 934 && dog.y < 668 && dog.x < 900) {
         x = 904;
         y = 718;
       }
+      // Enter and leave the rear path outside the reach of the hind paws.
+      const left = floor.food[0] - clearance, right = floor.water[0] + clearance;
+      const serving = meal && !approach.pass && !leaving;
+      const goal = x, goalY = y;
+      if (!leaving) {
+        const gates = [left, right];
+        if (!serving) {
+          if (x > left && x < right) y = bowlLane;
+          // Leave the feeding stance before the next stride crosses the rim.
+          if (dog.y > bowlLane && dog.x > left && dog.x < right) {
+            gates.splice(1, 0, floor.food[0] - 38, floor.water[0] + 38);
+          }
+        }
+        if (x < dog.x) gates.reverse();
+        for (const gate of gates) {
+          if (gate > Math.min(dog.x, x) && gate < Math.max(dog.x, x) && Math.abs(gate - dog.x) > .01) {
+            x = gate;
+            y = bowlLane;
+            break;
+          }
+        }
+      }
       const dx = x - dog.x, dy = y - dog.y, distance = Math.hypot(dx, dy);
-      const away = dy < -distance * .12;
+      const away = dy < -distance * .12 && y !== bowlLane;
       if (dog.away && (!away || distance < .01 || dx * dog.face < -1)) {
         change('orient', .24, false, [100, 13]);
         return;
@@ -162,11 +191,17 @@ export function createRoutine() {
         }
         const gait = leaving ? 'walk' : meal ? 'trot' : pose;
         if (dog.pose !== gait) change(gait);
-        speed = Math.min(speed + 400 * dt, gait === 'walk' ? 84 : 136, Math.sqrt(700 * distance));
+        // Keep moving through intermediate points. Brake only at the destination.
+        const path = distance + (goal === x ? 0 : Math.hypot(goal - x, goalY - y));
+        speed = Math.min(speed + 400 * dt, gait === 'walk' ? 84 : 136, Math.sqrt(700 * path));
         const travel = Math.min(distance, dt * speed);
         dog.x += dx * travel / distance;
         dog.y += dy * travel / distance;
         dog.phase = (dog.phase + (leaving ? 1 - travel / stride : travel / (dog.away ? 47.2 : stride))) % 1;
+        // Finish on drawing four with the reaching paw tucked beside the dish.
+        if (serving && goal === destination && !dog.away) {
+          dog.phase = (1.52 - ((path - travel) % stride) / stride) % 1;
+        }
         const foot = Math.floor(dog.phase * 2);
         if (foot !== lastSound) sound('paw');
         lastSound = foot;
@@ -218,8 +253,7 @@ export function createRoutine() {
 }
 
 export function layoutFloor(bottom, scale) {
-  const y = 687;
-  return { bottom: Math.min(750, bottom - 22 / scale), food: [1012, y], water: [1012 + Math.max(58, 46 / scale), y + 12] };
+  return { bottom: Math.min(750, bottom - 22 / scale), food: [foodX, foodY], water: [foodX + Math.max(58, 46 / scale), foodY + 12] };
 }
 
 // Trace the near edges of the original painted furniture as occlusion
