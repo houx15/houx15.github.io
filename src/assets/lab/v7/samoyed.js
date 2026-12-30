@@ -1,104 +1,88 @@
-// A cell has two transparent pixels of bleed on each side. Restore the
-// proportions of each painting as it is placed in the 512-unit puppet.
-export function paint(g, sheet, cell, x, y, w, h, angle = 0) {
+// Each cell is a complete drawing. Coordinates are in the 1440 × 810 painting.
+const width = 186, height = 132;
+export const stride = 50.48;
+
+function cel(g, sheet, id, x, y, w, h, sx = 0, sy = 0, sw = width, sh = height) {
+  const ratio = sheet.naturalWidth / (10 * width);
+  g.drawImage(sheet, (id % 10 * width + sx) * ratio, (Math.floor(id / 10) * height + sy) * ratio,
+    sw * ratio, sh * ratio, x, y, w, h);
+}
+
+export function drawBowl(g, sheet, water, full, front = false) {
+  const top = front ? 22 : 0;
+  cel(g, sheet, 101 + 2 * Number(water) + Number(full), -40, -35 + top, 80, 52 - top, 56, 83 + top, 80, 52 - top);
+}
+
+export function drawSpill(g, sheet, books, x, y, w, angle) {
+  const h = w * (books ? .60 : .46);
   g.save();
   g.translate(x, y);
   g.rotate(angle);
-  g.drawImage(sheet, (cell % 6) * 260 + 2, Math.floor(cell / 6) * 260 + 2, 256, 256, -w / 2, -h / 2, w, h);
+  cel(g, sheet, books ? 105 : 106, -w / 2, -h / 2, w, h, 24, 16, 144, 102);
   g.restore();
 }
 
-const turn = Math.PI * 2;
-const ease = t => (1 - Math.cos(Math.PI * Math.max(0, Math.min(t, 1)))) / 2;
-export const stride = 200;
+// The walks face left. All other clips face right except the start of a pivot.
+export function drawSamoyed(g, sheet, id, face) {
+  const lying = id >= 69 && id <= 89;
+  g.save();
+  g.translate(0, -3);
+  g.scale(lying ? 78 : 65, lying ? 14 : 11);
+  const shadow = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+  shadow.addColorStop(0, lying ? '#3d2413ac' : '#3d241381');
+  shadow.addColorStop(1, '#3d241300');
+  g.fillStyle = shadow;
+  g.fillRect(-1, -1, 2, 2);
+  g.restore();
+  g.save();
+  g.scale(id < 22 ? -face : face, 1);
+  cel(g, sheet, id, -96, -118, width, height);
+  g.restore();
+}
 
-export function drawSamoyed(g, sheet, { pose, time, phase, clock, along = 1, depth = 0 }) {
-  const draw = (...args) => paint(g, sheet, ...args);
-  const breath = Math.sin(clock * 2.3);
-  const happy = pose === 'scratch';
-  const feeding = pose === 'food' || pose === 'water';
-  const step = pose === 'walk' || pose === 'trot';
-  const beat = Math.sin(time * (pose === 'water' ? 23 : 15));
-  const wag = Math.sin(clock * (happy ? 19 : step ? 9 : 4));
-  const bob = step ? (pose === 'walk' ? 5 : 9) * Math.cos(turn * 2 * phase) : breath * 2;
-  const reach = pose === 'paw' ? ease(time / .36) * ease((.85 - time) / .32) : 0;
-  const dip = feeding ? ease(time / .38) * ease((2.8 - time) / .36)
-    : pose === 'sniff' ? ease(time / .4) * ease((1.3 - time) / .4) : 0;
+const clips = {
+  look: [8, 9, 10, 10, 9, 8],
+  turn: [8, 9, 10, 11, 12, 13],
+  sit: [22, 23, 24, 25, 26, 27, 31, 28, 29, 31, 30],
+  sniff: [32, 33, 34, 35, 36, 37, 36, 35, 34, 33, 32],
+  books: [38, 39, 40, 41, 42, 43],
+  papers: [44, 45, 46, 47, 48, 49],
+  caught: [50, 51, 52, 53, 53, 52, 51, 50],
+  down: [66, 67, 68, 69, 70, 71],
+  sleep: [72, 73, 74, 75, 75, 74, 73],
+  rise: [87, 88, 89, 90, 91],
+  shake: [92, 93, 94, 95, 96, 97, 98, 99, 94, 95, 96, 97, 98, 99, 92],
+  scratch: [76, 77, 78, 79, 78, 77, 78, 79, 80, 81, 82, 83, 82, 83, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91],
+};
 
-  // Soft ambient shade and smaller contact patches at each planted paw.
-  function shade(x, y, w, h, strength) {
-    g.save();
-    g.translate(x, y);
-    g.scale(w, h);
-    const wash = g.createRadialGradient(0, 0, 0, 0, 0, 1);
-    wash.addColorStop(0, 'rgba(50, 20, 6,' + strength + ')');
-    wash.addColorStop(1, 'rgba(50, 20, 6, 0)');
-    g.fillStyle = wash;
-    g.fillRect(-1, -1, 2, 2);
-    g.restore();
+export function drawing(dog) {
+  const { pose, time, phase, target, duration } = dog;
+  if (pose === 'walk' || pose === 'trot') return (dog.away ? 14 : 0) + Math.floor(phase * 8);
+  if (pose === 'food' || pose === 'water') {
+    const head = pose === 'food' ? 54 : 60;
+    const dip = Math.min(time, duration - time);
+    return head + (dip < .36 ? Math.max(0, Math.floor(dip / .12)) : 3 + Math.floor(time * 9) % 3);
   }
-  shade(248, 438, 241, 36, .43);
-  if (pose === 'sit') return draw(13, 256, 238, 376, 424);
-  if (pose === 'down') return draw(14, 256, 288, 480, 324);
-  if (pose === 'sleep') {
-    const h = 266 + breath * 4;
-    return draw(15, 256, 450 - h / 2, 468, h);
-  }
-  if (happy && time > .85) {
-    if (time < 1.12 || time > 2.72) return draw(17, 256, 294, 464, 312, .03 * wag);
-    const kick = Math.sin((time - 1.12) * 13);
-    const high = kick < -.25;
-    draw(high ? 16 : 18, 256, high ? 283 : 302, 480, high ? 334 : 296, .048 * kick);
-    return;
-  }
+  if (pose === 'sleep') return clips.sleep[Math.floor(time * 2.3) % clips.sleep.length];
+  if (pose === 'sit' && time > 2) return time % 8 < 6 ? 30 : clips.sit[6 + Math.floor(time * 6) % 5];
+  const clip = dog.frames || clips[pose === 'paw' ? target : pose];
+  if (!clip) return 22;
+  const length = pose === 'sit' ? 2 : duration || 1;
+  return clip[Math.min(clip.length - 1, Math.floor(time / length * clip.length))];
+}
 
-  // In stance the paw moves back exactly as far as the shoulders advance.
-  // During swing it clears the floor and catches up to the next footprint.
-  function leg(cell, x, offset, hind, far) {
-    const u = (phase + offset) % 1;
-    const v = Math.max(0, (u - .56) / .44);
-    let lift = step ? 36 * Math.sin(v * Math.PI) ** 2 : 0;
-    const offsetAlongPath = step ? (u < .56 ? 56 - stride * u : -56 * Math.cos(v * Math.PI)) : 0;
-    let dx = offsetAlongPath * along;
-    const ground = (far ? 441 : 450) + offsetAlongPath * depth;
-    if (!far && !hind) {
-      lift += reach * 187;
-      dx += reach * 192;
-    }
-    if (happy && hind && !far) {
-      lift = 42 + beat * 30;
-      dx = 24 + beat * 30;
-    }
-    const h = ground - 230 - bob - lift;
-    if (lift < 26) shade(x + dx + (hind ? -47 : 18), ground - 1, 53, 10, .66 * (1 - lift / 26));
-    g.save();
-    g.translate(x, 230 + bob);
-    if (reach && !far && !hind) {
-      g.rotate(-Math.atan2(dx, h));
-      const length = Math.hypot(dx, h);
-      draw(cell, 0, (length - 52) / 2, 108, length + 52);
-    } else {
-      g.transform(1, 0, dx / h, 1, 0, 0);
-      draw(cell, (hind ? -2 : 4) - dx * 52 / h, (h - 52) / 2, hind ? 163 : 108, h + 52);
-    }
-    g.restore();
-  }
-  const delay = pose === 'trot' ? 0 : .28;
-  leg(4, 169, delay, true, true);
-  leg(6, 354, .5, false, true);
-  draw(1, 238, 238 + bob + dip * 17, 373, 224, dip * .14);
-  leg(3, 145, .5 + delay, true, false);
-  leg(5, 324, 0, false, false);
-  draw(2, 152, 143 + bob + wag * (happy ? 17 : 5), 208, 170, wag * (happy ? .4 : .12));
-  if (dip > .02) {
-    const low = dip > .64;
-    const head = low ? (pose === 'water' && beat > 0 ? 9 : 8) : 7;
-    draw(head, 378 + dip * (feeding ? 48 : 36), 166 + dip * (155 + beat * 7), low ? 220 : 204, low ? 240 : 262, dip * .08);
-  } else if (happy) {
-    draw(11, 369, 168 + beat * 4, 216, 264, -.1 + wag * .07);
-  } else if (pose === 'caught' || pose === 'look') {
-    draw(pose === 'caught' ? 12 : 10, 367, 172 + bob, 222, 266, .12 * Math.sin(time * 4));
-  } else {
-    draw(0, 378 + reach * 13, 166 + bob, 205, 263, step ? .035 * Math.sin(turn * phase * 2) : breath * .035);
-  }
+// Return to a stable stance before lowering the chest. A sleeper can roll
+// directly from the floor. The back half of the rub brings all four feet down.
+export function settle(id) {
+  if (id >= 72 && id <= 75) return [id, 72, 71];
+  if (id >= 66 && id <= 71) return clips.down.slice(id - 66);
+  let start = [id];
+  if (id >= 14 && id < 22) start.push(100, 13);
+  if (id >= 23 && id <= 31) start.push(...[26, 25, 24, 23, 22].filter(n => n < id));
+  if (id >= 32 && id < 38) start.push(33, 32);
+  if (id >= 38 && id < 44) start.push(42, 43);
+  if (id >= 44 && id < 50) start.push(48, 49);
+  if (id >= 50 && id < 54) start.push(51, 50);
+  if (id >= 54 && id < 66) start.push(...(id < 60 ? [55, 54] : [61, 60]));
+  return start.concat(clips.down);
 }

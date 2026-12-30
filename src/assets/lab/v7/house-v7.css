@@ -4382,7 +4382,7 @@ html[data-v7-compact-text="1"] .house-skip,
 }
 
 .study-prop[data-study="dog"] canvas {
-  filter: drop-shadow(0 1px 0.65px #5b321bc9) drop-shadow(0 -0.6px 0.45px #66391aaa);
+  filter: none;
 }
 
 .study-prop[data-study="dog"] { z-index: 1; }

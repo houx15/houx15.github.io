@@ -1,190 +1,186 @@
-import { drawSamoyed, paint, stride } from './samoyed.js';
+import { drawSamoyed, drawBowl, drawSpill, drawing, settle, stride } from './samoyed.js';
 
-// Coordinates on the original painting, expressed at 1440 by 810. The
-// far-right path stays below the journal, on the near edge of the rug.
+// Coordinates on the study painting, expressed at 1440 by 810.
 export const mishaps = {
   books: { station: 'study-bookshelf', origin: [538, 566], floor: [551, 691], width: 104 },
   papers: { station: 'study-papers-cabinet', origin: [676, 541], floor: [611, 642], width: 86 },
 };
-const pullBooks = [['walk', 610, 637], ['sniff', 1.3], ['paw', .85, 'books'], ['caught', 1.7]];
-const pullDrawer = [['sniff', 1.3], ['paw', .85, 'papers'], ['caught', 1.6]];
-const nap = [['sit', 3], ['down', 1.4], ['sleep', 21], ['down', .9], ['sit', .7]];
-const fullRoute = [
-  ['look', 1.4], ...pullBooks, ['trot', 375, 663], ['look', 1.3], ['walk', 600, 619], ...pullDrawer,
-  ['walk', 712, 638], ['look', 1.2, -1], ['walk', 676, 693], ['walk', 710, 738],
-  ...nap,
-  ['walk', 630, 719], ['stand', 1], ['walk', 748, 712],
-];
 
-// Keep the original tour when the room fits. In a cropped room, visit
-// only furniture whose spill will be seen, then settle in the same view.
+const moving = pose => pose === 'walk' || pose === 'trot';
+const nap = [['sit', 13], ['down', 1.1], ['sleep', 49], ['rise', 1], ['shake', 1.45]];
 function plan(left, right) {
-  if (left <= 360 && right >= 850) return fullRoute;
   const route = [];
-  const books = left < 544 && right > 558;
-  const papers = left < 675 && right > 683;
-  if (books) route.push(...pullBooks);
-  if (papers) {
-    if (books) route.push(['walk', Math.max(416, left + 65), 662]);
-    route.push(['walk', left > 550 ? 751 : 600, 619], ...pullDrawer);
+  if (left < 544 && right > 558) {
+    route.push(['walk', 613, 621], ['sniff', 1.2, -1], ['paw', 1.2, 'books'], ['caught', 2.5]);
+  }
+  if (left < 675 && right > 683) {
+    route.push(['walk', 754, 598], ['sniff', 1.3, -1], ['paw', 1.5, 'papers'], ['caught', 2.4]);
   }
   const middle = (left + right) / 2;
-  const rest = left > 788 ? Math.max(1090, middle) : Math.max(390, Math.min(710, middle));
-  if (rest >= 1080) {
-    route.push(['trot', rest + 55, 745], ['look', 2, -1], ['walk', rest, 738]);
-  } else if (left > 565) {
-    route.push(['walk', 733, 686], ['trot', 897, 694], ['look', 2, -1], ['walk', 821, 688]);
-  } else {
-    route.push(['trot', Math.max(375, Math.min(710, right - 72)), 666], ['look', 2, -1],
-      ['walk', rest, rest < 540 ? 666 : 738]);
-  }
-  route.push(...nap);
+  const rest = left > 788 ? Math.max(1200, middle) : Math.max(386, Math.min(726, middle), left + 146);
+  if (rest > 1000) route.push(['trot', rest + 55, 742], ['look', 2], ['walk', rest, 748]);
+  else route.push(['trot', Math.min(right - 64, 765), 694], ['look', 1.8], ['walk', rest, rest < 540 ? 671 : 740]);
+  route.push(...nap, ['walk', Math.max(376, left + 100, rest - 95), 720], ['stand', 2.1], ['walk', rest, 733]);
   return route;
 }
 
 export function createRoutine() {
-  const dog = { x: 764, y: 706, face: -1, phase: 0, pose: 'look', time: 0, clock: 0 };
+  const dog = { x: 764, y: 706, face: -1, phase: 0, pose: 'look', time: 0, duration: 1.2, clock: 0 };
   const meals = new Set();
   const fallen = new Map();
-  let routine = fullRoute;
+  let routine = [['look', 1.2], ...plan(0, 1440)];
   let index = 0;
-  let view;
-  let scratching = false;
-  let rising = 0;
-  let lastSound = -1;
+  let view, lastSound, petting = false, queuedView = false;
+  let speed = 0;
 
   function watch(left, right) {
     if (view && Math.abs(view.left - left) < 2 && Math.abs(view.right - right) < 2) return;
-    view = { left, right, follow: dog.clock + (dog.clock ? .65 : 1.4) };
+    view = { left, right, follow: dog.clock + (dog.clock ? .65 : 1.2) };
   }
 
-  function change(pose) {
-    dog.pose = pose;
-    dog.time = 0;
+  function change(pose, duration = 1, target, frames) {
+    Object.assign(dog, { pose, duration, target, frames, time: 0 });
     lastSound = -1;
+    if (!moving(pose)) speed = 0;
   }
 
   function scratch() {
-    rising = 0;
-    scratching = true;
-    change('scratch');
+    if (!['scratch', 'settle'].includes(dog.pose)) petting = true;
   }
 
   function fill(bowl) {
-    if (meals.has(bowl)) return;
     meals.add(bowl);
-    if (meals.size === 1) {
-      scratching = false;
-      rising = 0;
-      // Resume at a walk after the detour. A paw gesture is only valid
-      // after the dog has returned to that shelf or drawer.
-      while (!['walk', 'trot'].includes(routine[index][0])) {
-        index = (index + routine.length - 1) % routine.length;
-      }
-      change('stand');
-    }
+  }
+
+  function next() {
+    index = (index + 1) % routine.length;
+    change('stand', 0, null, [drawing(dog)]);
   }
 
   function advance(dt, floor, sound) {
     dog.clock += dt;
     dog.time += dt;
     if (view && dog.clock >= view.follow) {
-      const next = plan(view.left, view.right);
-      if (next !== routine) {
-        routine = next;
-        index = 0;
-      }
+      queuedView = true;
       view.follow = Infinity;
     }
-    if (scratching) {
-      if (dog.time < 3) return;
-      scratching = false;
-      rising = .65;
-    }
-    if (rising > 0) {
-      rising -= dt;
-      change(rising > .34 ? 'down' : 'sit');
-      return;
+    // Finish a pivot, bow or roll at its current floor anchor before a detour.
+    if (['turn', 'orient', 'scratch', 'settle', 'wake'].includes(dog.pose)) {
+      if (dog.time < dog.duration) return;
+      if (dog.pose === 'turn') dog.face *= -1;
+      if (dog.pose === 'orient') dog.away = dog.target;
+      if (dog.pose === 'settle') {
+        change('scratch', 4.2);
+        return;
+      }
+      change('stand', 0, null, [drawing(dog)]);
     }
     const meal = meals.values().next().value;
-    const [pose, value, target] = routine[index];
-    const moving = pose === 'walk' || pose === 'trot';
-    const scale = dogScale(dog.y, dog.x);
-    if (meal || moving) {
-      // Pass the desk leg on its left before turning toward the bowls.
-      const crossing = meal && dog.y < 688 && dog.x < 720;
-      let dest = crossing ? [716, 694] : meal ? floor[meal] : [value, Math.min(target, floor.bottom)];
-      // Round the chair on the rug before crossing under the window.
-      if ((dog.x > 900 && dest[1] < 710) || (dest[0] > 900 && !meal && dog.y < 730 && dog.x < 880)) {
-        dest = [882, 738];
+    if (petting) {
+      petting = false;
+      const frames = settle(drawing(dog));
+      dog.away = false;
+      if (['down', 'sleep', 'rise', 'shake', 'sit'].includes(dog.pose)) {
+        while (!moving(routine[index][0])) index = (index + 1) % routine.length;
       }
-      const dx = dest[0] - dog.x - (meal && !crossing ? 224 * dogScale(dest[1] - 13) : 0);
-      const dy = dest[1] - dog.y - (meal && !crossing ? 13 : 0);
-      const distance = Math.hypot(dx, dy);
+      change('settle', frames.length * .105, null, frames);
+      return;
+    }
+    if ((meal || queuedView) && ['sleep', 'down', 'sit'].includes(dog.pose)) {
+      const frames = dog.pose === 'sit' ? [26, 25, 24, 23, 22] : [72, 71, 87, 88, 89, 90, 91];
+      change('wake', frames.length * .13, null, frames);
+      return;
+    }
+    if (queuedView && !meal) {
+      queuedView = false;
+      routine = plan(view.left, view.right);
+      index = 0;
+    }
+    if (meal) {
+      // Resume at an approach, never in the middle of touching a prop.
+      while (!moving(routine[index][0])) index = (index + routine.length - 1) % routine.length;
+    }
+    const [pose, value, target] = routine[index];
+    const facing = direction => {
+      if (dog.face === direction) return true;
+      change('turn', 20 / 24);
+      return false;
+    };
+    if (meal || moving(pose)) {
+      const water = meal === 'water';
+      let x = meal ? floor[meal][0] + (water ? 56 : -56) : value;
+      let y = Math.min(floor.bottom, meal ? floor[meal][1] + (water ? 2 : -2) : target);
+      // Take the low aisle around the chair and keep the whole puppy below the journal.
+      if (dog.x > 934 && y < 696 && x < 916) {
+        x = 912;
+        y = 728;
+      } else if (x > 934 && dog.y < 682 && dog.x < 900) {
+        x = 904;
+        y = 718;
+      }
+      const dx = x - dog.x, dy = y - dog.y, distance = Math.hypot(dx, dy);
+      const away = dy < -distance * .12;
+      if (dog.away && (!away || distance < .01 || dx * dog.face < -1)) {
+        change('orient', .24, false, [100, 13]);
+        return;
+      }
       if (distance > .01) {
+        if (Math.abs(dx) > 1 && !facing(Math.sign(dx))) return;
+        if (away && !dog.away) {
+          change('orient', .24, true, [13, 100]);
+          return;
+        }
         const gait = meal ? 'trot' : pose;
         if (dog.pose !== gait) change(gait);
-        if (Math.abs(dx) > .2) dog.face = Math.sign(dx);
-        const travel = Math.min(distance, dt * scale * (gait === 'walk' ? 265 : 445));
-        dog.along = Math.abs(dx) / distance;
-        dog.depth = dy / distance;
+        speed = Math.min(speed + 400 * dt, gait === 'walk' ? 84 : 136, Math.sqrt(700 * distance));
+        const travel = Math.min(distance, dt * speed);
         dog.x += dx * travel / distance;
         dog.y += dy * travel / distance;
-        dog.phase = (dog.phase + travel / (scale * stride)) % 1;
+        dog.phase = (dog.phase + travel / (dog.away ? 47.2 : stride)) % 1;
         const foot = Math.floor(dog.phase * 2);
         if (foot !== lastSound) sound('paw');
         lastSound = foot;
         return;
       }
       if (meal) {
-        dog.face = 1;
-        if (dog.pose !== meal) change(meal);
-        const lap = Math.floor(dog.time * (meal === 'water' ? 3.65 : 2.4));
-        if (dog.time > .35 && dog.time < 2.45 && lap !== lastSound) sound(meal);
+        if (!facing(water ? -1 : 1)) return;
+        if (dog.pose !== meal) change(meal, 3.15);
+        const lap = Math.floor(dog.time * (water ? 3.65 : 2.4));
+        if (dog.time > .35 && dog.time < 2.75 && lap !== lastSound) sound(meal);
         lastSound = lap;
-        if (dog.time >= 2.8) {
+        if (dog.time >= dog.duration) {
           meals.delete(meal);
-          change('look');
+          change('stand', 0, null, [drawing(dog)]);
         }
         return;
       }
     } else {
       if (pose === 'paw' && fallen.has(target) && dog.pose !== 'paw') {
-        index += 2;
-        change('look');
+        index = (index + 1) % routine.length;
+        next();
         return;
       }
-      if (dog.pose !== pose) change(pose);
-      if (pose === 'look' && target) dog.face = target;
+      if (pose === 'sniff' && !facing(target)) return;
+      if (dog.pose !== pose || dog.duration !== value) change(pose, value, target);
       if (pose === 'paw') {
-        dog.face = dog.x > mishaps[target].origin[0] ? -1 : 1;
-        // Only the moment of contact can cause a spill. A quick tidy
-        // during this same gesture must survive returning from the reader.
-        if (dog.time >= .34 && dog.time - dt < .34 && !fallen.has(target)) {
-          // A pan may still be coasting while the old route finishes.
-          const x = mishaps[target].origin[0];
-          if (view && (x < view.left - 8 || x > view.right + 8)) return;
+        const contact = value * .46;
+        const x = mishaps[target].origin[0];
+        if (dog.time >= contact && dog.time - dt < contact && !fallen.has(target)
+          && (!view || (x >= view.left - 8 && x <= view.right + 8))) {
           fallen.set(target, { start: dog.clock, fromRight: dog.face < 0 });
           sound(target);
         }
       }
       if (dog.time < value) return;
     }
-    index = (index + 1) % routine.length;
-    change('stand');
+    next();
   }
   return { dog, meals, fallen, advance, scratch, fill, watch };
 }
 
-export function dogScale(y, x = 0) {
-  const size = .335 + (y - 630) * .00065;
-  // Keep the entire 460-unit canvas below the journal in the right aisle.
-  return Math.min(size, (y - 568) / 460 + Math.max(0, 920 - x) * .003);
-}
-
 export function layoutFloor(bottom, scale) {
-  const y = Math.min(750, bottom - Math.max(24, 14 / scale));
-  return { bottom: y, food: [886, y], water: [886 + Math.max(83, 48 / scale), y] };
+  const y = Math.max(688, Math.min(690, bottom - 44 / scale));
+  return { bottom: Math.min(750, bottom - 22 / scale), food: [1012, y], water: [1012 + Math.max(58, 46 / scale), y + 12] };
 }
 
 // Trace the near edges of the original painted furniture as occlusion
@@ -294,7 +290,7 @@ export function createStudyDog(layer, state, sfx, open, lang) {
   function place(el, x, y, w, h) {
     const c = el.firstElementChild;
     const width = w * scale, height = h * scale;
-    const inset = el === buttons.food || el === buttons.water ? 1 : .72;
+    const inset = el === buttons.food || el === buttons.water ? .69 : .72;
     el.style.width = width * inset + 'px';
     el.style.height = height * inset + 'px';
     el.style.transform = 'translate(' + (dr.dx + x * scale) + 'px,' + (dr.dy + y * scale) + 'px) translate(-50%,-50%)';
@@ -319,13 +315,14 @@ export function createStudyDog(layer, state, sfx, open, lang) {
       const [x, y] = floor[key];
       // Paws stay behind both bowls. Only a lowered feeding muzzle
       // crosses the rim, including when a scratch interrupts a meal.
-      el.style.zIndex = dog.pose === key ? 0 : 2;
-      const cache = [x, y, scale, full, dr.dy].join('/');
+      el.style.zIndex = 2;
+      const cache = [x, y, scale, full, dr.dy, dr.dx, dog.pose === key && !state.reducedMotion].join('/');
       if (el.dataset.paint === cache) continue;
       el.dataset.paint = cache;
-      const g = place(el, x, y - 12, 72, 50);
+      const g = place(el, x, y - 9, 80, 52);
       el.setAttribute('aria-pressed', String(full));
-      paint(g, sheet, (key === 'food' ? 19 : 21) + Number(full), 36, 25, 72, 50);
+      g.translate(40, 26);
+      drawBowl(g, sheet, key === 'water', full, dog.pose === key && !state.reducedMotion);
     }
     gap.hidden = !fallen.has('books');
     if (!gap.hidden) {
@@ -352,7 +349,7 @@ export function createStudyDog(layer, state, sfx, open, lang) {
       const left = x + (landing - x) * t + (books ? 12 : 35) * Math.sin(t * Math.PI);
       const top = y + (item.floor[1] - y) * (books ? t * t : t) - (books ? 9 : 0) * Math.sin(t * Math.PI);
       const g = place(el, left, top, w * 1.3, w * 1.12);
-      paint(g, sheet, books ? 23 : 24, w * .65, w * .56, w, w * (books ? .60 : .46),
+      drawSpill(g, sheet, books, w * .65, w * .56, w,
         books ? (t - 1) * 1.15 : .35 * Math.sin(2 * Math.PI * t));
       if (!books) {
         const wood = place(drawer, 684, 550, 104, 94);
@@ -368,20 +365,29 @@ export function createStudyDog(layer, state, sfx, open, lang) {
     }
     const x = resting ? 710 : dog.x;
     const y = Math.min(resting ? 712 : dog.y, floor.bottom);
-    const size = dogScale(y, x);
-    const g = place(pet, x, y - 218 * size, 544 * size, 484 * size);
+    const id = resting ? 74 : drawing(dog);
+    const face = id === 13 && dog.pose !== 'turn' ? -dog.face : dog.face;
+    const key = [id, face, x, y, scale, dr.dx, dr.dy, resting, dog.pose].join('/');
+    if (pet.dataset.paint === key) return;
+    pet.dataset.paint = key;
+    const g = place(pet, x, y - 52, 186, 132);
     g.save();
-    g.translate(272 * size, 460 * size);
-    g.save();
-    g.scale(size * dog.face, size);
-    g.translate(-256, -450);
-    drawSamoyed(g, sheet, resting ? { ...dog, pose: 'sleep', clock: 0 } : dog);
-    g.restore();
+    g.translate(93, 118);
+    drawSamoyed(g, sheet, id, face);
+    if (!resting && (dog.pose === 'food' || dog.pose === 'water')) {
+      const [bx, by] = floor[dog.pose];
+      g.save();
+      g.globalCompositeOperation = 'destination-over';
+      g.translate(bx - x, by - y);
+      drawBowl(g, sheet, dog.pose === 'water', true);
+      g.restore();
+    }
     g.translate(-x, -y);
     g.globalCompositeOperation = 'destination-out';
     g.fill(mask);
     if (y < 669) g.fill(chairMask);
     g.restore();
+    pet.dataset.cell = id;
     pet.dataset.pose = resting ? 'sleep' : dog.pose;
   }
 
@@ -436,7 +442,8 @@ export function createStudyDog(layer, state, sfx, open, lang) {
         ready = true;
         if (active()) sync(dr, layer.clientHeight);
       };
-      sheet.src = '/assets/lab/v7/art/study-samoyed.webp';
+      const dense = !matchMedia('(pointer: coarse)').matches && innerWidth >= 900 && scale * devicePixelRatio >= 1.5;
+      sheet.src = '/assets/lab/v7/art/study-puppy' + (dense ? '@2x' : '') + '.webp';
     }
     if (!ready) return;
     if (!pet.isConnected) layer.append(gap, ...Object.values(buttons));

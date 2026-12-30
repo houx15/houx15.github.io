@@ -6,7 +6,9 @@ The homepage at `/` and `/zh/` (and its development preview route `/lab/house/`)
 
 1. **Stillness and exploration**. The room painting stays still. Hover warms only the object under the pointer. Doors and floor plan wings keep their signs. Object names remain available to keyboards and screen readers through the original controls.
    - The Study Samoyed and what it touches are the only exceptions. The dog moves on its own canvas, with the armchair, tea table and desk chair masking it in depth. Its route stays clear of the journal on the window bench.
-   - Fallen books and papers return to the shelf and cabinet before opening the same reading views. The bowls queue in the order filled. Scratching interrupts the dog, then it resumes.
+   - Each pose is one complete drawing. Distance advances the eight-frame walks, and the six-frame pivot keeps its floor position. The Study requests one sheet after its backdrop loads. Touch devices use the smaller sheet.
+   - The puppy follows a pan after a short delay, sits for 13 seconds and naps for 49. A scratch interrupts the action at its current spot. The puppy rolls, stands and resumes its route or unfinished meal.
+   - Fallen books and papers return to the shelf and cabinet before opening the same reading views. The bowls queue in the order filled.
    - Leaving the room, reading or hiding the tab stops the animation. Reduced motion keeps a resting pose with no automatic falls. No dog state survives a reload. The existing sound switch controls the footsteps, water and book sounds.
 2. **One Object per Category**:
    - **Study (`#study`)**:
