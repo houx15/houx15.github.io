@@ -8,12 +8,14 @@ export const mishaps = {
 
 const moving = pose => pose === 'walk' || pose === 'trot';
 const nap = [['sit', 13], ['down', 1.1], ['sleep', 49], ['rise', 1], ['shake', 1.45]];
-function plan(left, right) {
+function plan(left, right, fixed = false) {
+  // After a manual pan only approach a prop if both it and the dog fit.
+  const fits = x => !fixed || (x - 146 >= left && x + 136 <= right);
   const route = [];
-  if (left < 544 && right > 558) {
+  if (left < 544 && right > 558 && fits(613)) {
     route.push(['walk', 613, 621], ['sniff', 1.2, -1], ['paw', 1.2, 'books'], ['caught', 2.5]);
   }
-  if (left < 675 && right > 683) {
+  if (left < 675 && right > 683 && fits(754)) {
     route.push(['walk', 754, 598], ['sniff', 1.3, -1], ['paw', 1.5, 'papers'], ['caught', 2.4]);
   }
   const middle = (left + right) / 2;
@@ -21,7 +23,7 @@ function plan(left, right) {
   const edge = right - 136;
   const rest = Math.min(edge, left > 788 ? Math.max(1200, middle) : Math.max(386, Math.min(726, middle), left + 146));
   if (rest > 1000) route.push(['trot', Math.min(edge, rest + 55), 742], ['look', 2], ['walk', rest, 748]);
-  else route.push(['trot', Math.min(edge, 765), 694], ['look', 1.8], ['walk', rest, rest < 540 ? 671 : 740]);
+  else route.push(['trot', Math.min(edge, Math.max(left + 146, 765)), 694], ['look', 1.8], ['walk', rest, rest < 540 ? 671 : 740]);
   route.push(...nap, ['walk', Math.min(edge, Math.max(376, left + 146, rest - 95)), 720], ['stand', 2.1], ['walk', rest, 733]);
   return route;
 }
@@ -35,10 +37,10 @@ export function createRoutine() {
   let view, lastSound, petting = false, queuedView = false;
   let speed = 0;
 
-  function watch(left, right) {
-    if (view && Math.abs(view.left - left) < 2 && Math.abs(view.right - right) < 2) return;
+  function watch(left, right, fixed = false) {
+    if (view && view.fixed === fixed && Math.abs(view.left - left) < 2 && Math.abs(view.right - right) < 2) return;
     if (!view && !dog.clock) dog.x = Math.min(right - 136, Math.max(left + 146, dog.x));
-    view = { left, right, follow: dog.clock + (dog.clock ? .65 : 1.2) };
+    view = { left, right, fixed, follow: dog.clock + (dog.clock ? .65 : 1.2) };
   }
 
   function change(pose, duration = 1, target, frames) {
@@ -96,7 +98,7 @@ export function createRoutine() {
     }
     if (queuedView && !meal) {
       queuedView = false;
-      routine = plan(view.left, view.right);
+      routine = plan(view.left, view.right, view.fixed);
       index = 0;
     }
     if (meal) {
@@ -269,7 +271,7 @@ export function createStudyDog(layer, state, sfx, open, lang) {
 
   const pet = button('dog', () => {
     if (!state.reducedMotion) {
-      followAfter = 0;
+      callPuppy();
       requested = true;
       scratch();
     }
@@ -277,7 +279,7 @@ export function createStudyDog(layer, state, sfx, open, lang) {
   for (const bowl of ['food', 'water']) {
     button(bowl, () => {
       if (!state.reducedMotion) {
-        followAfter = 0;
+        callPuppy();
         fill(bowl);
       } else if (meals.has(bowl)) meals.delete(bowl);
       else meals.add(bowl);
@@ -436,21 +438,33 @@ export function createStudyDog(layer, state, sfx, open, lang) {
   }
 
   const viewport = layer.closest('#v7-scroll-viewport');
-  let preferred, written, span, followAfter = 0, requested = false, held = false;
+  let preferred, written, span, following = true, requested = false, held = false;
+
+  // A meal can finish off screen. Only a new call can reclaim the camera.
+  function yieldView() {
+    if (!active()) return;
+    if (following && span) watch(preferred, preferred + span, true);
+    following = false;
+    requested = false;
+  }
+
+  function callPuppy() {
+    // Focus may already have scrolled a bowl into view before its click.
+    followView();
+    following = true;
+  }
+
   function followView() {
     if (!viewport || !dr || !active()) return;
     const width = viewport.clientWidth / scale;
     const position = viewport.scrollLeft;
     // Our own scroll events must never restart the route or interrupt a meal.
     if (span === width && position === written) return;
-    if (span === width) {
-      followAfter = dog.clock + .65;
-      requested = false;
-    }
+    if (span === width) yieldView();
     span = width;
     written = position;
     preferred = (position - dr.dx) / scale;
-    watch(preferred, preferred + span);
+    watch(preferred, preferred + span, !following);
   }
   viewport?.addEventListener('scroll', followView, { passive: true });
   viewport?.addEventListener('pointerdown', () => { held = true; }, { passive: true });
@@ -462,16 +476,11 @@ export function createStudyDog(layer, state, sfx, open, lang) {
   window.addEventListener('touchcancel', () => { held = false; });
 
   function frameAction(dt) {
-    if (!viewport || span >= 1440 || held || dog.clock < followAfter) return true;
+    if (!viewport || span >= 1440 || held || !following) return true;
     if (viewport.scrollLeft !== written) {
       followView();
       return true;
     }
-    // After a pan, let the puppy walk back into the newly chosen view.
-    if (followAfter && !meals.size && !requested) {
-      if (!moving(dog.pose) || dog.x < preferred || dog.x > preferred + span) return true;
-    }
-    followAfter = 0;
     const goal = frameStudy(dog.x, preferred, span) * scale + dr.dx;
     const delta = goal - written;
     if (Math.abs(delta) > .5 && dt) {
@@ -528,5 +537,5 @@ export function createStudyDog(layer, state, sfx, open, lang) {
     frame = previous = 0;
     if (dr && active()) sync(dr, layer.clientHeight);
   });
-  return { sync, stop, tidy };
+  return { sync, stop, tidy, yieldView };
 }

@@ -812,6 +812,7 @@ async function initHouseV7() {
     const { scrollable, trackW } = computeTrackLayout(vpW, vpH);
     if (!scrollable || trackW <= vpW + 2) return;
     const maxScroll = Math.max(0, trackW - vpW);
+    yieldRoomView();
     const curPx = activePanTargetPx !== null ? activePanTargetPx : scrollViewport.scrollLeft;
     const stops = getRoomPanStops(state.room, vpW, trackW);
     let targetPx = null;
@@ -858,6 +859,16 @@ async function initHouseV7() {
   }
 
   let defaultScrollRaf = 0;
+
+  // The first layout may need a second frame after entering from the plan.
+  // A visitor's pan or focus move takes precedence over that pending write.
+  function yieldRoomView() {
+    if (defaultScrollRaf) {
+      cancelAnimationFrame(defaultScrollRaf);
+      defaultScrollRaf = 0;
+    }
+    studyDog.yieldView();
+  }
 
   function applyScrollForCurrentView(vpW, vpH, trackW, scrollable, { resetCustomPan = false } = {}) {
     if (resetCustomPan) {
@@ -2075,12 +2086,14 @@ async function initHouseV7() {
   scrollViewport?.addEventListener('wheel', (e) => {
     if (state.mode !== 'room' && state.mode !== 'floorplan') return;
     if (scrollViewport.scrollWidth <= scrollViewport.clientWidth + 2) return;
+    yieldRoomView();
     if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && e.deltaX === 0) {
       scrollViewport.scrollLeft += e.deltaY;
       e.preventDefault();
     }
   }, { passive: false });
 
+  scrollViewport?.addEventListener('touchmove', yieldRoomView, { passive: true });
   let panStart = null;
   scrollViewport?.addEventListener('pointerdown', (e) => {
     if (state.mode !== 'room' && state.mode !== 'floorplan') return;
@@ -2093,6 +2106,7 @@ async function initHouseV7() {
     if (!panStart || e.pointerId !== panStart.id) return;
     const dx = e.clientX - panStart.x;
     if (Math.abs(dx) > 4) {
+      yieldRoomView();
       scrollViewport.scrollLeft = panStart.sl - dx;
     }
   });
@@ -2116,6 +2130,7 @@ async function initHouseV7() {
     stepBackToRoom: () => stepBackToRoom({ viaUi: true }),
     setScrollLeft: (px) => {
       if (scrollViewport) {
+        yieldRoomView();
         scrollViewport.scrollLeft = px;
         const { vpW, vpH } = getViewportSize();
         const { scrollable, trackW } = computeTrackLayout(vpW, vpH);
@@ -2177,6 +2192,7 @@ async function initHouseV7() {
       return;
     }
     if (inField || state.mode === 'station' || state.mode === 'portal') return;
+    if (['Tab', 'ArrowLeft', 'ArrowRight'].includes(e.key)) yieldRoomView();
     if (e.key === 'ArrowLeft' && scrollViewport && scrollViewport.scrollWidth > scrollViewport.clientWidth + 2) {
       e.preventDefault();
       scrollViewport.scrollLeft -= 160;

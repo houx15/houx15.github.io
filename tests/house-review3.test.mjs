@@ -2490,3 +2490,69 @@ test('The full Study puppy and active props fit through each action, including a
     await page.close();
   }
 });
+
+test('A swipe, pan button or Tab keeps control through both meals until the next call', { timeout: 90000 }, async t => {
+  const { server, port } = await serveDir(await ensureInPlaceSiteBuild());
+  t.after(() => server.close());
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  await Promise.all(['swipe', 'button', 'Tab'].map(async method => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true });
+    const door = page.locator('[data-hotspot-id=door-study-to-studio]');
+    const water = page.locator('[data-study=water]');
+    await page.goto('http://127.0.0.1:' + port + '/#study');
+    await page.locator('[data-study=food]').tap();
+    await water.tap();
+    assert.equal(await page.locator('[data-study][aria-pressed=true]').count(), 2);
+
+    if (method === 'swipe') {
+      const touch = await page.context().newCDPSession(page);
+      for (let i = 0; i < 3; i++) {
+        for (let x = 25; x <= 355; x += 30) {
+          await touch.send('Input.dispatchTouchEvent', {
+            type: x === 25 ? 'touchStart' : 'touchMove', touchPoints: [{ x, y: 150 }],
+          });
+          await page.waitForTimeout(16);
+        }
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      }
+    } else if (method === 'button') {
+      const left = page.locator('#v7-room-pan-left');
+      for (let i = 0; i < 6 && await left.isVisible(); i++) {
+        await left.tap();
+        await page.waitForTimeout(550);
+      }
+    } else {
+      await water.focus();
+      for (let i = 0; i < 30 && !await door.evaluate(d => d === document.activeElement); i++) {
+        await page.keyboard.press('Shift+Tab');
+      }
+    }
+
+    await page.waitForTimeout(400);
+    if (method !== 'Tab') await door.evaluate(d => d.focus({ preventScroll: true }));
+    const held = await door.evaluate(async d => {
+      const view = document.querySelector('#v7-scroll-viewport');
+      const left = view.scrollLeft;
+      const start = performance.now();
+      while (performance.now() - start < 15000) {
+        await new Promise(requestAnimationFrame);
+        const box = d.getBoundingClientRect();
+        if (document.activeElement !== d || view.scrollLeft !== left || box.left < -1 || box.right > innerWidth + 1) {
+          return [left, view.scrollLeft, box.left, box.right, document.activeElement.id];
+        }
+      }
+      return true;
+    });
+    assert.equal(held, true, method + ' lost the door: ' + JSON.stringify(held));
+    assert.equal(await page.locator('[data-study][aria-pressed=true]').count(), 0);
+
+    // Call from the original phone crop where the drinking pose needs more room.
+    await page.locator('#v7-scroll-viewport').evaluate(v => { v.scrollLeft = Math.round(.465 * v.scrollWidth); });
+    await water.tap();
+    await page.waitForSelector('[data-study=dog][data-pose=water]');
+    const box = await page.locator('[data-study=dog] canvas').boundingBox();
+    assert.ok(box.x >= 6 && box.x + box.width <= 384 && box.y >= 6 && box.y + box.height <= 658, method);
+    await page.close();
+  }));
+});
