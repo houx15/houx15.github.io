@@ -1,15 +1,18 @@
 # Category-Ordered Hand-Painted House Homepage (`/` & `/zh/`)
 
-The homepage at `/` and `/zh/` (and its development preview route `/lab/house/`) presents Yuxin Hou's work as a still, hand-painted Warm Ink & Gouache house organized strictly at the category level: **one object = one category, one category = one object**.
+The homepage at `/` and `/zh/` (and its development preview route `/lab/house/`) presents Yuxin Hou's work as a hand-painted Warm Ink & Gouache house organized strictly at the category level: **one object = one category, one category = one object**.
 
 ## Core Rules
 
-1. **Stillness**: Nothing moves on its own or follows the pointer. Room canvases redraw only on explicit user action, asset load, or resize (`0` idle `requestAnimationFrame` loops). Pointer hover changes only local light/warmth in place without translating, scaling, or tilting any object.
+1. **Stillness and exploration**. The room painting stays still. Hover warms only the object under the pointer. Doors and floor plan wings keep their signs. Object names remain available to keyboards and screen readers through the original controls.
+   - The Study Samoyed and what it touches are the only exceptions. The dog moves on its own canvas, with the armchair, tea table and desk chair masking it in depth. Its route stays clear of the journal on the window bench.
+   - Fallen books and papers return to the shelf and cabinet before opening the same reading views. The bowls queue in the order filled. Scratching interrupts the dog, then it resumes.
+   - Leaving the room, reading or hiding the tab stops the animation. Reduced motion keeps a resting pose with no automatic falls. No dog state survives a reload. The existing sound switch controls the footsteps, water and book sounds.
 2. **One Object per Category**:
    - **Study (`#study`)**:
      - *Writing Desk (`#desk`, `#desk/<slug>`)* — All published articles and reports (`content/blog`, `content/reports`), plus the Personal writing archive (`/writing/personal/`) as the last line of the Table of Contents.
      - *Tea-Table Newspaper* — Direct link to `https://dailynuts.houyx15.workers.dev/today` in a new tab (`DAILY NUTS · 每日坚果` painted directly on the front page).
-     - *Personal Album (`#album`, `#album/<n>`)* — Portrait, introduction, CV PDFs, academic training, product & AI advisory experience, nonprofit fieldwork, press interviews & public talks, and contact links (`src/assets/ui.js`, `src/assets/biography.js`, `src/_data/site.json`).
+     - *Desk Badge (`#badge`, with `#album` as an alias)* — Portrait, introduction, CV PDFs, academic training, product & AI advisory experience, nonprofit fieldwork, press interviews & public talks, and contact links (`src/assets/ui.js`, `src/assets/biography.js`, `src/_data/site.json`).
      - *Oak Filing Cabinet (`#papers/<drawer>/<id>/p/<n>`)* — Published papers in the upper drawer and working papers in the lower drawer (`src/_data/papers.json`, `src/_data/portfolio.json`).
      - *Walnut Bookshelf (`#notes`, `#notes/<slug>/p/<n>`)* — One clothbound volume per published reading note in `content/notes`; the remaining painted volumes are scenery.
    - **Workshop (`#workshop`)**:

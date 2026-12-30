@@ -353,7 +353,7 @@ test(
         fontMetricsBySize[key] = {};
 
         await page.goto(`http://127.0.0.1:${port}/#study`, { waitUntil: 'networkidle' });
-        await page.waitForFunction(() => (window.__v7PlateMetrics || []).length >= 4);
+        await page.waitForFunction(() => (window.__v7PlateMetrics || []).length === 2);
         const plateFonts = await page.evaluate(() => (window.__v7PlateMetrics || []).map((p) => ({
           label: p.label,
           fontPx: p.fontPx,

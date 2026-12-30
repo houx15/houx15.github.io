@@ -12,7 +12,7 @@ const turn = Math.PI * 2;
 const ease = t => (1 - Math.cos(Math.PI * Math.max(0, Math.min(t, 1)))) / 2;
 export const stride = 200;
 
-export function drawSamoyed(g, sheet, { pose, time, phase, clock }) {
+export function drawSamoyed(g, sheet, { pose, time, phase, clock, along = 1, depth = 0 }) {
   const draw = (...args) => paint(g, sheet, ...args);
   const breath = Math.sin(clock * 2.3);
   const happy = pose === 'scratch';
@@ -25,6 +25,19 @@ export function drawSamoyed(g, sheet, { pose, time, phase, clock }) {
   const dip = feeding ? ease(time / .38) * ease((2.8 - time) / .36)
     : pose === 'sniff' ? ease(time / .4) * ease((1.3 - time) / .4) : 0;
 
+  // Soft ambient shade and smaller contact patches at each planted paw.
+  function shade(x, y, w, h, strength) {
+    g.save();
+    g.translate(x, y);
+    g.scale(w, h);
+    const wash = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+    wash.addColorStop(0, 'rgba(50, 20, 6,' + strength + ')');
+    wash.addColorStop(1, 'rgba(50, 20, 6, 0)');
+    g.fillStyle = wash;
+    g.fillRect(-1, -1, 2, 2);
+    g.restore();
+  }
+  shade(248, 438, 241, 36, .43);
   if (pose === 'sit') return draw(13, 256, 238, 376, 424);
   if (pose === 'down') return draw(14, 256, 288, 480, 324);
   if (pose === 'sleep') {
@@ -45,16 +58,19 @@ export function drawSamoyed(g, sheet, { pose, time, phase, clock }) {
     const u = (phase + offset) % 1;
     const v = Math.max(0, (u - .56) / .44);
     let lift = step ? 36 * Math.sin(v * Math.PI) ** 2 : 0;
-    let dx = step ? (u < .56 ? 56 - stride * u : -56 * Math.cos(v * Math.PI)) : 0;
+    const offsetAlongPath = step ? (u < .56 ? 56 - stride * u : -56 * Math.cos(v * Math.PI)) : 0;
+    let dx = offsetAlongPath * along;
+    const ground = (far ? 441 : 450) + offsetAlongPath * depth;
     if (!far && !hind) {
-      lift += reach * 153;
+      lift += reach * 187;
       dx += reach * 159;
     }
     if (happy && hind && !far) {
       lift = 42 + beat * 30;
       dx = 24 + beat * 30;
     }
-    const h = 220 - (far ? 9 : 0) - bob - lift;
+    const h = ground - 230 - bob - lift;
+    if (lift < 26) shade(x + dx + (hind ? -47 : 18), ground - 1, 53, 10, .66 * (1 - lift / 26));
     g.save();
     g.translate(x, 230 + bob);
     if (reach && !far && !hind) {
@@ -77,7 +93,7 @@ export function drawSamoyed(g, sheet, { pose, time, phase, clock }) {
   if (dip > .02) {
     const low = dip > .64;
     const head = low ? (pose === 'water' && beat > 0 ? 9 : 8) : 7;
-    draw(head, 378 + dip * 36, 166 + dip * (155 + beat * 8), low ? 220 : 204, low ? 240 : 262, dip * .08);
+    draw(head, 378 + dip * 36, 166 + dip * (155 + beat * 7), low ? 220 : 204, low ? 240 : 262, dip * .08);
   } else if (happy) {
     draw(11, 369, 168 + beat * 4, 216, 264, -.1 + wag * .07);
   } else if (pose === 'caught' || pose === 'look') {

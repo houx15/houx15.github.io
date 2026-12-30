@@ -362,7 +362,7 @@ html[data-v7-compact-text="1"] .house-skip,
   pointer-events: none;
 }
 
-.v7-hotspot {
+.v7-hotspot, .study-prop {
   position: absolute;
   min-width: 44px;
   min-height: 44px;
@@ -379,7 +379,7 @@ html[data-v7-compact-text="1"] .house-skip,
   border-radius: 20px;
 }
 
-.v7-hotspot:focus-visible {
+.v7-hotspot:focus-visible, .study-prop:focus-visible {
   outline: 2.5px solid #ffe8a3;
   outline-offset: -3px;
   box-shadow:
@@ -4359,4 +4359,37 @@ html[data-v7-compact-text="1"] .house-skip,
     transition: none !important;
     animation: none !important;
   }
+}
+
+/* The original room stays on its own canvas beneath the moving paintings. */
+.study-prop, .study-drawer {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.study-prop canvas, .study-drawer {
+  pointer-events: none;
+  filter: drop-shadow(0 2px 2px rgb(53 23 7 / 36%));
+}
+
+.study-prop canvas {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.study-prop[data-study="dog"] canvas {
+  filter: drop-shadow(0 1px 0.65px #5b321bc9) drop-shadow(0 -0.6px 0.45px #66391aaa);
+}
+
+.study-prop[data-study="dog"] { z-index: 1; }
+.study-prop[data-study="books"], .study-prop[data-study="papers"] { z-index: 2; }
+
+.study-gap {
+  position: absolute;
+  pointer-events: none;
+  clip-path: polygon(0 15%, 42% 7%, 56% 8%, 100% 0, 100% 88%, 0 97%);
+  box-shadow: inset 3px 4px 6px #170b06b0;
 }

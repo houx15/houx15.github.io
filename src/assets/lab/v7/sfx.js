@@ -138,6 +138,25 @@ export function createHouseV7Sfx() {
       return enabled;
     },
 
+    playDog(kind) {
+      if (!enabled || document.hidden) return;
+      if (kind === 'books') {
+        for (const delay of [0.24, 0.36, 0.47]) {
+          tone('sine', 136, 52, .13, .045, delay);
+          burstNoise(.12, 960, 210, .8, .05, delay);
+        }
+      } else if (kind === 'papers') {
+        burstNoise(.42, 350, 1300, .65, .05);
+      } else if (kind === 'water') {
+        burstNoise(.09, 720, 2100, 2, .037);
+        tone('sine', 450, 680, .05, .008);
+      } else if (kind === 'food') {
+        burstNoise(.12, 2350, 600, .9, .038);
+      } else {
+        burstNoise(.08, 470, 125, 1, .027);
+      }
+    },
+
     playPageTurn(speed = 1.0) {
       ensureCtx();
       const rate = Math.max(0.82, Math.min(1.24, speed * (0.96 + Math.random() * 0.08)));

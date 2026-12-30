@@ -407,39 +407,14 @@ test(
       for (const prefix of ['', '/zh']) {
         const langTag = prefix ? 'zh' : 'en';
 
-        // A. Study room plates: every textW strictly inside painted plateInnerW, and primary study plates ("Articles", "About Me") whole on screen
+        // Only the two doors retain physical brass signs.
         await page.goto(`http://127.0.0.1:${port}${prefix}/#study`, { waitUntil: 'networkidle' });
-        await page.waitForFunction(() => Array.isArray(window.__v7PlateMetrics) && window.__v7PlateMetrics.length >= 4);
-        const studyPlates = await page.evaluate(() => {
-          const canvasRect = document.querySelector('#v7-canvas').getBoundingClientRect();
-          return {
-            vw: window.innerWidth,
-            canvasLeft: canvasRect.left,
-            plates: window.__v7PlateMetrics,
-          };
-        });
-        for (const pm of studyPlates.plates) {
-          assert.equal(pm.mat, 'brass', `Study plate "${pm.label}" (${langTag} ${sizeTag}) must use the uniform small brass plate`);
-          assert.ok(
-            pm.textW <= pm.plateInnerW * 0.90,
-            `Study plate "${pm.label}" (${langTag} ${sizeTag}) overflows/touches painted plate: textW=${pm.textW.toFixed(1)} vs innerW=${pm.plateInnerW.toFixed(1)}`
-          );
-          if (pm.label === 'Articles' || pm.label === '文章') {
-            const halfW = (pm.outerW || pm.plateInnerW) * 0.5;
-            const screenCx = studyPlates.canvasLeft + pm.cx;
-            assert.ok(
-              screenCx - halfW >= 0 && screenCx + halfW <= studyPlates.vw,
-              `Study primary plate "${pm.label}" (${langTag} ${sizeTag}) cut off at viewport edge: screenCx=${screenCx.toFixed(1)}, vw=${studyPlates.vw}`
-            );
-          }
-          if ((pm.label === 'About Me' || pm.label === '关于我') && width === 390 && height === 664) {
-            const halfW = (pm.outerW || pm.plateInnerW) * 0.5;
-            const screenCx = studyPlates.canvasLeft + pm.cx;
-            assert.ok(
-              screenCx - halfW >= 0 && screenCx + halfW <= studyPlates.vw,
-              `Study plate "${pm.label}" (${langTag} 390x664) cut off at right edge: [${(screenCx - halfW).toFixed(1)}..${(screenCx + halfW).toFixed(1)}] vs ${studyPlates.vw}`
-            );
-          }
+        await page.waitForFunction(() => window.__v7PlateMetrics?.length === 2);
+        const plates = await page.evaluate(() => window.__v7PlateMetrics);
+        assert.deepEqual(plates.map(p => p.label), prefix ? ['画室', '工坊'] : ['Studio', 'Workshop']);
+        for (const pm of plates) {
+          assert.equal(pm.mat, 'brass');
+          assert.ok(pm.textW <= pm.plateInnerW * .90, `Door sign overflow at ${langTag} ${sizeTag}`);
         }
         // B2: On portrait phones in Study, the oak filing cabinet must be visibly cut by the left screen edge so continuation is unmistakable
         if (width < height && width <= 440) {
