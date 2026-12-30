@@ -2556,3 +2556,65 @@ test('A swipe, pan button or Tab keeps control through both meals until the next
     await page.close();
   }));
 });
+
+test('Each meal keeps one stationary bowl with an unchanged base and a lowering fill', { timeout: 60000 }, async t => {
+  const { server, port } = await serveDir(await ensureInPlaceSiteBuild());
+  t.after(() => server.close());
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await page.goto('http://127.0.0.1:' + port + '/#study');
+  await page.waitForSelector('[data-study=dog]');
+  const results = await page.evaluate(async () => {
+    const prop = k => document.querySelector('[data-study=' + k + ']');
+    const dog = prop('dog');
+    const copies = [];
+    const draw = CanvasRenderingContext2D.prototype.drawImage;
+    CanvasRenderingContext2D.prototype.drawImage = function (img, ...args) {
+      if (img.src?.includes('study-puppy') && args.length === 8) {
+        const cell = Math.floor(args[1] / (img.naturalHeight / 11)) * 10 + Math.floor(args[0] / (img.naturalWidth / 10));
+        if (cell >= 101 && cell <= 104 && this.canvas.parentElement === dog) copies.push(cell);
+      }
+      return draw.call(this, img, ...args);
+    };
+    const sync = window.requestAnimationFrame.bind(window);
+    let queue = [];
+    window.requestAnimationFrame = fn => queue.push(fn);
+    let time = await new Promise(sync);
+    const results = [];
+    for (const key of ['food', 'water']) {
+      const el = prop(key), c = el.firstElementChild;
+      const bases = new Set(), levels = new Set();
+      let feeding = false;
+      function sample() {
+        const { x, y, width, height } = c.getBoundingClientRect();
+        const base = c.getContext('2d').getImageData(0, c.height - 17, c.width, 17);
+        bases.add([x, y, width, height, ...base.data].join(','));
+        levels.add(el.dataset.level);
+      }
+      sample();
+      el.click();
+      sample();
+      for (let i = 0; i < 400 && el.getAttribute('aria-pressed') === 'true'; i++) {
+        time += 50;
+        const frames = queue;
+        queue = [];
+        for (const fn of frames) fn(time);
+        if (dog.dataset.pose === key) {
+          feeding = true;
+          sample();
+        }
+      }
+      sample();
+      results.push({ key, feeding, bases: bases.size, levels: [...levels], empty: el.getAttribute('aria-pressed') });
+    }
+    return { copies, results };
+  });
+  assert.deepEqual(results.copies, [], 'the dog canvas must never paint another bowl');
+  for (const result of results.results) {
+    assert.ok(result.feeding);
+    assert.equal(result.bases, 1, result.key);
+    assert.deepEqual(result.levels, ['0', '2', '1']);
+    assert.equal(result.empty, 'false');
+  }
+});

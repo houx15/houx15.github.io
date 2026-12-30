@@ -4,6 +4,8 @@ import buildHouse from '../src/_data/labHouseV7.js';
 import { createRoutine, layoutFloor, mishaps } from '../src/assets/lab/v7/study-dog.js';
 import { drawing } from '../src/assets/lab/v7/samoyed.js';
 
+// Tallest painted ear is 112 px above the floor. Include two pixels for filtering.
+const paintedHeight = 114;
 const sizes = [[1440, 790], [960, 990], [390, 664], [844, 390], [360, 360], [2560, 900]];
 const advance = (r, floor, seconds) => {
   for (let i = 0; i < Math.ceil(seconds * 60); i++) r.advance(1 / 60, floor, () => {});
@@ -29,7 +31,7 @@ test('Every Study pose, detour and spill keeps the complete painting clear of th
       r.advance(1 / 60, floor, () => {});
       poses.add(r.dog.pose);
       const { x, y } = r.dog;
-      assert.ok(x + 96 < limit || Math.min(y, floor.bottom) - 120 > (journal.y + journal.h) * 810,
+      assert.ok(x + 96 < limit || Math.min(y, floor.bottom) - paintedHeight > (journal.y + journal.h) * 810,
         [w, r.dog.pose, x, y].join(' '));
       assert.ok(Number.isInteger(drawing(r.dog)) && drawing(r.dog) <= 100);
       assert.ok(r.fallen.size <= 2);
@@ -58,9 +60,9 @@ test('Meals queue once in press order, scratching interrupts and resumes, and se
   r.scratch();
   advance(r, floor, 1.8);
   assert.equal(r.dog.pose, 'scratch');
-  advance(r, floor, 7);
+  advance(r, floor, 8);
   assert.deepEqual([...r.meals], ['water']);
-  advance(r, floor, 6);
+  advance(r, floor, 8);
   assert.equal(r.meals.size, 0);
   advance(r, floor, 18);
   assert.ok(r.fallen.has('books'));
@@ -86,7 +88,7 @@ test('A cropped Study keeps spills in sight, follows pans, and leaves the journa
       const { x, y } = r.dog;
       if (x >= left && x <= right) visible++;
       assert.ok(x + 96 < journal.x * 1440 ||
-        y - 120 > (journal.y + journal.h) * 810);
+        y - paintedHeight > (journal.y + journal.h) * 810);
       if (left === 670 && i >= 6 * 60) assert.ok(r.fallen.has('papers'));
     }
     assert.ok(visible > seconds * 60 * (left === 670 ? .75 : .40), left);
@@ -150,4 +152,71 @@ test('A pivot holds its floor anchor and a portrait nap keeps the entire dog in 
   assert.ok(napFrames >= 48 * 60);
   for (const id of [8, 9, 10, 11, 12, 13, 100]) assert.ok(cells.has(id), String(id));
   assert.deepEqual([...r.fallen.keys()], ['papers']);
+});
+
+test('A scratch pauses the meal without refilling it or replaying a bite or lap', () => {
+  const floor = layoutFloor(810, 1);
+  for (const key of ['food', 'water']) {
+    const r = createRoutine();
+    const sounds = [], levels = [2];
+    r.fill(key);
+    let scratched = false;
+    for (let i = 0; i < 1200 && r.meals.size; i++) {
+      r.advance(1 / 60, floor, cue => {
+        if (cue === key) sounds.push(drawing(r.dog));
+      });
+      const level = r.portions.get(key) ?? 0;
+      if (level !== levels.at(-1)) {
+        assert.equal(r.dog.pose, key);
+        assert.equal(drawing(r.dog), key === 'food' ? 59 : level ? 63 : 65);
+        levels.push(level);
+      }
+      if (level === 1 && !scratched) {
+        r.scratch();
+        scratched = true;
+      }
+    }
+    assert.deepEqual(levels, [2, 1, 0]);
+    assert.deepEqual(sounds, key === 'food' ? [57, 59, 58, 59] : [63, 65, 63, 65, 63, 63, 65]);
+    assert.equal(r.meals.size, 0);
+  }
+});
+
+test('The puppy clears both bowl footprints before descending into the aisle', () => {
+  // Left and right contact limits of the bottom six pixels of each walk cel,
+  // measured from its floor anchor. The rear-view stride reaches farther back.
+  const steps = [
+    [7, 30], [-44, 35], [-42, 39], [-36, -11], [-29, -4], [-22, 2], [-47, 8], [-40, 21],
+    [-10, 53], [2, 22], [4, 32], [8, 28], [18, 37], [7, 26], [-12, 42], [-5, 49],
+  ];
+  for (const [w, h] of [[1440, 900], [390, 664], [960, 990], [844, 390]]) {
+    const scale = Math.max(w / 1440, h / 810);
+    const floor = layoutFloor(Math.max(810 * .916, 405 + h / (2 * scale)), scale);
+    const r = createRoutine();
+    const span = w / scale;
+    const visits = new Set();
+    for (let i = 0; i < 360 * 60; i++) {
+      const t = i / 60;
+      if (t === 1 || t === 162 || t === 236) r.fill('water');
+      if (t === 25 || t === 137 || t === 237) r.fill('food');
+      if (t === 115 || t === 265) r.watch(1440 - span, 1440);
+      if (t === 198 || t === 301) r.watch(0, span);
+      r.advance(1 / 60, floor, () => {});
+      const { x, y, face, pose, away } = r.dog;
+      visits.add(pose);
+      if (pose !== 'walk' && pose !== 'trot') continue;
+      const id = drawing(r.dog);
+      const [a, b] = steps[away ? id - 6 : id];
+      for (const [bx, by] of [floor.food, floor.water]) {
+        const msg = [w, t, pose, id, x, y, bx, by].join(' ');
+        // The ceramic base is 52 wide, with a depth of 16 on the floor.
+        const dx = Math.max(0, bx - Math.max(x - face * a, x - face * b),
+          Math.min(x - face * a, x - face * b) - bx);
+        assert.ok((dx / 26) ** 2 + ((by - y) / 8) ** 2 >= 1, msg);
+        if (Math.abs(x - bx) < 26 + 53) assert.ok(y + 2 <= by + 8, msg);
+      }
+    }
+    assert.equal(r.meals.size, 0);
+    for (const action of ['food', 'water', 'sleep', 'paw']) assert.ok(visits.has(action), action);
+  }
 });
