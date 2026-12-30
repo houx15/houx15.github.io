@@ -91,3 +91,14 @@ test('A cropped Study keeps spills in sight, follows pans, and leaves the journa
   }
   assert.deepEqual([...r.fallen.keys()], ['papers', 'books']);
 });
+
+test('Tidying immediately after contact cannot trigger the same spill twice', () => {
+  const r = createRoutine();
+  const floor = layoutFloor(810, 1);
+  advance(r, floor, 5);
+  assert.equal(r.dog.pose, 'paw');
+  assert.ok(r.fallen.delete('books'));
+  advance(r, floor, .6);
+  assert.equal(r.dog.pose, 'caught');
+  assert.equal(r.fallen.size, 0);
+});

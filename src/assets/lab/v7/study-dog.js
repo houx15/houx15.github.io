@@ -158,7 +158,9 @@ export function createRoutine() {
       if (pose === 'look' && target) dog.face = target;
       if (pose === 'paw') {
         dog.face = dog.x > mishaps[target].origin[0] ? -1 : 1;
-        if (dog.time >= .34 && !fallen.has(target)) {
+        // Only the moment of contact can cause a spill. A quick tidy
+        // during this same gesture must survive returning from the reader.
+        if (dog.time >= .34 && dog.time - dt < .34 && !fallen.has(target)) {
           // A pan may still be coasting while the old route finishes.
           const x = mishaps[target].origin[0];
           if (view && (x < view.left - 8 || x > view.right + 8)) return;
@@ -268,13 +270,20 @@ export function createStudyDog(layer, state, sfx, open, lang) {
       render();
     });
   }
+  function spillProgress(key) {
+    return Math.min(1, (dog.clock - fallen.get(key).start) / (key === 'books' ? .48 : .78));
+  }
+
   function tidy(station) {
     const key = Object.keys(mishaps).find(k => mishaps[k].station === station);
     if (!fallen.has(key) || !pet.isConnected) return false;
     if (state.reducedMotion) {
       fallen.delete(key);
       open(station);
-    } else if (!tidying) tidying = { key, start: dog.clock, station };
+    } else if (!tidying) {
+      const progress = spillProgress(key);
+      tidying = { key, start: dog.clock, station, progress };
+    }
     return true;
   }
   for (const [key, item] of Object.entries(mishaps)) button(key, () => tidy(item.station));
@@ -331,14 +340,15 @@ export function createStudyDog(layer, state, sfx, open, lang) {
       const books = key === 'books';
       const returning = tidying?.key === key;
       const spill = fallen.get(key);
-      const t = state.reducedMotion ? 1 : returning ? Math.max(0, 1 - (dog.clock - tidying.start) / .27)
-        : Math.min(1, (dog.clock - spill.start) / (books ? .48 : .78));
+      const t = state.reducedMotion ? 1 : returning
+        ? tidying.progress * Math.max(0, 1 - (dog.clock - tidying.start) / .27)
+        : spillProgress(key);
       const cache = [scale, dr.dy, t].join('/');
       if (el.dataset.paint === cache) continue;
       el.dataset.paint = cache;
       const [x, y] = item.origin;
       const w = item.width * (.56 + .44 * t);
-      const landing = !books && spill.fromRight ? 735 : item.floor[0];
+      const landing = !books && spill.fromRight ? 719 : item.floor[0];
       const left = x + (landing - x) * t + (books ? 12 : 35) * Math.sin(t * Math.PI);
       const top = y + (item.floor[1] - y) * (books ? t * t : t) - (books ? 9 : 0) * Math.sin(t * Math.PI);
       const g = place(el, left, top, w * 1.3, w * 1.12);
@@ -431,9 +441,9 @@ export function createStudyDog(layer, state, sfx, open, lang) {
     if (!ready) return;
     if (!pet.isConnected) layer.append(gap, ...Object.values(buttons));
     const names = lang() === 'zh'
-      ? ['挠挠萨摩耶', '狗粮碗', '水碗', '收好书本，打开读书笔记', '收好文件，打开研究论文']
-      : ['Scratch the Samoyed', 'Food bowl', 'Water bowl', 'Shelve books and open Reading Notes', 'File papers and open Research Papers'];
-    Object.values(buttons).forEach((el, i) => el.setAttribute('aria-label', names[i] || names[4]));
+      ? ['挠挠萨摩耶', '狗粮碗', '水碗', '收好书本，打开读书笔记', '收好文件，打开研究论文', '关上抽屉，打开研究论文']
+      : ['Scratch the Samoyed', 'Food bowl', 'Water bowl', 'Shelve books and open Reading Notes', 'File papers and open Research Papers', 'Close drawer and open Research Papers'];
+    Object.values(buttons).forEach((el, i) => el.setAttribute('aria-label', names[i]));
     if (state.reducedMotion) {
       // Freeze the existing scene. Only tidying can remove a spill.
       tidying = null;
