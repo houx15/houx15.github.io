@@ -4,14 +4,14 @@ import { drawSamoyed, paint, stride } from './samoyed.js';
 // entire walkable strip ends well to the left of the window bench.
 export const mishaps = {
   books: { station: 'study-bookshelf', origin: [538, 566], floor: [551, 691], width: 104 },
-  papers: { station: 'study-papers-cabinet', origin: [676, 541], floor: [694, 659], width: 90 },
+  papers: { station: 'study-papers-cabinet', origin: [676, 541], floor: [636, 647], width: 86 },
 };
 const routine = [
   ['look', 1.4], ['walk', 610, 637], ['sniff', 1.3], ['paw', .85, 'books'], ['caught', 1.7],
   ['trot', 375, 663], ['look', 1.3], ['walk', 600, 619], ['sniff', 1.3], ['paw', .85, 'papers'],
-  ['caught', 1.6], ['walk', 722, 636], ['look', 1.2], ['walk', 622, 736],
+  ['caught', 1.6], ['walk', 712, 638], ['look', 1.2, -1], ['walk', 676, 693], ['walk', 717, 738],
   ['sit', 3], ['down', 1.4], ['sleep', 21], ['down', .9], ['sit', .7],
-  ['walk', 713, 724], ['stand', 1], ['walk', 617, 713],
+  ['walk', 630, 719], ['stand', 1], ['walk', 748, 712],
 ];
 
 export function createRoutine() {
@@ -71,7 +71,7 @@ export function createRoutine() {
       // Pass the desk leg on its left before turning toward the bowls.
       const crossing = meal && dog.y < 688 && dog.x < 720;
       const dest = crossing ? [716, 694] : meal ? floor[meal] : [value, Math.min(target, floor.bottom)];
-      const dx = dest[0] - dog.x - (meal && !crossing ? 210 * dogScale(dest[1] - 13) : 0);
+      const dx = dest[0] - dog.x - (meal && !crossing ? 224 * dogScale(dest[1] - 13) : 0);
       const dy = dest[1] - dog.y - (meal && !crossing ? 13 : 0);
       const distance = Math.hypot(dx, dy);
       if (distance > .01) {
@@ -108,6 +108,7 @@ export function createRoutine() {
         return;
       }
       if (dog.pose !== pose) change(pose);
+      if (pose === 'look' && target) dog.face = target;
       if (pose === 'paw') {
         dog.face = target === 'books' ? -1 : 1;
         if (dog.time >= .34 && !fallen.has(target)) {
@@ -129,13 +130,18 @@ function dogScale(y) {
 
 export function layoutFloor(bottom, scale) {
   const y = Math.min(750, bottom - Math.max(24, 14 / scale));
-  return { bottom: y, food: [832, y], water: [832 + Math.max(83, 48 / scale), y] };
+  return { bottom: y, food: [853, y], water: [853 + Math.max(83, 48 / scale), y] };
 }
 
 // Trace the near edges of the original painted furniture as occlusion
 // masks. No background pixels are copied or redrawn on the animation loop.
 const upholstery = 'M48 810V532 Q53 501 141 490 Q187 485 220 494 Q246 501 253 576 Q259 572 340 597 Q365 602 354 629 L345 638 L345 666 L372 657 L415 678 L417 690 L430 690 Q430 665 459 672 Q473 668 476 686 L484 693 L481 702 L519 712 L519 722 L506 726 L506 810Z';
-const chair = 'M742 478L761 473L768 477L826 486Q836 479 838 500L843 538L891 528Q907 525 898 539L891 542L890 569L899 572L899 581L842 600L842 622L885 626L889 641L882 643L874 635L849 634L884 653L880 671L873 668L870 656L833 642L803 660L800 673L789 671L789 659L817 635L793 637L788 648L780 645L782 630L829 619L829 600L779 585L767 514L762 515L758 620L750 620L751 487L742 486Z';
+const chair = [
+  'M761 473L826 486Q836 479 838 500L843 538L891 528Q907 525 898 539L840 551L828 511L773 503L784 570L777 572Z',
+  'M778 503L784 503L794 565L788 568Z M790 505L795 506L805 561L799 562Z',
+  'M802 507L807 507L815 558L809 560Z M813 508L818 509L825 556L820 557Z',
+  'M779 566L850 553L884 563L887 540L893 541L890 569L899 572L899 581L842 600L842 622L885 626L889 641L882 643L874 635L849 634L884 653L880 671L873 668L870 656L833 642L803 660L800 673L789 671L789 659L817 635L793 637L788 648L780 645L782 630L829 619L829 600L779 585Z',
+].join(' ');
 
 export function createStudyDog(layer, state, sfx, open, lang) {
   const { dog, meals, fallen, advance, scratch, fill } = createRoutine();
@@ -181,7 +187,7 @@ export function createStudyDog(layer, state, sfx, open, lang) {
   function place(el, x, y, w, h) {
     const c = el.firstElementChild;
     const width = w * scale, height = h * scale;
-    const inset = el === pet ? .76 : (el === buttons.papers || el === buttons.books) ? .72 : 1;
+    const inset = el === buttons.food || el === buttons.water ? 1 : .72;
     el.style.width = width * inset + 'px';
     el.style.height = height * inset + 'px';
     el.style.transform = 'translate(' + (dr.dx + x * scale) + 'px,' + (dr.dy + y * scale) + 'px) translate(-50%,-50%)';
@@ -245,8 +251,10 @@ export function createStudyDog(layer, state, sfx, open, lang) {
     }
 
     const resting = state.reducedMotion;
-    // Keep the resting dog in front of debris on the back half of the rug.
-    buttons.papers.style.zIndex = dog.y > 705 ? 0 : 2;
+    // A closer dog occludes the debris, just as the chair occludes the dog.
+    for (const [key, item] of Object.entries(mishaps)) {
+      buttons[key].style.zIndex = dog.y > item.floor[1] + 12 ? 0 : 2;
+    }
     const x = resting ? 756 : dog.x;
     const y = Math.min(resting ? 712 : dog.y, floor.bottom);
     const size = dogScale(y);

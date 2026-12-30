@@ -63,7 +63,7 @@ export function drawSamoyed(g, sheet, { pose, time, phase, clock, along = 1, dep
     const ground = (far ? 441 : 450) + offsetAlongPath * depth;
     if (!far && !hind) {
       lift += reach * 187;
-      dx += reach * 159;
+      dx += reach * 192;
     }
     if (happy && hind && !far) {
       lift = 42 + beat * 30;
@@ -93,7 +93,7 @@ export function drawSamoyed(g, sheet, { pose, time, phase, clock, along = 1, dep
   if (dip > .02) {
     const low = dip > .64;
     const head = low ? (pose === 'water' && beat > 0 ? 9 : 8) : 7;
-    draw(head, 378 + dip * 36, 166 + dip * (155 + beat * 7), low ? 220 : 204, low ? 240 : 262, dip * .08);
+    draw(head, 378 + dip * (feeding ? 48 : 36), 166 + dip * (155 + beat * 7), low ? 220 : 204, low ? 240 : 262, dip * .08);
   } else if (happy) {
     draw(11, 369, 168 + beat * 4, 216, 264, -.1 + wag * .07);
   } else if (pose === 'caught' || pose === 'look') {
