@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import buildHouse from '../src/_data/labHouseV7.js';
-import { createRoutine, layoutFloor, mishaps } from '../src/assets/lab/v7/study-dog.js';
+import { createRoutine, dogScale, layoutFloor, mishaps } from '../src/assets/lab/v7/study-dog.js';
 
 const sizes = [[1440, 790], [960, 990], [390, 664], [844, 390], [360, 360], [2560, 900]];
 const advance = (r, floor, seconds) => {
@@ -62,4 +62,32 @@ test('Meals queue once in press order, scratching interrupts and resumes, and se
   advance(r, floor, 15);
   assert.ok(r.fallen.has('books'));
   assert.equal(createRoutine().fallen.size, 0);
+});
+
+test('A cropped Study keeps spills in sight, follows pans, and leaves the journal clear', async () => {
+  const house = await buildHouse({ root: process.cwd() });
+  const journal = house.stations.find(s => s.id === 'study-journal').box;
+  const floor = layoutFloor(810, 664 / 810);
+  const r = createRoutine();
+  for (const [left, seconds] of [[670, 65], [964, 12], [0, 12], [305, 20], [964, 14], [670, 20]]) {
+    const right = left + 476;
+    r.watch(left, right);
+    let visible = 0;
+    for (let i = 0; i < seconds * 60; i++) {
+      r.advance(1 / 60, floor, key => {
+        if (mishaps[key]) {
+          const x = mishaps[key].origin[0];
+          assert.ok(x >= left && x <= right);
+        }
+      });
+      const { x, y } = r.dog;
+      const size = dogScale(y, x);
+      if (x >= left && x <= right) visible++;
+      assert.ok(x + 272 * size + 4 < journal.x * 1440 ||
+        y - 460 * size - 4 > (journal.y + journal.h) * 810);
+      if (left === 670 && i >= 6 * 60) assert.ok(r.fallen.has('papers'));
+    }
+    assert.ok(visible > seconds * 60 * (left === 670 ? .75 : .40), left);
+  }
+  assert.deepEqual([...r.fallen.keys()], ['papers', 'books']);
 });

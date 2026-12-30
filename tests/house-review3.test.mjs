@@ -2366,6 +2366,12 @@ test('Study dog controls, tidying, reading history and reduced motion', { timeou
   const papers = page.locator('[data-study="papers"]');
   await books.waitFor();
   await papers.waitFor();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.waitForSelector('[data-pose="sleep"]');
+  assert.ok(await books.isVisible());
+  assert.ok(await papers.isVisible());
+  assert.ok(await page.locator('[data-study="drawer"]').isVisible());
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await books.focus();
   await page.keyboard.press('Enter');
   await page.waitForURL(/#notes$/);

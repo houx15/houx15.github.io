@@ -2021,8 +2021,9 @@ async function initHouseV7() {
         if (kind !== 'link') {
           el.addEventListener('click', () => {
             if (state.doorSwing) return;
-            if (kind === 'station') openStation(id, { pushHistory: true });
-            else if (found) activateDoor(found.item);
+            if (kind === 'station') {
+              if (!studyDog.tidy(id)) openStation(id, { pushHistory: true });
+            } else if (found) activateDoor(found.item);
           });
         }
       });

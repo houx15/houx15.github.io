@@ -4362,13 +4362,14 @@ html[data-v7-compact-text="1"] .house-skip,
 }
 
 /* The original room stays on its own canvas beneath the moving paintings. */
-.study-prop, .study-drawer {
+.study-prop {
+  -webkit-tap-highlight-color: transparent;
   position: absolute;
   top: 0;
   left: 0;
 }
 
-.study-prop canvas, .study-drawer {
+.study-prop canvas {
   pointer-events: none;
   filter: drop-shadow(0 2px 2px rgb(53 23 7 / 36%));
 }
@@ -4392,4 +4393,8 @@ html[data-v7-compact-text="1"] .house-skip,
   pointer-events: none;
   clip-path: polygon(0 15%, 42% 7%, 56% 8%, 100% 0, 100% 88%, 0 97%);
   box-shadow: inset 3px 4px 6px #170b06b0;
+}
+
+.study-prop[data-study="papers"] canvas {
+  filter: drop-shadow(0 -0.8px 0.45px #673c22) drop-shadow(0 1px 0.6px #66381c) drop-shadow(1px 3px 2px rgb(59 29 9 / 55%));
 }
