@@ -363,8 +363,8 @@ export function createStudyDog(layer, state, sfx, open, lang) {
     for (const [key, item] of Object.entries(mishaps)) {
       buttons[key].style.zIndex = dog.y > item.floor[1] + 12 ? 0 : 2;
     }
-    const x = resting ? 710 : dog.x;
-    const y = Math.min(resting ? 712 : dog.y, floor.bottom);
+    const x = resting ? 814 : dog.x;
+    const y = Math.min(resting ? 740 : dog.y, floor.bottom);
     const id = resting ? 74 : drawing(dog);
     const face = id === 13 && dog.pose !== 'turn' ? -dog.face : dog.face;
     const key = [id, face, x, y, scale, dr.dx, dr.dy, resting, dog.pose].join('/');
