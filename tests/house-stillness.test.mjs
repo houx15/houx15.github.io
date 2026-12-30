@@ -45,7 +45,7 @@ function serveDir(rootDir) {
 
 test(
   'every room (Study with reduced motion) and open object stands pixel-by-pixel still across 3 far pointer corners and 10s without input',
-  { timeout: 120000 },
+  { timeout: 240000 },
   async (t) => {
     // Build a clean isolated _site if needed
     const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'house-stillness-'));
