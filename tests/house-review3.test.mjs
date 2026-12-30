@@ -2411,3 +2411,82 @@ test('Study dog controls, tidying, reading history and reduced motion', { timeou
   await page.waitForURL(/#journal/);
   assert.equal(await dog.count(), 0);
 });
+
+test('The full Study puppy and active props fit through each action, including a roll at the water bowl', { timeout: 90000 }, async t => {
+  const { server, port } = await serveDir(await ensureInPlaceSiteBuild());
+  t.after(() => server.close());
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  for (const [width, height] of [[390, 664], [720, 790], [844, 390], [960, 990], [1440, 790]]) {
+    const page = await browser.newPage({ viewport: { width, height }, hasTouch: true });
+    await page.goto('http://127.0.0.1:' + port + '/#study');
+    await page.waitForSelector('[data-study=dog]');
+    const seen = await page.evaluate(async () => {
+      const view = document.querySelector('#v7-scroll-viewport');
+      const prop = key => document.querySelector('[data-study=' + key + ']');
+      const dog = prop('dog');
+      // Keep the real layout and canvas renderer. Drive frames in 50 ms steps.
+      const sync = window.requestAnimationFrame.bind(window);
+      let queue = [];
+      window.requestAnimationFrame = fn => queue.push(fn);
+      let time = await new Promise(sync);
+      const poses = new Set();
+      function check(key) {
+        const box = prop(key).firstElementChild.getBoundingClientRect();
+        const margin = Math.min(box.left, innerWidth - box.right, box.top, innerHeight - box.bottom);
+        if (margin < 6) throw Error([innerWidth, key, dog.dataset.pose, margin, view.scrollLeft].join(' '));
+      }
+      function step() {
+        time += 50;
+        const frames = queue;
+        queue = [];
+        for (const fn of frames) fn(time);
+      }
+      let contact;
+      function run(seconds, rubAt) {
+        let rubbed = false;
+        for (let i = 0; i < seconds * 20; i++) {
+          step();
+          const pose = dog.dataset.pose;
+          poses.add(pose);
+          if (pose === rubAt && !rubbed) {
+            dog.click();
+            rubbed = true;
+          }
+          check('dog');
+          if (pose === 'paw') contact = Number(dog.dataset.cell) < 44 ? 'books' : 'drawer';
+          else if (pose === 'food' || pose === 'water') contact = pose;
+          else if (!['caught', 'settle', 'scratch'].includes(pose)) contact = null;
+          if (contact && !prop(contact).hidden) {
+            check(contact);
+            if (contact === 'drawer') check('papers');
+          }
+        }
+        if (rubAt && !rubbed) throw Error('Missed scratch during ' + rubAt);
+      }
+      run(10, 'paw');
+      run(105);
+      prop('food').click();
+      run(16, 'food');
+      prop('water').click();
+      run(19, 'water');
+      for (const left of [430, 0, 1440]) {
+        view.dispatchEvent(new PointerEvent('pointerdown'));
+        view.scrollLeft = left * view.scrollWidth / 1440;
+        view.dispatchEvent(new Event('scroll'));
+        const held = view.scrollLeft;
+        for (let i = 0; i < 20; i++) step();
+        if (view.scrollLeft !== held) throw Error('Camera moved under a finger');
+        window.dispatchEvent(new PointerEvent('pointerup'));
+        // A visitor can intentionally pan away. Wait for the return walk.
+        for (let i = 0; i < 180; i++) step();
+        run(30, 'sleep');
+      }
+      return [...poses];
+    });
+    for (const pose of ['paw', 'caught', 'sniff', 'sit', 'down', 'sleep', 'rise', 'shake', 'food', 'water', 'settle', 'scratch']) {
+      assert.ok(seen.includes(pose), width + ' ' + pose);
+    }
+    await page.close();
+  }
+});

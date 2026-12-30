@@ -17,10 +17,12 @@ function plan(left, right) {
     route.push(['walk', 754, 598], ['sniff', 1.3, -1], ['paw', 1.5, 'papers'], ['caught', 2.4]);
   }
   const middle = (left + right) / 2;
-  const rest = left > 788 ? Math.max(1200, middle) : Math.max(386, Math.min(726, middle), left + 146);
-  if (rest > 1000) route.push(['trot', rest + 55, 742], ['look', 2], ['walk', rest, 748]);
-  else route.push(['trot', Math.min(right - 64, 765), 694], ['look', 1.8], ['walk', rest, rest < 540 ? 671 : 740]);
-  route.push(...nap, ['walk', Math.max(376, left + 100, rest - 95), 720], ['stand', 2.1], ['walk', rest, 733]);
+  // Leave room to stretch out even at the two physical ends of the track.
+  const edge = right - 136;
+  const rest = Math.min(edge, left > 788 ? Math.max(1200, middle) : Math.max(386, Math.min(726, middle), left + 146));
+  if (rest > 1000) route.push(['trot', Math.min(edge, rest + 55), 742], ['look', 2], ['walk', rest, 748]);
+  else route.push(['trot', Math.min(edge, 765), 694], ['look', 1.8], ['walk', rest, rest < 540 ? 671 : 740]);
+  route.push(...nap, ['walk', Math.min(edge, Math.max(376, left + 146, rest - 95)), 720], ['stand', 2.1], ['walk', rest, 733]);
   return route;
 }
 
@@ -35,6 +37,7 @@ export function createRoutine() {
 
   function watch(left, right) {
     if (view && Math.abs(view.left - left) < 2 && Math.abs(view.right - right) < 2) return;
+    if (!view && !dog.clock) dog.x = Math.min(right - 136, Math.max(left + 146, dog.x));
     view = { left, right, follow: dog.clock + (dog.clock ? .65 : 1.2) };
   }
 
@@ -235,6 +238,13 @@ function drawDrawer(g, room, t) {
   g.restore();
 }
 
+// The canvas is 186 wide. Allow for the mirrored anchor and a bowl rim.
+// At the shelf and cabinet the falling object reaches farther to the left.
+// The extra space lets the camera lag behind a trot without clipping a paw.
+function frameStudy(x, preferred, span) {
+  return Math.max(0, Math.min(1440 - span, x - 146, Math.max(preferred, x + 136 - span)));
+}
+
 export function createStudyDog(layer, state, sfx, open, lang) {
   const { dog, meals, fallen, advance, scratch, fill, watch } = createRoutine();
   const sheet = new Image();
@@ -257,11 +267,19 @@ export function createStudyDog(layer, state, sfx, open, lang) {
     return el;
   }
 
-  const pet = button('dog', () => { if (!state.reducedMotion) scratch(); });
+  const pet = button('dog', () => {
+    if (!state.reducedMotion) {
+      followAfter = 0;
+      requested = true;
+      scratch();
+    }
+  });
   for (const bowl of ['food', 'water']) {
     button(bowl, () => {
-      if (!state.reducedMotion) fill(bowl);
-      else if (meals.has(bowl)) meals.delete(bowl);
+      if (!state.reducedMotion) {
+        followAfter = 0;
+        fill(bowl);
+      } else if (meals.has(bowl)) meals.delete(bowl);
       else meals.add(bowl);
       render();
     });
@@ -340,14 +358,15 @@ export function createStudyDog(layer, state, sfx, open, lang) {
       const t = state.reducedMotion ? 1 : returning
         ? tidying.progress * Math.max(0, 1 - (dog.clock - tidying.start) / .27)
         : spillProgress(key);
-      const cache = [scale, dr.dy, t].join('/');
+      const cache = [scale, dr.dy, floor.bottom, t].join('/');
       if (el.dataset.paint === cache) continue;
       el.dataset.paint = cache;
       const [x, y] = item.origin;
       const w = item.width * (.56 + .44 * t);
       const landing = !books && spill.fromRight ? 719 : item.floor[0];
       const left = x + (landing - x) * t + (books ? 12 : 35) * Math.sin(t * Math.PI);
-      const top = y + (item.floor[1] - y) * (books ? t * t : t) - (books ? 9 : 0) * Math.sin(t * Math.PI);
+      const landingY = books ? Math.min(item.floor[1], floor.bottom - 32) : item.floor[1];
+      const top = y + (landingY - y) * (books ? t * t : t) - (books ? 9 : 0) * Math.sin(t * Math.PI);
       const g = place(el, left, top, w * 1.3, w * 1.12);
       drawSpill(g, sheet, books, w * .65, w * .56, w,
         books ? (t - 1) * 1.15 : .35 * Math.sin(2 * Math.PI * t));
@@ -396,7 +415,7 @@ export function createStudyDog(layer, state, sfx, open, lang) {
     if (!active() || !ready || !pet.isConnected) return;
     const dt = previous ? Math.min(.08, (now - previous) / 1000) : 0;
     previous = now;
-    if (!state.reducedMotion) advance(dt, floor, kind => sfx.playDog(kind));
+    if (!state.reducedMotion && frameAction(dt)) advance(dt, floor, kind => sfx.playDog(kind));
     if (tidying && (state.reducedMotion || dog.clock - tidying.start >= .27)) {
       const { station, key } = tidying;
       tidying = null;
@@ -417,12 +436,56 @@ export function createStudyDog(layer, state, sfx, open, lang) {
   }
 
   const viewport = layer.closest('#v7-scroll-viewport');
+  let preferred, written, span, followAfter = 0, requested = false, held = false;
   function followView() {
     if (!viewport || !dr || !active()) return;
-    const left = (viewport.scrollLeft - dr.dx) / scale;
-    watch(left, left + viewport.clientWidth / scale);
+    const width = viewport.clientWidth / scale;
+    const position = viewport.scrollLeft;
+    // Our own scroll events must never restart the route or interrupt a meal.
+    if (span === width && position === written) return;
+    if (span === width) {
+      followAfter = dog.clock + .65;
+      requested = false;
+    }
+    span = width;
+    written = position;
+    preferred = (position - dr.dx) / scale;
+    watch(preferred, preferred + span);
   }
   viewport?.addEventListener('scroll', followView, { passive: true });
+  viewport?.addEventListener('pointerdown', () => { held = true; }, { passive: true });
+  window.addEventListener('pointerup', () => { held = false; });
+  window.addEventListener('pointercancel', () => { held = false; });
+  // Native touch scrolling cancels the pointer before the finger is lifted.
+  viewport?.addEventListener('touchmove', () => { held = true; }, { passive: true });
+  window.addEventListener('touchend', e => { held = e.touches.length > 0; });
+  window.addEventListener('touchcancel', () => { held = false; });
+
+  function frameAction(dt) {
+    if (!viewport || span >= 1440 || held || dog.clock < followAfter) return true;
+    if (viewport.scrollLeft !== written) {
+      followView();
+      return true;
+    }
+    // After a pan, let the puppy walk back into the newly chosen view.
+    if (followAfter && !meals.size && !requested) {
+      if (!moving(dog.pose) || dog.x < preferred || dog.x > preferred + span) return true;
+    }
+    followAfter = 0;
+    const goal = frameStudy(dog.x, preferred, span) * scale + dr.dx;
+    const delta = goal - written;
+    if (Math.abs(delta) > .5 && dt) {
+      const eased = Math.abs(delta) * (1 - Math.exp(-dt * 7));
+      const step = Math.min(Math.abs(delta), Math.max(1, Math.min(320 * dt, eased)));
+      viewport.scrollLeft = written + Math.sign(delta) * step;
+      written = viewport.scrollLeft;
+    }
+    // A tap on a partially visible pup gets the entire roll, including the bow.
+    const x = dog.x * scale + dr.dx - written;
+    if (requested && Math.abs(delta) > 1 && Math.min(x, viewport.clientWidth - x) < 96 * scale + 8) return false;
+    requested = false;
+    return true;
+  }
 
   function sync(rect, height, room) {
     if (!active()) return stop();
