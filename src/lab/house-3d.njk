@@ -1,0 +1,30 @@
+---
+pagination:
+  data: locales
+  size: 1
+  alias: locale
+permalink: "{{ locale.prefix }}/lab/house-3d/"
+eleventyExcludeFromCollections: true
+---
+<!doctype html>
+<html lang="{{ locale.lang }}">
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="{% if locale.prefix %}书房、工坊与画室{% else %}The study, workshop and studio{% endif %}">
+<title>{% if locale.prefix %}小屋{% else %}The house{% endif %}</title>
+<style>
+body{margin:0;background:#382b24;color:#fff4da;font:18px Georgia,serif}
+canvas{display:block;touch-action:none}
+nav{position:fixed;top:14px;left:14px;display:flex;gap:8px}
+a,button{color:inherit;background:#382b24da;border:1px solid #f9dfb678;border-radius:30px;min-width:46px;line-height:44px;font:inherit;text-align:center;text-decoration:none}
+a{line-height:44px;padding:0 14px}button{font-size:27px;cursor:pointer}
+:focus-visible{outline:3px solid #ffc055;outline-offset:2px}
+</style>
+<h1 style="position:absolute;clip-path:inset(50%)">{% if locale.prefix %}小屋{% else %}The house{% endif %}</h1>
+<nav>
+<a href="{{ locale.prefix }}/classic/">{% if locale.prefix %}目录{% else %}Directory{% endif %}</a>
+<button hidden aria-label="{% if locale.prefix %}返回{% else %}Back{% endif %}">↶</button>
+</nav>
+<script type="module" src="/assets/house3d/main.js"></script>
+</html>

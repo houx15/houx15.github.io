@@ -1,0 +1,28 @@
+{
+  "lockfileVersion": 2,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "dependencies": {
+        "draco3d": "1.5.9",
+        "ktx2-encoder": "0.6.0",
+        "meshoptimizer": "1.3.0",
+        "pngjs": "8.0.0",
+        "three": "0.188.0",
+      },
+    },
+  },
+  "packages": {
+    "draco3d": ["draco3d@1.5.9", "", {}, "sha512-MqC0eAfW5gPATGY3GABIyFWpHwdDGAyewTdek5R/e+mhI9ZDUMKb2mTDkTMUW0+Vm7an+ThEMUop3+svS72Uug=="],
+
+    "ktx-parse": ["ktx-parse@1.1.0", "", {}, "sha512-mKp3y+FaYgR7mXWAbyyzpa/r1zDWeaunH+INJO4fou3hb45XuNSwar+7llrRyvpMWafxSIi99RNFJ05MHedaJQ=="],
+
+    "ktx2-encoder": ["ktx2-encoder@0.6.0", "", { "dependencies": { "ktx-parse": "^1.1.0" } }, "sha512-gEWkw2YUlhKO4hXhqVLQQWJ+fGJObsXIwz0pGjJMclnQ4MQU3SAtN1MzutjFxO3ejWvxHyvFk5kr8+RtLmHiTA=="],
+
+    "meshoptimizer": ["meshoptimizer@1.3.0", "", {}, "sha512-2oZqMAcEEiCtXWUjIGtZ71oPx1B0ZxYGTqIKsXB1wzWFhleNsCFxQuUJzgCV706bRcwPWtMGf1odmQvAcqKkIw=="],
+
+    "pngjs": ["pngjs@8.0.0", "", {}, "sha512-/oxoJjG8TXfSgm6wXDWLGEwhGNvi0lKZk1fQ9K/8WskrXlFyUmMy1Zv0bO+9QPLbOMaiNZBJuepgFAdAYM4s4g=="],
+
+    "three": ["three@0.188.0", "", {}, "sha512-GaivmqgAanchd5Jcw3qV2BY6HwWjkJsYDIuG7MHFNAiVFqrJJjgUtZR+wfCNNIfoWb7pFGcI5nywzfeyvCamYg=="],
+  }
+}
