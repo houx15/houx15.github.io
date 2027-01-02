@@ -13,17 +13,21 @@ def bake():
     bpy.context.view_layer.update()
     groups["beams"][-1].hide_render=True
     objects=[o for batch in groups.values() for o in batch if o['paint']]
-    vertices,faces,indices=[],[],[]
+    vertices,faces,indices,unwrap=[],[],[],[]
+    # Allocate more texels per metre to objects seen within arm's reach.
+    density={'study:badge':4,'study:journal':3.5,'study:desk':2.2,'study:chair':1.45,'garden':.55}
     palette=list(materials.values())
     for o in objects:
         mesh=o.data
         k=len(vertices)
         vertices.extend(o.matrix_world @ v.co for v in mesh.vertices)
+        scale=density.get(o.name.split('.')[0],1)
+        unwrap.extend(o.matrix_world @ (v.co*scale) for v in mesh.vertices)
         faces.extend(tuple(k+j for j in p.vertices) for p in mesh.polygons)
         indices.extend([palette.index(mesh.materials[0])]*len(mesh.polygons))
         o.hide_render=True
     combined=bpy.data.meshes.new('window bay')
-    combined.from_pydata(vertices,[],faces)
+    combined.from_pydata(unwrap,[],faces)
     combined.update()
     atlas=bpy.data.objects.new('window bay',combined)
     scene.collection.objects.link(atlas)
@@ -37,6 +41,9 @@ def bake():
     bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.uv.smart_project(angle_limit=1.22,island_margin=.00165,margin_method='ADD')
     bpy.ops.object.mode_set(mode='OBJECT')
+    for v,p in zip(combined.vertices,vertices,strict=True):
+        v.co=p
+    combined.update()
     start=0
     uv=combined.uv_layers.active.data
     for o in objects:
