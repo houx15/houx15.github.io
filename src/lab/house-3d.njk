@@ -9,6 +9,7 @@ eleventyExcludeFromCollections: true
 <!doctype html>
 <html lang="{{ locale.lang }}">
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="robots" content="noindex,nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="{% if locale.prefix %}书房、工坊与画室{% else %}The study, workshop and studio{% endif %}">
@@ -24,7 +25,7 @@ a{line-height:44px;padding:0 14px}button{font-size:27px;cursor:pointer}
 <h1 style="position:absolute;clip-path:inset(50%)">{% if locale.prefix %}小屋{% else %}The house{% endif %}</h1>
 <nav>
 <a href="{{ locale.prefix }}/classic/">{% if locale.prefix %}目录{% else %}Directory{% endif %}</a>
-<button hidden aria-label="{% if locale.prefix %}返回{% else %}Back{% endif %}">↶</button>
+<button hidden aria-label="{% if locale.prefix %}返回{% else %}Back{% endif %}"><svg width="21" height="16" viewBox="0 0 21 16" aria-hidden="true"><path d="M8 1L1 8L8 15M1 8H20" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
 </nav>
 <script type="module" src="/assets/house3d/main.js"></script>
 </html>

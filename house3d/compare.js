@@ -1,3 +1,4 @@
+import {gzipSync,gunzipSync} from 'node:zlib'
 import fs from 'node:fs'
 import draco from 'draco3d'
 import {encodeToKTX2} from 'ktx2-encoder'
@@ -18,8 +19,10 @@ for(const [attr,k,offset,size,read] of [
 }
 encoder.SetSpeedOptions(4,4)
 encoder.SetEncodingMethod(D.MESH_SEQUENTIAL_ENCODING)
-const size=encoder.EncodeMeshToDracoBuffer(mesh,new D.DracoInt8Array())
-console.log({draco:size,meshopt:fs.statSync(assets+'house.mesh').size})
+const data=new D.DracoInt8Array()
+const size=encoder.EncodeMeshToDracoBuffer(mesh,data)
+const compressed=fs.readFileSync(assets+'house.mesh')
+console.log({draco:size,meshopt:gunzipSync(compressed).length,dracoGzip:gzipSync(Uint8Array.from({length:size},(_,i)=>data.GetValue(i)),{level:9}).length,meshoptGzip:compressed.length})
 if(fs.existsSync('.cache/corner.png')){
   const imageDecoder=async bytes=>PNG.sync.read(Buffer.from(bytes))
   const ktx=await encodeToKTX2(fs.readFileSync('.cache/corner.png'),{imageDecoder,isUASTC:true,generateMipmap:true})

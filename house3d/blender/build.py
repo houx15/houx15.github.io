@@ -1,7 +1,7 @@
 """Metres. Plan coordinates x east, z south, h up. Export converts to Y up."""
 import bpy, bmesh, math, random, json, struct, sys
 from pathlib import Path
-from mathutils import Vector
+from mathutils import Vector, Matrix
 from math import sin, cos, pi
 root = Path(__file__).resolve().parents[1]
 cache = root / '.cache'
@@ -21,10 +21,13 @@ def xyz(p):
 
 def part(b, pos, color, bevel=0, angle=0):
     if bevel:
-        bmesh.ops.bevel(b, geom=list(b.edges), offset=bevel, segments=2 if paint else 1, clamp_overlap=True, affect='EDGES')
+        bmesh.ops.bevel(b, geom=list(b.edges), offset=bevel, segments=4 if bevel>=.045 else (2 if paint else 1), clamp_overlap=True, affect='EDGES')
     mesh = bpy.data.meshes.new(group)
     b.to_mesh(mesh)
     b.free()
+    if bevel>=.045:
+        for polygon in mesh.polygons:
+            polygon.use_smooth=True
     o = bpy.data.objects.new(group, mesh)
     scene.collection.objects.link(o)
     o.location = xyz(pos)
@@ -50,17 +53,22 @@ def rod(p,q,r,c=145,s=None,n=10):
     b = bmesh.new()
     bmesh.ops.create_cone(b,cap_ends=True,segments=n,radius1=r,radius2=r if s is None else s,depth=delta.length)
     o = part(b,[(x+y)/2 for x,y in zip(p,q)],c)
+    for face in o.data.polygons:
+        face.use_smooth=len(face.vertices)==4
     o.rotation_euler = delta.to_track_quat('Z','Y').to_euler()
     return o
 
 def oval(x,z,h,w,d,t,c=165,level=2):
     b=bmesh.new()
-    bmesh.ops.create_icosphere(b,subdivisions=level,radius=1)
+    bmesh.ops.create_icosphere(b,subdivisions=max(level,2),radius=1)
     for v in b.verts:
         v.co.x *= w
         v.co.y *= d
         v.co.z *= t
-    return part(b,(x,z,h),c)
+    o=part(b,(x,z,h),c)
+    for p in o.data.polygons:
+        p.use_smooth=True
+    return o
 
 def block(x,z,w,d):
     obstacles.append([x,z,w,d])
@@ -126,7 +134,7 @@ for x,z,room in [(-3,-2.75,'study'),(3,-2.75,'workshop'),(-3,2.75,'studio'),(3,2
         box(x,z,0,2.55,1.8,.012,133,.005)
         box(x,z,.012,2.35,1.6,.005,148)
     group='beams'
-    for i in [-2,-.7,.7,2]:
+    for i in ([] if room=="study" and not grey else [-2,-.7,.7,2]):
         box(x+i,z,2.82,.14,5.36,.18,125,.012)
 
 box(0,0,3.005,12,11,.055,201)
@@ -162,8 +170,21 @@ for z in [-4.32,-2.72]:
 for i in range(7):
     box(-5.61,-3.52,.08+i*.37,.5,1.65,.05,120)
     if i<6:
-        for j in range(18):
-            box(-5.59,-4.23+j*.083,.13+i*.37,.31,.073,random.uniform(.2,.315),random.randrange(100,202))
+        j=0
+        while j<18:
+            if (i,j) in [(2,3),(4,11),(0,7)]:
+                for k in range(3):
+                    box(-5.585,-4.109+j*.083,.13+i*.37+k*.058,.308,.297,.056,random.randrange(100,202),.004,.016*k)
+                j+=4
+                continue
+            height=random.uniform(.218,.316)
+            leaning=(i*3+j)%7==2 and j<17
+            book=box(-5.58,-4.23+j*.083,.132+i*.37,random.uniform(.261,.326),.072,height,random.randrange(100,202),.005)
+            if leaning:
+                book.rotation_euler.x=-.254
+                book.location.z+=.005
+                j+=1
+            j+=1
 for i in [0,1]:
     rod((-5.54,-3.74,2.36+i*.108),(-5.54,-3.09,2.36+i*.108),.054,202,n=12)
 station('papers',-5.55,-4.86,.56,1,.38,1.5)
@@ -173,22 +194,25 @@ for i in [.08,.54]:
     box(-5.22,-4.86,i,.06,.76,.41,132,.016)
     box(-5.16,-4.86,i+.19,.07,.2,.05,90)
 group=room
-for x,z,h in [(-5.55,-4.88,1),(-5.58,-4,2.35)]:
+for x,z,h in [(-5.55,-4.88,1),(-5.58,-4,2.425)]:
     rod((x,z,h),(x,z,h+.24),.09,129,.15)
-    for i in range(7):
+    for i in (range(7) if grey else []):
         oval(x+.14*sin(i),z+.14*cos(i),h+.29,.1,.1,.14,118,1)
-frame(-5.91,-2.21,1.54,.7,.55,True)
+if grey:
+    frame(-5.91,-2.21,1.54,.7,.55,True)
 if grey:
     frame(-4.94,-5.38,1.48,.58,.76)
 block(-5.12,-1.46,1.12,1.12)
-box(-5.12,-1.46,.09,1,1,.42,171,.09)
-box(-5.51,-1.46,.42,.29,1,.67,184,.12)
-for z in [-1.92,-1]:
-    box(-5.07,z,.25,1,.21,.48,182,.09)
+if grey:
+    box(-5.12,-1.46,.09,1,1,.42,171,.09)
+    box(-5.51,-1.46,.42,.32,1,.67,184,.145)
+    for z in [-1.92,-1]:
+        box(-5.07,z,.25,1,.23,.48,182,.108)
 station('news',-4.05,-1.38,.52,.7,.5,1)
 table(-4.05,-1.38,.83,.61,.46)
-box(-4.17,-1.4,.46,.4,.34,.065,222)
-rod((-3.8,-1.4,.46),(-3.8,-1.4,.59),.075,200)
+if grey:
+    box(-4.17,-1.4,.46,.4,.34,.065,222)
+    rod((-3.8,-1.4,.46),(-3.8,-1.4,.59),.075,200)
 group=room
 if grey:
     for x in [-1.25,-1.07]:
@@ -196,6 +220,10 @@ if grey:
 for x,z in [(-4.62,-2.56),(-4.25,-2.56)]:
     rod((x,z,0),(x,z,.12),.14,114,.105)
     block(x,z,.28,.28)
+
+if not grey:
+    bpy.context.view_layer.update()
+    exec((root/'blender/study.py').read_text())
 
 room='workshop'
 group=room
@@ -302,13 +330,47 @@ rod((-.23,3.88,1.1),(-.28,3.88,1.1),.21,183,n=18)
 group='attic'
 for x,z,w,d,h in [(1.2,3,1.1,1.8,.8),(3.3,4.55,1.93,1,1.07),(5,.99,1.55,1.32,1.86),(4.94,3,1.34,.93,.71)]:
     box(x,z,0,w,d,h,124,.18)
-    oval(x,z,h*.91,w*.49,d*.48,h*.29,151)
+    cloth=bmesh.new()
+    ring=None
+    for v,k in [(0,1.04),(.13,1.025),(.55,1.012),(.92,1.01),(1.04,.92),(1.09,.72),(1.11,.32),(1.12,.02)]:
+        row=[]
+        for j in range(48):
+            a=2*pi*j/48
+            flutter=.034*(1-v)*sin(9*a+.3*v)
+            width=(k+flutter)*math.copysign(abs(cos(a))**.33,cos(a))
+            depth=(k+flutter)*math.copysign(abs(sin(a))**.33,sin(a))
+            row.append(cloth.verts.new((w*width*.5,d*depth*.5,h*v+.024*(1+sin(7*a)))))
+        if ring:
+            for j in range(48):
+                cloth.faces.new((ring[j-1],ring[j],row[j],row[j-1]))
+        ring=row
+    cloth.faces.new(row)
+    cover=part(cloth,(x,z,0),151)
+    for face in cover.data.polygons:
+        face.use_smooth=True
     block(x,z,w,d)
 
+# Fit the construction grid to the approved 9.4 x 8.4 x 2.75 metre shell.
+sx,sz,sh=9.4/12,8.4/11,2.75/3
+fit=Matrix.Diagonal(Vector((sx,sz,sh,1)))
+bpy.context.view_layer.update()
+for batch in groups.values():
+    for o in batch:
+        world=o.matrix_world.copy()
+        o.data.transform(world.inverted() @ fit @ world)
+        o.data.update()
+for target in targets.values():
+    target[1]*=sx
+    target[2]*=sz
+    target[3]*=sh
+    target[6]*=.81
+# Keep the whole bay behind the desk outside the puppy route.
+block(-1.76,-4.99,1.67,1.28)
+obstacles=[[x*sx,z*sz,w*sx,d*sz] for x,z,w,d in obstacles]
 if not grey:
     bake()
 bpy.context.view_layer.update()
-manifest=dict(obstacles=obstacles,targets=targets,parts=[])
+manifest=dict(scale=[sx,sz,sh],obstacles=obstacles,targets=targets,parts=[])
 with (cache/'mesh.bin').open('wb') as f:
     for name,objects in groups.items():
         start=f.tell()
@@ -321,6 +383,8 @@ with (cache/'mesh.bin').open('wb') as f:
                 n=mat.to_3x3() @ tri.normal
                 for j in tri.loops:
                     vertex=mesh.vertices[mesh.loops[j].vertex_index]
+                    if tri.use_smooth:
+                        n=mat.to_3x3() @ vertex.normal
                     v=mat @ vertex.co
                     u,t=mesh.uv_layers.active.data[j].uv if o['paint'] else (0,0)
                     f.write(struct.pack('<hhhbbbBBBHH',*[round(a*1600) for a in (v.x,v.z,-v.y)],*[round(a*127) for a in (n.x,n.z,-n.y)],*rgb,round(u*65535),round(t*65535)))

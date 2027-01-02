@@ -19,18 +19,28 @@ async function start(){
   const renderer=new T.WebGLRenderer({canvas,antialias:true})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(57,1,.035,90)
   scene.background=new T.Color(0xdec6a3)
-  const [{parts,targets,obstacles},bytes]=await Promise.all([
+  const [{parts,targets,obstacles,scale},bytes]=await Promise.all([
     fetch(base+'house.json').then(r=>r.json()),
-    fetch(base+'house.mesh').then(r=>r.arrayBuffer()),MeshoptDecoder.ready
+    fetch(base+'house.mesh').then(r=>new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()),MeshoptDecoder.ready
   ])
-  const path=navigation(obstacles)
+  const [sx,sz,sh]=scale
+  for(const center of Object.values(rooms)){center[0]*=sx;center[1]*=sz}
+  const path=navigation(obstacles,scale)
   const count=parts.reduce((n,p)=>n+p[1],0)
   const raw=new Uint8Array(count*16)
   MeshoptDecoder.decodeVertexBuffer(raw,count,16,new Uint8Array(bytes))
   const ints=new Int16Array(raw.buffer),uvs=new Uint16Array(raw.buffer),signed=new Int8Array(raw.buffer)
   const meshes=[], baked=parts.some(p=>p[2])
   const atlas=baked?await new T.TextureLoader().loadAsync(base+'corner.webp'):null
-  if(atlas)atlas.colorSpace=T.SRGBColorSpace
+  if(atlas){
+    atlas.colorSpace=T.SRGBColorSpace
+    atlas.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy())
+  }
+  const garden={}
+  if(baked)await Promise.all(['garden','sky'].map(async id=>{
+    garden[id]=await new T.TextureLoader().loadAsync(base+id+'.webp')
+    garden[id].colorSpace=T.SRGBColorSpace
+  }))
   let offset=0
   for(const [name,n,paint] of parts) {
     const geo=new T.BufferGeometry()
@@ -46,6 +56,15 @@ async function start(){
     }
     for(const [key,array] of Object.entries({position:pos,normal,color,uv}))geo.setAttribute(key,new T.BufferAttribute(array,key==='uv'?2:3))
     const mesh=new T.Mesh(geo,paint?new T.MeshBasicMaterial({map:atlas,side:T.DoubleSide}):new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}))
+    if(garden[name]){
+      geo.computeBoundingBox()
+      const {min,max}=geo.boundingBox
+      for(let i=0;i<n;i++){
+        uv[2*i]=(pos[3*i]-min.x)/(max.x-min.x)
+        uv[2*i+1]=(pos[3*i+1]-min.y)/(max.y-min.y)
+      }
+      mesh.material=new T.MeshBasicMaterial({map:garden[name],transparent:name==='garden',depthWrite:name!=='garden'})
+    }
     mesh.name=name
     meshes.push(mesh)
     scene.add(mesh)
@@ -72,6 +91,7 @@ async function start(){
     tuft(.074*i,.356,.303,.018,.021,.015,nose)
     for(const j of [-1,1])legs.push(tuft(.092*i,.105,.113*j,.053,.096,.058))
   }
+  dog.scale.setScalar(.76)
   dog.position.set(-2.4,.012,-2.25)
   scene.add(dog)
   if(lead){
@@ -83,7 +103,7 @@ async function start(){
     // Transparent receiver preserves the baked colour.
     const shadow=new T.Mesh(new T.PlaneGeometry(1.9,1.9),new T.ShadowMaterial({opacity:.32}))
     shadow.rotation.x=-Math.PI/2
-    shadow.position.y=.008
+    shadow.position.y=.021
     dog.add(shadow)
   }
   let heading=.59,manual=false
@@ -95,10 +115,10 @@ async function start(){
     camera.updateProjectionMatrix()
   }
   resize()
-  const angles={study:.59,workshop:-.48,studio:.68,attic:-.6}
+  const angles={study:.78,workshop:-.65,studio:.39,attic:-.6}
   function view(){
     const ratio=Math.min(1,camera.aspect)
-    if(!room)return [V(9,14,9).multiplyScalar(Math.max(1,1.04/ratio)),V(0,1,0)]
+    if(!room)return [V(7.2,11.45,7.2).multiplyScalar(Math.max(1,1.04/ratio)),V(0,1,0)]
     if(focus){
       const [,x,z,h,dx,dz,d]=targets[focus]
       const a=Math.atan2(dx,dz)+yaw
@@ -111,10 +131,12 @@ async function start(){
     const a=yaw+(lead?heading:angles[room])
     if(lead){
       const center=dog.position.clone().add(V(0,.3,0))
-      const direction=V(Math.sin(a),.74+pitch,Math.cos(a)).normalize()
+      const inDoor=Math.min(Math.hypot(dog.position.x,dog.position.z+1.5*sz),Math.hypot(dog.position.x+3.5*sx,dog.position.z))
+      const clearance=T.MathUtils.smoothstep(inDoor,.75,2.4)
+      const direction=V(Math.sin(a),.42+.32*clearance+pitch,Math.cos(a)).normalize()
       ray.set(center,direction)
       const hit=ray.intersectObjects(meshes.filter(m=>m.visible))[0]
-      const distance=Math.min(3.55,Math.max(.08,(hit?.distance??4)-.15))
+      const distance=Math.min(2.6+.95*clearance,Math.max(.08,(hit?.distance??4)-.15))
       if(distance<1.55){
         direction.multiplyScalar(distance)
         direction.y+=(1.55-distance)*1.12
@@ -122,14 +144,24 @@ async function start(){
       }
       return [center.clone().addScaledVector(direction,distance),center]
     }
-    const eye=V(x+Math.sin(a)*2.4,1.71,z+Math.cos(a)*2.4)
-    return [eye,eye.clone().add(V(-Math.sin(a)*4,-.66+pitch*4,-Math.cos(a)*4))]
+    if(room==='study'&&baked){
+      // Level two-point perspective. The near partitions cut away behind the eye.
+      const arc=yaw*.39
+      const eye=V(1.035+3.6*Math.sin(arc),1.27+pitch*1.7,1.13-3.6*Math.sin(arc))
+      const bearing=.773+yaw*.95-(ratio<.7?.164:0)
+      return [eye,eye.clone().add(V(-Math.sin(bearing)*5,0,-Math.cos(bearing)*5)),ratio<.7?47:36.6]
+    }
+    const extent=room==='attic'?1.56:Math.min(2.83,2.62*sx/Math.abs(Math.sin(a)),2.43*sz/Math.abs(Math.cos(a)))
+    const eye=V(x+Math.sin(a)*extent,1.385*sh,z+Math.cos(a)*extent)
+    return [eye,eye.clone().add(V(-Math.sin(a)*4,-.29+pitch*4,-Math.cos(a)*4))]
   }
   function fly(lift=false){
-    travel={lift,from:camera.position.clone(),target:look.clone(),start:performance.now(),duration:focus?850:1280}
+    travel={cutaway:room==='study'||camera.fov!==57,fov:camera.fov,lift,from:camera.position.clone(),target:look.clone(),start:performance.now(),duration:focus?850:1280}
     back.hidden=!room
   }
+  let pending=null
   function walk(x,z){
+    pending=null
     steps=path(dog.position,{x,z})
   }
   function enter(id){
@@ -146,6 +178,7 @@ async function start(){
     const [r,x,z,,dx,dz]=target
     if(lead&&Math.hypot(dog.position.x-x,dog.position.z-z)>1.65){
       walk(x+dx*.93,z+dz*.93)
+      pending=id
       return
     }
     if(focus===id){
@@ -154,12 +187,12 @@ async function start(){
       return
     }
     if(!focus)previous=[yaw,pitch]
-    room=r;focus=id;yaw=pitch=0;steps=[]
+    pending=null;room=r;focus=id;yaw=pitch=0;steps=[]
     fly()
   }
   function up(){
     if(focus){focus=null;[yaw,pitch]=previous}
-    else{room=null;steps=[];yaw=pitch=0}
+    else{pending=null;room=null;steps=[];yaw=pitch=0}
     fly()
   }
   back.onclick=up
@@ -178,7 +211,7 @@ async function start(){
     if(!room)return
     travel=null
     if(!focus)manual=true
-    const limit=focus?.57:Math.PI
+    const limit=focus ? .57 : !lead&&room==='study' ? .56 : Math.PI
     yaw=T.MathUtils.clamp(yaw+dx,-limit,limit)
     pitch=T.MathUtils.clamp(pitch+dy,-.29,.32)
   }
@@ -212,7 +245,7 @@ async function start(){
     }
     if(key==='enter'){
       const options=Object.keys(targets).filter(k=>targets[k][0]===room)
-      inspect(focus||options[choice=(choice+1)%options.length])
+      inspect(focus||pending||options[choice=(choice+1)%options.length])
     }
     if(lead&&!focus&&['w','a','s','d'].includes(key)){
       const dir=camera.getWorldDirection(V(0,0,0))
@@ -247,18 +280,26 @@ async function start(){
       sun.target.position.copy(dog.position)
       sun.position.copy(dog.position).add(V(3,9,5))
     }
-    const high=camera.position.y>3
+    const high=camera.position.y>2.75
     for(const m of meshes){
-      m.visible=m.name==='beams'?!high&&!travel:['east','south'].includes(m.name)?!high:true
+      const cut=baked&&!lead&&(room==='study'||travel?.cutaway)&&!high
+      if(cut&&!/^(study|garden|sky|ceiling)/.test(m.name)){
+        m.visible=false
+        continue
+      }
+      m.visible=['garden','sky'].includes(m.name)?!high:['beams','ceiling'].includes(m.name)?!high&&(!travel||camera.position.y<2.45):['east','south'].includes(m.name)?!high:true
     }
-    const [p,t]=view()
+    const [p,t,fov=57]=view()
+    camera.fov=fov
     if(travel){
       const u=Math.min(1,Math.max(0,(time-travel.start)/travel.duration)),f=u*u*(3-2*u)
+      camera.fov=travel.fov+(fov-travel.fov)*f
       p.lerp(travel.from,1-f)
       if(travel.lift)p.y+=Math.sin(f*Math.PI)*4.3
       pose(p,t.lerp(travel.target,1-f))
       if(u===1)travel=null
     }else pose(p,t)
+    camera.updateProjectionMatrix()
     renderer.render(scene,camera)
     requestAnimationFrame(frame)
   }

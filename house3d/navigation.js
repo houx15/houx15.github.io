@@ -1,14 +1,14 @@
 // A rectangular navigation mesh. Expand obstacles by the puppy's body radius,
 // then cut the plane at their edges. Adjacent free cells share whole portals.
-export function navigation(furniture) {
+export function navigation(furniture,[sx,sz]=[1,1]) {
   const walls = [[0,-3.8,.16,3.4],[0,2.3,.16,6.4],[-5.05,0,1.9,.16],[1.55,0,8.9,.16]]
-  const boxes = [...walls,...furniture].map(([x,z,w,d]) =>
+  const boxes = [...walls.map(([x,z,w,d])=>[x*sx,z*sz,w*sx,d*sz]),...furniture].map(([x,z,w,d]) =>
     [x-w/2-.22,x+w/2+.22,z-d/2-.22,z+d/2+.22])
   function cuts(axis,limit) {
     const values = boxes.flatMap(b=>b.slice(axis,axis+2)).filter(t=>Math.abs(t)<limit)
     return [...new Set([-limit,limit,...values])].sort((a,b)=>a-b)
   }
-  const xs=cuts(0,5.69), zs=cuts(2,5.19)
+  const xs=cuts(0,6*sx-.31), zs=cuts(2,5.5*sz-.31)
   const mesh=new Map()
   for(let i=1;i<xs.length;i++) for(let j=1;j<zs.length;j++) {
     const x=(xs[i-1]+xs[i])/2,z=(zs[j-1]+zs[j])/2
