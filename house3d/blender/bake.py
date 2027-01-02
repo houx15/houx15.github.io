@@ -68,8 +68,8 @@ def bake():
     scene.cycles.seed=17
     world=scene.world=bpy.data.worlds.new('cream skylight')
     world.color=(.84,.77,.68)
-    sun=light('SUN',(-2,-6,5),7.05,(1,.82,.55))
-    sun.rotation_euler=xyz((.408,1,-.775)).to_track_quat('-Z','Y').to_euler()
+    sun=light('SUN',(-2,-6,5),7.55,(1,.87,.61))
+    sun.rotation_euler=xyz((.205,1,-.754)).to_track_quat('-Z','Y').to_euler()
     sun.data.angle=.043
     sky=light('AREA',(-2.9,-5.7,2.28),146,(1,.91,.73))
     sky.data.size=2.2

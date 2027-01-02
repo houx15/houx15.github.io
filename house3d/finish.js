@@ -14,7 +14,8 @@ const weights=Array.from({length:256},(_,d)=>Math.exp(-d*d/(2*18*18)))
 const offsets=[]
 for(let y=-2;y<=2;y++)for(let x=-2;x<=2;x++)offsets.push([y*width+x,Math.exp(-(x*x+y*y)/5.6)])
 const src=Buffer.from(light.data)
-const white=[1,.973,.917]
+const white=[1,.988,.955]
+const balance=[1.16,1.26,1.19]
 for(let i=0;i<width*height;i++){
   let r=0,g=0,b=0,total=0
   for(const [delta,k] of offsets){
@@ -32,7 +33,7 @@ for(let i=0;i<width*height;i++){
     // Restore the two stops reserved by the float bake and roll off the hot window.
     const lux=.12+4.38*rgb[channel]/total
     const tone=x=>x<.69?x:.69+.31*(1-Math.exp(-3.22*(x-.69)))
-    paint.data[j]=display(white[channel]*tone(linear[paint.data[j]]*lux))
+    paint.data[j]=display(white[channel]*tone(balance[channel]*linear[paint.data[j]]*lux))
     light.data[j]=display(white[channel]*tone(.42*lux))
   }
   light.data[i*4+3]=paint.data[i*4+3]=255

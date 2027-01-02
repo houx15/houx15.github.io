@@ -25,3 +25,42 @@ test('both open portals and the closed wing',()=>{
     }
   }
 })
+
+import {readFileSync} from 'node:fs'
+import {gunzipSync} from 'node:zlib'
+import {MeshoptDecoder} from 'meshoptimizer/decoder'
+
+const asset=name=>readFileSync(new URL('../src/assets/house3d/house.'+name,import.meta.url))
+const house=JSON.parse(asset('json'))
+test('every published station approach is reachable from the study without the journal bay',()=>{
+  const {scale,obstacles,targets}=house
+  const walk=navigation(obstacles,scale)
+  const start={x:-3*scale[0],z:-2.75*scale[1]}
+  const [cx,cz,w,d]=obstacles.at(-1)
+  assert.equal(Object.keys(targets).length,12)
+  for(const [id,[,x,z,,dx,dz]] of Object.entries(targets)){
+    const steps=walk(start,{x:x+dx*.93,z:z+dz*.93})
+    const end=steps.at(-1)
+    assert.ok(end&&Math.hypot(x-end.x,z-end.z)<1.65,id)
+    let a=start
+    for(const b of steps){
+      for(let i=0;i<=64;i++){
+        const px=a.x+(b.x-a.x)*i/64,pz=a.z+(b.z-a.z)*i/64
+        assert.ok(Math.abs(px-cx)>=w/2+.21 || Math.abs(pz-cz)>=d/2+.21,id)
+      }
+      a=b
+    }
+  }
+})
+test('production mesh decodes to complete triangles inside the construction envelope',async()=>{
+  await MeshoptDecoder.ready
+  const count=house.parts.reduce((n,p)=>n+p[1],0)
+  const bytes=new Uint8Array(count*16)
+  MeshoptDecoder.decodeVertexBuffer(bytes,count,16,gunzipSync(asset('mesh')))
+  const values=new Int16Array(bytes.buffer)
+  for(const [,n] of house.parts)assert.equal(n%3,0)
+  for(let i=0;i<count;i++){
+    assert.ok(Math.abs(values[i*8]/1600)<15)
+    assert.ok(Math.abs(values[i*8+2]/1600)<15)
+  }
+})

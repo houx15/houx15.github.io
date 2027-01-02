@@ -147,8 +147,8 @@ async function start(){
     if(room==='study'&&baked){
       // Level two-point perspective. The near partitions cut away behind the eye.
       const arc=yaw*.39
-      const eye=V(1.035+3.6*Math.sin(arc),1.27+pitch*1.7,1.13-3.6*Math.sin(arc))
-      const bearing=.773+yaw*.95-(ratio<.7?.164:0)
+      const eye=V(1.105+3.6*Math.sin(arc),1.32+pitch*1.7,1.246-3.6*Math.sin(arc))
+      const bearing=.761+yaw*.95-(ratio<.7?.164:0)
       return [eye,eye.clone().add(V(-Math.sin(bearing)*5,0,-Math.cos(bearing)*5)),ratio<.7?47:36.6]
     }
     const extent=room==='attic'?1.56:Math.min(2.83,2.62*sx/Math.abs(Math.sin(a)),2.43*sz/Math.abs(Math.cos(a)))
@@ -211,7 +211,7 @@ async function start(){
     if(!room)return
     travel=null
     if(!focus)manual=true
-    const limit=focus ? .57 : !lead&&room==='study' ? .56 : Math.PI
+    const limit=focus ? .57 : !lead&&room==='study' ? (camera.aspect<.7?.54:.29) : Math.PI
     yaw=T.MathUtils.clamp(yaw+dx,-limit,limit)
     pitch=T.MathUtils.clamp(pitch+dy,-.29,.32)
   }
@@ -282,7 +282,9 @@ async function start(){
     }
     const high=camera.position.y>2.75
     for(const m of meshes){
-      const cut=baked&&!lead&&(room==='study'||travel?.cutaway)&&!high
+      const cut=baked&&!lead&&!high&&(travel?.lift
+        ? ((time-travel.start<travel.duration/2) ? travel.fov!==57 : room==='study')
+        : room==='study'||travel?.cutaway)
       if(cut&&!/^(study|garden|sky|ceiling)/.test(m.name)){
         m.visible=false
         continue
